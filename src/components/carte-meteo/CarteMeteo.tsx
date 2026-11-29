@@ -13,7 +13,7 @@ import { DIRECTIONS_VENT, angleFleche, ressenti as calculerRessenti } from '@/li
 import { LOGOS_PRESETS, logoParDefaut } from '@/lib/carte-meteo/logos';
 import { ChoixPicto } from './ChoixPicto';
 import EtatRunModele from './EtatRunModele';
-import { THEMES_CARTE, averseNuageGris, estPictoImage, estPictoNeige, pictoDepuisPrevision, type JeuPictos, type PictoMeteo, type ThemeCarte } from '@/lib/carte-meteo/pictos';
+import { THEMES_CARTE, themeDuJour, averseNuageGris, estPictoImage, estPictoNeige, pictoDepuisPrevision, type JeuPictos, type PictoMeteo, type ThemeCarte } from '@/lib/carte-meteo/pictos';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { CalqueAnnotations, PanneauAnnotations, type Annotation, type ReglagesAnnotation } from './Annotations';
 import { DEPARTEMENTS_MER_A_L_EST, ORDRE_STYLES_FOND, STYLES_FOND, estStyleFond, type StyleFond } from '@/lib/carte-meteo/styles-fond';
@@ -495,15 +495,17 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const [departement, setDepartement] = useState(reglages?.departement ?? '29');
   const [densite, setDensite] = useState<Densite>(reglages?.densite ?? 'moyen');
   const [donneesVilles, setDonneesVilles] = useState<DonneesVilles | null>(initialVilles);
-  // Emojis par défaut, quelle que soit la zone (France, région, département) et sur la page des 16 jours.
-  const jeuInitial: JeuPictos = reglages?.jeuPictos ?? 'alertes';
+  // Thème du jour : un thème différent chaque jour, avec ses pictos (pas sur les vignettes des 16 jours, sans menu pour l'enlever,
+  // ni sur la carte à l'habillage catalan). « Aucun » rend la carte habituelle.
+  const themeInitial: ThemeCarte | null = compact || habillage ? null : themeDuJour(aujourdhui);
+  const jeuInitial: JeuPictos = themeInitial ?? reglages?.jeuPictos ?? 'alertes';
   const [jeuPictos, setJeuPictos] = useState<JeuPictos>(jeuInitial);
   /** Taille des icônes (%), températures inchangées. */
   const [tailleIcones, setTailleIcones] = useState(reglages?.tailleIcones ?? 100);
   const jeuRef = useRef<JeuPictos>(jeuInitial);
   jeuRef.current = jeuPictos;
   const [periode, setPeriode] = useState<Periode>(reglages?.periode ?? 'apres-midi');
-  const [theme, setTheme] = useState<ThemeCarte | null>(null);
+  const [theme, setTheme] = useState<ThemeCarte | null>(themeInitial);
   /** Après-midi : afficher aussi le mini et le maxi de la journée (picto de l'après-midi), au lieu de la T° de l'après-midi. */
   const [miniMaxi, setMiniMaxi] = useState(reglages?.miniMaxi ?? false);
   const miniMaxiAM = miniMaxi && periode === 'apres-midi';
@@ -619,7 +621,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   // et rétablis à la prochaine ouverture. Pas les prévisions ni les retouches faites sur la carte (voir « Figer la carte »).
   const [memoriser, setMemoriser] = useState(false);
   const [erreurMemo, setErreurMemo] = useState<string | null>(null);
-  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees });
+  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, themeLe: aujourdhui, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees });
   useEffect(() => {
     if (compact) return;
     try {
@@ -632,7 +634,10 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('region' in e) setRegion(e.region as never);
       if ('departement' in e) setDepartement(e.departement as never);
       if ('densite' in e) setDensite(e.densite as never);
-      if ('jeuPictos' in e && e.jeuPictos !== jeuRef.current) changerJeuPictos(e.jeuPictos as JeuPictos);
+      // Thème et pictos gardés le jour même ; un autre jour, le thème du jour (et ses pictos) les remplace.
+      const themeGarde = e.themeLe === aujourdhui && 'theme' in e;
+      if (themeGarde) setTheme(e.theme as never);
+      if ('jeuPictos' in e && e.jeuPictos !== jeuRef.current && (themeGarde || !themeInitial)) changerJeuPictos(e.jeuPictos as JeuPictos);
       if ('tailleIcones' in e) setTailleIcones(e.tailleIcones as never);
       if ('tailleVent' in e) setTailleVent(e.tailleVent as never);
       if ('periode' in e) setPeriode(e.periode as never);
@@ -716,6 +721,8 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('densite' in e) setDensite(e.densite as never);
       if ('donneesVilles' in e) setDonneesVilles(e.donneesVilles as never);
       if ('jeuPictos' in e) setJeuPictos(e.jeuPictos as never);
+      // Carte figée : son thème à elle (les anciennes sauvegardes le déduisent de leurs pictos), pas le thème du jour.
+      setTheme('theme' in e ? (e.theme as never) : THEMES_CARTE.find((t) => t.id === e.jeuPictos)?.id ?? null);
       if ('tailleIcones' in e) setTailleIcones(e.tailleIcones as never);
       if ('periode' in e) setPeriode(e.periode as never);
       if ('miniMaxi' in e) setMiniMaxi(e.miniMaxi as never);
@@ -766,7 +773,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     if (!figee || compact) return;
     const minuteur = setTimeout(() => {
       try {
-        localStorage.setItem(cleCarteFigee(reglages), JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees: [...rafalesRetirees], pictosRetires: [...pictosRetires], dateISO, figeeLe }));
+        localStorage.setItem(cleCarteFigee(reglages), JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees: [...rafalesRetirees], pictosRetires: [...pictosRetires], dateISO, figeeLe }));
         setErreurFiger(null);
       } catch {
         setErreurFiger('Sauvegarde impossible dans ce navigateur (navigation privée ou stockage plein, logo importé trop lourd ?).');
@@ -774,7 +781,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     }, 400);
     return () => clearTimeout(minuteur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees, pictosRetires, dateISO, figee, compact, figeeLe]);
+  }, [modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees, pictosRetires, dateISO, figee, compact, figeeLe]);
   function basculerFiger() {
     if (figee) {
       setFigee(false);
