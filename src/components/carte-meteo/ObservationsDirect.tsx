@@ -3,19 +3,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { GROUPE_OBS, GROUPE_PLUIE_DIRECT, RUBRIQUES_OBS, THEMES_BILAN } from '@/lib/carte-meteo/cartes-info';
-import { depStation, normaliserNom, pointsDuBilan, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bilan';
-import type { ReponseComplements } from '@/app/api/carte-meteo/complements/route';
+import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
 import CarteInfo, { type PoliceValeurs, type PointInfo } from './CarteInfo';
 import { useBilans } from './useBilans';
 import ChoixZone, { useZone } from './ChoixZone';
+import ImportMeteoCiel, { useComplements } from './ImportMeteoCiel';
 
 /** Au-delà, les observations sont jugées périmées : alerte rouge. */
 const SEUIL_RETARD_MIN = 60;
 const THEMES_OBS = THEMES_BILAN.filter((t) => t.groupe === GROUPE_OBS);
 /** Pluie en direct : relevés, cumuls moyens du mois et de l'année, records de 24 h du mois et absolus, battus ? */
 const THEMES_PLUIE = THEMES_BILAN.filter((t) => t.groupe === GROUPE_PLUIE_DIRECT);
-/** Cartes dont les valeurs manquantes peuvent être complétées (rafales et pluie sur 24 h, température du moment). */
-const THEMES_COMPLETES = ['obs-raf24', 'obs-rr24', 'obs-t'];
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 /** Altitude maximale des stations du classement des températures (0 = toutes). */
 const ALTITUDES_TABLEAU = [500, 1000, 1500, 2000, 0];
@@ -60,56 +58,22 @@ export default function ObservationsDirect() {
   const zone = useZone('zone-observations-en-direct');
   const [themeId, setThemeId] = useState(THEMES_OBS.find((t) => t.id === 'obs-rr48')?.id ?? THEMES_OBS[0]?.id ?? '');
   const [pluieId, setPluieId] = useState(THEMES_PLUIE[0]?.id ?? '');
-  // Valeurs complémentaires importées sur demande (stations sans valeur dans les relevés Météo-France).
-  const [complements, setComplements] = useState<ReponseComplements | null>(null);
-  const [import_, setImport] = useState<{ etat: 'attente' | 'ok' | 'erreur'; n?: number }>({ etat: 'ok' });
-  const importer = async () => {
-    setImport({ etat: 'attente' });
-    try {
-      const r = await fetch('/api/carte-meteo/complements/');
-      if (!r.ok) throw new Error('indisponible');
-      setComplements((await r.json()) as ReponseComplements);
-      setImport({ etat: 'ok' });
-    } catch {
-      setImport({ etat: 'erreur' });
-    }
-  };
+  // Valeurs complémentaires Météo-Ciel (stations sans valeur dans les relevés Météo-France), importées une fois les relevés chargés.
+  const { complements, etat: etatImport, importer } = useComplements(bilans);
 
-  // Import automatique une fois les relevés chargés (le bouton reste pour relancer l'import).
-  useEffect(() => {
-    if (bilans && !complements) importer();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bilans]);
-
-  /** Points de chaque carte ; les températures sont contrôlées par les stations voisines (pas la pluie ni les rafales). */
+  /** Points de chaque carte, complétés par Météo-Ciel ; les températures sont contrôlées par les stations voisines. */
   const pointsEtAjouts = useMemo(() => {
     const resultat: Record<string, PointInfo[]> = {};
     const nbAjoutes: Record<string, number> = {};
-    if (!bilans) return { resultat, nbAjoutes };
+    let misesAJour = 0;
+    if (!bilans) return { resultat, nbAjoutes, misesAJour };
     for (const t of [...THEMES_OBS, ...THEMES_PLUIE]) {
-      const liste = pointsDuBilan(bilans, t.id);
-      const ajoutes: PointInfo[] = [];
-      if (complements && THEMES_COMPLETES.includes(t.id)) {
-        const presents = new Set(liste.map((p) => p.code));
-        const table = t.id === 'obs-raf24' ? complements.rafales24 : t.id === 'obs-rr24' ? complements.pluies24 : null;
-        if (table) {
-          for (const [code, nom, dep, lat, lon, alt] of bilans.stations) {
-            if (presents.has(code)) continue;
-            const valeur = table[`${normaliserNom(nom)}|${depStation(dep, lat)}`];
-            if (valeur != null) ajoutes.push({ code, nom, dep: depStation(dep, lat), lat, lon, alt, valeur });
-          }
-          if (t.id === 'obs-raf24') for (const s of complements.rafales24Ajouts ?? []) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.valeur });
-        } else {
-          for (const s of complements.temperatures) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.valeur });
-        }
-      }
-      // Rafales : le classement Météo-Ciel (rafales sur 24 h) remplace la valeur du relevé quand il en a une pour la même station.
-      const corrigees = complements && t.id === 'obs-raf24' ? liste.map((p) => ({ ...p, valeur: complements.rafales24[`${normaliserNom(p.nom)}|${p.dep}`] ?? p.valeur })) : liste;
-      const toutes = [...corrigees, ...ajoutes];
-      resultat[t.id] = t.obs?.controle ? sansValeursAberrantes(toutes) : toutes;
-      nbAjoutes[t.id] = ajoutes.filter((a) => resultat[t.id].includes(a)).length;
+      const c = pointsCompletes(bilans, t, complements);
+      resultat[t.id] = c.points;
+      nbAjoutes[t.id] = c.ajoutees;
+      misesAJour += c.misesAJour;
     }
-    return { resultat, nbAjoutes };
+    return { resultat, nbAjoutes, misesAJour };
   }, [bilans, complements]);
   const points = pointsEtAjouts.resultat;
 
@@ -210,17 +174,13 @@ export default function ObservationsDirect() {
           </select>
         </label>
         {bilans && (
-          <div className="text-sm">
-            <button type="button" onClick={importer} disabled={import_.etat === 'attente'} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold disabled:opacity-60" title="Ajoute les rafales sur 24 h manquantes, met à jour les rafales d'après le classement Météo-Ciel, et ajoute les températures de Perpignan - El Vernet et Cabestany">
-              {import_.etat === 'attente' ? 'Import en cours…' : 'Importer les valeurs manquantes'}
-            </button>
-            {complements && import_.etat === 'ok' && (
-              <span className="ml-2 text-muted">
-                {Object.values(pointsEtAjouts.nbAjoutes).reduce((a, b) => a + b, 0)} valeur(s) ajoutée(s) (rafales sur 24 h et températures) ; rafales sur 24 h mises à jour d&apos;après le classement Météo-Ciel.
-              </span>
-            )}
-            {import_.etat === 'erreur' && <span className="ml-2 text-danger">Import momentanément indisponible.</span>}
-          </div>
+          <ImportMeteoCiel
+            complements={complements}
+            etat={etatImport}
+            importer={importer}
+            ajoutees={Object.values(pointsEtAjouts.nbAjoutes).reduce((a, b) => a + b, 0)}
+            misesAJour={pointsEtAjouts.misesAJour}
+          />
         )}
         {bilans?.majA && (
           <>

@@ -4,11 +4,12 @@ import { useMemo, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { palierDe, texteInfo } from '@/lib/carte-meteo/cartes-info';
 import { COLONNES, RUBRIQUES, RUBRIQUE_RECORDS, uniteEntete, type Ligne, type Rubrique } from '@/lib/carte-meteo/colonnes-releves';
-import { pointsDuBilan, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bilan';
+import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
 import { REGIONS_FR, REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
 import { normaliser } from './CarteMeteo';
 import { useBilans } from './useBilans';
 import PlancheTableauJpg from './PlancheTableauJpg';
+import ImportMeteoCiel, { useComplements } from './ImportMeteoCiel';
 
 const PAR_PAGE = 100;
 const COULEURS_BOUTONS: Record<Rubrique, string> = {
@@ -32,6 +33,8 @@ const cellule = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
  */
 export default function TableauReleves() {
   const { bilans, erreur, reessayer } = useBilans();
+  // Valeurs manquantes complétées d'après Météo-Ciel (comme sur les cartes des observations en direct), importées d'elles-mêmes.
+  const { complements, etat: etatImport, importer } = useComplements(bilans);
   const [recherche, setRecherche] = useState('');
   const [departement, setDepartement] = useState('');
   const [region, setRegion] = useState('');
@@ -40,21 +43,28 @@ export default function TableauReleves() {
   const [affichees, setAffichees] = useState(PAR_PAGE);
   const [couleurs, setCouleurs] = useState(true);
 
-  /** Lignes : une par station, avec ses valeurs ; les températures aberrantes (écart aux stations voisines) sont écartées. */
-  const lignes = useMemo(() => {
+  /**
+   * Lignes : une par station, avec ses valeurs ; les températures aberrantes (écart aux stations voisines) sont écartées. Valeurs
+   * manquantes complétées par Météo-Ciel (rafales et pluie sur 24 h, stations sans relevé), rafales sur 24 h mises à jour.
+   */
+  const { lignes, ajoutees, misesAJour } = useMemo(() => {
     const parStation = new Map<string, Ligne>();
-    if (!bilans) return [] as Ligne[];
+    let ajoutees = 0;
+    let misesAJour = 0;
+    if (!bilans) return { lignes: [] as Ligne[], ajoutees, misesAJour };
     for (const { theme } of COLONNES) {
-      const brut = pointsDuBilan(bilans, theme.id);
-      const points = theme.obs?.controle ? sansValeursAberrantes(brut) : brut;
-      for (const p of points) {
+      const c = pointsCompletes(bilans, theme, complements);
+      ajoutees += c.ajoutees;
+      misesAJour += c.misesAJour;
+      for (const p of c.points) {
         const ligne = parStation.get(p.code) ?? { code: p.code, nom: p.nom, dep: p.dep, alt: p.alt ?? null, valeurs: {} };
         ligne.valeurs[theme.id] = p.valeur;
         parStation.set(p.code, ligne);
       }
     }
-    return [...parStation.values()];
-  }, [bilans]);
+    return { lignes: [...parStation.values()], ajoutees, misesAJour };
+  }, [bilans, complements]);
+  const avecMeteoCiel = ajoutees + misesAJour > 0;
 
   const departements = useMemo(() => [...new Set(lignes.map((l) => l.dep))].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })), [lignes]);
   const colonnes = COLONNES.filter((c) => rubriques.has(c.rubrique));
@@ -126,7 +136,13 @@ export default function TableauReleves() {
       )}
       {!bilans && !erreur && <p className="mt-4 text-sm text-muted">Chargement des relevés…</p>}
 
-      {bilans && <PlancheTableauJpg lignes={lignes} departements={departements} bilans={bilans} />}
+      {bilans && (
+        <div className="mt-4 rounded-xl border border-border bg-surface p-4">
+          <ImportMeteoCiel complements={complements} etat={etatImport} importer={importer} ajoutees={ajoutees} misesAJour={misesAJour} />
+        </div>
+      )}
+
+      {bilans && <PlancheTableauJpg lignes={lignes} departements={departements} bilans={bilans} complements={complements} avecMeteoCiel={avecMeteoCiel} />}
 
       {bilans && (
         <section id="tableau-complet" className="mt-12 scroll-mt-4">
@@ -213,7 +229,7 @@ export default function TableauReleves() {
               {bilans.majA && (
                 <>
                   {' '}
-                  · relevés Météo-France, mise à jour {new Date(bilans.majA).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}
+                  · relevés Météo-France{avecMeteoCiel ? ' (compléments Météo-Ciel)' : ''}, mise à jour {new Date(bilans.majA).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}
                 </>
               )}
               . Cliquez sur un titre de colonne pour trier. Chaque colonne a sa période (24 h, 12 h, dernière mesure…) : survolez le titre.

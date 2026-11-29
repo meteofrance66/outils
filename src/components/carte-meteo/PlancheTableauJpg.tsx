@@ -9,7 +9,8 @@ import { COLONNES, uniteEntete, type Ligne } from '@/lib/carte-meteo/colonnes-re
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { attendreInter, avecTypo, LARGEUR_CAPITALES_INTER, STYLES_TABLEAU, TYPOS_TABLEAU, type StyleTableau, type TypoTableau } from '@/lib/carte-meteo/styles-tableau';
-import { pointsDuBilan, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bilan';
+import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
+import type { ReponseComplements } from '@/app/api/carte-meteo/complements/route';
 import { normaliser } from './CarteMeteo';
 import CarteInfo from './CarteInfo';
 import TexteSurCarte from './TexteSurCarte';
@@ -49,13 +50,17 @@ interface Props {
   lignes: Ligne[];
   departements: string[];
   bilans: ReponseBilans;
+  /** Valeurs complémentaires Météo-Ciel importées (null : pas encore, ou indisponibles) : la carte les reprend comme le tableau. */
+  complements?: ReponseComplements | null;
+  /** Des valeurs viennent de Météo-Ciel : source citée au pied de l'image et dans le texte IA. */
+  avecMeteoCiel?: boolean;
 }
 
 /**
  * Tableau en JPG : le classement des stations sur une mesure (pluie, rafales, maxi, mini, pression…), avec les mesures voisines en colonnes,
  * dans l'un des quatorze styles (voir styles-tableau.ts), et exporté en image. Limité à une zone et à une altitude.
  */
-export default function PlancheTableauJpg({ lignes, departements, bilans }: Props) {
+export default function PlancheTableauJpg({ lignes, departements, bilans, complements = null, avecMeteoCiel = false }: Props) {
   const [modeleId, setModeleId] = useState<(typeof MODELES)[number]['id']>('pluie');
   const [mesures, setMesures] = useState<string[]>([...MODELES[0].mesures]);
   const [sens, setSens] = useState<'asc' | 'desc'>('desc');
@@ -139,7 +144,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans }: Prop
       titre: titre || classement.titre,
       periode: sousTitre,
       zone: nomZone,
-      source: 'Relevés des stations Météo-France',
+      source: avecMeteoCiel ? 'Relevés des stations Météo-France, valeurs manquantes complétées par Météo-Ciel' : 'Relevés des stations Météo-France',
       rubriques: [{ nom: classement.court, unite: classement.unite === '°' ? '°C' : classement.unite, sens: sens === 'asc' ? 'plus basses' : 'plus hautes', classement: lignesTriees.slice(0, 8).map((l) => ({ lieu: l.nom, departement: l.dep, valeur: l.valeurs[classement.id] as number })), stats: statsDe(valeurs) }],
     };
   };
@@ -148,9 +153,8 @@ export default function PlancheTableauJpg({ lignes, departements, bilans }: Prop
   const zoneCarte = departement ? `dep:${departement}` : zoneChoisie ? region : region ? `reg:${region}` : 'france';
   const pointsCarte = useMemo(() => {
     if (!classement) return [];
-    const brut = pointsDuBilan(bilans, classement.id, altitudeMax || Infinity);
-    return classement.obs?.controle ? sansValeursAberrantes(brut) : brut;
-  }, [bilans, classement, altitudeMax]);
+    return pointsCompletes(bilans, classement, complements, altitudeMax || Infinity).points;
+  }, [bilans, classement, altitudeMax, complements]);
 
   const nomZone = departement ? `${DEPARTEMENTS_FR[departement] ?? departement} (${departement})` : zoneChoisie?.nom ?? (region || 'France');
   const suffixeTitre = classement ? (sens === classement.ordre && classement.titreTop ? classement.titreTop.toUpperCase() : sens === 'asc' ? 'LES PLUS BAS' : 'LES PLUS ÉLEVÉS') : '';
@@ -475,7 +479,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans }: Prop
 
             {/* Pied */}
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: HAUTEUR_PIED, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${marge}px`, fontSize: 16, color: st.pied }}>
-              <span style={{ fontWeight: st.typo ? 500 : undefined }}>Relevés Météo-France{bilans.majA ? ` · ${new Date(bilans.majA).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}</span>
+              <span style={{ fontWeight: st.typo ? 500 : undefined }}>Relevés Météo-France{avecMeteoCiel ? ' + Météo-Ciel' : ''}{bilans.majA ? ` · ${new Date(bilans.majA).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}</span>
               <span style={{ fontFamily: st.policeTitre, fontSize: 22, color: st.piedMarque, letterSpacing: st.typo ? 0.2 : 0.5, fontWeight: st.typo?.site ?? (st.titreGras ? 700 : 400), textAlign: 'right' }}>www.alertes-meteo.com</span>
             </div>
           </div>
@@ -494,6 +498,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans }: Prop
             logoId={logoId}
             prefixeFichier={`carte-${classement.id}-${normaliser(nomZone).replace(/ /g, '-')}`}
             contexte="Observations des stations Météo-France"
+            mention={avecMeteoCiel ? 'Stations complémentaires : Météo-Ciel' : ''}
             echelleValeurs={1.5}
           />
         </div>

@@ -1,5 +1,6 @@
 import type { PointInfo } from '@/components/carte-meteo/CarteInfo';
-import type { ReponseBilans } from './cartes-info';
+import type { ReponseComplements } from '@/app/api/carte-meteo/complements/route';
+import type { ReponseBilans, ThemeBilan } from './cartes-info';
 import { CHEF_LIEU_PAR_DEPARTEMENT } from './chefs-lieux';
 
 /** Les stations de Corse sont rattachées au « 20 » : on les répartit entre la Corse-du-Sud et la Haute-Corse. */
@@ -39,6 +40,53 @@ export function pointsDuBilan(bilans: ReponseBilans, id: string, plafond = Infin
       return { code, nom, dep: depStation(dep, lat), lat, lon, alt, valeur };
     })
     .filter((p) => p.alt == null || p.alt <= plafond);
+}
+
+/** Mesures dont les valeurs manquantes peuvent être complétées par Météo-Ciel : rafales et pluie sur 24 h, température du moment. */
+export const THEMES_COMPLETES = ['obs-raf24', 'obs-rr24', 'obs-t'];
+
+/**
+ * Points d'une mesure en direct, complétés par les valeurs importées de Météo-Ciel (/api/carte-meteo/complements/) quand elles
+ * sont chargées : stations sans valeur dans les relevés Météo-France (rafales et pluie sur 24 h), stations sans relevé (Perpignan -
+ * El Vernet, Cabestany, Cerbère…), et rafales sur 24 h mises à jour d'après le classement Météo-Ciel. Les températures sont
+ * contrôlées par les stations voisines (pas la pluie ni les rafales). `plafond` : altitude maximale des stations (m).
+ * Retourne aussi le nombre de valeurs ajoutées (gardées après contrôle) et de rafales mises à jour.
+ */
+export function pointsCompletes(
+  bilans: ReponseBilans,
+  theme: ThemeBilan,
+  complements: ReponseComplements | null,
+  plafond = Infinity
+): { points: PointInfo[]; ajoutees: number; misesAJour: number } {
+  let liste = pointsDuBilan(bilans, theme.id, plafond);
+  const ajoutes: PointInfo[] = [];
+  let misesAJour = 0;
+  if (complements && THEMES_COMPLETES.includes(theme.id)) {
+    const presents = new Set(liste.map((p) => p.code));
+    const table = theme.id === 'obs-raf24' ? complements.rafales24 : theme.id === 'obs-rr24' ? complements.pluies24 : null;
+    if (table) {
+      for (const [code, nom, dep, lat, lon, alt] of bilans.stations) {
+        if (presents.has(code)) continue;
+        const valeur = table[`${normaliserNom(nom)}|${depStation(dep, lat)}`];
+        if (valeur != null) ajoutes.push({ code, nom, dep: depStation(dep, lat), lat, lon, alt, valeur });
+      }
+      if (theme.id === 'obs-raf24') for (const s of complements.rafales24Ajouts ?? []) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.valeur });
+    } else {
+      for (const s of complements.temperatures) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.valeur });
+    }
+    // Rafales : le classement Météo-Ciel (rafales sur 24 h) remplace la valeur du relevé quand il en a une pour la même station.
+    if (theme.id === 'obs-raf24') {
+      liste = liste.map((p) => {
+        const v = complements.rafales24[`${normaliserNom(p.nom)}|${p.dep}`];
+        if (v == null || v === p.valeur) return p;
+        misesAJour++;
+        return { ...p, valeur: v };
+      });
+    }
+  }
+  const toutes = [...liste, ...ajoutes.filter((p) => p.alt == null || p.alt <= plafond)];
+  const points = theme.obs?.controle ? sansValeursAberrantes(toutes) : toutes;
+  return { points, ajoutees: ajoutes.filter((a) => points.includes(a)).length, misesAJour };
 }
 
 /**
