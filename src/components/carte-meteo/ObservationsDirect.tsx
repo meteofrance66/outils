@@ -262,7 +262,6 @@ export default function ObservationsDirect() {
             prefixeFichier={`observations-en-direct-${zone.nomFichier}`}
             contexte="Observations des stations Météo-France"
             altitudeMaxTableau={theme.unite === '°' ? altTableau : undefined}
-            mention={pointsEtAjouts.nbAjoutes[theme.id] ? 'Stations complémentaires : Météo-Ciel' : ''}
             echelleTop={echelleTop || 1}
             sansTableau={echelleTop === 0}
             topRouge
