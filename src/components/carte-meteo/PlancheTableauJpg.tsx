@@ -52,15 +52,13 @@ interface Props {
   bilans: ReponseBilans;
   /** Valeurs complémentaires Météo-Ciel importées (null : pas encore, ou indisponibles) : la carte les reprend comme le tableau. */
   complements?: ReponseComplements | null;
-  /** Des valeurs viennent de Météo-Ciel : mention discrète sur la carte (comme sur les cartes des observations en direct). */
-  avecMeteoCiel?: boolean;
 }
 
 /**
  * Tableau en JPG : le classement des stations sur une mesure (pluie, rafales, maxi, mini, pression…), avec les mesures voisines en colonnes,
  * dans l'un des quatorze styles (voir styles-tableau.ts), et exporté en image. Limité à une zone et à une altitude.
  */
-export default function PlancheTableauJpg({ lignes, departements, bilans, complements = null, avecMeteoCiel = false }: Props) {
+export default function PlancheTableauJpg({ lignes, departements, bilans, complements = null }: Props) {
   const [modeleId, setModeleId] = useState<(typeof MODELES)[number]['id']>('pluie');
   const [mesures, setMesures] = useState<string[]>([...MODELES[0].mesures]);
   const [sens, setSens] = useState<'asc' | 'desc'>('desc');
@@ -498,7 +496,6 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
             logoId={logoId}
             prefixeFichier={`carte-${classement.id}-${normaliser(nomZone).replace(/ /g, '-')}`}
             contexte="Observations des stations Météo-France"
-            mention={avecMeteoCiel ? 'Stations complémentaires : Météo-Ciel' : ''}
             echelleValeurs={1.5}
           />
         </div>

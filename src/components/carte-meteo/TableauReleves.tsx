@@ -142,7 +142,7 @@ export default function TableauReleves() {
         </div>
       )}
 
-      {bilans && <PlancheTableauJpg lignes={lignes} departements={departements} bilans={bilans} complements={complements} avecMeteoCiel={avecMeteoCiel} />}
+      {bilans && <PlancheTableauJpg lignes={lignes} departements={departements} bilans={bilans} complements={complements} />}
 
       {bilans && (
         <section id="tableau-complet" className="mt-12 scroll-mt-4">
