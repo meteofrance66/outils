@@ -159,6 +159,12 @@ body {
 .cmap-theme-paques .cmap-date { color: #8a3d78; }
 .cmap-theme-paques .cmap-sous-titre { color: #3b8a66; }
 .cmap-theme-paques .cmap-pied { color: #4a3a6a; }
+/* Thèmes à motifs (themes-carte.ts) : couleurs passées en variables par CarteRendu. */
+.cmap-theme-motifs { background: var(--th-fond); }
+.cmap-theme-motifs .cmap-titre { background: var(--th-titre-fond); border: 2px solid var(--th-titre-bord); box-shadow: 0 0 12px color-mix(in srgb, var(--th-titre-bord) 55%, transparent); }
+.cmap-theme-motifs .cmap-date { color: var(--th-date); }
+.cmap-theme-motifs .cmap-sous-titre { color: var(--th-sous-titre); }
+.cmap-theme-motifs .cmap-pied { color: var(--th-pied); }
 
 .cmap-logo {
   position: absolute;

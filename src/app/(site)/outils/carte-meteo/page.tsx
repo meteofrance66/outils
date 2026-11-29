@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import CarteMeteo, { type DonneesCarte } from '@/components/carte-meteo/CarteMeteo';
+import { ChoixThemePage } from '@/components/carte-meteo/ChoixThemeCarte';
 import PlanchesJours from '@/components/carte-meteo/PlanchesJours';
 import PlancheChamps from '@/components/carte-meteo/PlancheChamps';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
@@ -98,12 +99,15 @@ export default async function PageCarteMeteo() {
 
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Carte météo France du jour</h1>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <h1 className="text-3xl font-extrabold">Carte météo France du jour</h1>
+        <ChoixThemePage />
+      </div>
       <p className="mt-2 text-muted sm:whitespace-nowrap">
         Températures de l&apos;après-midi et rafales de vent, par région ou département. Pictos et valeurs modifiables avant export en JPG.
       </p>
       <div className="mt-6">
-        <CarteMeteo aujourdhui={aujourdhui} initial={initial} reglages={{ jeuPictos: 'alertes-pro' }} />
+        <CarteMeteo aujourdhui={aujourdhui} initial={initial} reglages={{ jeuPictos: 'alertes-pro' }} themeEnHaut />
       </div>
 
       <h2 className="mt-12 text-2xl font-extrabold">France : demain après-midi, mini et maxi</h2>
@@ -112,7 +116,7 @@ export default async function PageCarteMeteo() {
         Pour une image avec une carte de France par jour, utilisez la planche juste dessous.
       </p>
       <div className="mt-6">
-        <CarteMeteo aujourdhui={aujourdhui} initial={initialDemain} reglages={{ jour: 1, miniMaxi: true, jeuPictos: 'alertes-pro', tailleIcones: 140 }} />
+        <CarteMeteo aujourdhui={aujourdhui} initial={initialDemain} reglages={{ jour: 1, miniMaxi: true, jeuPictos: 'alertes-pro', tailleIcones: 140 }} themeEnHaut />
       </div>
 
       <div className="mt-12">

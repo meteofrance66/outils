@@ -9,7 +9,7 @@ import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement'
 import { ordreRepartition } from '@/lib/carte-meteo/echantillonnage';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { cheminPictoImage, type ThemeCarte } from '@/lib/carte-meteo/pictos';
+import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import type { Couche } from '@/lib/carte-meteo/tuiles';
 import type { StyleFond } from '@/lib/carte-meteo/styles-fond';
 import { angleFleche } from '@/lib/carte-meteo/vent';
@@ -45,8 +45,8 @@ import {
 
 /** Réglages d'affichage communs aux cartes d'une page (fond, relief, fleuves, contours, thème) ; absents = réglages habituels. */
 export interface AffichageCarte {
-  /** Thème visuel (Halloween, Noël, Pâques) ; null = aucun. */
-  theme: ThemeCarte | null;
+  /** Thème visuel (themes-carte.ts : fêtes, saisons, régions…) ; null = aucun. */
+  theme: string | null;
   /** Fond de carte ; null = selon le zoom. */
   fond: Couche | null;
   /** Style de fond (couleurs, mer dessinée) à la place des tuiles ; null = aucun. */

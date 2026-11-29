@@ -12,8 +12,10 @@ import { saisieAcceptee } from '@/lib/carte-meteo/limites';
 import { DIRECTIONS_VENT, angleFleche, ressenti as calculerRessenti } from '@/lib/carte-meteo/vent';
 import { LOGOS_PRESETS, logoParDefaut } from '@/lib/carte-meteo/logos';
 import { ChoixPicto } from './ChoixPicto';
+import ChoixThemeCarte, { useThemePage } from './ChoixThemeCarte';
+import { themeCarte } from '@/lib/carte-meteo/themes-carte';
 import EtatRunModele from './EtatRunModele';
-import { THEMES_CARTE, themeDuJour, averseNuageGris, estPictoImage, estPictoNeige, pictoDepuisPrevision, type JeuPictos, type PictoMeteo, type ThemeCarte } from '@/lib/carte-meteo/pictos';
+import { THEMES_CARTE, averseNuageGris, estPictoImage, estPictoNeige, pictoDepuisPrevision, type JeuPictos, type PictoMeteo } from '@/lib/carte-meteo/pictos';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { CalqueAnnotations, PanneauAnnotations, type Annotation, type ReglagesAnnotation } from './Annotations';
 import { DEPARTEMENTS_MER_A_L_EST, ORDRE_STYLES_FOND, STYLES_FOND, estStyleFond, type StyleFond } from '@/lib/carte-meteo/styles-fond';
@@ -476,6 +478,8 @@ interface Props {
   compact?: boolean;
   /** Habillage léger aux couleurs catalanes (page Pyrénées-Orientales). */
   habillage?: 'catalan' | null;
+  /** Thème réglé par le menu du haut de la page (ChoixThemePage, à côté du titre), pour toutes les cartes : pas de menu dans la carte. */
+  themeEnHaut?: boolean;
 }
 
 /** Une sauvegarde par carte de la page (chacune a ses réglages de départ). */
@@ -483,7 +487,7 @@ const cleCarteFigee = (reglages: unknown) => `carte-meteo-figee-v1:${JSON.string
 /** Paramètres mémorisés : un jeu par carte de la page, comme la carte figée. */
 const cleParametres = (reglages: unknown) => `carte-meteo-parametres-v1:${JSON.stringify(reglages ?? {})}`;
 
-export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, reglages, compact = false, habillage = null }: Props) {
+export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, reglages, compact = false, habillage = null, themeEnHaut = false }: Props) {
   const idCarte = useId();
   const nom = (base: string) => `${base}-${idCarte}`;
   const [modele, setModele] = useState<ModeleMeteo>(initial?.modele ?? initialVilles?.modele ?? 'arome');
@@ -495,17 +499,16 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const [departement, setDepartement] = useState(reglages?.departement ?? '29');
   const [densite, setDensite] = useState<Densite>(reglages?.densite ?? 'moyen');
   const [donneesVilles, setDonneesVilles] = useState<DonneesVilles | null>(initialVilles);
-  // Thème du jour : un thème différent chaque jour, avec ses pictos (pas sur les vignettes des 16 jours, sans menu pour l'enlever,
-  // ni sur la carte à l'habillage catalan). « Aucun » rend la carte habituelle.
-  const themeInitial: ThemeCarte | null = compact || habillage ? null : themeDuJour(aujourdhui);
-  const jeuInitial: JeuPictos = themeInitial ?? reglages?.jeuPictos ?? 'alertes';
+  // Emojis par défaut, quelle que soit la zone (France, région, département) et sur la page des 16 jours.
+  const jeuInitial: JeuPictos = reglages?.jeuPictos ?? 'alertes';
   const [jeuPictos, setJeuPictos] = useState<JeuPictos>(jeuInitial);
   /** Taille des icônes (%), températures inchangées. */
   const [tailleIcones, setTailleIcones] = useState(reglages?.tailleIcones ?? 100);
   const jeuRef = useRef<JeuPictos>(jeuInitial);
   jeuRef.current = jeuPictos;
   const [periode, setPeriode] = useState<Periode>(reglages?.periode ?? 'apres-midi');
-  const [theme, setTheme] = useState<ThemeCarte | null>(themeInitial);
+  /** Thème de la carte (themes-carte.ts), choisi dans le menu ; aucun par défaut. */
+  const [theme, setTheme] = useState<string | null>(null);
   /** Après-midi : afficher aussi le mini et le maxi de la journée (picto de l'après-midi), au lieu de la T° de l'après-midi. */
   const [miniMaxi, setMiniMaxi] = useState(reglages?.miniMaxi ?? false);
   const miniMaxiAM = miniMaxi && periode === 'apres-midi';
@@ -621,7 +624,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   // et rétablis à la prochaine ouverture. Pas les prévisions ni les retouches faites sur la carte (voir « Figer la carte »).
   const [memoriser, setMemoriser] = useState(false);
   const [erreurMemo, setErreurMemo] = useState<string | null>(null);
-  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, themeLe: aujourdhui, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees });
+  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees });
   useEffect(() => {
     if (compact) return;
     try {
@@ -634,10 +637,10 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('region' in e) setRegion(e.region as never);
       if ('departement' in e) setDepartement(e.departement as never);
       if ('densite' in e) setDensite(e.densite as never);
-      // Thème et pictos gardés le jour même ; un autre jour, le thème du jour (et ses pictos) les remplace.
-      const themeGarde = e.themeLe === aujourdhui && 'theme' in e;
-      if (themeGarde) setTheme(e.theme as never);
-      if ('jeuPictos' in e && e.jeuPictos !== jeuRef.current && (themeGarde || !themeInitial)) changerJeuPictos(e.jeuPictos as JeuPictos);
+      // Thème gardé, sauf quand le menu du haut de la page règle toutes les cartes (ni le thème ni ses pictos dessinés).
+      if ('theme' in e && !themeEnHaut) setTheme(e.theme as never);
+      const pictosDeTheme = THEMES_CARTE.some((t) => t.id === e.jeuPictos);
+      if ('jeuPictos' in e && e.jeuPictos !== jeuRef.current && !(themeEnHaut && pictosDeTheme)) changerJeuPictos(e.jeuPictos as JeuPictos);
       if ('tailleIcones' in e) setTailleIcones(e.tailleIcones as never);
       if ('tailleVent' in e) setTailleVent(e.tailleVent as never);
       if ('periode' in e) setPeriode(e.periode as never);
@@ -1651,6 +1654,26 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     setAjouts((liste) => liste.map((a) => (pictosSelectionnes.has(`ajout:${a.id}`) ? { ...a, picto: picto as PictoMeteo } : a)));
   }
 
+  /**
+   * Change le thème de la carte. Halloween, Noël et Pâques apportent leurs pictos (citrouille, bonhomme de neige, poussin…) ;
+   * en les quittant, retour aux icônes de départ. Les autres thèmes gardent les pictos choisis.
+   */
+  function appliquerTheme(valeur: string | null) {
+    setTheme(valeur);
+    const pictos = themeCarte(valeur)?.pictos;
+    if (pictos) changerJeuPictos(pictos);
+    else if (THEMES_CARTE.some((t) => t.id === jeuRef.current)) changerJeuPictos(reglages?.jeuPictos ?? 'alertes');
+  }
+  // Menu du haut de la page : chaque choix s'applique à cette carte (pas au chargement, pour garder une carte figée).
+  const themePage = useThemePage();
+  const themePageVu = useRef<string | null>(null);
+  useEffect(() => {
+    if (!themeEnHaut || themePage === themePageVu.current) return;
+    themePageVu.current = themePage;
+    appliquerTheme(themePage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themePage, themeEnHaut]);
+
   /** Applique un jeu de pictos à toute la carte, d'après la prévision (les modifications faites picto par picto sont remplacées). */
   function changerJeuPictos(jeu: JeuPictos) {
     setJeuPictos(jeu);
@@ -1912,29 +1935,14 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
             </p>
           )}
         </div>
-        <div>
-          <p className={titreGroupe}>Thème</p>
-          <fieldset className="mt-2">
-            <legend className="sr-only">Thème de la carte</legend>
-            {([[null, 'Aucun (carte habituelle)'], ...THEMES_CARTE.map((t) => [t.id, t.libelle] as const)] as const).map(([valeur, libelle]) => (
-              <label key={libelle} className="mt-1 block text-sm">
-                <input
-                  type="radio"
-                  name={nom('theme')}
-                  checked={theme === valeur}
-                  onChange={() => {
-                    setTheme(valeur);
-                    // Un thème apporte ses pictos (citrouille, bonhomme de neige, poussin…) ; en le quittant, retour aux icônes Alertes Météo.
-                    if (valeur) changerJeuPictos(valeur);
-                    else if (THEMES_CARTE.some((t) => t.id === jeuPictos)) changerJeuPictos(reglages?.jeuPictos ?? 'alertes');
-                  }}
-                  className="mr-2"
-                />
-                {libelle}
-              </label>
-            ))}
-          </fieldset>
-        </div>
+        {!themeEnHaut && (
+          <div>
+            <label htmlFor={nom('theme')} className={`${titreGroupe} block`}>
+              Thème
+            </label>
+            <ChoixThemeCarte id={nom('theme')} valeur={theme} onChange={appliquerTheme} className={champSelect} />
+          </div>
+        )}
         <div>
           <p className={titreGroupe}>Pictos</p>
           <fieldset className="mt-2">

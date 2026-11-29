@@ -1,6 +1,6 @@
 'use client';
 
-import type { ThemeCarte } from '@/lib/carte-meteo/pictos';
+import { estThemeDessine, themeCarte } from '@/lib/carte-meteo/themes-carte';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
 import type { Vue } from '@/lib/carte-meteo/projection-france';
 import { MATRICE_RELIEF, TAILLE_TUILE_VIDE, coucheParDefaut, tuileParente, tuilesVisibles, type Couche, type Tuile } from '@/lib/carte-meteo/tuiles';
@@ -261,8 +261,8 @@ interface Props {
   carteLocale?: boolean;
   /** Style de la carte de référence (France « Moyen ») : température « 15° » au-dessus du picto (voir `.cmap-capture`). */
   styleCapture?: boolean;
-  /** Thème visuel de la carte (fond, couleurs, décors) ; aucun par défaut. */
-  theme?: ThemeCarte | null;
+  /** Thème visuel de la carte (fond, couleurs, décors ; voir themes-carte.ts) ; aucun par défaut. */
+  theme?: string | null;
   /** Habillage léger aux couleurs catalanes (bandes de la senyera, cartouche crème) : carte des Pyrénées-Orientales. */
   habillage?: 'catalan' | null;
   /** Style de fond (couleurs, dégradés, mer dessinée) à la place des tuiles du fond de carte. */
@@ -361,8 +361,9 @@ const STYLE_THEME = {
   noel: { selection: '#1f6b4a', contour: '#f2c94c', hors: '#0a1a33', horsContour: '#7fa6d6' },
   paques: { selection: '#4fae86', contour: '#ffffff', hors: '#8fb7c9', horsContour: '#ffffff' },
 } as const;
-const traitsTheme = (t: ThemeCarte) => {
-  const c = STYLE_THEME[t];
+const traitsTheme = (t: string) => {
+  const p = themeCarte(t)?.palette;
+  const c = estThemeDessine(t) ? STYLE_THEME[t] : p ? { selection: p.terre, contour: p.contour, hors: p.hors, horsContour: p.horsContour } : STYLE_THEME.paques;
   const selection = { ...TRAIT_SELECTION, fill: c.selection, fillOpacity: 0.95, stroke: c.contour, strokeOpacity: 0.75 };
   return {
     selection,
@@ -373,12 +374,36 @@ const traitsTheme = (t: ThemeCarte) => {
   };
 };
 
+/** Thèmes à motifs : emplacements des grands motifs (fractions de la carte, taille en px), dans les coins, loin de la France et du titre. */
+const PLACES_MOTIFS: [number, number, number][] = [
+  [-55, 52, 50], [-125, 34, 32], [-38, 118, 28], [-62, -46, 54], [-135, -30, 34], [-205, -22, 26], [38, 150, 32], [36, -112, 36],
+];
+const POLICE_EMOJI = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+
 /** Décors posés sur le fond (sous les pictos), propres à chaque thème. */
-function DecorTheme({ theme, largeur, hauteur }: { theme: ThemeCarte; largeur: number; hauteur: number }) {
+function DecorTheme({ theme, largeur, hauteur }: { theme: string; largeur: number; hauteur: number }) {
   const l = largeur;
   const h = hauteur;
   let contenu: ReactNode = null;
-  if (theme === 'halloween') {
+  const def = themeCarte(theme);
+  if (def && !def.pictos) {
+    // Motifs du thème : grands dans les coins, petits et pâles semés sur le fond (comme les flocons de Noël).
+    const semis = Array.from({ length: 30 }, (_, k) => ({ x: (k * 137 + 23) % l, y: (k * 89 + 31) % h, m: def.motifs[k % def.motifs.length] }));
+    contenu = (
+      <g fontFamily={POLICE_EMOJI} textAnchor="middle" dominantBaseline="central">
+        {semis.map((s, k) => (
+          <text key={`s${k}`} x={s.x} y={s.y} fontSize={15 + (k % 3) * 3} opacity={0.18}>
+            {s.m}
+          </text>
+        ))}
+        {PLACES_MOTIFS.map(([x, y, taille], k) => (
+          <text key={k} x={x < 0 ? l + x : x} y={y < 0 ? h + y : y} fontSize={taille}>
+            {def.motifs[k % def.motifs.length]}
+          </text>
+        ))}
+      </g>
+    );
+  } else if (theme === 'halloween') {
     const toile = (x: number, y: number, sx: number, sy: number) => (
       <g transform={`translate(${x} ${y}) scale(${sx} ${sy})`} fill="none" stroke="#f1e6ff" strokeOpacity={0.55} strokeWidth={1.4} strokeLinecap="round">
         <path d="M0 0 L170 0 M0 0 L0 150 M0 0 L120 120 M0 0 L160 55 M0 0 L55 160" />
@@ -419,7 +444,7 @@ function DecorTheme({ theme, largeur, hauteur }: { theme: ThemeCarte; largeur: n
         <path d={`M0 ${h - 26} Q${l * 0.25} ${h - 52} ${l * 0.5} ${h - 30} T${l} ${h - 34} V${h} H0z`} fill="#eaf3ff" fillOpacity={0.9} />
       </>
     );
-  } else {
+  } else if (theme === 'paques') {
     const oeuf = (x: number, y: number, s: number, c1: string, c2: string) => (
       <g transform={`translate(${x} ${y}) scale(${s})`}>
         <path d="M0 -19 C10 -19 15 -4 15 4 C15 14 8 20 0 20 C-8 20 -15 14 -15 4 C-15 -4 -10 -19 0 -19z" fill={c1} stroke="#6a5a8a" strokeWidth={2} />
@@ -489,7 +514,7 @@ export default function CarteRendu({
   carteLocale = false,
   styleCapture = false,
   pictosEmoji = false,
-  theme = null,
+  theme: themeDemande = null,
   habillage = null,
   styleFond = null,
   couleurTerritoire = null,
@@ -540,6 +565,20 @@ export default function CarteRendu({
   onDeplacerRafaleAjoutee,
   onDeplacerRafale,
 }: Props) {
+  // Thème connu seulement (un thème disparu d'une sauvegarde rend la carte habituelle).
+  const defTheme = themeCarte(themeDemande);
+  const theme = defTheme?.id ?? null;
+  const styleTheme: CSSProperties | undefined =
+    defTheme && !defTheme.pictos
+      ? ({
+          '--th-fond': defTheme.palette.fond,
+          '--th-titre-fond': defTheme.palette.titreFond,
+          '--th-titre-bord': defTheme.palette.titreBord,
+          '--th-date': defTheme.palette.date,
+          '--th-sous-titre': defTheme.palette.sousTitre,
+          '--th-pied': defTheme.palette.pied,
+        } as CSSProperties)
+      : undefined;
   const [partout, setPartout] = useState(false);
   const nomMer = etiquetteMer && !styleFond && !theme;
   const terresEurope = useTerres(styleFond != null || nomMer);
@@ -629,8 +668,8 @@ export default function CarteRendu({
     <div className="cmap-cadre" style={{ height: hauteur * facteur, width: largeur * facteur, margin: '0 auto' }}>
       <div
         ref={carteRef}
-        className={`cmap-rendu ${onClicCarte ? 'cmap-mode-ajout' : ''} ${theme ? `cmap-theme cmap-theme-${theme}` : ''} ${habillage === 'catalan' && !styleFond ? 'cmap-catalan' : ''} ${miniMaxiFrance ? 'cmap-minimaxi-france' : ''}`}
-        style={{ width: largeur, height: hauteur, transform: `scale(${facteur})` }}
+        className={`cmap-rendu ${onClicCarte ? 'cmap-mode-ajout' : ''} ${theme ? `cmap-theme cmap-theme-${defTheme?.pictos ? theme : 'motifs'}` : ''} ${habillage === 'catalan' && !styleFond ? 'cmap-catalan' : ''} ${miniMaxiFrance ? 'cmap-minimaxi-france' : ''}`}
+        style={{ width: largeur, height: hauteur, transform: `scale(${facteur})`, ...styleTheme }}
         onClick={(e) => {
           if (!onClicCarte || (e.target as HTMLElement).closest('.cmap-marqueur, .cmap-palette, .cmap-vent-ajoute')) return;
           const cadre = e.currentTarget.getBoundingClientRect();

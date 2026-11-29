@@ -201,12 +201,6 @@ export const THEMES_CARTE: { id: ThemeCarte; prefixe: string; libelle: string; d
   { id: 'noel', prefixe: 'no', libelle: '🎄 Noël', dossier: 'pictos-noel' },
   { id: 'paques', prefixe: 'pa', libelle: '🐰 Pâques', dossier: 'pictos-paques' },
 ];
-/** Thème du jour : un thème différent chaque jour, à tour de rôle (Halloween, Noël, Pâques…), d'après la date `AAAA-MM-JJ`. */
-export function themeDuJour(dateISO: string): ThemeCarte {
-  const [a, m, j] = dateISO.slice(0, 10).split('-').map(Number);
-  const n = Math.floor(Date.UTC(a, m - 1, j) / 86400000);
-  return THEMES_CARTE[((n % THEMES_CARTE.length) + THEMES_CARTE.length) % THEMES_CARTE.length].id;
-}
 const PREFIXES_THEMES = THEMES_CARTE.map((t) => `${t.prefixe}:`);
 export const estPictoTheme = (picto: string) => PREFIXES_THEMES.some((p) => picto.startsWith(p));
 /** Situations météo illustrées dans chaque thème (même nom de fichier dans chaque dossier). */

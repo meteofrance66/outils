@@ -30,7 +30,7 @@ import {
 import { ARRONDIS_ZONES, ARRONDI_ZONES_DEFAUT } from '@/lib/carte-meteo/lissage-zones';
 import NiveauxRisque from './NiveauxRisque';
 import CarteInfo, { AffichageContexte, type AffichageCarte, type PoliceValeurs, type PointInfo, type RetouchesCarte } from './CarteInfo';
-import { THEMES_CARTE } from '@/lib/carte-meteo/pictos';
+import ChoixThemeCarte from './ChoixThemeCarte';
 import { LIBELLES_COUCHES, type Couche } from '@/lib/carte-meteo/tuiles';
 import { ORDRE_STYLES_FOND, STYLES_FOND, estStyleFond } from '@/lib/carte-meteo/styles-fond';
 import { depStation, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bilan';
@@ -1901,14 +1901,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
               )}
               <label className="text-sm font-medium">
                 <span className={legende}>🎨 Thème de la carte</span>
-                <select value={affichage.theme ?? ''} onChange={(e) => regler({ theme: (e.target.value || null) as AffichageCarte['theme'] })} className={`${selectBarre} w-full`}>
-                  <option value="">Aucun (carte habituelle)</option>
-                  {THEMES_CARTE.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.libelle}
-                    </option>
-                  ))}
-                </select>
+                <ChoixThemeCarte valeur={affichage.theme ?? null} onChange={(theme) => regler({ theme })} className={`${selectBarre} w-full`} />
               </label>
               <label className="text-sm font-medium">
                 <span className={legende}>🖼️ Style de fond</span>
