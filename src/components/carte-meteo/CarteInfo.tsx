@@ -217,6 +217,26 @@ const PAR_DEPARTEMENT = { france: 1, region: 4, departement: Infinity };
 
 const moyenne = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
+/** Cartes de toutes les stations dont les deux bouts du classement comptent : températures du moment (plus chaudes et plus froides), variations (hausses et baisses). */
+const deuxExtremites = (theme: ThemeInfo) => !!theme.signe || theme.id === 'obs-t' || theme.id === 't-direct';
+
+/**
+ * Cartes de toutes les stations : valeurs extrêmes, toujours affichées et placées les premières, de la plus extrême à la moins
+ * extrême — 15 en densité maximale, 5 au moins sur une carte allégée (le reste de la carte se répartit alors sur toute la zone).
+ * Quand les deux bouts du classement comptent, ils alternent : la plus chaude, la plus froide, la 2e plus chaude…
+ */
+function extremesToutes(theme: ThemeInfo, classement: PointInfo[], partValeurs: number): PointInfo[] {
+  const nombre = Math.max(NOMBRE_TOP, Math.round(NOMBRE_MARQUANTES_TOUTES * Math.min(1, partValeurs)));
+  const valables = classement.filter((p) => !p.neige && !palierDe(theme.paliers, p.valeur).neutre);
+  if (!deuxExtremites(theme)) return valables.slice(0, nombre);
+  const resultat: PointInfo[] = [];
+  for (let i = 0, j = valables.length - 1; resultat.length < nombre && i <= j; i++, j--) {
+    resultat.push(valables[i]);
+    if (resultat.length < nombre && j > i) resultat.push(valables[j]);
+  }
+  return resultat;
+}
+
 /** Zones et fourchettes, vue France : cadrage laissant la colonne de gauche au grand picto (thermomètre…) et le haut au titre. */
 const ZONE_FRANCE_ZONES = { gauche: 150, haut: 100, droite: LARGEUR_FRANCE - 12, bas: HAUTEUR_CARTE - 34 };
 /** Région en format carré : même colonne de gauche (classement, légende) que le 16:9, cadrage sur toute la hauteur. */
@@ -636,14 +656,27 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
       return n < parDepartementMax;
     });
     // Valeurs marquantes : jamais écartées et placées avant les autres. Les 5 du classement ; sur les cartes de toutes les stations
-    // (minimales, maximales, pluie, rafales…), les plus remarquables de la zone (les plus froides, les plus fortes…), sinon elles
+    // (minimales, maximales, pluie, rafales…), les valeurs extrêmes de la zone (les plus froides, les plus fortes…), sinon elles
     // se perdaient derrière les grandes villes et les stations bien réparties sur la carte.
-    const marquantes = theme.toutes ? triesClassement.filter((p) => !p.neige && !palierDe(theme.paliers, p.valeur).neutre).slice(0, NOMBRE_MARQUANTES_TOUTES) : top;
+    const marquantes = theme.toutes ? extremesToutes(theme, triesClassement, partValeurs) : top;
     for (const p of marquantes) if (!candidats.includes(p)) candidats.push(p);
     const ecran = candidats.map((p) => ({ p, ...versEcran(versMonde(p.lat, p.lon), vue) })).filter((e) => e.x > 0 && e.x < largeur && e.y > 0 && e.y < hauteurCarte);
-    // Puis répartis sur la zone : les N premiers sont toujours bien espacés.
-    const rang = new Map(ordreRepartition(ecran.map((e) => ({ code: e.p.code, x: e.x, y: e.y }))).map((code, i) => [code, i]));
     const codesTop = new Set(marquantes.map((p) => p.code));
+    // Toutes les stations : les 5 plus extrêmes sont garanties (et peuvent s'écarter davantage pour trouver une place) ; les
+    // suivantes passent avant toutes les autres et hors densité, mais restent près de leur station : si la place manque, c'est
+    // qu'une valeur plus extrême de la même zone est déjà affichée à côté (Haguenau à -5 ° partait à 130 km de la Moselle à -5,4 °).
+    const garanties = theme.toutes ? new Set(marquantes.slice(0, NOMBRE_TOP).map((p) => p.code)) : codesTop;
+    // Puis répartis sur la zone : les N premiers sont toujours bien espacés. Toutes les stations : les grandes villes comblent
+    // d'abord les vides laissés par les extrêmes, puis les autres stations ceux des grandes villes.
+    const auPlan = (e: { p: PointInfo; x: number; y: number }) => ({ code: e.p.code, x: e.x, y: e.y });
+    let ordreReparti: string[];
+    if (theme.toutes) {
+      const extremes = ecran.filter((e) => codesTop.has(e.p.code)).map(auPlan);
+      const villes = ecran.filter((e) => !codesTop.has(e.p.code) && grandesVilles.has(e.p.code)).map(auPlan);
+      const autres = ecran.filter((e) => !codesTop.has(e.p.code) && !grandesVilles.has(e.p.code)).map(auPlan);
+      ordreReparti = [...ordreRepartition(villes, extremes), ...ordreRepartition(autres, [...extremes, ...villes])];
+    } else ordreReparti = ordreRepartition(ecran.map(auPlan));
+    const rang = new Map(ordreReparti.map((code, i) => [code, i]));
     // Les marquantes d'abord, de la plus extrême à la moins extrême : en cas de voisines serrées (Moselle…), les plus froides gardent leur place.
     const rangMarquante = new Map(marquantes.map((p, i) => [p.code, i]));
     const triees = ecran.sort(
@@ -653,8 +686,10 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
         (rang.get(a.p.code) ?? 0) - (rang.get(b.p.code) ?? 0)
     );
     // Les prioritaires (marquantes, grandes villes) sont toutes gardées ; la coupe à `plafond * 2` ne porte que sur les autres.
-    const prioritaire = (e: { p: PointInfo }) => codesTop.has(e.p.code) || grandesVilles.has(e.p.code);
-    const elements = [...triees.filter(prioritaire), ...triees.filter((e) => !prioritaire(e)).slice(0, plafond * 2)]
+    // Toutes les stations : seules les valeurs garanties sont prioritaires. Les grandes villes passent après les extrêmes, mais comptent
+    // dans la densité et restent près de leur station (prioritaires, une centaine de pastilles s'écartaient jusqu'à 130 km).
+    const prioritaire = (e: { p: PointInfo }) => garanties.has(e.p.code) || (!theme.toutes && grandesVilles.has(e.p.code));
+    const elements = [...triees.filter(prioritaire), ...triees.filter((e) => !prioritaire(e)).slice(0, theme.toutes ? Infinity : plafond * 2)]
       .map((e) => {
         const texte = texteInfo(theme, e.p.valeur);
         const largeurBulle = (texte.length * 0.56 + (uniteDe(e.p) ? uniteDe(e.p).length * 0.42 + 0.25 : 0) + 0.95 + (avecFleche(e.p) ? 1.05 : 0)) * taille;
@@ -673,7 +708,7 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
           droite: demi,
           haut: hauteurBulle / 2 + (avecPicto ? TAILLE_PICTO * taille : 0) + air * 0.6,
           bas: hauteurBulle / 2 + (avecNoms ? 0.85 * echNoms * taille : 0) + air * 0.6,
-          priorite: codesTop.has(e.p.code) || grandesVilles.has(e.p.code) ? 0 : 1,
+          priorite: prioritaire(e) ? 0 : 1,
         };
       });
     const obstacles: Rect[] = [
@@ -697,13 +732,17 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
     const positions = placerSansChevauchement(elements, obstacles, { largeur, hauteur: hauteurCarte }, taille * (avecReperes ? 7 : theme.toutes ? 1.6 : 0.9), surTerre, avecReperes);
     const parCode = new Map(ecran.map((e) => [e.p.code, e.p]));
     const origine = new Map(ecran.map((e) => [e.p.code, { ox: e.x, oy: e.y }]));
-    let restantes = plafond;
-    return elements
-      .filter((e) => positions.has(e.code))
-      .filter((e) => e.priorite === 0 || restantes-- > 0)
+    const placees = elements.filter((e) => positions.has(e.code));
+    // Densité, toutes les stations : part de ce qui tient sur la carte (un nombre fixe de 500 ne coupait jamais rien), extrêmes
+    // compris. Les premières placées sont gardées (extrêmes, grandes villes, puis les autres dans leur ordre de répartition) : le
+    // placement se faisant dans cet ordre, chacune garde exactement la place qu'elle aurait seule avec celles d'avant.
+    const horsDensite = (e: { code: string; priorite: number }) => e.priorite === 0 || codesTop.has(e.code);
+    let restantes = theme.toutes ? Math.round(placees.length * Math.min(1, partValeurs)) - placees.filter(horsDensite).length : plafond;
+    return placees
+      .filter((e) => horsDensite(e) || restantes-- > 0)
       .map((e) => ({ p: parCode.get(e.code)!, ...positions.get(e.code)!, ...origine.get(e.code)! }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tries, top, triesClassement, vue, contoursDep.length, theme, niveau, largeur, taille, hauteurTop, hauteurLegende, logoUrl, hauteurLogo, enDepartement, enFrance, avecNoms, avecReperes, echNoms, cleTexte, largeurTitre, hauteurSeuils, plafond, parDepartementMax, pictos, enZones, valeursEnMer]);
+  }, [tries, top, triesClassement, vue, contoursDep.length, theme, niveau, largeur, taille, hauteurTop, hauteurLegende, logoUrl, hauteurLogo, enDepartement, enFrance, avecNoms, avecReperes, echNoms, cleTexte, largeurTitre, hauteurSeuils, plafond, parDepartementMax, pictos, enZones, valeursEnMer, partValeurs]);
 
   // Zones et fourchettes : une étiquette par zone (fourchette, avec un petit picto sur les grandes zones) et une par valeur
   // locale, posées au centre de leur zone puis écartées au besoin pour ne pas se chevaucher.
