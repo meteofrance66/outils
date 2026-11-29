@@ -52,7 +52,7 @@ interface Props {
   bilans: ReponseBilans;
   /** Valeurs complémentaires Météo-Ciel importées (null : pas encore, ou indisponibles) : la carte les reprend comme le tableau. */
   complements?: ReponseComplements | null;
-  /** Des valeurs viennent de Météo-Ciel : source citée au pied de l'image et dans le texte IA. */
+  /** Des valeurs viennent de Météo-Ciel : mention discrète sur la carte (comme sur les cartes des observations en direct). */
   avecMeteoCiel?: boolean;
 }
 
@@ -144,7 +144,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
       titre: titre || classement.titre,
       periode: sousTitre,
       zone: nomZone,
-      source: avecMeteoCiel ? 'Relevés des stations Météo-France, valeurs manquantes complétées par Météo-Ciel' : 'Relevés des stations Météo-France',
+      source: 'Relevés des stations Météo-France',
       rubriques: [{ nom: classement.court, unite: classement.unite === '°' ? '°C' : classement.unite, sens: sens === 'asc' ? 'plus basses' : 'plus hautes', classement: lignesTriees.slice(0, 8).map((l) => ({ lieu: l.nom, departement: l.dep, valeur: l.valeurs[classement.id] as number })), stats: statsDe(valeurs) }],
     };
   };
@@ -479,7 +479,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
 
             {/* Pied */}
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: HAUTEUR_PIED, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${marge}px`, fontSize: 16, color: st.pied }}>
-              <span style={{ fontWeight: st.typo ? 500 : undefined }}>Relevés Météo-France{avecMeteoCiel ? ' + Météo-Ciel' : ''}{bilans.majA ? ` · ${new Date(bilans.majA).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}</span>
+              <span style={{ fontWeight: st.typo ? 500 : undefined }}>Relevés Météo-France{bilans.majA ? ` · ${new Date(bilans.majA).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}</span>
               <span style={{ fontFamily: st.policeTitre, fontSize: 22, color: st.piedMarque, letterSpacing: st.typo ? 0.2 : 0.5, fontWeight: st.typo?.site ?? (st.titreGras ? 700 : 400), textAlign: 'right' }}>www.alertes-meteo.com</span>
             </div>
           </div>
