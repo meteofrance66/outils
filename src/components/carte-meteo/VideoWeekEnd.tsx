@@ -528,6 +528,8 @@ interface Contexte {
   legendes?: string[];
   /** Texte parlé (mots) : sous-titres automatiques mot à mot en bas de l'écran. */
   soustitres?: string[];
+  /** Sous-titres figés : groupes de mots en blanc, sans mot en jaune ni effet de grossissement. */
+  soustitresFiges?: boolean;
   /** Durée de la voix de synthèse (s) : les sous-titres se calent dessus (après 0,3 s de silence) ; sinon ils sont répartis sur toute la vidéo. */
   voixDuree?: number;
   /** Début de la voix (s) : après l'accroche et l'intro dans les vidéos de prévisions, sinon après un court silence. */
@@ -1552,7 +1554,7 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
   else if (c.genre === 'tendance' && c.tendance12) dessinerTendance12(ctx, t, c, c.tendance12);
   else dessinerPrevisions(ctx, t, c);
   if (c.legendes && c.legendes.length > 0) dessinerLegendes(ctx, t, dureeVideo(c), c.legendes);
-  if (c.soustitres && c.soustitres.length > 0) dessinerSousTitres(ctx, t, dureeVideo(c), c.soustitres, c.voixDuree, c.voixDebut);
+  if (c.soustitres && c.soustitres.length > 0) dessinerSousTitres(ctx, t, dureeVideo(c), c.soustitres, c.voixDuree, c.voixDebut, c.soustitresFiges);
 }
 
 /**
@@ -1585,7 +1587,7 @@ async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | nu
 }
 
 /** Sous-titres automatiques : le texte parlé défile mot à mot en bas de l'écran (groupes de 4 mots), le mot dit est en jaune, gros, avec contour noir. Mots répartis régulièrement sur la durée de la vidéo. */
-function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: number, mots: string[], voixDuree?: number, voixDebut = VOIX_SILENCE) {
+function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: number, mots: string[], voixDuree?: number, voixDebut = VOIX_SILENCE, fige = false) {
   const { width: W, height: H } = ctx.canvas;
   const u = unite(W, H);
   // Début de chaque mot : au prorata de sa longueur (plus une pause après la ponctuation) sur la durée de la voix, ou de la vidéo.
@@ -1628,7 +1630,7 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
   groupe.forEach((m, k) => {
     const texte = m.toUpperCase();
     const lm = ctx.measureText(texte).width;
-    const dit = debut + k === actuel;
+    const dit = !fige && debut + k === actuel;
     const pop = dit ? 1 + 0.06 * sortie((t - departs[debut + k]) / 0.12) : 1;
     ctx.save();
     ctx.translate(x + lm / 2, y);
@@ -1844,6 +1846,7 @@ export default function VideoWeekEnd({
   // Textes libres qui apparaissent en gros dans la vidéo : un par ligne, un mot entre *étoiles* est mis en rose.
   const [legendesTexte, setLegendesTexte] = useState('');
   const [soustitresTexte, setSoustitresTexte] = useState('');
+  const [soustitresFiges, setSoustitresFiges] = useState(false);
   // Voix de synthèse (Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
   const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('remy');
   const [voixVitesse, setVoixVitesse] = useState(1);
@@ -2270,7 +2273,7 @@ export default function VideoWeekEnd({
     }
   }
   /** Contexte des vidéos sans prévisions de villes (alerte, tendance) : aucune ville ni semaine. */
-  const base = { semaine: { jours: [], villes: {} } as Semaine, villes: [] as string[], textes: { intro: ['', ''], sous: '', bandeau: '', recap: '' } as Contexte['textes'], logo, departement: nomDepartement, codeDep: dep, abonne, legendes, soustitres, voixDuree, voixDebut };
+  const base = { semaine: { jours: [], villes: {} } as Semaine, villes: [] as string[], textes: { intro: ['', ''], sous: '', bandeau: '', recap: '' } as Contexte['textes'], logo, departement: nomDepartement, codeDep: dep, abonne, legendes, soustitres, soustitresFiges, voixDuree, voixDebut };
   const contexte: Contexte | null =
     genre === 'alerte'
       ? { ...base, genre, alerte: { entete: saisies.entete ?? autoAlerte.entete, titre: saisies.titre ?? autoAlerte.titre, periode: saisies.periode ?? autoAlerte.periode, detail: saisies.detail ?? '', types: pictosAlerte, carte: carteAlerte } }
@@ -2283,7 +2286,7 @@ export default function VideoWeekEnd({
           ? { ...base, genre, tendance12 }
           : null
         : semaine && villes.length >= 1
-          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, legendes, soustitres, voixDuree, voixDebut, apresMidiNuit }
+          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, legendes, soustitres, soustitresFiges, voixDuree, voixDebut, apresMidiNuit }
           : null;
   const total = contexte ? dureeVideo(contexte) : 0;
 
@@ -2994,6 +2997,10 @@ export default function VideoWeekEnd({
             placeholder={'Collez le texte que vous dites à voix haute : il défile mot à mot en bas de l\'écran, le mot dit en jaune, réparti sur toute la vidéo.'}
             className="min-h-[16rem] w-full resize-y rounded-lg border border-border bg-surface p-3 text-base leading-relaxed"
           />
+          <span className="mt-1 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={soustitresFiges} onChange={(e) => setSoustitresFiges(e.target.checked)} />
+            Figer le texte (mots en blanc, sans mot en jaune ni effet)
+          </span>
           {soustitres.length > 0 && total > 0 && !voixValide && (
             <span className="block text-xs text-muted">
               {soustitres.length} mots sur {Math.round(total)} s, soit {(soustitres.length / total).toFixed(1).replace('.', ',')} mot/s (une voix naturelle : 2 à 3 mots/s).
