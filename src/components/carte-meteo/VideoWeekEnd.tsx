@@ -904,6 +904,13 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
       }
       if (j.picto) dessinerPicto(ctx, j.picto, x, y0 + 4 * u, ps, t, k * 1.7);
       x += ps + 8 * u;
+      if (c.apresMidiNuit) {
+        // « Après-midi + nuit » : la carte ne donne que la température du jour (le maxi), en gros, centrée sur le picto.
+        const taille = (n === 1 ? 112 : 60) * u;
+        ctx.fillStyle = '#ff9d6b';
+        texteTenant(ctx, degre(j.maxi), x, y0 + 4 * u + ps / 2 + taille * 0.39, taille, POLICE, b.x + bw - 14 * u - x);
+        return;
+      }
       ctx.fillStyle = '#ff9d6b';
       ctx.font = `${(n === 1 ? 74 : 44) * u}px ${POLICE}`;
       ctx.fillText(degre(j.maxi), x, y0 + lh / 2 + (n === 1 ? 6 : 4) * u);
