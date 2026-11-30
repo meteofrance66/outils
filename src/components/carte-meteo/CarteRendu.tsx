@@ -6,6 +6,7 @@ import type { Vue } from '@/lib/carte-meteo/projection-france';
 import { MATRICE_RELIEF, TAILLE_TUILE_VIDE, coucheParDefaut, tuileParente, tuilesVisibles, type Couche, type Tuile } from '@/lib/carte-meteo/tuiles';
 import { PICTOS_DEFAUT_IMAGES, estPictoImage, cheminPictoImage, type PictoMeteo } from '@/lib/carte-meteo/pictos';
 import { ChoixPicto, FenetrePicto } from './ChoixPicto';
+import DecorThemeIllustration from './DecorThemeIllustration';
 import { BandesCoin, DecorMer, DecorStyle, FondStyleSvg, positionMer, useTerres } from './FondStyle';
 import { STYLES_FOND, type StyleFond } from '@/lib/carte-meteo/styles-fond';
 import { DIRECTIONS_VENT, angleFleche, couleurRafale } from '@/lib/carte-meteo/vent';
@@ -374,12 +375,6 @@ const traitsTheme = (t: string) => {
   };
 };
 
-/** Thèmes à motifs : emplacements des grands motifs (fractions de la carte, taille en px), dans les coins, loin de la France et du titre. */
-const PLACES_MOTIFS: [number, number, number][] = [
-  [-55, 52, 50], [-125, 34, 32], [-38, 118, 28], [-62, -46, 54], [-135, -30, 34], [-205, -22, 26], [38, 150, 32], [36, -112, 36],
-];
-const POLICE_EMOJI = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-
 /** Décors posés sur le fond (sous les pictos), propres à chaque thème. */
 function DecorTheme({ theme, largeur, hauteur }: { theme: string; largeur: number; hauteur: number }) {
   const l = largeur;
@@ -387,22 +382,7 @@ function DecorTheme({ theme, largeur, hauteur }: { theme: string; largeur: numbe
   let contenu: ReactNode = null;
   const def = themeCarte(theme);
   if (def && !def.pictos) {
-    // Motifs du thème : grands dans les coins, petits et pâles semés sur le fond (comme les flocons de Noël).
-    const semis = Array.from({ length: 30 }, (_, k) => ({ x: (k * 137 + 23) % l, y: (k * 89 + 31) % h, m: def.motifs[k % def.motifs.length] }));
-    contenu = (
-      <g fontFamily={POLICE_EMOJI} textAnchor="middle" dominantBaseline="central">
-        {semis.map((s, k) => (
-          <text key={`s${k}`} x={s.x} y={s.y} fontSize={15 + (k % 3) * 3} opacity={0.18}>
-            {s.m}
-          </text>
-        ))}
-        {PLACES_MOTIFS.map(([x, y, taille], k) => (
-          <text key={k} x={x < 0 ? l + x : x} y={y < 0 ? h + y : y} fontSize={taille}>
-            {def.motifs[k % def.motifs.length]}
-          </text>
-        ))}
-      </g>
-    );
+    contenu = <DecorThemeIllustration theme={def} largeur={l} hauteur={h} />;
   } else if (theme === 'halloween') {
     const toile = (x: number, y: number, sx: number, sy: number) => (
       <g transform={`translate(${x} ${y}) scale(${sx} ${sy})`} fill="none" stroke="#f1e6ff" strokeOpacity={0.55} strokeWidth={1.4} strokeLinecap="round">

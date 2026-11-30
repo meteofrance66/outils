@@ -47,9 +47,10 @@ export const useThemePage = () => useSyncExternalStore(abonner, () => themePage,
 export function ChoixThemePage() {
   const theme = useThemePage();
   return (
-    <label className="flex items-center gap-2 text-sm font-semibold">
+    <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
       <span>🎨 Thème</span>
-      <ChoixThemeCarte valeur={theme} onChange={choisirThemePage} className="rounded-lg border border-border bg-surface px-2 py-1.5 text-sm font-normal" />
+      <span className="text-xs font-normal text-muted">Exemple : Fête des pères</span>
+      <ChoixThemeCarte valeur={theme} onChange={choisirThemePage} className="max-w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-sm font-normal" />
     </label>
   );
 }
