@@ -742,7 +742,7 @@ function cheminAnneaux(ctx: CanvasRenderingContext2D, anneaux: Anneau[], X: (lon
  * Fond du début (accroche et intro) : carte météo bleue (mer claire, terres bleues cernées d'un trait sombre, départements),
  * zoom de la France entière vers le département choisi. `t` : secondes depuis le début ; `duree` : durée du zoom.
  */
-function fondCarte(ctx: CanvasRenderingContext2D, t: number, duree: number, codeDep: string, cadrage = 0): { X: (lon: number) => number; Y: (lat: number) => number } | null {
+function fondCarte(ctx: CanvasRenderingContext2D, t: number, duree: number, codeDep: string, cadrage = 0, decalageY = 0): { X: (lon: number) => number; Y: (lat: number) => number } | null {
   let projection: { X: (lon: number) => number; Y: (lat: number) => number } | null = null;
   const { width: W, height: H } = ctx.canvas;
   const u = unite(W, H);
@@ -767,7 +767,8 @@ function fondCarte(ctx: CanvasRenderingContext2D, t: number, duree: number, code
     const lonC = 2.5 + ((trouve ? lon0 + dLon / 2 : 2.5) - 2.5) * e;
     const latC = 46.6 + ((trouve ? lat0 + dLat / 2 : 46.6) - 46.6) * e;
     const X = (lon: number) => W / 2 + (lon - lonC) * k * s;
-    const Y = (lat: number) => H / 2 - (lat - latC) * s;
+    // `decalageY` : le département descend sous le centre (écran carte : place pour le titre et la date en haut).
+    const Y = (lat: number) => H / 2 + decalageY - (lat - latC) * s;
     projection = { X, Y };
     cheminAnneaux(ctx, geoFond.terres, X, Y);
     ctx.fillStyle = '#2c61bb';
@@ -818,7 +819,9 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
   const suite = unSeulJour && jour > 0;
   // Dans la vidéo, le zoom de l'intro se resserre sur le département, puis les villes arrivent une à une ; en image fixe, tout est affiché.
   // Deuxième carte du week-end : le cadrage est déjà celui de la première, les villes arrivent plus vite.
-  const proj = fondCarte(ctx, 99, 1, c.codeDep ?? '', local === undefined || suite ? 1 : sortie(local / 1));
+  const cadrage = local === undefined || suite ? 1 : sortie(local / 1);
+  // La carte descend un peu (en même temps que le zoom) : le titre et la date tiennent au-dessus.
+  const proj = fondCarte(ctx, 99, 1, c.codeDep ?? '', cadrage, 120 * u * cadrage);
   const apparition = (i: number) => (local === undefined ? 1 : suite ? sortie((local - 0.5 - i * 0.3) / 0.4) : sortie((local - 1 - i * 0.55) / 0.4));
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
@@ -826,18 +829,19 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
   // Titre en gros sur deux lignes : « QUEL TEMPS », puis « AUJOURD'HUI ? » (sur une seule ligne, il devait rapetisser).
   texteAjuste(ctx, textes.intro[0], W / 2, 215 * u, 130 * u, POLICE, W * 0.94);
   texteAjuste(ctx, textes.periode ?? textes.intro[1], W / 2, 345 * u, 130 * u, POLICE, W * 0.94);
-  // Date (avec l'année), écrite en bas de la carte : celle du jour de cette carte, sinon les dates de la vidéo.
+  // Date (avec l'année) au-dessus de la carte, en gros et en rouge cerné de blanc : celle du jour de cette carte, sinon les dates de la vidéo.
   const dateCarte = unSeulJour ? semaine.jours[jour] : semaine.jours.length === 1 ? semaine.jours[0] : null;
   const texteDate = dateCarte ? `${libelleJour(dateCarte)} ${dateCarte.slice(0, 4)}` : textes.sous;
+  texteHook(ctx, texteDate, W / 2, 465 * u, 92 * u, W * 0.92, ROUGE_CATALAN);
 
   const n = unSeulJour ? 1 : semaine.jours.length;
   const lh = (n === 1 ? 124 : 70) * u;
   const entete = (n === 1 ? 58 : 48) * u;
   const bw = (n === 1 ? 330 : 370) * u;
   const bh = entete + n * lh + 10 * u;
-  // Bulles des villes entre le titre (en haut) et la date (en bas, au-dessus du logo).
-  const haut = 375 * u;
-  const bas = H - 360 * u - bh;
+  // Bulles des villes sous la date (en haut) et au-dessus du logo.
+  const haut = 500 * u;
+  const bas = H - 230 * u - bh;
   const bornes = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   // Une bulle par ville, au-dessus de sa position ; les bulles qui se chevauchent sont écartées à la verticale.
   const bulles = villes.flatMap((nom) => {
@@ -934,8 +938,6 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
     ctx.restore();
   });
   ctx.textAlign = 'center';
-  // Date en bas de la carte, en gros et en rouge cerné de blanc (« LUNDI 30 NOVEMBRE 2026 »).
-  texteHook(ctx, texteDate, W / 2, H - 262 * u, 100 * u, W * 0.92, ROUGE_CATALAN);
   pied(ctx, logo);
 }
 
