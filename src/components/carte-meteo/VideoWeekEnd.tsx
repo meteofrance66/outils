@@ -690,14 +690,23 @@ function textesVideo(mode: Mode, jours: string[], ecart: number, special: Specia
   return { intro: ['QUEL TEMPS', lieu], sous: base.sous, bandeau: `${etiquette} · ${base.bandeau}`, recap: `${base.recap} · ${etiquette}`, periode: base.intro[1], accroche: lieu, ...(special === 'montagne' ? { icones: 'neige' } : {}) };
 }
 
+/** Dates du week-end avec l'année : « SAMEDI 5 · DIMANCHE 6 DÉCEMBRE 2026 » (mois répété s'il change, année aussi). */
+function datesWeekEnd(sam: string, dim: string): string {
+  const memeMois = sam.slice(0, 7) === dim.slice(0, 7);
+  const debut = memeMois ? libelleJour(sam).split(' ').slice(0, 2).join(' ') : `${libelleJour(sam)}${sam.slice(0, 4) === dim.slice(0, 4) ? '' : ` ${sam.slice(0, 4)}`}`;
+  return `${debut} · ${libelleJour(dim)} ${dim.slice(0, 4)}`;
+}
+
 function textesDeBase(mode: Mode, jours: string[], ecart: number): Contexte['textes'] {
   if (mode === 'weekend') {
     const [sam, dim] = jours;
-    return { intro: ['QUEL TEMPS', 'CE WEEK-END ?'], sous: `${libelleJour(sam)} · ${libelleJour(dim).split(' ')[0]} ${Number(dim.slice(8, 10))}`, bandeau: 'CE WEEK-END', recap: 'RÉCAP DU WEEK-END' };
+    return { intro: ['QUEL TEMPS', 'CE WEEK-END ?'], sous: datesWeekEnd(sam, dim), bandeau: 'CE WEEK-END', recap: 'RÉCAP DU WEEK-END' };
   }
   const nom = NOMS_JOURS[jourDeSemaine(jours[0])].toUpperCase();
-  if (ecart === 0) return { intro: ['QUEL TEMPS', "AUJOURD'HUI ?"], sous: libelleJour(jours[0]), bandeau: "AUJOURD'HUI", recap: "RÉCAP D'AUJOURD'HUI" };
-  return { intro: ['QUEL TEMPS', `CE ${nom} ?`], sous: libelleJour(jours[0]), bandeau: nom, recap: `RÉCAP DU ${nom}` };
+  // Date de l'intro avec l'année : « LUNDI 30 NOVEMBRE 2026 ».
+  const date = `${libelleJour(jours[0])} ${jours[0].slice(0, 4)}`;
+  if (ecart === 0) return { intro: ['QUEL TEMPS', "AUJOURD'HUI ?"], sous: date, bandeau: "AUJOURD'HUI", recap: "RÉCAP D'AUJOURD'HUI" };
+  return { intro: ['QUEL TEMPS', `CE ${nom} ?`], sous: date, bandeau: nom, recap: `RÉCAP DU ${nom}` };
 }
 
 /** Fond cartographique du début de la vidéo : terres d'Europe et départements, chargés une fois. */
@@ -814,20 +823,21 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
   texteAjuste(ctx, departement.toUpperCase(), W / 2, 92 * u, 60 * u, POLICE, W * 0.9, '#ffe27a');
-  texteAjuste(ctx, `${textes.intro[0]} ${textes.periode ?? textes.intro[1]}`, W / 2, 190 * u, 100 * u, POLICE, W * 0.94);
-  // Carte d'un seul jour : la date en gros, centrée, avec l'année (« LUNDI 30 NOVEMBRE 2026 »).
+  // Titre en gros sur deux lignes : « QUEL TEMPS », puis « AUJOURD'HUI ? » (sur une seule ligne, il devait rapetisser).
+  texteAjuste(ctx, textes.intro[0], W / 2, 215 * u, 130 * u, POLICE, W * 0.94);
+  texteAjuste(ctx, textes.periode ?? textes.intro[1], W / 2, 345 * u, 130 * u, POLICE, W * 0.94);
+  // Date (avec l'année), écrite en bas de la carte : celle du jour de cette carte, sinon les dates de la vidéo.
   const dateCarte = unSeulJour ? semaine.jours[jour] : semaine.jours.length === 1 ? semaine.jours[0] : null;
-  if (dateCarte) texteAjuste(ctx, `${libelleJour(dateCarte)} ${dateCarte.slice(0, 4)}`, W / 2, 272 * u, 70 * u, POLICE, W * 0.92, '#ffe27a');
-  else texteAjuste(ctx, textes.sous, W / 2, 250 * u, 42 * u, TEXTE, W * 0.92, '#dcecff');
+  const texteDate = dateCarte ? `${libelleJour(dateCarte)} ${dateCarte.slice(0, 4)}` : textes.sous;
 
   const n = unSeulJour ? 1 : semaine.jours.length;
   const lh = (n === 1 ? 124 : 70) * u;
   const entete = (n === 1 ? 58 : 48) * u;
   const bw = (n === 1 ? 330 : 370) * u;
   const bh = entete + n * lh + 10 * u;
-  // Sous la date (plus grande), les bulles des villes commencent un peu plus bas.
-  const haut = (dateCarte ? 295 : 275) * u;
-  const bas = H - 230 * u - bh;
+  // Bulles des villes entre le titre (en haut) et la date (en bas, au-dessus du logo).
+  const haut = 375 * u;
+  const bas = H - 360 * u - bh;
   const bornes = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   // Une bulle par ville, au-dessus de sa position ; les bulles qui se chevauchent sont écartées à la verticale.
   const bulles = villes.flatMap((nom) => {
@@ -924,6 +934,8 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
     ctx.restore();
   });
   ctx.textAlign = 'center';
+  // Date en bas de la carte, en gros et en rouge cerné de blanc (« LUNDI 30 NOVEMBRE 2026 »).
+  texteHook(ctx, texteDate, W / 2, H - 262 * u, 100 * u, W * 0.92, ROUGE_CATALAN);
   pied(ctx, logo);
 }
 
@@ -1657,11 +1669,12 @@ function dessinerPrevisions(ctx: CanvasRenderingContext2D, t: number, c: Context
     if (c.hook) {
       // « Quel temps chez nous ? » vient d'être dit par l'accroche : l'intro ne donne plus que la période (« CE WEEK-END »).
       texteAjuste(ctx, (textes.periode ?? textes.intro[1]).replace(/\s*\?$/, ''), W / 2, cy + 30 * u, 200 * u, POLICE, W * 0.9);
-      texteAjuste(ctx, textes.sous, W / 2, cy + 190 * u, 54 * u, TEXTE, W * 0.92);
+      // Date en gros, en rouge cerné de blanc (comme le nom des villes), avec l'année.
+      texteHook(ctx, textes.sous, W / 2, cy + 200 * u, 100 * u, W * 0.92, ROUGE_CATALAN);
     } else {
       texteAjuste(ctx, textes.intro[0], W / 2, cy - 20 * u, 190 * u, POLICE, W * 0.9);
       texteAjuste(ctx, textes.intro[1], W / 2, cy + 190 * u, 190 * u, POLICE, W * 0.9);
-      texteAjuste(ctx, textes.sous, W / 2, cy + 340 * u, 54 * u, TEXTE, W * 0.92);
+      texteHook(ctx, textes.sous, W / 2, cy + 340 * u, 100 * u, W * 0.92, ROUGE_CATALAN);
     }
     ctx.restore();
     pied(ctx, logo);
