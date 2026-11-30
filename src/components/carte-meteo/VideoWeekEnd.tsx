@@ -1856,6 +1856,8 @@ export default function VideoWeekEnd({
   // Musique de fond : fichier audio choisi par l'utilisateur, décodé dans le navigateur (rien n'est envoyé au serveur).
   const [musique, setMusique] = useState<{ buffer: AudioBuffer; url: string; nom: string } | null>(null);
   const [musiqueVolume, setMusiqueVolume] = useState(0.25);
+  /** Musique en cours de lecture dans l'aperçu : son volume suit le curseur en direct. */
+  const musiqueLueRef = useRef<HTMLAudioElement | null>(null);
   const [musiqueErreur, setMusiqueErreur] = useState<string | null>(null);
   // Vidéo d'alerte : niveau, types, jour, et textes saisis à la main (absents : textes automatiques).
   const [niveauAlerte, setNiveauAlerte] = useState<NiveauAlerte>('orange');
@@ -2322,6 +2324,7 @@ export default function VideoWeekEnd({
       musiqueLue.volume = Math.min(1, musiqueVolume * (voixValide ? 0.5 : 1));
       musiqueLue.currentTime = t % Math.max(1, musique.buffer.duration);
       void musiqueLue.play().catch(() => {});
+      musiqueLueRef.current = musiqueLue;
     }
     const boucle = () => {
       const s = (performance.now() - debut) / 1000;
@@ -2339,9 +2342,15 @@ export default function VideoWeekEnd({
       clearTimeout(minuteurVoix);
       voixLue?.pause();
       musiqueLue?.pause();
+      musiqueLueRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lecture, total]);
+
+  // Curseur du volume bougé pendant la lecture : la musique de l'aperçu change de volume aussitôt.
+  useEffect(() => {
+    if (musiqueLueRef.current) musiqueLueRef.current.volume = Math.min(1, musiqueVolume * (voixValide ? 0.5 : 1));
+  }, [musiqueVolume, voixValide]);
 
   const exporter = useCallback(async () => {
     if (!contexte) return;
@@ -2915,7 +2924,7 @@ export default function VideoWeekEnd({
               </span>
               <label className="flex items-center gap-2 text-xs">
                 Volume
-                <input type="range" min={0.05} max={0.6} step={0.05} value={musiqueVolume} onChange={(e) => setMusiqueVolume(Number(e.target.value))} className="flex-1" aria-label="Volume de la musique" />
+                <input type="range" min={0.05} max={1} step={0.05} value={musiqueVolume} onChange={(e) => setMusiqueVolume(Number(e.target.value))} className="flex-1" aria-label="Volume de la musique" />
                 {Math.round(musiqueVolume * 100)} %
               </label>
               <button type="button" onClick={() => { URL.revokeObjectURL(musique.url); setMusique(null); }} className="justify-self-start rounded-lg border border-border px-2 py-1 text-xs hover:border-primary">
