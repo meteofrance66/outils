@@ -1561,6 +1561,12 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
  * Piste son complète de la vidéo : voix de synthèse (après le petit silence du début) et musique de fond en boucle, volume réduit de moitié
  * sous la voix, avec fondu d'entrée et de sortie. Rendue hors ligne en 48 kHz stéréo.
  */
+/** Fondus de la musique (s) : montée au début, descente à la fin de la vidéo (export MP4 et aperçu). */
+const FONDU_DEBUT = 2;
+const FONDU_FIN = 3;
+/** Part du volume de la musique à l'instant `s` d'une vidéo de `duree` secondes (0 → 1 au début, 1 → 0 à la fin). */
+const fonduMusique = (s: number, duree: number) => Math.max(0, Math.min(1, s / Math.min(FONDU_DEBUT, duree / 4), (duree - s) / Math.min(FONDU_FIN, duree / 3)));
+
 async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | null, duree: number, volumeMusique: number, voixDebut = VOIX_SILENCE): Promise<AudioBuffer> {
   const SR = 48_000;
   const ctx = new OfflineAudioContext(2, Math.ceil(duree * SR), SR);
@@ -1571,8 +1577,8 @@ async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | nu
     const gain = ctx.createGain();
     const niveau = volumeMusique * (voix ? 0.5 : 1);
     gain.gain.setValueAtTime(0, 0);
-    gain.gain.linearRampToValueAtTime(niveau, Math.min(0.8, duree / 4));
-    gain.gain.setValueAtTime(niveau, Math.max(1, duree - 1.8));
+    gain.gain.linearRampToValueAtTime(niveau, Math.min(FONDU_DEBUT, duree / 4));
+    gain.gain.setValueAtTime(niveau, duree - Math.min(FONDU_FIN, duree / 3));
     gain.gain.linearRampToValueAtTime(0, duree);
     source.connect(gain).connect(ctx.destination);
     source.start(0);
@@ -1858,6 +1864,8 @@ export default function VideoWeekEnd({
   const [musiqueVolume, setMusiqueVolume] = useState(0.25);
   /** Musique en cours de lecture dans l'aperçu : son volume suit le curseur en direct. */
   const musiqueLueRef = useRef<HTMLAudioElement | null>(null);
+  /** Volume voulu de la musique (curseur, moitié sous la voix), lu à chaque image par l'aperçu. */
+  const volumeMusiqueRef = useRef(0.25);
   const [musiqueErreur, setMusiqueErreur] = useState<string | null>(null);
   // Vidéo d'alerte : niveau, types, jour, et textes saisis à la main (absents : textes automatiques).
   const [niveauAlerte, setNiveauAlerte] = useState<NiveauAlerte>('orange');
@@ -2321,7 +2329,7 @@ export default function VideoWeekEnd({
     if (musique) {
       musiqueLue = new Audio(musique.url);
       musiqueLue.loop = true;
-      musiqueLue.volume = Math.min(1, musiqueVolume * (voixValide ? 0.5 : 1));
+      musiqueLue.volume = Math.min(1, musiqueVolume * (voixValide ? 0.5 : 1)) * fonduMusique(t, total);
       musiqueLue.currentTime = t % Math.max(1, musique.buffer.duration);
       void musiqueLue.play().catch(() => {});
       musiqueLueRef.current = musiqueLue;
@@ -2334,6 +2342,8 @@ export default function VideoWeekEnd({
         return;
       }
       setT(s);
+      // Fondu de la musique au début et à la fin, comme dans le MP4.
+      if (musiqueLue) musiqueLue.volume = Math.min(1, volumeMusiqueRef.current) * fonduMusique(s, total);
       id = requestAnimationFrame(boucle);
     };
     id = requestAnimationFrame(boucle);
@@ -2349,7 +2359,7 @@ export default function VideoWeekEnd({
 
   // Curseur du volume bougé pendant la lecture : la musique de l'aperçu change de volume aussitôt.
   useEffect(() => {
-    if (musiqueLueRef.current) musiqueLueRef.current.volume = Math.min(1, musiqueVolume * (voixValide ? 0.5 : 1));
+    volumeMusiqueRef.current = musiqueVolume * (voixValide ? 0.5 : 1);
   }, [musiqueVolume, voixValide]);
 
   const exporter = useCallback(async () => {
