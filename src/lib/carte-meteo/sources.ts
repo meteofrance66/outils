@@ -874,6 +874,7 @@ const CHAMPS_MOYENNE = [
   'mini', 'maxi', 'tempMatin', 'tempApresMidi',
   'pluieMatin', 'pluieApresMidi', 'pluieJournee', 'nuagesMatin', 'nuagesApresMidi', 'nuagesJournee',
   'tempSoiree', 'tempNuit', 'pluieSoiree', 'pluieNuit', 'nuagesSoiree', 'nuagesNuit', 'pluieVideo', 'nuagesVideo',
+  'pluieApresMidiNuit',
 ] as const;
 /** Ciel voilé : retenu si la majorité des modèles le voient. */
 const CHAMPS_VOILE = ['voileMatin', 'voileApresMidi', 'voileJournee', 'voileSoiree', 'voileNuit', 'voileVideo'] as const;

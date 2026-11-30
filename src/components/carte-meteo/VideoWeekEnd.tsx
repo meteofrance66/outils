@@ -197,10 +197,13 @@ const TEXTE = "'Segoe UI', Arial, sans-serif";
 
 interface JourVille {
   maxi: number | null;
+  /** Minimale du jour (le matin) ; en « après-midi + nuit », celle de la nuit qui suit (22 h → 6 h). */
   mini: number | null;
   rafale: number | null;
   pluie: number | null;
   picto: string | null;
+  /** « Après-midi + nuit » : picto de la nuit (22 h → 6 h). */
+  pictoNuit?: string | null;
 }
 /** Une ou deux dates : le jour choisi (J, J+1…) ou le week-end (samedi et dimanche). */
 type Semaine = { jours: string[]; villes: Record<string, JourVille[]> };
@@ -304,12 +307,28 @@ const pluiePicto = (mm: number | null | undefined) => (mm != null && mm > 1 ? mm
 const libellePluie = (mm: number | null | undefined): string | null =>
   mm == null || mm < 0.1 ? null : mm < 1 ? '< 1 mm' : mm < 5 ? '< 5 mm' : `${(Math.round(mm * 10) / 10).toLocaleString('fr-FR')} mm`;
 
-function versJour(p: PointCarte | undefined, jeu: JeuAlertes = 'alertes'): JourVille {
-  if (!p) return { maxi: null, mini: null, rafale: null, pluie: null, picto: null };
+/**
+ * Valeurs d'une ville pour un jour. `apresMidiNuit` : sans le matin, l'après-midi (picto 14 h-18 h, maxi) puis la nuit (picto et
+ * minimale de 22 h à 6 h) ; pluie et rafales de 14 h au lendemain 6 h. Sinon la journée entière (minimale du matin, pluie du jour).
+ */
+function versJour(p: PointCarte | undefined, jeu: JeuAlertes = 'alertes', apresMidiNuit = false): JourVille {
+  if (!p) return { maxi: null, mini: null, rafale: null, pluie: null, picto: null, pictoNuit: null };
   // Picto : le temps de 14 h à 18 h (à défaut, celui de la journée), pluie seulement si plus de 1 mm.
   const creneau = p.nuagesVideo != null || p.codeVideo != null;
   const picto = pictoDepuisPrevision({ code: (creneau ? p.codeVideo : p.codeJournee) ?? null, nuages: (creneau ? p.nuagesVideo : p.nuagesJournee) ?? null, pluie: (creneau ? p.pluieVideo : p.pluieJournee) == null ? null : pluiePicto(creneau ? p.pluieVideo : p.pluieJournee), temperature: p.maxi ?? null, voile: creneau ? p.voileVideo : p.voileJournee }, 'alertes') as string;
-  return { maxi: arrondi(p.maxi), mini: arrondi(p.mini), rafale: arrondi5(p.rafaleJournee), pluie: p.pluieJournee == null ? 0 : Math.round(p.pluieJournee * 10) / 10, picto: cheminPictoImage(selonJeu(picto, jeu)) ?? null };
+  const dixieme = (mm: number | null | undefined) => (mm == null ? 0 : Math.round(mm * 10) / 10);
+  const jour = { maxi: arrondi(p.maxi), picto: cheminPictoImage(selonJeu(picto, jeu)) ?? null };
+  if (!apresMidiNuit) return { ...jour, mini: arrondi(p.mini), rafale: arrondi5(p.rafaleJournee), pluie: dixieme(p.pluieJournee), pictoNuit: null };
+  const nuitConnue = p.codeNuit != null || p.nuagesNuit != null;
+  const pictoNuit = nuitConnue ? (pictoDepuisPrevision({ code: p.codeNuit ?? null, nuages: p.nuagesNuit ?? null, pluie: p.pluieNuit == null ? null : pluiePicto(p.pluieNuit), temperature: p.tempNuit ?? null, voile: p.voileNuit, nuit: true }, 'alertes') as string) : null;
+  return {
+    ...jour,
+    mini: arrondi(p.tempNuit),
+    // Anciennes réponses (sans ces champs) : valeurs de la journée.
+    rafale: arrondi5(p.rafaleApresMidiNuit ?? p.rafaleJournee),
+    pluie: dixieme(p.pluieApresMidiNuit ?? p.pluieJournee),
+    pictoNuit: pictoNuit ? cheminPictoImage(selonJeu(pictoNuit, jeu)) ?? null : null,
+  };
 }
 
 const cacheImages = new Map<string, Promise<HTMLImageElement>>();
@@ -403,7 +422,15 @@ function pied(ctx: CanvasRenderingContext2D, logo: HTMLImageElement | null) {
 }
 
 /** Carte d'un jour : dessinée sur une base de 940 × 570, mise à l'échelle et centrée dans le rectangle donné. */
-function carteJour(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, titre: string, j: JourVille, apparition: number, t: number, decalage: number) {
+/** Texte dont la police diminue au besoin pour tenir dans `largeurMax` (aligné selon ctx.textAlign). */
+function texteTenant(ctx: CanvasRenderingContext2D, texte: string, x: number, y: number, taille: number, police: string, largeurMax: number) {
+  ctx.font = `${taille}px ${police}`;
+  const l = ctx.measureText(texte).width;
+  if (l > largeurMax) ctx.font = `${Math.floor((taille * largeurMax) / l)}px ${police}`;
+  ctx.fillText(texte, x, y);
+}
+
+function carteJour(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, titre: string, j: JourVille, apparition: number, t: number, decalage: number, apresMidiNuit = false) {
   const f = Math.min(w / 940, h / 570);
   const decal = (1 - sortie(apparition)) * 160 * f;
   ctx.save();
@@ -421,13 +448,41 @@ function carteJour(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.fillStyle = '#ffe27a';
   ctx.font = `${58}px ${POLICE}`;
   ctx.fillText(titre, 44, 84);
-  if (j.picto) dessinerPicto(ctx, j.picto, 36, 130, 330, t, decalage);
-  ctx.fillStyle = '#ff9d6b';
-  ctx.font = `${210}px ${POLICE}`;
-  ctx.fillText(degre(j.maxi), 400, 330);
-  ctx.fillStyle = '#9ad8ff';
-  ctx.font = `${110}px ${POLICE}`;
-  ctx.fillText(degre(j.mini), 420, 450);
+  if (apresMidiNuit) {
+    // Deux colonnes : l'après-midi (picto 14 h-18 h, maxi), puis la nuit (picto et minimale de 22 h à 6 h).
+    const colonnes = [
+      { titre: 'APRÈS-MIDI', picto: j.picto, temp: j.maxi, couleur: '#ff9d6b', valeur: 'MAXI' },
+      { titre: 'NUIT', picto: j.pictoNuit ?? null, temp: j.mini, couleur: '#9ad8ff', valeur: 'MINI' },
+    ];
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(470, 120);
+    ctx.lineTo(470, 440);
+    ctx.stroke();
+    colonnes.forEach((col, k) => {
+      const x0 = k * 470;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff';
+      ctx.font = `${46}px ${POLICE}`;
+      ctx.fillText(col.titre, x0 + 44, 156);
+      if (col.picto) dessinerPicto(ctx, col.picto, x0 + 28, 176, 216, t, decalage + k * 0.9);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col.couleur;
+      texteTenant(ctx, degre(col.temp), x0 + 356, 340, 150, POLICE, 200);
+      ctx.font = `600 32px ${TEXTE}`;
+      ctx.fillText(col.valeur, x0 + 356, 392);
+    });
+    ctx.textAlign = 'left';
+  } else {
+    if (j.picto) dessinerPicto(ctx, j.picto, 36, 130, 330, t, decalage);
+    ctx.fillStyle = '#ff9d6b';
+    ctx.font = `${210}px ${POLICE}`;
+    ctx.fillText(degre(j.maxi), 400, 330);
+    ctx.fillStyle = '#9ad8ff';
+    ctx.font = `${110}px ${POLICE}`;
+    ctx.fillText(degre(j.mini), 420, 450);
+  }
   ctx.fillStyle = '#fff';
   ctx.font = `600 44px ${TEXTE}`;
   const infos: { icone: string; texte: string }[] = [];
@@ -467,6 +522,8 @@ interface Contexte {
   genre?: Genre;
   /** Écran final « Abonnez-vous ! ». */
   abonne?: boolean;
+  /** Prévisions sans le matin : l'après-midi puis la nuit (cartes des villes et récapitulatif). */
+  apresMidiNuit?: boolean;
   /** Textes libres qui apparaissent en gros au fil de la vidéo (un mot entre *étoiles* est mis en couleur). */
   legendes?: string[];
   /** Texte parlé (mots) : sous-titres automatiques mot à mot en bas de l'écran. */
@@ -1630,19 +1687,19 @@ function dessinerPrevisions(ctx: CanvasRenderingContext2D, t: number, c: Context
       // Un seul jour : une grande carte centrée.
       const cw = Math.min(W - 140 * u, 1100 * u);
       const ch = Math.min(bord - haut, cw * 0.72);
-      carteJour(ctx, (W - cw) / 2, haut + (bord - haut - ch) / 2, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0);
+      carteJour(ctx, (W - cw) / 2, haut + (bord - haut - ch) / 2, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0, c.apresMidiNuit);
     } else if (empile(W, H)) {
       const ecart = 40 * u;
       const ch = (bord - haut - ecart) / 2;
       const cw = W - 140 * u;
-      carteJour(ctx, 70 * u, haut, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0);
-      carteJour(ctx, 70 * u, haut + ch + ecart, cw, ch, libelleJour(dim), jd, (local - 0.5) / 0.6, t, 1.7);
+      carteJour(ctx, 70 * u, haut, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0, c.apresMidiNuit);
+      carteJour(ctx, 70 * u, haut + ch + ecart, cw, ch, libelleJour(dim), jd, (local - 0.5) / 0.6, t, 1.7, c.apresMidiNuit);
     } else {
       const marge = 50 * u;
       const cw = (W - 3 * marge) / 2;
       const ch = bord - haut;
-      carteJour(ctx, marge, haut, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0);
-      carteJour(ctx, 2 * marge + cw, haut, cw, ch, libelleJour(dim), jd, (local - 0.5) / 0.6, t, 1.7);
+      carteJour(ctx, marge, haut, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0, c.apresMidiNuit);
+      carteJour(ctx, 2 * marge + cw, haut, cw, ch, libelleJour(dim), jd, (local - 0.5) / 0.6, t, 1.7, c.apresMidiNuit);
     }
     for (let k = 0; k < villes.length; k++) {
       ctx.beginPath();
@@ -1660,12 +1717,20 @@ function dessinerPrevisions(ctx: CanvasRenderingContext2D, t: number, c: Context
     return;
   }
   texteAjuste(ctx, textes.recap, W / 2, 150 * u, 90 * u, POLICE, W * 0.9, '#ffe27a');
-  const colSam = deuxJours ? W * 0.5 : W * 0.6;
-  const colDim = W * 0.78;
+  // Un seul jour en « après-midi + nuit » : deux colonnes, l'après-midi (maxi) et la nuit (minimale).
+  const deuxMoments = !deuxJours && !!c.apresMidiNuit;
+  const colSam = deuxMoments ? W * 0.46 : deuxJours ? W * 0.5 : W * 0.6;
+  const colDim = deuxMoments ? W * 0.73 : W * 0.78;
   ctx.fillStyle = '#fff';
-  ctx.font = `${56 * u}px ${POLICE}`;
-  ctx.fillText(courtJour(sam), colSam + 90 * u, 250 * u);
-  if (deuxJours) ctx.fillText(courtJour(dim), colDim + 90 * u, 250 * u);
+  if (deuxMoments) {
+    ctx.font = `${46 * u}px ${POLICE}`;
+    ctx.fillText('APRÈS-MIDI', colSam + 90 * u, 250 * u);
+    ctx.fillText('NUIT', colDim + 90 * u, 250 * u);
+  } else {
+    ctx.font = `${56 * u}px ${POLICE}`;
+    ctx.fillText(courtJour(sam), colSam + 90 * u, 250 * u);
+    if (deuxJours) ctx.fillText(courtJour(dim), colDim + 90 * u, 250 * u);
+  }
   const haut = 280 * u;
   const hauteurLigne = Math.min(300 * u, (bas - 20 * u - haut) / villes.length);
   villes.forEach((ville, k) => {
@@ -1681,6 +1746,22 @@ function dessinerPrevisions(ctx: CanvasRenderingContext2D, t: number, c: Context
     texteHook(ctx, nomAffiche(ville).toUpperCase(), 80 * u, y + hauteurLigne / 2 + 18 * u, 64 * u, colSam - 100 * u, ROUGE_CATALAN);
     ctx.textAlign = 'left';
     const jours = semaine.villes[ville] ?? [versJour(undefined), versJour(undefined)];
+    if (deuxMoments) {
+      const j = jours[0] ?? versJour(undefined);
+      const s = Math.min(130 * u, hauteurLigne - 60 * u);
+      const moments = [
+        { cx: colSam, picto: j.picto, temp: j.maxi, couleur: '#ff9d6b' },
+        { cx: colDim, picto: j.pictoNuit ?? null, temp: j.mini, couleur: '#9ad8ff' },
+      ];
+      moments.forEach((m, col) => {
+        if (m.picto) dessinerPicto(ctx, m.picto, m.cx, y + (hauteurLigne - 24 * u - s) / 2, s, t, k * 0.9 + col * 1.7);
+        ctx.fillStyle = m.couleur;
+        ctx.font = `${64 * u}px ${POLICE}`;
+        ctx.fillText(degre(m.temp), m.cx + s + 8 * u, y + hauteurLigne / 2 + 10 * u);
+      });
+      ctx.restore();
+      return;
+    }
     jours.slice(0, deuxJours ? 2 : 1).forEach((j, col) => {
       const cx = col === 0 ? colSam : colDim;
       const s = Math.min(130 * u, hauteurLigne - 60 * u);
@@ -1755,6 +1836,8 @@ export default function VideoWeekEnd({
   // Par défaut : format « TikTok Hook » et vidéo d'aujourd'hui (J).
   const [formatId, setFormatId] = useState<FormatId>(FORMATS.find((f) => f.id === formatInitial)?.id ?? 'hook');
   const [mode, setMode] = useState<Mode>('jour');
+  /** Par défaut, sans le matin : l'après-midi puis la nuit ; sinon la journée entière (minimale du matin). */
+  const [apresMidiNuit, setApresMidiNuit] = useState(true);
   const [ecart, setEcart] = useState(0);
   const [donnees, setDonnees] = useState<{ cle: string; points: PointCarte[][] } | null>(null);
   const [donneesTendance, setDonneesTendance] = useState<{ cle: string; points: PointCarte[][] } | null>(null);
@@ -1901,9 +1984,9 @@ export default function VideoWeekEnd({
   const semaine: Semaine | null = useMemo(() => {
     if (!donnees || donnees.cle !== cle) return null;
     const parJour = donnees.points.map((liste, i) => new Map([...liste, ...pointsReliefs(jours[i])].map((p) => [p.nom, p])));
-    return { jours, villes: Object.fromEntries(toutesLesVilles.map((n) => [n, parJour.map((m) => versJour(m.get(n), jeuAlertes))])) };
+    return { jours, villes: Object.fromEntries(toutesLesVilles.map((n) => [n, parJour.map((m) => versJour(m.get(n), jeuAlertes, apresMidiNuit))])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [donnees, cle, jours, toutesLesVilles, reliefsParDate, jeuAlertes]);
+  }, [donnees, cle, jours, toutesLesVilles, reliefsParDate, jeuAlertes, apresMidiNuit]);
 
   const tendance = useMemo(() => {
     if (!donneesTendance || donneesTendance.cle !== cleTendance || toutesLesVilles.length === 0) return null;
@@ -1974,7 +2057,7 @@ export default function VideoWeekEnd({
     const fichiers = new Set<string>();
     if (genre === 'previsions') {
       if (!semaine) return;
-      for (const v of villes) for (const j of semaine.villes[v] ?? []) if (j.picto) fichiers.add(j.picto);
+      for (const v of villes) for (const j of semaine.villes[v] ?? []) for (const f of [j.picto, j.pictoNuit]) if (f) fichiers.add(f);
       if (tendance) for (const j of tendance.villes[tendance.ville] ?? []) if (j.picto) fichiers.add(j.picto);
       if (ICONE_PLUIE) fichiers.add(ICONE_PLUIE);
       if (ICONE_VENT) fichiers.add(ICONE_VENT);
@@ -2164,7 +2247,7 @@ export default function VideoWeekEnd({
           ? { ...base, genre, tendance12 }
           : null
         : semaine && villes.length >= 1
-          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, legendes, soustitres, voixDuree, voixDebut }
+          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, legendes, soustitres, voixDuree, voixDebut, apresMidiNuit }
           : null;
   const total = contexte ? dureeVideo(contexte) : 0;
 
@@ -2353,12 +2436,13 @@ export default function VideoWeekEnd({
     };
     // Priorité : maxi de chaque jour, mini du premier jour, rafales, pluie, puis la tendance (6 rubriques au plus).
     jours.forEach((iso, d) => ajouter(`Températures maximales, ${nomJour(iso)}`, '°C', 'plus hautes', lignes(d, (j) => j.maxi, true)));
-    ajouter(`Températures minimales, ${nomJour(jours[0])}`, '°C', 'plus basses', lignes(0, (j) => j.mini));
-    ajouter('Rafales maximales', 'km/h', 'plus hautes', villes.flatMap((v) => {
+    const nomCourt = (iso: string) => NOMS_JOURS[jourDeSemaine(iso)];
+    ajouter(apresMidiNuit ? `Minimales de la nuit de ${nomCourt(jours[0])} à ${nomCourt(ajouterJours(jours[0], 1))}` : `Températures minimales, ${nomJour(jours[0])}`, '°C', 'plus basses', lignes(0, (j) => j.mini));
+    ajouter(apresMidiNuit ? 'Rafales maximales (après-midi et nuit)' : 'Rafales maximales', 'km/h', 'plus hautes', villes.flatMap((v) => {
       const val = Math.max(...jours.map((_, d) => semaine.villes[v]?.[d]?.rafale ?? -1));
       return val < 0 ? [] : [{ lieu: secteur(v) ? `${v} (${secteur(v)})` : v, departement: france ? undefined : dep, valeur: val }];
     }));
-    ajouter('Cumul de pluie (mm)', 'mm', 'plus hautes', villes.flatMap((v) => {
+    ajouter(apresMidiNuit ? 'Cumul de pluie de 14 h à 6 h (mm)' : 'Cumul de pluie (mm)', 'mm', 'plus hautes', villes.flatMap((v) => {
       // Comme avant : sous 0,5 mm, la pluie compte pour zéro dans la légende du post.
       const val = Math.max(...jours.map((_, d) => (semaine.villes[v]?.[d]?.pluie == null ? -1 : pluieRetenue(semaine.villes[v][d].pluie))));
       return val < 0 ? [] : [{ lieu: secteur(v) ? `${v} (${secteur(v)})` : v, departement: france ? undefined : dep, valeur: val }];
@@ -2449,6 +2533,16 @@ export default function VideoWeekEnd({
           <div className="flex gap-2">
             {([['weekend', 'Week-end'], ['jour', 'Un jour (J, J+1…)']] as const).map(([id, libelle]) => (
               <button key={id} type="button" onClick={() => setMode(id)} aria-pressed={mode === id} className={`flex-1 rounded-lg border px-2 py-1.5 text-sm ${mode === id ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}>
+                {libelle}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="text-sm font-medium">
+          <span className={legende}>Moments de la journée</span>
+          <div className="flex gap-2">
+            {([[true, 'Après-midi + nuit (sans le matin)'], [false, 'Journée entière (mini du matin)']] as const).map(([id, libelle]) => (
+              <button key={String(id)} type="button" onClick={() => setApresMidiNuit(id)} aria-pressed={apresMidiNuit === id} className={`flex-1 rounded-lg border px-2 py-1.5 text-sm ${apresMidiNuit === id ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}>
                 {libelle}
               </button>
             ))}

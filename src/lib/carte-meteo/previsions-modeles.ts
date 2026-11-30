@@ -213,6 +213,9 @@ export interface PointCarte {
   nuagesNuit?: number | null;
   pluieNuit?: number | null;
   voileNuit?: boolean;
+  /** Vidéo « après-midi + nuit » : pluie cumulée (mm) et rafale la plus forte (km/h) de 14 h au lendemain 6 h. Absents des anciennes réponses. */
+  pluieApresMidiNuit?: number | null;
+  rafaleApresMidiNuit?: number | null;
 }
 
 /** Durées (jours) des cartes de cumul de pluie. */
@@ -632,6 +635,8 @@ export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateIS
   const soiree = jour.filter((l) => l.heure >= 18 && l.heure <= 21).map((l) => l.i);
   const lendemain = ajouterJours(dateISO, 1);
   const nuit = locaux.map((l, i) => ({ ...l, i })).filter((l) => (l.date === dateISO && l.heure >= 22) || (l.date === lendemain && l.heure <= 5)).map((l) => l.i);
+  // Vidéo « après-midi + nuit » : de 14 h (début du créneau des pictos) au lendemain 6 h.
+  const apresMidiNuit = locaux.map((l, i) => ({ ...l, i })).filter((l) => (l.date === dateISO && l.heure >= 14) || (l.date === lendemain && l.heure <= 5)).map((l) => l.i);
   const soiree21 = jour.filter((l) => l.heure >= 19 && l.heure <= 22 && serie.temp[l.i] != null).sort((a, b) => Math.abs(a.heure - 21) - Math.abs(b.heure - 21) || a.heure - b.heure);
   const toute = jour.map((l) => l.i);
   const debutCouvert = jour.length ? Math.min(...jour.map((l) => l.heure)) <= 7 : false;
@@ -692,6 +697,8 @@ export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateIS
     nuagesNuit: arrondi(moyenne(nuit.map((i) => serie.nuages[i]))),
     pluieNuit: arrondi(somme(nuit.map((i) => serie.pluie[i])), 1),
     voileNuit: voilePeriode(serie, nuit),
+    pluieApresMidiNuit: arrondi(somme(apresMidiNuit.map((i) => serie.pluie[i])), 1),
+    rafaleApresMidiNuit: arrondi(maximum(apresMidiNuit.map((i) => serie.rafale[i]))),
   };
 }
 
