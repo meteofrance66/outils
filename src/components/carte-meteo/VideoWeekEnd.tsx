@@ -815,7 +815,9 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
   ctx.textAlign = 'center';
   texteAjuste(ctx, departement.toUpperCase(), W / 2, 92 * u, 60 * u, POLICE, W * 0.9, '#ffe27a');
   texteAjuste(ctx, `${textes.intro[0]} ${textes.periode ?? textes.intro[1]}`, W / 2, 190 * u, 100 * u, POLICE, W * 0.94);
-  if (unSeulJour) texteAjuste(ctx, libelleJour(semaine.jours[jour]), W / 2, 252 * u, 58 * u, POLICE, W * 0.92, '#ffe27a');
+  // Carte d'un seul jour : la date en gros, centrée, avec l'année (« LUNDI 30 NOVEMBRE 2026 »).
+  const dateCarte = unSeulJour ? semaine.jours[jour] : semaine.jours.length === 1 ? semaine.jours[0] : null;
+  if (dateCarte) texteAjuste(ctx, `${libelleJour(dateCarte)} ${dateCarte.slice(0, 4)}`, W / 2, 272 * u, 70 * u, POLICE, W * 0.92, '#ffe27a');
   else texteAjuste(ctx, textes.sous, W / 2, 250 * u, 42 * u, TEXTE, W * 0.92, '#dcecff');
 
   const n = unSeulJour ? 1 : semaine.jours.length;
@@ -823,7 +825,8 @@ function dessinerCarte(ctx: CanvasRenderingContext2D, c: Contexte, local?: numbe
   const entete = (n === 1 ? 58 : 48) * u;
   const bw = (n === 1 ? 330 : 370) * u;
   const bh = entete + n * lh + 10 * u;
-  const haut = 275 * u;
+  // Sous la date (plus grande), les bulles des villes commencent un peu plus bas.
+  const haut = (dateCarte ? 295 : 275) * u;
   const bas = H - 230 * u - bh;
   const bornes = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   // Une bulle par ville, au-dessus de sa position ; les bulles qui se chevauchent sont écartées à la verticale.
@@ -1684,17 +1687,28 @@ function dessinerPrevisions(ctx: CanvasRenderingContext2D, t: number, c: Context
     const [js, jd] = semaine.villes[ville] ?? [versJour(undefined), versJour(undefined)];
     texteAjuste(ctx, `${departement.toUpperCase()} · ${textes.bandeau}`, W / 2, 110 * u, 48 * u, TEXTE, W * 0.92, '#9ad8ff');
     const a = sortie(local / 0.5);
-    ctx.save();
-    ctx.globalAlpha = a;
-    texteHook(ctx, nomAffiche(ville).toUpperCase(), W / 2, 280 * u, 160 * u, W * 0.9, ROUGE_CATALAN);
-    ctx.restore();
     const haut = 340 * u;
     const bord = bas - 60 * u;
+    // Un seul jour : une grande carte centrée.
+    const cwSeul = Math.min(W - 140 * u, 1100 * u);
+    const chSeul = Math.min(bord - haut, cwSeul * 0.72);
+    const hautCarte = deuxJours ? haut : haut + (bord - haut - chSeul) / 2;
+    // Nom de la ville : en gros, centré entre le bandeau du haut et la (les) carte(s) ; la police diminue pour les noms longs.
+    const nom = nomAffiche(ville).toUpperCase();
+    const largeurNom = W * 0.94;
+    let tailleNom = 190 * u;
+    ctx.font = `${tailleNom}px ${POLICE}`;
+    while (ctx.measureText(nom).width > largeurNom && tailleNom > 20) {
+      tailleNom -= 2;
+      ctx.font = `${tailleNom}px ${POLICE}`;
+    }
+    const centreNom = (130 * u + hautCarte) / 2;
+    ctx.save();
+    ctx.globalAlpha = a;
+    texteHook(ctx, nom, W / 2, centreNom + tailleNom * 0.37, tailleNom, largeurNom, ROUGE_CATALAN);
+    ctx.restore();
     if (!deuxJours) {
-      // Un seul jour : une grande carte centrée.
-      const cw = Math.min(W - 140 * u, 1100 * u);
-      const ch = Math.min(bord - haut, cw * 0.72);
-      carteJour(ctx, (W - cw) / 2, haut + (bord - haut - ch) / 2, cw, ch, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0, c.apresMidiNuit);
+      carteJour(ctx, (W - cwSeul) / 2, hautCarte, cwSeul, chSeul, libelleJour(sam), js, (local - 0.2) / 0.6, t, 0, c.apresMidiNuit);
     } else if (empile(W, H)) {
       const ecart = 40 * u;
       const ch = (bord - haut - ecart) / 2;
