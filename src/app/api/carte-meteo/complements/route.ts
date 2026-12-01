@@ -4,7 +4,8 @@ import { NextResponse } from 'next/server';
  * GET /api/carte-meteo/complements/ : valeurs complémentaires pour les cartes d'observations en direct, lues sur Météo-Ciel
  * (source citée sur la carte) quand une station n'a pas de valeur dans les relevés Météo-France :
  *   - rafales maximales sur 24 h glissantes et pluie sur 24 h glissantes : classements de toutes les stations (nom, département) ;
- *   - températures de deux stations qui n'ont pas de point sur la carte (Perpignan - El Vernet, Cabestany) : dernier relevé horaire.
+ *   - températures de deux stations qui n'ont pas de point sur la carte (Perpignan - El Vernet, Cabestany) : dernier relevé horaire,
+ *     et maximale sur 24 h (la plus haute des « Température Maxi. (6h-6h UTC) » de la veille et du jour : pages de la station).
  * Les pages sont relues au plus toutes les 10 minutes (une requête par page, pas davantage).
  */
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export interface ReponseComplements {
   pluies24: Record<string, number>;
   /** Rafales sur 24 h des stations du classement qui n'ont pas de point sur la carte (Cerbère). */
   rafales24Ajouts: { nom: string; dep: string; lat: number; lon: number; alt: number; valeur: number }[];
-  temperatures: { nom: string; dep: string; lat: number; lon: number; alt: number; valeur: number; heure: string }[];
+  temperatures: { nom: string; dep: string; lat: number; lon: number; alt: number; valeur: number; heure: string; tx24?: number | null }[];
   majA: string;
 }
 
@@ -69,6 +70,19 @@ function lireTemperature(html: string): { valeur: number; heure: string } | null
   return { heure: `${ligne[1]} h`, valeur: Number(ligne[2]) };
 }
 
+/** « Température Maxi. (6h-6h UTC) » en tête d'une page station (première valeur du bandeau des extrêmes), null si N.C. */
+function lireMaxi(html: string): number | null {
+  const texte = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const m = texte.match(/Maxi\. \(6h-6h UTC\)[\s\S]{0,250}?Ensoleillement \(0h-0h UTC\)\s*(-?\d+(?:\.\d+)?)\s*(?:°|&deg;|�)\s*C/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Page station de la veille (date de Paris ; Météo-Ciel numérote les mois à partir de 0). */
+function cheminVeille(code: string): string {
+  const [a, mo, j] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(Date.now() - 86_400_000).split('-').map(Number);
+  return `/temps-reel/obs_villes.php?code2=${code}&jour2=${j}&mois2=${mo - 1}&annee2=${a}`;
+}
+
 let cache: { lu: number; reponse: ReponseComplements } | null = null;
 
 export async function GET() {
@@ -78,10 +92,14 @@ export async function GET() {
       lirePage('/obs/classement.php?mode=21&all=1&u2=1&ua=1&ud=1'),
       lirePage('/obs/classement.php?mode=32&all=1&u2=1&ud=1&ua=1'),
       ...STATIONS_T.map((s) => lirePage(`/temps-reel/obs_villes.php?code2=${s.code}`).catch(() => '')),
+      ...STATIONS_T.map((s) => lirePage(cheminVeille(s.code)).catch(() => '')),
     ]);
     const temperatures = STATIONS_T.flatMap((s, i) => {
       const t = lireTemperature(pagesT[i]);
-      return t ? [{ nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: t.valeur, heure: t.heure }] : [];
+      // Maximale sur 24 h glissantes : la plus haute des maxis de la veille (6 h-6 h UTC) et du jour en cours.
+      const maxis = [lireMaxi(pagesT[i]), lireMaxi(pagesT[STATIONS_T.length + i])].filter((v): v is number => v != null);
+      const tx24 = maxis.length ? Math.max(...maxis) : null;
+      return t ? [{ nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: t.valeur, heure: t.heure, tx24 }] : [];
     });
     const rafales24 = lireClassement(rafales);
     // Même station, deux noms : « Ajaccio La Parata » dans le classement, « Ajaccio-Parata » dans les relevés.

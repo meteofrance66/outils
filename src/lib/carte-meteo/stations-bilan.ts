@@ -42,8 +42,8 @@ export function pointsDuBilan(bilans: ReponseBilans, id: string, plafond = Infin
     .filter((p) => p.alt == null || p.alt <= plafond);
 }
 
-/** Mesures dont les valeurs manquantes peuvent être complétées par Météo-Ciel : rafales et pluie sur 24 h, température du moment. */
-export const THEMES_COMPLETES = ['obs-raf24', 'obs-rr24', 'obs-t'];
+/** Mesures dont les valeurs manquantes peuvent être complétées par Météo-Ciel : rafales et pluie sur 24 h, température du moment et maximale sur 24 h. */
+export const THEMES_COMPLETES = ['obs-raf24', 'obs-rr24', 'obs-t', 'obs-tx24'];
 
 /**
  * Points d'une mesure en direct, complétés par les valeurs importées de Météo-Ciel (/api/carte-meteo/complements/) quand elles
@@ -71,6 +71,8 @@ export function pointsCompletes(
         if (valeur != null) ajoutes.push({ code, nom, dep: depStation(dep, lat), lat, lon, alt, valeur });
       }
       if (theme.id === 'obs-raf24') for (const s of complements.rafales24Ajouts ?? []) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.valeur });
+    } else if (theme.id === 'obs-tx24') {
+      for (const s of complements.temperatures) if (s.tx24 != null) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.tx24 });
     } else {
       for (const s of complements.temperatures) ajoutes.push({ code: `mc:${s.nom}`, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, valeur: s.valeur });
     }
