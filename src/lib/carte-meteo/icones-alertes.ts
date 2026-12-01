@@ -21,6 +21,7 @@ export const ICONES_ALERTES: [string, string, string, string][] = [
   ["bruine", "Bruine", "Pluie et orages", "crachin"],
   ["pluie-faible", "Pluie faible", "Pluie et orages", ""],
   ["pluie", "Pluie", "Pluie et orages", ""],
+  ["pluie-gris", "Pluie (nuage gris)", "Pluie et orages", "nuage gris"],
   ["forte-pluie", "Forte pluie", "Pluie et orages", "pluie intense déluge"],
   ["averses", "Averses", "Pluie et orages", ""],
   ["averses-gris", "Averses (nuage gris)", "Pluie et orages", "nuage gris soleil pluie"],
