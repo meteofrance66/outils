@@ -220,7 +220,7 @@ const VERS_THEME: Record<string, string> = {
   soleil: 'clair', 'ciel-voile': 'eclaircies', 'peu-nuageux': 'eclaircies', eclaircies: 'eclaircies', nuageux: 'nuage', couvert: 'nuage',
   brume: 'brouillard', brouillard: 'brouillard', 'brouillard-givrant': 'brouillard',
   'nuit-claire': 'nuit-claire', 'nuit-peu-nuageuse': 'nuit-peu-nuageuse', 'nuit-nuageuse': 'nuit-nuageuse', 'nuit-brouillard': 'nuit-brouillard',
-  bruine: 'pluie', 'pluie-faible': 'pluie', pluie: 'pluie', 'pluie-gris': 'pluie', 'forte-pluie': 'forte-pluie', averses: 'averses', 'averses-gris': 'averses', 'averses-nuit': 'averses',
+  bruine: 'pluie', 'pluie-faible': 'pluie', pluie: 'pluie', 'pluie-faible-gris': 'pluie', 'forte-pluie': 'forte-pluie', averses: 'averses', 'averses-gris': 'averses', 'averses-nuit': 'averses',
   'pluie-verglacante': 'gel', verglas: 'gel', gel: 'gel', givre: 'gel', 'pluie-neige': 'neige',
   orage: 'orage', 'orage-pluie': 'orage', 'averse-orageuse': 'orage', foudre: 'orage',
   grele: 'grele', 'forte-grele': 'grele', 'orage-grele': 'grele', 'averse-grele': 'grele', 'pluie-grele': 'grele', gresil: 'grele',
