@@ -109,6 +109,7 @@ const METEOCONS: [string, string][] = [
   ['drizzle', 'Bruine'],
   ['partly-cloudy-day-drizzle', 'Éclaircies et bruine'],
   ['rain', 'Pluie'],
+  ['rain-gris', 'Pluie (nuage gris)'],
   ['partly-cloudy-day-rain', 'Éclaircies et pluie'],
   ['overcast-rain', 'Couvert et pluie'],
   ['extreme-rain', 'Pluie forte'],
