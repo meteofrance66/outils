@@ -209,6 +209,8 @@ const AUCUN = new Set<string>();
 const MARGE_COLONNE = 22;
 const LARGEUR_ENCADRE = 178;
 const NOMBRE_TOP = 5;
+/** Vue département : stations de quartier dont la pastille est posée sur le centre de la ville (El Vernet → centre de Perpignan). */
+const ANCRES_VILLE = [{ nom: /^Perpignan - El Vernet$/i, lat: 42.6986, lon: 2.8948 }];
 /** Cartes de toutes les stations : nombre de valeurs les plus remarquables (les plus froides, les plus fortes…) toujours affichées. */
 const NOMBRE_MARQUANTES_TOUTES = 15;
 /** Nombre maximal de valeurs affichées, et stations retenues par département avant la répartition. */
@@ -703,16 +705,20 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
         // Flèches : de l'air autour de chaque étiquette pour que les valeurs d'une même zone (Corse…) s'éclatent.
         const air = avecReperes ? 0.7 * taille : 0;
         const demi = Math.max(largeurBulle, largeurNom, avecPicto ? TAILLE_PICTO * taille : 0) / 2 + air;
+        // Vue département : une station de quartier (El Vernet) pose sa pastille pile sur le centre de sa ville, placée la première ;
+        // les stations voisines (Perpignan - Rivesaltes, Cabestany) se rangent autour.
+        const ancre = enDepartement ? ANCRES_VILLE.find((a) => a.nom.test(e.p.nom)) : undefined;
+        const centre = ancre ? versEcran(versMonde(ancre.lat, ancre.lon), vue) : e;
         return {
           code: e.p.code,
-          x: e.x,
+          x: centre.x,
           // Flèches : la pastille est posée au-dessus de sa station, que la flèche désigne.
-          y: e.y - (avecReperes ? 3.4 * taille : 0),
+          y: centre.y - (avecReperes ? 3.4 * taille : 0),
           gauche: demi,
           droite: demi,
           haut: hauteurBulle / 2 + (avecPicto ? TAILLE_PICTO * taille : 0) + air * 0.6,
           bas: hauteurBulle / 2 + (avecNoms ? 0.85 * echNoms * taille : 0) + air * 0.6,
-          priorite: prioritaire(e) ? 0 : 1,
+          priorite: ancre ? -1 : prioritaire(e) ? 0 : 1,
         };
       });
     const obstacles: Rect[] = [
@@ -763,7 +769,7 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
     // Densité, toutes les stations : part de ce qui tient sur la carte (un nombre fixe de 500 ne coupait jamais rien), extrêmes
     // compris. Les premières placées sont gardées (extrêmes, grandes villes, puis les autres dans leur ordre de répartition) : le
     // placement se faisant dans cet ordre, chacune garde exactement la place qu'elle aurait seule avec celles d'avant.
-    const horsDensite = (e: { code: string; priorite: number }) => e.priorite === 0 || codesTop.has(e.code);
+    const horsDensite = (e: { code: string; priorite: number }) => e.priorite <= 0 || codesTop.has(e.code);
     let restantes = theme.toutes ? Math.round(placees.length * Math.min(1, partValeurs)) - placees.filter(horsDensite).length : plafond;
     return placees
       .filter((e) => horsDensite(e) || restantes-- > 0)
