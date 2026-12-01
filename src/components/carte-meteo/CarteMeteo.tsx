@@ -1413,7 +1413,16 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       pastilles.push(rect);
       positions.set(m.code, { dx: Math.round(choix[0]), dy: Math.round(choix[1]), reduit });
     }
-    return retenus.map((m) => {
+    // Pluie (nuage blanc) seulement s'il y a des éclaircies à côté ; sinon, sous un ciel gris, la pluie prend le nuage gris.
+    const eclaircie = /^(am|ap):(soleil|peu-nuageux|eclaircies|eclaircies-gris|ciel-voile|averses|averses-gris)$/;
+    const rayonVoisins = 5 * em;
+    const avecPluie = retenus.map((m) => {
+      const pluie = /^(am|ap):pluie$/.exec(m.picto);
+      if (!pluie) return m;
+      const voisinEclaircie = retenus.some((v) => v !== m && eclaircie.test(v.picto) && Math.hypot(v.x - m.x, v.y - m.y) <= rayonVoisins);
+      return voisinEclaircie ? m : { ...m, picto: `${m.picto}-gris` as PictoMeteo };
+    });
+    return avecPluie.map((m) => {
       const p = positions.get(m.code);
       if (p) return { ...m, vent: { dx: p.dx, dy: p.dy }, ventReduit: p.reduit };
       // Rafale sans place : le picto reste, sans pastille.
