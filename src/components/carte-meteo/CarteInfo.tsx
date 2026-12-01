@@ -665,7 +665,11 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
     // Toutes les stations : les 5 plus extrêmes sont garanties (et peuvent s'écarter davantage pour trouver une place) ; les
     // suivantes passent avant toutes les autres et hors densité, mais restent près de leur station : si la place manque, c'est
     // qu'une valeur plus extrême de la même zone est déjà affichée à côté (Haguenau à -5 ° partait à 130 km de la Moselle à -5,4 °).
-    const garanties = theme.toutes ? new Set(marquantes.slice(0, NOMBRE_TOP).map((p) => p.code)) : codesTop;
+    // Vue département : les stations de la grande ville (Perpignan - Rivesaltes, El Vernet…) sont garanties elles aussi, quitte à
+    // s'écarter un peu : serrées autour de la ville, elles se masquaient l'une l'autre (peu de pastilles, pas de dérive à 130 km).
+    const garanties = theme.toutes
+      ? new Set([...marquantes.slice(0, NOMBRE_TOP).map((p) => p.code), ...(enDepartement ? grandesVilles : [])])
+      : codesTop;
     // Puis répartis sur la zone : les N premiers sont toujours bien espacés. Toutes les stations : les grandes villes comblent
     // d'abord les vides laissés par les extrêmes, puis les autres stations ceux des grandes villes.
     const auPlan = (e: { p: PointInfo; x: number; y: number }) => ({ code: e.p.code, x: e.x, y: e.y });
