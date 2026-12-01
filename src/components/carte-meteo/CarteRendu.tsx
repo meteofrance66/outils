@@ -218,6 +218,29 @@ function BadgeVent({
   );
 }
 
+/** Choix de la direction d'une rafale : rose des vents 3 × 3 (NO N NE / O · E / SO S SE), « vent de… ». */
+function RoseVents({ actuelle, enBas, onChoisir }: { actuelle: number | null; enBas: boolean; onChoisir: (degres: number) => void }) {
+  return (
+    <div className="cmap-palette cmap-palette-direction cmap-sans-export" style={enBas ? { bottom: 28, top: 'auto' } : { top: 28, bottom: 'auto' }} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="cmap-palette-separateur">Vent de</div>
+      <div className="cmap-rose">
+        {['NO', 'N', 'NE', 'O', '', 'E', 'SO', 'S', 'SE'].map((libelle, i) => {
+          const d = DIRECTIONS_VENT.find((v) => v.libelle === libelle);
+          if (!d) return <span key={i} />;
+          return (
+            <button key={libelle} type="button" className={d.degres === actuelle ? 'cmap-rose-choisie' : ''} title={`Vent de ${libelle}`} onClick={() => onChoisir(d.degres)}>
+              <svg viewBox="-12 -12 24 24" aria-hidden>
+                <path d="M0 -11 L8.5 0 L3.4 0 L3.4 11 L-3.4 11 L-3.4 0 L-8.5 0 Z" transform={`rotate(${angleFleche(d.degres)})`} />
+              </svg>
+              <span>{libelle}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export interface BoiteMoyenne {
   id: 'nord' | 'sud';
   libelle: string;
@@ -323,7 +346,7 @@ interface Props {
   /** Pictos sélectionnés (Ctrl/Maj + clic) pour être modifiés ensemble. */
   pictosSelectionnes?: Set<string>;
   onBasculerPalette: (code: string, multiple: boolean) => void;
-  onModifier: (code: string, champ: 'valeur' | 'mini' | 'picto' | 'rafale' | 'altitude', valeur: string, partout?: boolean) => void;
+  onModifier: (code: string, champ: 'valeur' | 'mini' | 'picto' | 'rafale' | 'direction' | 'altitude', valeur: string, partout?: boolean) => void;
   /** Teinte de chaque département sélectionné (cartes infos : échelle de couleurs) ; sinon la teinte unie habituelle. */
   remplissages?: Record<string, string>;
   cellules?: { code: string; dep: string; d: string; couleur: string }[];
@@ -945,11 +968,20 @@ export default function CarteRendu({
                   top: `calc(50% + ${m.vent?.dy ?? 0}px)`,
                   ...((m.ventReduit ? ECHELLE_VENT_REDUIT : 1) * echelleVent !== 1 ? { fontSize: `${(m.ventReduit ? ECHELLE_VENT_REDUIT : 1) * echelleVent}em` } : {}),
                 }}
-                title={onDeplacerRafale ? 'Glisser : déplacer la rafale' : undefined}
+                title={onDeplacerRafale ? 'Clic : changer la direction du vent · glisser : déplacer la rafale' : 'Clic : changer la direction du vent'}
                 onPointerDown={(e) => debutGlisser(e, m.vent?.dx ?? 0, m.vent?.dy ?? 0, onDeplacerRafale && ((dx, dy) => onDeplacerRafale(m.code, dx, dy)))}
                 onPointerMove={pendantGlisser}
                 onPointerUp={finGlisser}
                 onPointerCancel={finGlisser}
+                onClick={(e) => {
+                  // Fin d'un déplacement : pas d'ouverture de la rose des vents.
+                  if (vientDeGlisser.current) {
+                    vientDeGlisser.current = false;
+                    return;
+                  }
+                  if ((e.target as HTMLElement).closest('input, button')) return;
+                  setDirectionOuvertePour((c) => (c === `m:${m.code}` ? null : `m:${m.code}`));
+                }}
               >
               {onSupprimerRafale && (
                 <button type="button" className="cmap-supprimer cmap-supprimer-vent cmap-sans-export" title="Retirer cette rafale" onClick={() => onSupprimerRafale(m.code)}>
@@ -965,6 +997,16 @@ export default function CarteRendu({
                 style={styleVent}
                 flecheGrande={grosPictos}
               />
+              {directionOuvertePour === `m:${m.code}` && (
+                <RoseVents
+                  actuelle={m.direction == null ? null : (m.direction + 180) % 360}
+                  enBas={m.y > hauteur - 190}
+                  onChoisir={(degres) => {
+                    onModifier(m.code, 'direction', String(degres));
+                    setDirectionOuvertePour(null);
+                  }}
+                />
+              )}
               </div>
             )}
             {paletteOuvertePour === m.code && (

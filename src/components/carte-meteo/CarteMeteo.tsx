@@ -1222,7 +1222,8 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
         // Rafale arrondie de 5 en 5 km/h pour l'affichage.
         rafale: rafalesSignalees.has(p.code) && rafale != null && !rafalesRetirees.has(`${periode}|${p.code}`) ? rafaleAffichee(p.code, Math.round(rafale / 5) * 5) : null,
         rafaleTexte: rafalesManuelles[`${periode}|${p.code}`],
-        direction: afficherFleches ? angleFleche(periode === 'matin' ? p.directionRafaleMatin : periode === 'apres-midi' ? p.directionRafaleApresMidi : periode === 'soiree' ? p.directionRafaleSoiree ?? null : periode === 'nuit' ? p.directionRafaleNuit ?? null : p.directionRafaleJournee) : null,
+        // Direction choisie à la main (rose des vents au clic sur la rafale) : prioritaire, flèche affichée même sans l'option.
+        direction: rafalesManuelles[`${periode}|${p.code}|dir`] ? angleFleche(Number(rafalesManuelles[`${periode}|${p.code}|dir`])) : afficherFleches ? angleFleche(periode === 'matin' ? p.directionRafaleMatin : periode === 'apres-midi' ? p.directionRafaleApresMidi : periode === 'soiree' ? p.directionRafaleSoiree ?? null : periode === 'nuit' ? p.directionRafaleNuit ?? null : p.directionRafaleJournee) : null,
         // Ressenti avec la température affichée (donc modifiable) et le vent moyen à l'heure de la rafale maximale.
         ressenti: afficherRessenti && rafalesSignalees.has(p.code) && rafale != null ? calculerRessenti(v, ventDe(p)) : null,
         ton: periode !== 'journee' && v != null ? (v === plusChaud ? 'chaud' : v === plusFroid ? 'froid' : null) : null,
@@ -1597,7 +1598,12 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     setSousTitreManuel(null);
   }
 
-  function modifier(code: string, champ: 'valeur' | 'mini' | 'picto' | 'rafale' | 'altitude', valeur: string, partout = false) {
+  function modifier(code: string, champ: 'valeur' | 'mini' | 'picto' | 'rafale' | 'direction' | 'altitude', valeur: string, partout = false) {
+    // Direction de la rafale (d'où vient le vent, en degrés) : rangée avec les rafales saisies.
+    if (champ === 'direction') {
+      setRafalesManuelles((r) => ({ ...r, [`${periode}|${code}|dir`]: valeur }));
+      return;
+    }
     // Saisie hors limites (température hors de -25 à 47 °C, rafale au-delà de 250 km/h) : refusée, la valeur précédente reste.
     if ((champ === 'valeur' || champ === 'mini') && !saisieAcceptee(valeur, 'temperature')) return;
     if (champ === 'rafale' && !saisieAcceptee(valeur, 'vent')) return;
