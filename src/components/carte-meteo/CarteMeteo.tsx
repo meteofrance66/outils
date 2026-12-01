@@ -88,6 +88,8 @@ interface Edition {
   tempN?: string;
   pictoS?: PictoMeteo;
   pictoN?: PictoMeteo;
+  /** Périodes dont le picto a été choisi à la main : jamais remplacé automatiquement (ex. pluie → pluie à nuage gris). */
+  choisis?: Partial<Record<Periode, boolean>>;
 }
 
 /** Villes ajoutées d'office sur la carte de France (valeurs de leur département). */
@@ -405,7 +407,8 @@ function construireEditions(points: PointCarte[], jeu: JeuPictos = 'emoji'): Rec
   return editions;
 }
 
-const majPicto = (e: Edition, periode: Periode, v: string): Edition =>
+const majPicto = (e: Edition, periode: Periode, v: string): Edition => majPictoBrut({ ...e, choisis: { ...e.choisis, [periode]: true } }, periode, v);
+const majPictoBrut = (e: Edition, periode: Periode, v: string): Edition =>
   periode === 'matin'
     ? { ...e, pictoM: v as PictoMeteo }
     : periode === 'apres-midi'
@@ -1413,12 +1416,12 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       pastilles.push(rect);
       positions.set(m.code, { dx: Math.round(choix[0]), dy: Math.round(choix[1]), reduit });
     }
-    // Pluie (nuage blanc) seulement s'il y a des éclaircies à côté ; sinon, sous un ciel gris, la pluie prend le nuage gris.
+    // Pluie (nuage blanc) seulement s'il y a des éclaircies à côté (sauf picto choisi à la main) ; sinon, sous un ciel gris, la pluie prend le nuage gris.
     const eclaircie = /^(am|ap):(soleil|peu-nuageux|eclaircies|eclaircies-gris|ciel-voile|averses|averses-gris)$/;
     const rayonVoisins = 5 * em;
     const avecPluie = retenus.map((m) => {
       const pluie = /^(am|ap):pluie$/.exec(m.picto);
-      if (!pluie) return m;
+      if (!pluie || editions[m.code]?.choisis?.[periode]) return m;
       const voisinEclaircie = retenus.some((v) => v !== m && eclaircie.test(v.picto) && Math.hypot(v.x - m.x, v.y - m.y) <= rayonVoisins);
       return voisinEclaircie ? m : { ...m, picto: `${m.picto}-gris` as PictoMeteo };
     });
