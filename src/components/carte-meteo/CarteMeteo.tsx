@@ -158,7 +158,7 @@ export const ZONE_FRANCE: Zone = { gauche: 0, haut: 72, droite: LARGEUR_FRANCE, 
 /** Largeur des pavés « Moyenne » (voir .cmap-moyenne dans globals.css : 162 px + bordures). */
 const LARGEUR_MOYENNES = 128;
 /** Carte de France : les moyennes Nord et Sud sont à droite, décalées de ce nombre de pixels vers la gauche. */
-const DECALAGE_MOYENNES = 50;
+const DECALAGE_MOYENNES = 35;
 /** En vue « France entière », les départements de la petite couronne se superposent à Paris : on ne garde que Paris. */
 export const MASQUES_FRANCE = new Set(['92', '93', '94']);
 
@@ -1240,7 +1240,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       enFrance ? { x: xTitreFrance, y: 6, w: 410, h: 67 } : { x: largeurCarte - 28 - 460, y: 6, w: 460, h: 67 },
       ...(!enFrance && habillage === 'catalan' ? [{ x: 0, y: 0, w: 560, h: 150 }] : []),
       ...(pied ? [{ x: 29, y: HAUTEUR_CARTE - 36, w: 300, h: 36 }] : []),
-      ...(enFrance ? [{ x: moyennesGauche, y: 340, w: LARGEUR_MOYENNES, h: 125 }] : []),
+      ...(enFrance ? [{ x: moyennesGauche, y: 305, w: LARGEUR_MOYENNES, h: 125 }] : []),
     ];
     const elements = bruts.map((m, i) => {
       // Dimensions mesurées dans le rendu : picto ≈ 2,35 em de large + température ≈ 2,4 em ; 1,8 em de haut

@@ -785,7 +785,7 @@ export default function CarteRendu({
 
         {pied && <div className="cmap-pied" style={etiquetteMer ? { left: piedGauche ? 29 : 'auto', right: piedGauche ? 'auto' : 29, textAlign: piedGauche ? 'left' : 'right', color: '#000', textShadow: '0 0 3px #fff, 0 0 3px #fff' } : undefined}>{etiquetteMer && /^alertes-meteo\.com$/i.test(pied) ? <><span style={{ color: '#da121a' }}>A</span>lertes-meteo.com</> : pied}</div>}
 
-        <div className="cmap-moyennes" style={moyennesGauche != null ? { left: moyennesGauche } : undefined}>
+        <div className="cmap-moyennes" style={moyennesGauche != null ? { left: moyennesGauche, top: 305 } : undefined}>
           {moyennes.map((m) => (
             <div key={m.libelle} className={`cmap-moyenne cmap-moyenne-${m.couleur}`}>
               <span>{m.libelle}</span>
