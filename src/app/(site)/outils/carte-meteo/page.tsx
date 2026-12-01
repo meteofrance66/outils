@@ -36,7 +36,7 @@ export default async function PageCarteMeteo() {
     <>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="text-3xl font-extrabold">Carte météo France du jour</h1>
-        <ChoixThemePage />
+        <ChoixThemePage aujourdhui={aujourdhui} />
       </div>
       <p className="mt-2 text-muted sm:whitespace-nowrap">
         Températures de l&apos;après-midi et rafales de vent, par région ou département. Pictos et valeurs modifiables avant export en JPG.
