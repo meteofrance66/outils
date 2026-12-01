@@ -665,10 +665,10 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
     // Toutes les stations : les 5 plus extrêmes sont garanties (et peuvent s'écarter davantage pour trouver une place) ; les
     // suivantes passent avant toutes les autres et hors densité, mais restent près de leur station : si la place manque, c'est
     // qu'une valeur plus extrême de la même zone est déjà affichée à côté (Haguenau à -5 ° partait à 130 km de la Moselle à -5,4 °).
-    // Vue département : les stations de la grande ville (Perpignan - Rivesaltes, El Vernet…) sont garanties elles aussi, quitte à
-    // s'écarter un peu : serrées autour de la ville, elles se masquaient l'une l'autre (peu de pastilles, pas de dérive à 130 km).
+    // Vue département : toutes les stations sont garanties, quitte à s'écarter un peu de leur station (serrées autour de Perpignan,
+    // El Vernet, Cabestany, Canet ou Torreilles se masquaient l'une l'autre ; peu de pastilles, pas de dérive à 130 km).
     const garanties = theme.toutes
-      ? new Set([...marquantes.slice(0, NOMBRE_TOP).map((p) => p.code), ...(enDepartement ? grandesVilles : [])])
+      ? new Set([...marquantes.slice(0, NOMBRE_TOP).map((p) => p.code), ...(enDepartement ? ecran.map((e) => e.p.code) : [])])
       : codesTop;
     // Puis répartis sur la zone : les N premiers sont toujours bien espacés. Toutes les stations : les grandes villes comblent
     // d'abord les vides laissés par les extrêmes, puis les autres stations ceux des grandes villes.
@@ -731,7 +731,21 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
     const ctx = !valeursEnMer && typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
     if (ctx) {
       const chemins = contoursDep.map((c) => new Path2D(c.d));
-      surTerre = (_e, x, y) => chemins.some((ch) => ctx.isPointInPath(ch, (x - vue.tx) / vue.echelle, (y - vue.ty) / vue.echelle));
+      const surLaTerre = (x: number, y: number) => chemins.some((ch) => ctx.isPointInPath(ch, (x - vue.tx) / vue.echelle, (y - vue.ty) / vue.echelle));
+      // Vue département : une station du littoral (mer à moins de 2 pastilles, 100 m d'altitude au plus) peut poser sa pastille sur la mer, ce qui laisse
+      // la place aux stations de l'intérieur (Canet part en mer, Cabestany et Perpignan restent près de leur station).
+      const rayonCote = 2 * taille;
+      const parAltitude = new Map(ecran.map((e) => [e.p.code, e.p.alt ?? 0]));
+      const cotieres = new Set(
+        enDepartement
+          ? elements
+              // Altitude basse : une station de montagne près de la frontière (Espagne, hors des contours) n'est pas « en bord de mer ».
+              .filter((e) => (parAltitude.get(e.code) ?? 0) <= 100)
+              .filter((e) => Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]).some(([cx, cy]) => !surLaTerre(e.x + cx * rayonCote, e.y + cy * rayonCote)))
+              .map((e) => e.code)
+          : []
+      );
+      surTerre = (e, x, y) => cotieres.has((e as { code: string }).code) || surLaTerre(x, y);
     }
     const positions = placerSansChevauchement(elements, obstacles, { largeur, hauteur: hauteurCarte }, taille * (avecReperes ? 7 : theme.toutes ? 1.6 : 0.9), surTerre, avecReperes);
     const parCode = new Map(ecran.map((e) => [e.p.code, e.p]));
