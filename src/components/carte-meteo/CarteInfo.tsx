@@ -736,15 +736,24 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
       // la place aux stations de l'intérieur (Canet part en mer, Cabestany et Perpignan restent près de leur station).
       const rayonCote = 2 * taille;
       const parAltitude = new Map(ecran.map((e) => [e.p.code, e.p.alt ?? 0]));
-      const cotieres = new Set(
-        enDepartement
-          ? elements
-              // Altitude basse : une station de montagne près de la frontière (Espagne, hors des contours) n'est pas « en bord de mer ».
-              .filter((e) => (parAltitude.get(e.code) ?? 0) <= 100)
-              .filter((e) => Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]).some(([cx, cy]) => !surLaTerre(e.x + cx * rayonCote, e.y + cy * rayonCote)))
-              .map((e) => e.code)
-          : []
-      );
+      const cotieres = new Set<string>();
+      if (enDepartement) {
+        for (const e of elements) {
+          // Altitude basse : une station de montagne près de la frontière (Espagne, hors des contours) n'est pas « en bord de mer ».
+          if ((parAltitude.get(e.code) ?? 0) > 100) continue;
+          const versMer = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]).filter(([cx, cy]) => !surLaTerre(e.x + cx * rayonCote, e.y + cy * rayonCote));
+          if (!versMer.length) continue;
+          cotieres.add(e.code);
+          // La pastille part un peu vers la mer (Canet), ce qui laisse la place à Cabestany et Perpignan près de leur station.
+          const mx = versMer.reduce((a, [cx]) => a + cx, 0);
+          const my = versMer.reduce((a, [, cy]) => a + cy, 0);
+          const n = Math.hypot(mx, my);
+          if (n > 0.01) {
+            e.x += (mx / n) * (e.gauche + 0.3 * taille);
+            e.y += (my / n) * (e.haut * 0.5);
+          }
+        }
+      }
       surTerre = (e, x, y) => cotieres.has((e as { code: string }).code) || surLaTerre(x, y);
     }
     const positions = placerSansChevauchement(elements, obstacles, { largeur, hauteur: hauteurCarte }, taille * (avecReperes ? 7 : theme.toutes ? 1.6 : 0.9), surTerre, avecReperes);
