@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import PrevisionsSaisonnieres from '@/components/saisonnier/PrevisionsSaisonnieres';
 import NeufMoisFrance from '@/components/saisonnier/NeufMoisFrance';
-import BarresEcarts, { type ZoneEcarts } from '@/components/saisonnier/BarresEcarts';
+import BarresEcarts, { type SourceMois, type ZoneEcarts } from '@/components/saisonnier/BarresEcarts';
+import { chargerC3S, moisCourantParis, type SaisonnierC3S } from '@/lib/saisonnier/c3s';
 import { chargerSaisonnier, type EcartZone, type Echeance, type Saisonnier } from '@/lib/saisonnier/cfsv2';
 import { chargerFrance, type SaisonnierFrance } from '@/lib/saisonnier/france';
 import { etiquettesFrance, masqueFrance, tracesFrance } from '@/lib/saisonnier/geo-france';
@@ -39,8 +40,29 @@ function zonesEcarts(france: SaisonnierFrance | null, occitanie: Saisonnier | nu
   return zones;
 }
 
+/** Graphique « 3 mois » d'après Copernicus C3S : un bouton par modèle (Météo-France, CEP, moyenne), à partir du mois en cours. */
+function sourcesC3S(c3s: SaisonnierC3S | null, moisCourant: string): SourceMois[] {
+  if (!c3s) return [];
+  const run = new Date(`${c3s.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/^1 /, '1er ');
+  return c3s.modeles
+    .map((m): SourceMois => {
+      const mois = m.mensuel.filter((x) => x.mois >= moisCourant);
+      const colonnes = (z: 'france' | 'occitanie' | 'po') => mois.map((x) => ({ cle: `${m.id}-${x.mois}`, titre: x.mois, mois: x.mois, t: x[z].t2m, p: x[z].pluiePct }));
+      const moyenne = m.id === 'moyenne';
+      const version = m.id === 'ecmwf' ? 'SEAS5' : m.systeme ? `System ${m.systeme}` : '';
+      return {
+        id: m.id,
+        nom: moyenne ? 'Moyenne Météo-France + CEP' : m.nom,
+        legende: moyenne ? 'moyenne Météo-France et CEP' : `modèle ${m.nom}`,
+        pied: `Copernicus C3S : ${moyenne ? 'moyenne Météo-France et CEP' : `${m.nom}${version ? ` ${version}` : ''}`}, run du ${run}, normale 1993-2016`,
+        zones: { france: colonnes('france'), occitanie: colonnes('occitanie'), 'pyrenees-orientales': colonnes('po') },
+      };
+    })
+    .filter((s) => s.zones.france.length >= 3);
+}
+
 export default async function PagePrevisionsSaisonnieres() {
-  const [donnees, traces, franceBrute, tracesFr, masque, masqueOcc] = await Promise.all([chargerSaisonnier(), tracesOccitanie(), chargerFrance(), tracesFrance().catch(() => []), masqueFrance().catch(() => null), masqueOccitanie().catch(() => null)]);
+  const [donnees, traces, franceBrute, tracesFr, masque, masqueOcc, c3s] = await Promise.all([chargerSaisonnier(), tracesOccitanie(), chargerFrance(), tracesFrance().catch(() => []), masqueFrance().catch(() => null), masqueOccitanie().catch(() => null), chargerC3S()]);
   const france = franceBrute ? await etiquettesFrance(franceBrute).catch(() => franceBrute) : null;
   const zones = zonesEcarts(france, donnees);
   return (
@@ -52,7 +74,7 @@ export default async function PagePrevisionsSaisonnieres() {
       {zones.length ? (
         <section className="mt-6">
           <h2 className="text-xl font-bold">Graphique des écarts : 3 mois, 4 à 8 semaines</h2>
-          <BarresEcarts zones={zones} init={france?.init ?? donnees?.init ?? ''} />
+          <BarresEcarts zones={zones} init={france?.init ?? donnees?.init ?? ''} sourcesMois={sourcesC3S(c3s, moisCourantParis())} />
         </section>
       ) : null}
       {france ? (

@@ -21,6 +21,18 @@ export type ZoneEcarts = {
   semaines: ColonneEcart[];
   mois: ColonneEcart[];
 };
+/** Autre source des graphiques mensuels (3 mois) : un modèle Copernicus C3S (Météo-France, CEP, leur moyenne). CFSv2 reste proposé. */
+export type SourceMois = {
+  id: string;
+  /** Bouton. */
+  nom: string;
+  /** Sous-titre du graphique (« modèle Météo-France »). */
+  legende: string;
+  /** Pied du graphique (modèle, run, normale). */
+  pied: string;
+  /** Colonnes par zone (identifiant de ZoneEcarts). */
+  zones: Record<string, ColonneEcart[]>;
+};
 
 type Periode = { id: string; libelle: string; n: number; mois: boolean };
 const PERIODES: Periode[] = [
@@ -115,8 +127,9 @@ function barre(x: number, largeur: number, base: number, h: number): string {
 
 const bouton = (actif: boolean) => `rounded-full border px-4 py-1.5 text-sm font-semibold disabled:opacity-40 ${actif ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`;
 
-export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; init: string }) {
+export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones: ZoneEcarts[]; init: string; sourcesMois?: SourceMois[] }) {
   const [zoneId, setZoneId] = useState(zones[0]?.id ?? '');
+  const [sourceId, setSourceId] = useState(sourcesMois[0]?.id ?? 'cfsv2');
   const [periodeId, setPeriodeId] = useState('3m');
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
@@ -136,16 +149,21 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
   }, []);
   const zone = zones.find((z) => z.id === zoneId) ?? zones[0];
   if (!zone) return null;
-  const disponible = (p: Periode) => (p.mois ? zone.mois.length : zone.semaines.length) >= p.n;
-  const periode = PERIODES.find((p) => p.id === periodeId && disponible(p)) ?? PERIODES.find(disponible) ?? PERIODES[0];
-  const colonnes = (periode.mois ? zone.mois : zone.semaines).slice(0, periode.n);
-  const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const run = new Date(`${init}T12:00:00Z`).toLocaleDateString('fr-FR', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   });
+  const piedCfs = `Modèle saisonnier CFSv2 (NOAA), run du ${run}`;
+  const sources: SourceMois[] = [...sourcesMois, { id: 'cfsv2', nom: 'CFSv2 (NOAA)', legende: 'modèle CFSv2 (NOAA)', pied: piedCfs, zones: Object.fromEntries(zones.map((z) => [z.id, z.mois])) }];
+  const source = sources.find((s) => s.id === sourceId) ?? sources[0];
+  const moisZone = source.zones[zone.id] ?? [];
+  const disponible = (p: Periode) => (p.mois ? moisZone.length : zone.semaines.length) >= p.n;
+  const periode = PERIODES.find((p) => p.id === periodeId && disponible(p)) ?? PERIODES.find(disponible) ?? PERIODES[0];
+  const colonnes = (periode.mois ? moisZone : zone.semaines).slice(0, periode.n);
+  const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
+  const pied = periode.mois ? source.pied : piedCfs;
 
   const n = Math.max(1, colonnes.length);
   const larg = (X1 - X0) / n;
@@ -165,7 +183,7 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
   const premier = colonnes[0];
   const dernier = colonnes[colonnes.length - 1];
   const sousTitre = periode.mois
-    ? `${periode.n} prochains mois : ${listeMois(colonnes.flatMap((c) => (c.mois ? [c.mois] : [])))}`
+    ? `${periode.n} prochains mois : ${listeMois(colonnes.flatMap((c) => (c.mois ? [c.mois] : [])))} · ${source.legende}`
     : `${periode.n} prochaines semaines${premier?.debut && dernier?.fin ? ` : ${intervalle(premier.debut, dernier.fin)}` : ''}`;
 
   const titreMois = (c: ColonneEcart) => (c.mois ? majuscule(nomMois(c.mois)) : c.titre);
@@ -222,7 +240,7 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
     if (!planche.current) return;
     setExportEnCours(true);
     try {
-      await exporterEnJpg(planche.current, `ecarts-normale-${zone.id}-${periode.id === '3m' ? '3-mois' : `${periode.n}-semaines`}-${init}`, L, H);
+      await exporterEnJpg(planche.current, `ecarts-normale-${zone.id}-${periode.id === '3m' ? `3-mois-${source.id}` : `${periode.n}-semaines`}-${init}`, L, H);
     } finally {
       setExportEnCours(false);
     }
@@ -237,6 +255,16 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
           </button>
         ))}
       </div>
+      {periode.mois && sources.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">Modèle</span>
+          {sources.map((s) => (
+            <button key={s.id} type="button" className={bouton(s.id === source.id)} aria-pressed={s.id === source.id} disabled={(s.zones[zone.id]?.length ?? 0) < 3} onClick={() => setSourceId(s.id)}>
+              {s.nom}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {zones.length > 1
           ? zones.map((z) => (
@@ -308,7 +336,7 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
             <text x={40} y={66} fontSize={40} fontWeight={800} fill="#fff">
               Écarts à la normale · {zone.nom}
             </text>
-            <text x={40} y={104} fontSize={24} fontWeight={600} fill="#cfe3ff">
+            <text x={40} y={104} fontSize={24} fontWeight={600} fill="#cfe3ff" {...ajuste(majuscule(sousTitre), 24, logo?.fichier ? 990 : L - 80)}>
               {majuscule(sousTitre)}
             </text>
             {colonnes.map((c, i) => {
@@ -349,8 +377,8 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
             <line x1={24} x2={L - 24} y1={441} y2={441} stroke="#fff" strokeOpacity={0.18} strokeDasharray="6 6" />
             {rangee('pluie')}
             {rangee('t')}
-            <text x={40} y={708} fontSize={15} fill="#fff" opacity={0.75}>
-              Modèle saisonnier CFSv2 (NOAA), run du {run} · tendance, pas une prévision jour par jour · www.alertes-meteo.com
+            <text x={40} y={708} fontSize={15} fill="#fff" opacity={0.75} {...ajuste(`${pied} · tendance, pas une prévision jour par jour · www.alertes-meteo.com`, 15, L - 80)}>
+              {pied} · tendance, pas une prévision jour par jour · www.alertes-meteo.com
             </text>
           </svg>
           {logo?.fichier ? (
@@ -373,6 +401,9 @@ export default function BarresEcarts({ zones, init }: { zones: ZoneEcarts[]; ini
       </div>
       <p className="text-xs text-muted">
         Écart à la normale moyen sur la zone : pluie en % de la normale, température en °C. Les barres de chaque rangée sont à la même échelle ; l’échelle change d’un graphique à l’autre.
+        {periode.mois && source.id !== 'cfsv2'
+          ? ' Prévisions saisonnières du Copernicus Climate Change Service (C3S), licence CC-BY : contient des informations modifiées du C3S ; normale = moyenne des rétroprévisions 1993-2016 du modèle.'
+          : ''}
       </p>
     </div>
   );
