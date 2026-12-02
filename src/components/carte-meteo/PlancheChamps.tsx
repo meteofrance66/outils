@@ -40,10 +40,11 @@ const bouton = (actif: boolean) => `rounded-lg border px-3 py-1.5 text-sm ${acti
  * demande. Export en JPG. La vidéo TikTok de ces cartes est sur la page vidéo.
  */
 export default function PlancheChamps({ aujourdhui, jours: joursFrance, departement, joursMax = 9 }: { aujourdhui: string; jours?: Record<string, PointChampJour[] | null>; departement?: string; joursMax?: number }) {
-  const [theme, setTheme] = useState<ThemeChamp>('tx');
+  // France : résumé sur 4 jours dès J0, en format Facebook. Un département garde les réglages d'origine (maxi, dès demain, TikTok).
+  const [theme, setTheme] = useState<ThemeChamp>(departement ? 'tx' : 'resume');
   const [duree, setDuree] = useState<2 | 4>(4);
-  const [depart, setDepart] = useState(1);
-  const [formatId, setFormatId] = useState<FormatId>('tiktok');
+  const [depart, setDepart] = useState(departement ? 1 : 0);
+  const [formatId, setFormatId] = useState<FormatId>(departement ? 'tiktok' : 'facebook');
   const [titre1, setTitre1] = useState('');
   const [titre2, setTitre2] = useState('');
   /** Prévisions lues, par zone (France ou département) puis par jour, avec le modèle qui les a données. */
@@ -90,7 +91,11 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
   }, [voulus, connus, zone, departement, joursFrance, aujourdhui]);
 
   const geo = useGeoChamps(departement, departement === '66' ? REPERES_66 : undefined);
-  const joursPlanche = useMemo(() => isos.map((iso) => ({ iso, points: connus[iso]?.points ?? null })), [isos, connus]);
+  // Aujourd'hui (J0) : la pluie compte à partir de 5 h du matin (le reste de la nuit est déjà passé).
+  const joursPlanche = useMemo(
+    () => isos.map((iso) => ({ iso, points: iso === aujourdhui ? (connus[iso]?.points?.map((p) => (p.pluie5 != null ? { ...p, pluie: p.pluie5 } : p)) ?? null) : (connus[iso]?.points ?? null) })),
+    [isos, connus, aujourdhui]
+  );
   const veille = connus[veilleIso]?.points ?? null;
   const pret = !!geo && isos.every((iso) => iso in connus) && (theme !== 'resume' || veilleIso in connus);
   // Source écrite sur l'image : les modèles réellement utilisés, dans l'ordre des jours.

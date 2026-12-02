@@ -123,6 +123,8 @@ export interface PointCarte {
   pluieApresMidi: number | null;
   nuagesJournee: number | null;
   pluieJournee: number | null;
+  /** Pluie cumulée de 5 h à minuit (cartes en couleurs d'aujourd'hui, J0). Absente des anciennes réponses. */
+  pluieDes5h?: number | null;
   /** Cartes infos : neige (mm d'eau, ~1 cm de neige par mm), risque d'orage (0 à 4, nul sans pluie), vent moyen max (km/h),
    * visibilité minimale (km) et température ressentie minimale (°C) de la journée. Absents des anciennes réponses. */
   neigeJournee?: number | null;
@@ -666,6 +668,7 @@ export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateIS
     pluieApresMidi: arrondi(somme(apresMidi.map((i) => serie.pluie[i])), 1),
     nuagesJournee: arrondi(moyenne(ciel.map((i) => serie.nuages[i]))),
     pluieJournee: arrondi(somme(toute.map((i) => serie.pluie[i])), 1),
+    pluieDes5h: arrondi(somme(jour.filter((l) => l.heure >= 5).map((l) => serie.pluie[l.i])), 1),
     neigeJournee: arrondi(somme(toute.map((i) => serie.neige[i])), 1),
     // Comme pour les pictos : sans précipitations, l'indicateur d'orage (convection) n'est pas retenu.
     orageJournee: (somme(toute.map((i) => serie.pluie[i])) ?? 0) >= SEUIL_PLUIE_ORAGE ? maximum(toute.map((i) => serie.orage[i])) ?? 0 : 0,

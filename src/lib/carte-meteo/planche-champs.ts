@@ -21,6 +21,8 @@ export interface PointChampJour {
   /** Température de l'après-midi (15 h-18 h) : moyennes Nord et Sud du résumé. */
   tap?: number | null;
   pluie: number | null;
+  /** Pluie de 5 h à minuit : remplace `pluie` pour aujourd'hui (J0). */
+  pluie5?: number | null;
   rafale: number | null;
 }
 
@@ -1022,9 +1024,17 @@ export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTh
     const dispo = H - hb - 6 - hl - hp - nbGaps(n) * gapMin - n * ht;
     const lc = (W - 2 * pad) / parCadre;
     const hc = dispo / n;
-    return { parCadre, n, lc, hc, echelle: Math.min(lc / a, hc), dispo };
+    // Part de la hauteur disponible réellement occupée par les cartes (le reste serait du bleu vide).
+    const hRaw = Math.min(Math.max(lc / a, lc * 0.5) * (geo.voisins ? 1.06 : 0.98), hc);
+    return { parCadre, n, lc, hc, echelle: Math.min(lc / a, hc), dispo, remplissage: (n * hRaw) / dispo };
   };
-  const choix = [4, 2, 1].filter((p) => p <= Math.max(1, jours.length)).map(essai).reduce((m, e) => (e.echelle > m.echelle * 1.05 ? e : m));
+  const essais = [4, 2, 1].filter((p) => p <= Math.max(1, jours.length)).map(essai);
+  const meilleur = essais.reduce((m, e) => (e.echelle > m.echelle * 1.05 ? e : m));
+  // Image haute (TikTok) ou large : si la plus grande carte laisse un grand vide, on prend la disposition qui remplit l'image
+  // (une carte par ligne), pourvu que la carte ne rapetisse pas de plus d'un quart.
+  const REMPLI = 0.88;
+  const remplie = essais.filter((e) => e.remplissage >= REMPLI && e.echelle >= meilleur.echelle * 0.75).sort((x, y) => y.echelle - x.echelle)[0];
+  const choix = meilleur.remplissage >= REMPLI || !remplie ? meilleur : remplie;
   const { parCadre, n, lc: largeurCarte, dispo } = choix;
   // Hauteur des cartes : la zone entière à la largeur disponible (un peu plus pour la France, qui est presque carrée), sans dépasser la place.
   const hCarte = Math.min(Math.max(largeurCarte / a, largeurCarte * 0.5) * (geo.voisins ? 1.06 : 0.98), dispo / n);
