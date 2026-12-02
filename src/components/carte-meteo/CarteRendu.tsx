@@ -671,7 +671,7 @@ export default function CarteRendu({
     <div className="cmap-cadre" style={{ height: hauteur * facteur, width: largeur * facteur, margin: '0 auto' }}>
       <div
         ref={carteRef}
-        className={`cmap-rendu ${onClicCarte ? 'cmap-mode-ajout' : ''} ${theme ? `cmap-theme cmap-theme-${defTheme?.pictos ? theme : 'motifs'}` : ''} ${habillage === 'catalan' && !styleFond ? 'cmap-catalan' : ''} ${miniMaxiFrance ? 'cmap-minimaxi-france' : ''}`}
+        className={`cmap-rendu ${defTheme?.composition ? 'cmap-theme-soigne' : ''} ${onClicCarte ? 'cmap-mode-ajout' : ''} ${theme ? `cmap-theme cmap-theme-${defTheme?.pictos ? theme : 'motifs'}` : ''} ${habillage === 'catalan' && !styleFond ? 'cmap-catalan' : ''} ${miniMaxiFrance ? 'cmap-minimaxi-france' : ''}`}
         style={{ width: largeur, height: hauteur, transform: `scale(${facteur})`, ...styleTheme }}
         onClick={(e) => {
           if (!onClicCarte || (e.target as HTMLElement).closest('.cmap-marqueur, .cmap-palette, .cmap-vent-ajoute')) return;

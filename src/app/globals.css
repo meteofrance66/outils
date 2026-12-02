@@ -469,3 +469,12 @@ body {
 .cmap-minimaxi-france .cmap-degre.cmap-chaud { font-size: 0.64em; }
 .cmap-minimaxi-france .cmap-degre.cmap-froid { font-size: 0.46em; }
 .cmap-minimaxi-france .cmap-ligne .cmap-picto-image { width: 1.75em; height: 1.75em; }
+
+/* Six compositions illustrées : cartouche éditorial, sans effet néon. */
+.cmap-theme-soigne .cmap-titre {
+  border: 0; border-top: 2px solid var(--th-titre-bord); border-bottom: 1px solid var(--th-titre-bord);
+  border-radius: 2px; padding: 8px 22px 9px; box-shadow: 0 3px 14px rgba(20,35,42,.1);
+}
+.cmap-theme-soigne .cmap-date { letter-spacing: .035em; }
+.cmap-theme-soigne .cmap-sous-titre { font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 600; letter-spacing: .08em; margin-top: 4px; }
+.cmap-theme-soigne .cmap-pied { font-family: Arial, Helvetica, sans-serif; font-size: 15px; font-weight: 600; letter-spacing: .04em; text-shadow: none; }

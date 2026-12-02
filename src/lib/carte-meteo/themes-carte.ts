@@ -1,4 +1,5 @@
 import type { ThemeCarte } from './pictos';
+import { PALETTES_ILLUSTREES, compositionTheme, type CompositionTheme } from './themes-illustres';
 
 /**
  * Thèmes de carte au choix (150) : fêtes, saisons et mois, météo, nature, régions, sports, loisirs, animaux, ambiances.
@@ -80,6 +81,8 @@ export interface DefThemeCarte {
   motifs: string[];
   /** Thèmes aux pictos dessinés (citrouilles, bonshommes de neige, poussins…) : leur jeu de pictos. */
   pictos?: ThemeCarte;
+  /** Composition illustrée dédiée, indépendante des pictos météo. */
+  composition?: CompositionTheme;
 }
 
 /** [id, libellé, palette, motifs séparés par des espaces] */
@@ -263,7 +266,10 @@ const THEMES_DESSINES: DefThemeCarte[] = [
 export const THEMES: DefThemeCarte[] = [
   ...THEMES_DESSINES,
   ...CATEGORIES_THEMES.flatMap((categorie) =>
-    LISTE[categorie].map(([id, libelle, palette, motifs]): DefThemeCarte => ({ id, libelle, categorie, palette: PALETTES[palette], motifs: motifs.split(' ') }))
+    LISTE[categorie].map(([id, libelle, palette, motifs]): DefThemeCarte => {
+      const composition = compositionTheme(id);
+      return { id, libelle, categorie, composition, palette: composition ? PALETTES_ILLUSTREES[composition] : PALETTES[palette], motifs: motifs.split(' ') };
+    })
   ),
 ];
 

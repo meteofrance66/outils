@@ -1,3 +1,4 @@
+import DecorThemeSoigne from './DecorThemeSoigne';
 import type { DefThemeCarte } from '@/lib/carte-meteo/themes-carte';
 
 type Illustration = 'cravate' | 'bouquet' | 'feuille' | 'neige' | 'soleil' | 'vagues' | 'montagne' | 'etoiles' | 'musique' | 'sport' | 'coeur' | 'cadeau' | 'branche';
@@ -69,6 +70,7 @@ function illustration(t: DefThemeCarte): Illustration {
 
 /** Composition de bordure : le centre géographique est libre, quelle que soit la zone cadrée. */
 export default function DecorThemeIllustration({ theme, largeur, hauteur }: { theme: DefThemeCarte; largeur: number; hauteur: number }) {
+  if (theme.composition) return <DecorThemeSoigne theme={theme.composition} largeur={largeur} hauteur={hauteur} />;
   const p = theme.palette;
   const genre = illustration(theme);
   const s = Math.min(largeur / 960, hauteur / 720);
