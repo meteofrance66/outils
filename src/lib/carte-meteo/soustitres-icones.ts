@@ -1,7 +1,7 @@
 /**
  * Icônes dans les sous-titres de la vidéo : certains mots du texte parlé (soleil, pluie, rafales, gel…) reçoivent un picto du jeu
- * Alertes Météo, collé au mot. Quatre niveaux : aucune, faible (quelques mots forts, espacés), beaucoup (tous les mots reconnus),
- * XXL (tous les mots reconnus, plus un très grand picto au-dessus du texte quand le mot est dit).
+ * Alertes Météo, posé au-dessus du mot. Quatre niveaux : aucune, faible (quelques mots forts, espacés), beaucoup (tous les mots
+ * reconnus), XXL (tous les mots reconnus, en un seul grand picto au-dessus du texte).
  */
 import { cheminPictoImage } from './pictos';
 
@@ -21,19 +21,21 @@ interface Regle {
   id: string;
   /** Mot fort : gardé même au niveau « faible ». */
   fort?: boolean;
+  /** Famille de pictos qui se ressemblent (vent, rafales, tempête…) : pas deux de la même famille de près. */
+  famille?: string;
 }
 
 const REGLES: Regle[] = [
   { re: /^(soleil|ensoleill|solaire)/, id: 'am:soleil', fort: true },
-  { re: /^(pluie|pluvi|averse|ondee|giboulee)/, id: 'am:pluie', fort: true },
-  { re: /^(bruine|crachin)/, id: 'am:bruine' },
+  { re: /^(pluie|pluvi|averse|ondee|giboulee)/, id: 'am:pluie', fort: true, famille: 'pluie' },
+  { re: /^(bruine|crachin)/, id: 'am:bruine', famille: 'pluie' },
   { re: /^(orage|orageu|foudre|eclair)/, id: 'am:orage', fort: true },
   { re: /^(neige|neigeu|neiger|flocon)/, id: 'am:neige', fort: true },
   { re: /^(grele|grelon|gresil)/, id: 'am:grele', fort: true },
-  { re: /^(rafale|bourrasque)/, id: 'am:rafales', fort: true },
-  { re: /^(vent|vents|venteux|venteuse|venteuses|mistral)$/, id: 'am:vent', fort: true },
-  { re: /^(tramontane)$/, id: 'am:tramontane', fort: true },
-  { re: /^(tempete)/, id: 'am:tempete', fort: true },
+  { re: /^(rafale|bourrasque)/, id: 'am:rafales', fort: true, famille: 'vent' },
+  { re: /^(vent|vents|venteux|venteuse|venteuses|mistral)$/, id: 'am:vent', fort: true, famille: 'vent' },
+  { re: /^(tramontane)$/, id: 'am:tramontane', fort: true, famille: 'vent' },
+  { re: /^(tempete)/, id: 'am:tempete', fort: true, famille: 'vent' },
   { re: /^(tornade|trombe)/, id: 'am:tornade', fort: true },
   { re: /^(gel|gelee|gelees|geler|givre|givrant|givrante)$/, id: 'am:gel', fort: true },
   { re: /^(verglas|verglacant)/, id: 'am:verglas', fort: true },
@@ -42,10 +44,10 @@ const REGLES: Regle[] = [
   { re: /^(froid|froide|froids|froides|glacial|glaciale)/, id: 'am:thermometre-froid', fort: true },
   { re: /^(frais|fraiche|fraiches)$/, id: 'am:thermometre-froid' },
   { re: /^(eclaircie|eclaircies|degage|degagee|belle|belles)$/, id: 'am:eclaircies' },
-  { re: /^(nuage|nuages|nuageux|nuageuse|nuageuses|gris|grise|grisaille|maussade)$/, id: 'am:nuageux' },
-  { re: /^(couvert|couverte|couverts|couvertes)$/, id: 'am:couvert' },
-  { re: /^(brouillard|brouillards)$/, id: 'am:brouillard' },
-  { re: /^(brume|brumes|brumeux|brumeuse)$/, id: 'am:brume' },
+  { re: /^(nuage|nuages|nuageux|nuageuse|nuageuses|gris|grise|grisaille|maussade)$/, id: 'am:nuageux', famille: 'nuage' },
+  { re: /^(couvert|couverte|couverts|couvertes)$/, id: 'am:couvert', famille: 'nuage' },
+  { re: /^(brouillard|brouillards)$/, id: 'am:brouillard', famille: 'brume' },
+  { re: /^(brume|brumes|brumeux|brumeuse)$/, id: 'am:brume', famille: 'brume' },
   { re: /^(arcenciel)/, id: 'am:arc-en-ciel' },
   { re: /^(mer|vague|vagues|houle|maritime|littoral)$/, id: 'am:vagues' },
   { re: /^(nuit|nocturne|soiree)$/, id: 'am:nuit-claire' },
@@ -95,8 +97,9 @@ export function iconesDesMots(mots: string[], niveau: NiveauIcones): (string | n
     const chemin = cheminPictoImage(regle.id);
     if (!chemin) return null;
     if (niveau === 'faible' && i - derniereIcone < ECART_ICONES_FAIBLE) return null;
-    if (i - (dernier.get(regle.id) ?? -Infinity) < ECART_MEME_ICONE[niveau]) return null;
-    dernier.set(regle.id, i);
+    const famille = regle.famille ?? regle.id;
+    if (i - (dernier.get(famille) ?? -Infinity) < ECART_MEME_ICONE[niveau]) return null;
+    dernier.set(famille, i);
     derniereIcone = i;
     return chemin;
   });

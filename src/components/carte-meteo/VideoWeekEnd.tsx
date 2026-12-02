@@ -1602,15 +1602,33 @@ async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | nu
   return ctx.startRendering();
 }
 
-/** Médaillon bleu nuit derrière une icône de sous-titre (centré sur l'origine) : les pictos gris ou blancs restent lisibles sur le fond bleu. */
-function medaillonIcone(ctx: CanvasRenderingContext2D, rayon: number) {
-  ctx.beginPath();
-  ctx.arc(0, 0, rayon, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(10,34,84,0.7)';
-  ctx.fill();
-  ctx.lineWidth = Math.max(2, rayon * 0.07);
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.stroke();
+/** Arrivée avec un léger rebond (dépasse un peu 1 puis revient). */
+const rebond = (x: number) => {
+  const v = Math.min(1, Math.max(0, x)) - 1;
+  return 1 + 2.7 * v ** 3 + 1.7 * v ** 2;
+};
+
+/**
+ * Picto de sous-titre centré sur l'origine, sans pastille : contour sombre épais comme celui des mots (les pictos gris, rafales ou nuages,
+ * restent lisibles sur le fond bleu), plus une ombre douce. `echelle` : échelle courante du contexte (les ombres ne la suivent pas).
+ */
+function iconeSousTitre(ctx: CanvasRenderingContext2D, chemin: string, cote: number, t: number, decalage: number, echelle = 1) {
+  const epaisseur = Math.max(2, cote * 0.045 * echelle);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)';
+  ctx.shadowBlur = cote * 0.16 * echelle;
+  ctx.shadowOffsetY = cote * 0.05 * echelle;
+  dessinerPicto(ctx, chemin, -cote / 2, -cote / 2, cote, t, decalage);
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = '#0b1830';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.shadowOffsetX = Math.cos(a) * epaisseur;
+    ctx.shadowOffsetY = Math.sin(a) * epaisseur;
+    dessinerPicto(ctx, chemin, -cote / 2, -cote / 2, cote, t, decalage);
+  }
+  ctx.restore();
+  dessinerPicto(ctx, chemin, -cote / 2, -cote / 2, cote, t, decalage);
 }
 
 /**
@@ -1642,8 +1660,6 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
   const icones = iconesDesMots(mots, niveauIcones)
     .slice(debut, debut + taille)
     .map((f) => (f && (imageDe.has(f) || animes.has(f)) ? f : null));
-  /** Côté de l'icône collée au mot, en part de la taille du texte (petite au niveau « faible »). */
-  const facteurIcone = niveauIcones === 'faible' ? 1.3 : 1.65;
   let px = 84 * u;
   const largeurMax = W * 0.9;
   // Espace entre deux mots : celui d'Impact est étroit, le contour noir (0,16 × taille) et le mot en jaune qui grossit le mangeraient.
@@ -1651,10 +1667,9 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
     ctx.font = `${p}px ${POLICE}`;
     return Math.max(ctx.measureText(' ').width, p * 0.34);
   };
-  const largeurIcone = (p: number, k: number) => (icones[k] ? p * facteurIcone + p * 0.2 : 0);
   const largeurDe = (p: number) => {
     ctx.font = `${p}px ${POLICE}`;
-    return groupe.reduce((s, m, k) => s + ctx.measureText(m.toUpperCase()).width + largeurIcone(p, k), 0) + espaceDe(p) * (groupe.length - 1);
+    return groupe.reduce((s, m) => s + ctx.measureText(m.toUpperCase()).width, 0) + espaceDe(p) * (groupe.length - 1);
   };
   while (px > 30 * u && largeurDe(px) > largeurMax) px -= 3 * u;
   ctx.save();
@@ -1662,58 +1677,57 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   const espace = espaceDe(px);
-  ctx.font = `${px}px ${POLICE}`;
   let x = (W - largeurDe(px)) / 2;
   const y = H * 0.8;
+  /** Temps écoulé depuis que le mot k du groupe est dit (négatif : pas encore dit). */
+  const depuis = (k: number) => t - departs[debut + k];
+  // Petites icônes (faible, beaucoup) : posées au-dessus de leur mot, sans toucher à la ligne de texte, elles sautent en place quand le mot
+  // est dit puis flottent doucement. XXL : une seule grande icône au-dessus du texte, celle du dernier mot reconnu déjà dit.
+  const petites: { f: string; cx: number; k: number }[] = [];
   groupe.forEach((m, k) => {
     const texte = m.toUpperCase();
     ctx.font = `${px}px ${POLICE}`;
     const lm = ctx.measureText(texte).width;
-    const dit = !fige && debut + k === actuel;
-    const pop = dit ? 1 + 0.06 * sortie((t - departs[debut + k]) / 0.12) : 1;
+    // Le mot dit reste en jaune même si le texte est figé : figer retire seulement l'effet de zoom.
+    const dit = debut + k === actuel;
+    const pop = dit && !fige ? 1 + 0.06 * sortie((t - departs[debut + k]) / 0.12) : 1;
     ctx.save();
     ctx.translate(x + lm / 2, y);
     ctx.scale(pop, pop);
     ctx.textAlign = 'center';
     texteContour(ctx, texte, 0, 0, px, dit ? '#ffe600' : '#fff');
     ctx.restore();
-    x += lm;
-    const icone = icones[k];
-    if (icone) {
-      const cote = px * facteurIcone;
-      // L'icône apparaît en grossissant quand son mot est dit (fixe si le texte est figé), puis reste.
-      const entree = fige || t >= departs[debut + k] ? sortie(fige ? 1 : (t - departs[debut + k]) / 0.18) : 0;
-      const echelle = (0.55 + 0.45 * entree) * pop;
-      if (entree > 0) {
-        ctx.save();
-        ctx.globalAlpha = entree;
-        ctx.translate(x + px * 0.12 + cote / 2, y - px * 0.4);
-        ctx.scale(echelle, echelle);
-        medaillonIcone(ctx, cote * 0.54);
-        dessinerPicto(ctx, icone, -cote / 2, -cote / 2, cote, t, k * 0.9);
-        ctx.restore();
-      }
-      x += largeurIcone(px, k);
-    }
-    x += espace;
+    const f = icones[k];
+    if (f && niveauIcones !== 'xxl') petites.push({ f, cx: x + lm / 2, k });
+    x += lm + espace;
   });
-  // XXL : un très grand picto au-dessus du texte, celui du dernier mot reconnu déjà dit dans le groupe.
+  const cotePetite = px * (niveauIcones === 'faible' ? 1.6 : 1.4);
+  for (const { f, cx, k } of petites) {
+    const d = depuis(k);
+    if (d < 0) continue;
+    const e = fige ? 1 : rebond(d / 0.32);
+    const flotte = fige ? 0 : Math.sin((t + k * 0.7) * 2.4) * px * 0.04;
+    ctx.save();
+    ctx.globalAlpha = fige ? 1 : Math.min(1, d / 0.12);
+    ctx.translate(cx, y - px * 0.92 - cotePetite * 0.45 + flotte);
+    ctx.scale(e, e);
+    iconeSousTitre(ctx, f, cotePetite, t, k * 0.9, e);
+    ctx.restore();
+  }
   if (niveauIcones === 'xxl') {
     let k = -1;
-    for (let i = 0; i < groupe.length; i++) if (icones[i] && (fige || debut + i <= actuel)) k = i;
-    if (k < 0 && fige) k = icones.findIndex((f) => !!f);
+    for (let i = 0; i < groupe.length; i++) if (icones[i] && depuis(i) >= 0) k = i;
     const f = k >= 0 ? icones[k] : null;
     if (f) {
-      const grand = Math.min(W * 0.2, H * 0.1);
-      const apparition = fige ? 1 : sortie((t - departs[debut + k]) / 0.25);
-      const cy = y - px * 0.95 - 28 * u - grand / 2;
+      const grand = Math.min(W * 0.3, H * 0.15);
+      const d = depuis(k);
+      const e = fige ? 1 : rebond(d / 0.4);
+      const flotte = fige ? 0 : Math.sin(t * 2) * grand * 0.025;
       ctx.save();
-      ctx.globalAlpha = Math.min(1, apparition * 1.4);
-      ctx.translate(W / 2, cy);
-      const e = 0.5 + 0.5 * apparition;
+      ctx.globalAlpha = fige ? 1 : Math.min(1, d / 0.15);
+      ctx.translate(W / 2, y - px * 1.05 - grand * 0.5 + flotte);
       ctx.scale(e, e);
-      medaillonIcone(ctx, grand * 0.58);
-      dessinerPicto(ctx, f, -grand / 2, -grand / 2, grand, t, 0);
+      iconeSousTitre(ctx, f, grand, t, 0, e);
       ctx.restore();
     }
   }
@@ -3126,7 +3140,7 @@ export default function VideoWeekEnd({
           />
           <span className="mt-1 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={soustitresFiges} onChange={(e) => setSoustitresFiges(e.target.checked)} />
-            Figer le texte (mots en blanc, sans mot en jaune ni effet)
+            Figer le texte (sans effet de zoom : le mot dit reste en jaune)
           </span>
           {soustitres.length > 0 && total > 0 && !voixValide && (
             <span className="block text-xs text-muted">
@@ -3150,7 +3164,7 @@ export default function VideoWeekEnd({
             ))}
           </div>
           <span className="mt-1 block text-xs text-muted">
-            Un picto (soleil, pluie, rafales, gel, nuages, brouillard, mer…) collé aux mots du texte. Faible : quelques mots forts, espacés. Beaucoup : tous les mots reconnus. XXL : tous, plus un très grand picto au-dessus du texte quand le mot est dit.
+            Un picto (soleil, pluie, rafales, gel, nuages, brouillard, mer…) qui saute au-dessus du mot quand il est dit. Faible : quelques mots forts, espacés. Beaucoup : tous les mots reconnus. XXL : un seul grand picto au-dessus du texte.
           </span>
         </fieldset>
         {!contexte && !erreur && <p className="text-sm text-muted">{genre === 'tendance' ? 'Chargement des prévisions des 12 jours…' : genre === 'cartes' ? 'Chargement des prévisions et des cartes…' : 'Chargement des villes et des prévisions…'}</p>}
