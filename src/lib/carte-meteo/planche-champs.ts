@@ -6,7 +6,8 @@
 import { PALETTES } from './animation-releves';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
 
-export type ThemeChamp = 'tx' | 'tn' | 'pluie' | 'rafales';
+/** `resume` : la pluie en couleurs, les rafales fortes (pastilles) et une flèche de tendance des maxi (hausse ou baisse sur la veille). */
+export type ThemeChamp = 'tx' | 'tn' | 'pluie' | 'rafales' | 'resume';
 
 /** Prévision d'un département pour un jour (valeurs du chef-lieu). */
 export interface PointChampJour {
@@ -30,6 +31,8 @@ interface DefTheme {
   libelle: string;
   /** Titres de la planche. */
   titre: string;
+  /** Titre court des cadres violets (par défaut `titre`). */
+  court?: string;
   /** Titre de l'échelle de couleurs. */
   legende: string;
   paliers: Palier[];
@@ -57,6 +60,29 @@ function niveauxReguliers(min: number, max: number): number[] {
 
 const bandeTemperature = (a: number | null, b: number | null) => (a == null ? `moins de ${b} °C` : b == null ? `plus de ${a} °C` : `${a} à ${b} °C`);
 
+const THEME_PLUIE: DefTheme = {
+  id: 'pluie',
+  libelle: '🌧️ Pluie',
+  titre: 'CUMULS DE PLUIE',
+  legende: 'Pluie sur 24 h (mm)',
+  paliers: [
+    [0.5, [205, 232, 250]],
+    [2, [130, 190, 250]],
+    [5, [50, 120, 235]],
+    [10, [40, 175, 90]],
+    [20, [250, 205, 20]],
+    [40, [240, 80, 20]],
+    [80, [160, 20, 150]],
+  ],
+  echelle: [0.5, 100],
+  graduations: [1, 2, 5, 10, 20, 40, 80],
+  log: true,
+  sec: 0.5,
+  valeur: (p) => p.pluie,
+  niveaux: (_min, max) => [1, 5, 10, 20, 40, 80].filter((v) => v < max),
+  bande: (a, b) => (a == null ? null : b == null ? `plus de ${a} mm` : `${a} à ${b} mm`),
+};
+
 export const THEMES_CHAMPS: Record<ThemeChamp, DefTheme> = {
   tx: {
     id: 'tx',
@@ -82,28 +108,7 @@ export const THEMES_CHAMPS: Record<ThemeChamp, DefTheme> = {
     niveaux: niveauxReguliers,
     bande: bandeTemperature,
   },
-  pluie: {
-    id: 'pluie',
-    libelle: '🌧️ Pluie',
-    titre: 'CUMULS DE PLUIE',
-    legende: 'Pluie sur 24 h (mm)',
-    paliers: [
-      [0.5, [205, 232, 250]],
-      [2, [130, 190, 250]],
-      [5, [50, 120, 235]],
-      [10, [40, 175, 90]],
-      [20, [250, 205, 20]],
-      [40, [240, 80, 20]],
-      [80, [160, 20, 150]],
-    ],
-    echelle: [0.5, 100],
-    graduations: [1, 2, 5, 10, 20, 40, 80],
-    log: true,
-    sec: 0.5,
-    valeur: (p) => p.pluie,
-    niveaux: (_min, max) => [1, 5, 10, 20, 40, 80].filter((v) => v < max),
-    bande: (a, b) => (a == null ? null : b == null ? `plus de ${a} mm` : `${a} à ${b} mm`),
-  },
+  pluie: THEME_PLUIE,
   rafales: {
     id: 'rafales',
     libelle: '💨 Rafales',
@@ -115,6 +120,15 @@ export const THEMES_CHAMPS: Record<ThemeChamp, DefTheme> = {
     valeur: (p) => p.rafale,
     niveaux: (_min, max) => [30, 50, 70, 90, 110, 130].filter((v) => v < max),
     bande: (a, b) => (a == null ? null : b == null ? `plus de ${a} km/h` : `${a} à ${b} km/h`),
+  },
+  // Résumé : fond de pluie ; les rafales fortes et la tendance des maxi sont ajoutées par-dessus dans `carteChamp`.
+  resume: {
+    ...THEME_PLUIE,
+    id: 'resume',
+    libelle: '🧭 Résumé',
+    titre: 'PLUIES, RAFALES ET TEMPÉRATURES',
+    court: 'PLUIES · RAFALES · TEMPÉRATURES',
+    legende: 'Pluie sur 24 h (mm) · pastilles : rafales ≥ 70 km/h',
   },
 };
 
@@ -460,6 +474,8 @@ export interface ParamsPlancheChamps {
   geo: GeoChamps;
   /** Ligne du bas (source). */
   source: string;
+  /** Prévisions de la veille du premier jour : sert à la flèche de tendance du thème « Résumé » (absentes : pas de flèche sur la première carte). */
+  veille?: PointChampJour[] | null;
 }
 
 const POLICE = "Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif";
@@ -576,6 +592,160 @@ export function echelleCouleurs(ctx: CanvasRenderingContext2D, idTheme: ThemeCha
   ctx.textAlign = 'left';
 }
 
+// ── Thème « Résumé » : rafales fortes et tendance des maxi par-dessus la pluie ─────────────────────────────────────────────
+
+/** Rafale (km/h) à partir de laquelle une pastille est posée sur la carte du résumé. */
+export const SEUIL_RAFALE_RESUME = 70;
+/** Écart des maxi moyens (°C) en dessous duquel les températures sont dites stables. */
+const SEUIL_TENDANCE = 1;
+
+/** Moyenne des maxi d'une carte (null s'il y a trop peu de valeurs) : sert à la flèche de tendance du résumé. */
+export function moyenneTx(points: PointChampJour[] | null | undefined): number | null {
+  const v = (points ?? []).map((p) => p.tx).filter((x): x is number => x != null && Number.isFinite(x));
+  return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+const signe = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + String(Math.abs(Math.round(n)));
+
+/** Flèche pleine centrée en (cx, cy), de côté `s` : haut, bas ou (stable) vers la droite. */
+function fleche(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, sens: 'haut' | 'bas' | 'stable', couleur: string) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (sens === 'bas') ctx.rotate(Math.PI);
+  else if (sens === 'stable') ctx.rotate(Math.PI / 2);
+  const h = s / 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -h);
+  ctx.lineTo(h * 0.95, -h * 0.05);
+  ctx.lineTo(h * 0.38, -h * 0.05);
+  ctx.lineTo(h * 0.38, h);
+  ctx.lineTo(-h * 0.38, h);
+  ctx.lineTo(-h * 0.38, -h * 0.05);
+  ctx.lineTo(-h * 0.95, -h * 0.05);
+  ctx.closePath();
+  ctx.fillStyle = couleur;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Surcouche du résumé : pastilles de rafales fortes sur la carte, puis deux encarts en bas (tendance des maxi à gauche, rafale
+ * maximale à droite). Renvoie les cadres à garder libres d'étiquettes et la fonction qui dessine le tout.
+ */
+function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, taille: number, veilleMoy: number | null) {
+  const rayon = 17 * taille;
+  const pastilles: { x: number; y: number; v: number }[] = [];
+  const fortes = (points ?? []).filter((p) => p.rafale != null && p.rafale >= SEUIL_RAFALE_RESUME).sort((a, b) => b.rafale! - a.rafale!);
+  for (const p of fortes) {
+    const e = versEcran(versMonde(p.lat, p.lon), vue);
+    if (e.x < r.x + rayon + 4 || e.x > r.x + r.w - rayon - 4 || e.y < r.y + rayon + 4 || e.y > r.y + r.h - rayon - 4) continue;
+    if (pastilles.some((q) => Math.hypot(q.x - e.x, q.y - e.y) < rayon * 2.4)) continue;
+    pastilles.push({ x: e.x, y: e.y, v: Math.round(p.rafale!) });
+    if (pastilles.length >= 7) break;
+  }
+  const moy = moyenneTx(points);
+  const valeursRafale = (points ?? []).map((p) => p.rafale).filter((x): x is number => x != null && Number.isFinite(x));
+  const rafaleMax = valeursRafale.length ? Math.round(Math.max(...valeursRafale)) : null;
+  const delta = moy != null && veilleMoy != null ? moy - veilleMoy : null;
+  const sens: 'haut' | 'bas' | 'stable' | null = delta == null ? null : delta >= SEUIL_TENDANCE ? 'haut' : delta <= -SEUIL_TENDANCE ? 'bas' : 'stable';
+  const marge = 8 * taille;
+  const hEncart = 58 * taille;
+  const police1 = Math.round(15 * taille);
+  const police2 = Math.round(20 * taille);
+  const mesure = (ctx: CanvasRenderingContext2D) => {
+    ctx.font = `bold ${police2}px Arial, sans-serif`;
+    const t2 = sens == null ? '' : sens === 'stable' ? 'Températures stables' : `${sens === 'haut' ? 'En hausse' : 'En baisse'} ${signe(delta!)} °C`;
+    const l2 = ctx.measureText(t2).width;
+    ctx.font = `${police1}px Arial, sans-serif`;
+    const t1 = moy == null ? '' : `Maxi moyen ${Math.round(moy)} °C`;
+    const l1 = ctx.measureText(t1).width;
+    const wFleche = sens == null ? 0 : 36 * taille;
+    const wTemp = Math.max(l1, l2) + wFleche + 22 * taille;
+    const t3 = 'Rafale maxi';
+    const l3 = ctx.measureText(t3).width;
+    const t4 = rafaleMax == null ? '' : `${rafaleMax} km/h`;
+    ctx.font = `bold ${police2}px Arial, sans-serif`;
+    const wRaf = Math.max(l3, ctx.measureText(t4).width) + 22 * taille;
+    return { t1, t2, t3, t4, wFleche, wTemp, wRaf };
+  };
+  const boites: Rect[] = pastilles.map((p) => ({ x: p.x - rayon, y: p.y - rayon, w: 2 * rayon, h: 2 * rayon }));
+  return {
+    boites,
+    /** À appeler avant de placer les étiquettes : réserve la place des encarts du bas. */
+    reserver(ctx: CanvasRenderingContext2D): Rect[] {
+      const m = mesure(ctx);
+      const bas = r.y + r.h - hEncart - marge;
+      const o: Rect[] = [];
+      if (moy != null) o.push({ x: r.x + marge, y: bas, w: m.wTemp, h: hEncart });
+      if (rafaleMax != null) o.push({ x: r.x + r.w - marge - m.wRaf, y: bas, w: m.wRaf, h: hEncart });
+      return o;
+    },
+    dessiner(ctx: CanvasRenderingContext2D) {
+      ctx.save();
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      for (const p of pastilles) {
+        const [cr, cg, cb] = couleurChamp(THEMES_CHAMPS.rafales, p.v);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rayon, 0, Math.PI * 2);
+        ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+        ctx.fill();
+        ctx.lineWidth = 3 * taille;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.font = `bold ${Math.round(15 * taille)}px Arial, sans-serif`;
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.strokeText(String(p.v), p.x, p.y + 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(String(p.v), p.x, p.y + 1);
+      }
+      const m = mesure(ctx);
+      const bas = r.y + r.h - hEncart - marge;
+      const encart = (x: number, w: number) => {
+        ctx.fillStyle = 'rgba(12,14,30,0.9)';
+        ctx.beginPath();
+        ctx.roundRect(x, bas, w, hEncart, 9 * taille);
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.stroke();
+      };
+      if (moy != null) {
+        const x = r.x + marge;
+        encart(x, m.wTemp);
+        ctx.textAlign = 'left';
+        const xt = x + 11 * taille + m.wFleche;
+        if (sens) fleche(ctx, x + 11 * taille + m.wFleche / 2 - 2 * taille, bas + hEncart / 2, 30 * taille, sens, sens === 'haut' ? '#e8412c' : sens === 'bas' ? '#2f7fe6' : '#9aa3b2');
+        ctx.fillStyle = '#c9d1e2';
+        ctx.font = `${police1}px Arial, sans-serif`;
+        ctx.fillText(m.t1, xt, bas + hEncart * 0.3);
+        if (sens) {
+          ctx.fillStyle = sens === 'haut' ? '#ff8a72' : sens === 'bas' ? '#7db4ff' : '#ffffff';
+          ctx.font = `bold ${police2}px Arial, sans-serif`;
+          ctx.fillText(m.t2, xt, bas + hEncart * 0.69);
+        }
+      }
+      if (rafaleMax != null) {
+        const x = r.x + r.w - marge - m.wRaf;
+        encart(x, m.wRaf);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#c9d1e2';
+        ctx.font = `${police1}px Arial, sans-serif`;
+        ctx.fillText(m.t3, x + m.wRaf / 2, bas + hEncart * 0.3);
+        const [cr, cg, cb] = couleurChamp(THEMES_CHAMPS.rafales, rafaleMax);
+        ctx.fillStyle = `rgb(${Math.min(255, cr + 60)},${Math.min(255, cg + 60)},${Math.min(255, cb + 60)})`;
+        ctx.font = `bold ${police2}px Arial, sans-serif`;
+        ctx.fillText(m.t4, x + m.wRaf / 2, bas + hEncart * 0.69);
+      }
+      ctx.restore();
+    },
+  };
+}
+
 /** Nom court d'une ville repère. */
 const nomCourt = (nom: string) => nom.replace('Font-Romeu-Odeillo-Via', 'Font-Romeu').replace(/^Saint-/, 'St-').replace(/-sur-Mer$/, '');
 
@@ -583,7 +753,7 @@ const nomCourt = (nom: string) => nom.replace('Font-Romeu-Odeillo-Via', 'Font-Ro
  * Une carte : terres voisines, champ coloré sur la zone, isolignes, limites, villes repères, étiquettes de fourchette, puis le jour.
  * `jour` : étiquette violette dans un coin (null : aucune).
  */
-export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, niveaux: number[], points: PointChampJour[] | null, iso: string, r: Rect, geo: GeoChamps, coinJour: 'gauche' | 'droite' | null) {
+export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, niveaux: number[], points: PointChampJour[] | null, iso: string, r: Rect, geo: GeoChamps, coinJour: 'gauche' | 'droite' | null, veilleMoy: number | null = null) {
   const theme = THEMES_CHAMPS[idTheme];
   ctx.save();
   ctx.beginPath();
@@ -678,6 +848,9 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
     reperes.push({ x: e.x, y: e.y, nom, gauche });
     interdits.push({ x: gauche ? e.x - l - 14 * taille : e.x - 6 * taille, y: e.y - 12 * taille, w: l + 20 * taille, h: 24 * taille });
   }
+  // Résumé : pastilles de rafales et encarts du bas, gardés libres d'étiquettes de pluie.
+  const resume = idTheme === 'resume' && g ? surcoucheResume(points, vue, r, taille, veilleMoy) : null;
+  if (resume) interdits.push(...resume.boites, ...resume.reserver(ctx));
   if (g) placerEtiquettes(ctx, g, niveaux, theme, r, taille, interdits);
   else {
     ctx.fillStyle = '#ffffff';
@@ -706,6 +879,7 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   }
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
+  resume?.dessiner(ctx);
   // Jour.
   if (boiteJour) {
     ctx.fillStyle = VIOLET;
@@ -754,7 +928,7 @@ export function titreCadre(ctx: CanvasRenderingContext2D, texte: string, r: Rect
   ctx.textAlign = 'left';
 }
 
-export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTheme, jours, titre, geo, source }: ParamsPlancheChamps) {
+export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTheme, jours, titre, geo, source, veille }: ParamsPlancheChamps) {
   const theme = THEMES_CHAMPS[idTheme];
   const niveaux = niveauxPlanche(idTheme, jours);
   ctx.save();
@@ -762,7 +936,7 @@ export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTh
   const hb = hauteurBandeau(H);
   bandeau(ctx, W, hb, titre);
 
-  // Mise en page : une ou deux cartes par cadre, selon ce qui donne les plus grandes cartes (France : par deux ; département allongé : une par cadre).
+  // Mise en page : une, deux ou quatre cartes par cadre, selon ce qui donne les plus grandes cartes (France : par deux ; département allongé : une par cadre ; image en paysage : toutes côte à côte).
   const pad = 20;
   const hl = HAUTEUR_ECHELLE;
   const hp = HAUTEUR_PIED;
@@ -776,7 +950,7 @@ export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTh
     const hc = dispo / n;
     return { parCadre, n, lc, hc, echelle: Math.min(lc / a, hc), dispo };
   };
-  const choix = [essai(2), essai(1)].reduce((m, e) => (e.echelle > m.echelle * 1.05 ? e : m));
+  const choix = [4, 2, 1].filter((p) => p <= Math.max(1, jours.length)).map(essai).reduce((m, e) => (e.echelle > m.echelle * 1.05 ? e : m));
   const { parCadre, n, lc: largeurCarte, dispo } = choix;
   // Hauteur des cartes : la zone entière à la largeur disponible (un peu plus pour la France, qui est presque carrée), sans dépasser la place.
   const hCarte = Math.min(Math.max(largeurCarte / a, largeurCarte * 0.5) * (geo.voisins ? 1.06 : 0.98), dispo / n);
@@ -788,14 +962,20 @@ export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTh
   echelleCouleurs(ctx, idTheme, { x: pad, y, w: W - 2 * pad, h: hl });
   y += hl + gap;
   for (const cadre of cadres) {
-    const libelle = cadre.length === 1 ? `${theme.titre} · ${jourLong(cadre[0].iso)}` : `${theme.titre} ${plageCourte(cadre[0].iso, cadre[cadre.length - 1].iso)}`;
+    const nom = theme.court ?? theme.titre;
+    const libelle = cadre.length === 1 ? `${nom} · ${jourLong(cadre[0].iso)}` : `${nom} ${plageCourte(cadre[0].iso, cadre[cadre.length - 1].iso)}`;
     titreCadre(ctx, libelle, { x: pad, y, w: W - 2 * pad, h: ht });
     y += ht;
     ctx.fillStyle = '#0c0c12';
     ctx.beginPath();
     ctx.roundRect(pad, y, W - 2 * pad, hCarte, [0, 0, 12, 12]);
     ctx.fill();
-    cadre.forEach((j, k) => carteChamp(ctx, idTheme, niveaux, j.points, j.iso, { x: pad + k * largeurCarte, y, w: largeurCarte, h: hCarte }, geo, k === 0 ? 'gauche' : 'droite'));
+    cadre.forEach((j, k) => {
+      // Tendance : maxi moyens de la carte précédente (la veille du premier jour pour la première carte de la planche).
+      const rang = jours.indexOf(j);
+      const avant = idTheme === 'resume' ? moyenneTx(rang === 0 ? veille : jours[rang - 1].points) : null;
+      carteChamp(ctx, idTheme, niveaux, j.points, j.iso, { x: pad + k * largeurCarte, y, w: largeurCarte, h: hCarte }, geo, k === 0 ? 'gauche' : 'droite', avant);
+    });
     y += hCarte + gap;
   }
   pied(ctx, W, H, source);

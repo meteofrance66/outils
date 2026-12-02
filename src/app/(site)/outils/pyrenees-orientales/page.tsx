@@ -72,7 +72,7 @@ export default async function PagePyreneesOrientales({ searchParams }: { searchP
       </div>
 
       <div className="mt-12">
-        <PlancheChamps aujourdhui={aujourdhui} departement={DEPARTEMENT} modele="CEP" modeleApi="cep" />
+        <PlancheChamps aujourdhui={aujourdhui} departement={DEPARTEMENT} />
       </div>
 
       <h2 id="infos" className="mt-12 scroll-mt-4 text-2xl font-extrabold">

@@ -55,6 +55,7 @@ function chiffresCles(theme: ParamsPlancheChamps['theme'], points: ParamsPlanche
     case 'tn':
       return [[`PLUS FROID : ${min.nom} ${arrondi(min.v)} °C`, FROID], [`PLUS DOUX : ${max.nom} ${arrondi(max.v)} °C`, CHAUD]];
     case 'pluie':
+    case 'resume':
       return max.v < 0.5 ? [['PAS DE PLUIE NOTABLE', '#ffe27a']] : [[`PLUS ARROSÉ : ${max.nom}`, FROID], [`${max.v < 10 ? max.v.toFixed(1).replace('.', ',') : arrondi(max.v)} MM EN 24 H`, '#ffffff']];
     case 'rafales':
       return [[`RAFALE MAXI : ${max.nom}`, '#ffe27a'], [`${arrondi(max.v / 5) * 5} KM/H`, '#ffffff']];

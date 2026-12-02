@@ -2785,7 +2785,7 @@ export default function VideoWeekEnd({
             <div>
               <span className={legende}>Thème des cartes</span>
               <div className="flex flex-wrap gap-2">
-                {(Object.keys(THEMES_CHAMPS) as ThemeChamp[]).map((id) => (
+                {(Object.keys(THEMES_CHAMPS) as ThemeChamp[]).filter((id) => id !== 'resume').map((id) => (
                   <button key={id} type="button" onClick={() => setThemeChamps(id)} aria-pressed={themeChamps === id} className={`rounded-lg border px-3 py-1.5 text-sm ${themeChamps === id ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}>
                     {THEMES_CHAMPS[id].libelle}
                   </button>
