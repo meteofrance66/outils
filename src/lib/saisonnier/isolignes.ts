@@ -277,6 +277,42 @@ function simplifier(pts: number[], tolerance: number): number[] {
 /** Masque terre/mer d'une carte : un bit par point d'une grille de `pas` px (base64), calculé côté serveur. */
 export type Masque = { pas: number; nx: number; ny: number; bits: string };
 
+/** Point (lat, lon) dans un anneau [[lon, lat], …] (règle pair-impair). */
+function dansAnneau(lat: number, lon: number, anneau: number[][]): boolean {
+  let dedans = false;
+  for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
+    const [xi, yi] = anneau[i];
+    const [xj, yj] = anneau[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) dedans = !dedans;
+  }
+  return dedans;
+}
+
+/** Masque terre d'une carte équirectangulaire (cadre → largeur × hauteur) à partir des anneaux [[lon, lat], …] de la zone. */
+export function calculerMasque(anneaux: number[][][], cadre: CadreCarte, largeur: number, hauteur: number, pas = 4): Masque {
+  const boites = anneaux.map((a) => {
+    let [o, e, s, n] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [lon, lat] of a) [o, e, s, n] = [Math.min(o, lon), Math.max(e, lon), Math.min(s, lat), Math.max(n, lat)];
+    return [o, e, s, n];
+  });
+  const nx = Math.ceil(largeur / pas) + 1;
+  const ny = Math.ceil(hauteur / pas) + 1;
+  const octets = new Uint8Array(Math.ceil((nx * ny) / 8));
+  for (let l = 0; l < ny; l++)
+    for (let k = 0; k < nx; k++) {
+      const lon = cadre.ouest + ((k * pas) / largeur) * (cadre.est - cadre.ouest);
+      const lat = cadre.nord - ((l * pas) / hauteur) * (cadre.nord - cadre.sud);
+      const terre = anneaux.some((a, i) => {
+        const b = boites[i];
+        return lon >= b[0] && lon <= b[1] && lat >= b[2] && lat <= b[3] && dansAnneau(lat, lon, a);
+      });
+      if (terre) octets[(l * nx + k) >> 3] |= 1 << ((l * nx + k) & 7);
+    }
+  let binaire = '';
+  for (const o of octets) binaire += String.fromCharCode(o);
+  return { pas, nx, ny, bits: btoa(binaire) };
+}
+
 export function lireMasque(m: Masque | null | undefined): ((x: number, y: number) => boolean) | null {
   if (!m) return null;
   let octets: Uint8Array;

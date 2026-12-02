@@ -5,7 +5,7 @@ import BarresEcarts, { type ZoneEcarts } from '@/components/saisonnier/BarresEca
 import { chargerSaisonnier, type EcartZone, type Echeance, type Saisonnier } from '@/lib/saisonnier/cfsv2';
 import { chargerFrance, type SaisonnierFrance } from '@/lib/saisonnier/france';
 import { etiquettesFrance, masqueFrance, tracesFrance } from '@/lib/saisonnier/geo-france';
-import { tracesOccitanie } from '@/lib/saisonnier/geo-occitanie';
+import { masqueOccitanie, tracesOccitanie } from '@/lib/saisonnier/geo-occitanie';
 
 // Le fichier CFSv2 est reconstruit une fois par jour : la page se régénère toutes les heures.
 export const revalidate = 3600;
@@ -40,7 +40,7 @@ function zonesEcarts(france: SaisonnierFrance | null, occitanie: Saisonnier | nu
 }
 
 export default async function PagePrevisionsSaisonnieres() {
-  const [donnees, traces, franceBrute, tracesFr, masque] = await Promise.all([chargerSaisonnier(), tracesOccitanie(), chargerFrance(), tracesFrance().catch(() => []), masqueFrance().catch(() => null)]);
+  const [donnees, traces, franceBrute, tracesFr, masque, masqueOcc] = await Promise.all([chargerSaisonnier(), tracesOccitanie(), chargerFrance(), tracesFrance().catch(() => []), masqueFrance().catch(() => null), masqueOccitanie().catch(() => null)]);
   const france = franceBrute ? await etiquettesFrance(franceBrute).catch(() => franceBrute) : null;
   const zones = zonesEcarts(france, donnees);
   return (
@@ -63,7 +63,7 @@ export default async function PagePrevisionsSaisonnieres() {
       ) : null}
       {donnees ? <h2 className="mt-10 text-xl font-bold">Occitanie et Pyrénées-Orientales : cartes et tableau</h2> : null}
       {donnees ? (
-        <PrevisionsSaisonnieres donnees={donnees} traces={traces} />
+        <PrevisionsSaisonnieres donnees={donnees} traces={traces} masque={masqueOcc} />
       ) : (
         <p className="mt-6">Les prévisions saisonnières ne sont pas disponibles pour le moment. Réessayez plus tard.</p>
       )}

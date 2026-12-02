@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Cellule } from '../src/lib/saisonnier/cfsv2';
-import { couleurClasse, CLASSES, libelleSeuil, lireMasque, placerEtiquettes, tracerPlages } from '../src/lib/saisonnier/isolignes';
+import { calculerMasque, couleurClasse, CLASSES, libelleSeuil, lireMasque, placerEtiquettes, tracerPlages } from '../src/lib/saisonnier/isolignes';
 
 /** Point (x, y) dans la zone d'une plage : règle pair-impair sur ses anneaux, comme le dessin SVG (fill-rule evenodd). */
 function dedans(anneaux: number[][], x: number, y: number): boolean {
@@ -83,6 +83,12 @@ assert.equal(couleurClasse(150, 'pluie'), CLASSES.pluie.couleurs[8]);
   assert.ok(surTerre(10, 0) && surTerre(12, 3));
   assert.ok(!surTerre(0, 0) && !surTerre(20, 10) && !surTerre(-10, 0) && !surTerre(100, 0));
   assert.equal(lireMasque(null), null);
+}
+{
+  // Masque calculé d'un carré de 1 à 3° E et de 41 à 43° N : pixels 50 à 150 dans le cadre 0–4° E, 40–44° N de 200 px.
+  const surTerre = lireMasque(calculerMasque([[[1, 41], [3, 41], [3, 43], [1, 43], [1, 41]]], cadre, L, H, 10))!;
+  assert.ok(surTerre(100, 100) && surTerre(60, 60) && surTerre(140, 140));
+  assert.ok(!surTerre(10, 10) && !surTerre(190, 100) && !surTerre(100, 30) && !surTerre(100, 170));
 }
 
 console.log('selftest-isolignes : OK');
