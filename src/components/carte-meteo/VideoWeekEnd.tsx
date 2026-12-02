@@ -8,6 +8,7 @@ import { cheminPictoImage, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos
 import { selonJeu, useJeuAlertes, type JeuAlertes } from '@/lib/carte-meteo/jeu-alertes';
 import ChoixJeuAlertes from './ChoixJeuAlertes';
 import { chargerPictoAnime, dessinerPictoAnime, type PictoAnime } from '@/lib/carte-meteo/pictos-animes';
+import { NIVEAUX_ICONES, fichiersIcones, iconesDesMots, type NiveauIcones } from '@/lib/carte-meteo/soustitres-icones';
 import { ICONES_ALERTES } from '@/lib/carte-meteo/icones-alertes';
 import { JEUX_ACCROCHE, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche } from '@/lib/carte-meteo/icones-accroche';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
@@ -349,6 +350,13 @@ const imageDe = new Map<string, HTMLImageElement>();
 /** Pictos découpés en calques animés (SVG) ; absents pour les images fixes. */
 const animes = new Map<string, PictoAnime>();
 
+/** Charge les images (et calques animés) de ces fichiers ; une image introuvable est ignorée. */
+async function preparerImages(fichiers: string[]) {
+  await Promise.all(
+    fichiers.map((f) => Promise.all([charger(f).then((img) => imageDe.set(f, img)), chargerPictoAnime(f).then((a) => (a ? animes.set(f, a) : animes.delete(f)))]).catch(() => {}))
+  );
+}
+
 /** Picto animé s'il existe, sinon l'image fixe. */
 function dessinerPicto(ctx: CanvasRenderingContext2D, chemin: string, x: number, y: number, taille: number, t: number, decalage: number) {
   const anime = animes.get(chemin);
@@ -530,6 +538,8 @@ interface Contexte {
   soustitres?: string[];
   /** Sous-titres figés : groupes de mots en blanc, sans mot en jaune ni effet de grossissement. */
   soustitresFiges?: boolean;
+  /** Icônes collées aux mots reconnus des sous-titres (soleil, pluie, rafales…) : aucune, faible, beaucoup ou XXL (grand picto au-dessus du texte). */
+  niveauIcones?: NiveauIcones;
   /** Durée de la voix de synthèse (s) : les sous-titres se calent dessus (après 0,3 s de silence) ; sinon ils sont répartis sur toute la vidéo. */
   voixDuree?: number;
   /** Début de la voix (s) : après l'accroche et l'intro dans les vidéos de prévisions, sinon après un court silence. */
@@ -1554,7 +1564,7 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
   else if (c.genre === 'tendance' && c.tendance12) dessinerTendance12(ctx, t, c, c.tendance12);
   else dessinerPrevisions(ctx, t, c);
   if (c.legendes && c.legendes.length > 0) dessinerLegendes(ctx, t, dureeVideo(c), c.legendes);
-  if (c.soustitres && c.soustitres.length > 0) dessinerSousTitres(ctx, t, dureeVideo(c), c.soustitres, c.voixDuree, c.voixDebut, c.soustitresFiges);
+  if (c.soustitres && c.soustitres.length > 0) dessinerSousTitres(ctx, t, dureeVideo(c), c.soustitres, c.voixDuree, c.voixDebut, c.soustitresFiges, c.niveauIcones);
 }
 
 /**
@@ -1592,8 +1602,23 @@ async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | nu
   return ctx.startRendering();
 }
 
-/** Sous-titres automatiques : le texte parlé défile mot à mot en bas de l'écran (groupes de 4 mots), le mot dit est en jaune, gros, avec contour noir. Mots répartis régulièrement sur la durée de la vidéo. */
-function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: number, mots: string[], voixDuree?: number, voixDebut = VOIX_SILENCE, fige = false) {
+/** Médaillon bleu nuit derrière une icône de sous-titre (centré sur l'origine) : les pictos gris ou blancs restent lisibles sur le fond bleu. */
+function medaillonIcone(ctx: CanvasRenderingContext2D, rayon: number) {
+  ctx.beginPath();
+  ctx.arc(0, 0, rayon, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(10,34,84,0.7)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, rayon * 0.07);
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.stroke();
+}
+
+/**
+ * Sous-titres automatiques : le texte parlé défile mot à mot en bas de l'écran (groupes de 4 mots), le mot dit est en jaune, gros, avec
+ * contour noir. Mots répartis régulièrement sur la durée de la vidéo. Icônes (niveau `niveauIcones`) : un picto collé aux mots
+ * reconnus (soleil, pluie, rafales…) ; au niveau XXL, un très grand picto apparaît aussi au-dessus du texte quand le mot est dit.
+ */
+function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: number, mots: string[], voixDuree?: number, voixDebut = VOIX_SILENCE, fige = false, niveauIcones: NiveauIcones = 'aucune') {
   const { width: W, height: H } = ctx.canvas;
   const u = unite(W, H);
   // Début de chaque mot : au prorata de sa longueur (plus une pause après la ponctuation) sur la durée de la voix, ou de la vidéo.
@@ -1613,6 +1638,12 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
   const taille = 4;
   const debut = Math.floor(actuel / taille) * taille;
   const groupe = mots.slice(debut, debut + taille);
+  // Icônes des mots du groupe : seules celles dont l'image est déjà chargée sont dessinées.
+  const icones = iconesDesMots(mots, niveauIcones)
+    .slice(debut, debut + taille)
+    .map((f) => (f && (imageDe.has(f) || animes.has(f)) ? f : null));
+  /** Côté de l'icône collée au mot, en part de la taille du texte (petite au niveau « faible »). */
+  const facteurIcone = niveauIcones === 'faible' ? 1.3 : 1.65;
   let px = 84 * u;
   const largeurMax = W * 0.9;
   // Espace entre deux mots : celui d'Impact est étroit, le contour noir (0,16 × taille) et le mot en jaune qui grossit le mangeraient.
@@ -1620,9 +1651,10 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
     ctx.font = `${p}px ${POLICE}`;
     return Math.max(ctx.measureText(' ').width, p * 0.34);
   };
+  const largeurIcone = (p: number, k: number) => (icones[k] ? p * facteurIcone + p * 0.2 : 0);
   const largeurDe = (p: number) => {
     ctx.font = `${p}px ${POLICE}`;
-    return groupe.reduce((s, m) => s + ctx.measureText(m.toUpperCase()).width, 0) + espaceDe(p) * (groupe.length - 1);
+    return groupe.reduce((s, m, k) => s + ctx.measureText(m.toUpperCase()).width + largeurIcone(p, k), 0) + espaceDe(p) * (groupe.length - 1);
   };
   while (px > 30 * u && largeurDe(px) > largeurMax) px -= 3 * u;
   ctx.save();
@@ -1635,6 +1667,7 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
   const y = H * 0.8;
   groupe.forEach((m, k) => {
     const texte = m.toUpperCase();
+    ctx.font = `${px}px ${POLICE}`;
     const lm = ctx.measureText(texte).width;
     const dit = !fige && debut + k === actuel;
     const pop = dit ? 1 + 0.06 * sortie((t - departs[debut + k]) / 0.12) : 1;
@@ -1644,8 +1677,46 @@ function dessinerSousTitres(ctx: CanvasRenderingContext2D, t: number, total: num
     ctx.textAlign = 'center';
     texteContour(ctx, texte, 0, 0, px, dit ? '#ffe600' : '#fff');
     ctx.restore();
-    x += lm + espace;
+    x += lm;
+    const icone = icones[k];
+    if (icone) {
+      const cote = px * facteurIcone;
+      // L'icône apparaît en grossissant quand son mot est dit (fixe si le texte est figé), puis reste.
+      const entree = fige || t >= departs[debut + k] ? sortie(fige ? 1 : (t - departs[debut + k]) / 0.18) : 0;
+      const echelle = (0.55 + 0.45 * entree) * pop;
+      if (entree > 0) {
+        ctx.save();
+        ctx.globalAlpha = entree;
+        ctx.translate(x + px * 0.12 + cote / 2, y - px * 0.4);
+        ctx.scale(echelle, echelle);
+        medaillonIcone(ctx, cote * 0.54);
+        dessinerPicto(ctx, icone, -cote / 2, -cote / 2, cote, t, k * 0.9);
+        ctx.restore();
+      }
+      x += largeurIcone(px, k);
+    }
+    x += espace;
   });
+  // XXL : un très grand picto au-dessus du texte, celui du dernier mot reconnu déjà dit dans le groupe.
+  if (niveauIcones === 'xxl') {
+    let k = -1;
+    for (let i = 0; i < groupe.length; i++) if (icones[i] && (fige || debut + i <= actuel)) k = i;
+    if (k < 0 && fige) k = icones.findIndex((f) => !!f);
+    const f = k >= 0 ? icones[k] : null;
+    if (f) {
+      const grand = Math.min(W * 0.2, H * 0.1);
+      const apparition = fige ? 1 : sortie((t - departs[debut + k]) / 0.25);
+      const cy = y - px * 0.95 - 28 * u - grand / 2;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, apparition * 1.4);
+      ctx.translate(W / 2, cy);
+      const e = 0.5 + 0.5 * apparition;
+      ctx.scale(e, e);
+      medaillonIcone(ctx, grand * 0.58);
+      dessinerPicto(ctx, f, -grand / 2, -grand / 2, grand, t, 0);
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }
 
@@ -1853,6 +1924,7 @@ export default function VideoWeekEnd({
   const [legendesTexte, setLegendesTexte] = useState('');
   const [soustitresTexte, setSoustitresTexte] = useState('');
   const [soustitresFiges, setSoustitresFiges] = useState(false);
+  const [niveauIcones, setNiveauIcones] = useState<NiveauIcones>('aucune');
   // Voix de synthèse (Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
   const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('remy');
   const [voixVitesse, setVoixVitesse] = useState(1);
@@ -1861,11 +1933,11 @@ export default function VideoWeekEnd({
   const [voixErreur, setVoixErreur] = useState<string | null>(null);
   // Musique de fond : fichier audio choisi par l'utilisateur, décodé dans le navigateur (rien n'est envoyé au serveur).
   const [musique, setMusique] = useState<{ buffer: AudioBuffer; url: string; nom: string } | null>(null);
-  const [musiqueVolume, setMusiqueVolume] = useState(0.25);
+  const [musiqueVolume, setMusiqueVolume] = useState(0.4);
   /** Musique en cours de lecture dans l'aperçu : son volume suit le curseur en direct. */
   const musiqueLueRef = useRef<HTMLAudioElement | null>(null);
   /** Volume voulu de la musique (curseur, moitié sous la voix), lu à chaque image par l'aperçu. */
-  const volumeMusiqueRef = useRef(0.25);
+  const volumeMusiqueRef = useRef(0.4);
   const [musiqueErreur, setMusiqueErreur] = useState<string | null>(null);
   // Vidéo d'alerte : niveau, types, jour, et textes saisis à la main (absents : textes automatiques).
   const [niveauAlerte, setNiveauAlerte] = useState<NiveauAlerte>('orange');
@@ -2236,6 +2308,16 @@ export default function VideoWeekEnd({
   }, [mode, jours, ecart, special, france, jeuIcones, accrocheId]);
   const legendes = legendesTexte.split('\n').map((l) => l.trim()).filter(Boolean);
   const soustitres = soustitresTexte.split(/\s+/).filter(Boolean);
+  // Icônes des sous-titres : images chargées dès que le niveau ou le texte change (l'aperçu se redessine ensuite).
+  const cleIconesSoustitres = niveauIcones === 'aucune' ? '' : fichiersIcones(soustitres, niveauIcones).join('|');
+  useEffect(() => {
+    if (!cleIconesSoustitres) return;
+    let vivant = true;
+    void preparerImages(cleIconesSoustitres.split('|')).then(() => vivant && setPrets((n) => n + 1));
+    return () => {
+      vivant = false;
+    };
+  }, [cleIconesSoustitres]);
   // La voix générée ne vaut que pour le texte avec lequel elle a été faite.
   const voixValide = voix && voix.texte === soustitres.join(' ') ? voix : null;
   // Vidéo de prévisions : la voix (et les sous-titres) démarrent après la présentation (accroche puis intro), pas pendant.
@@ -2283,7 +2365,7 @@ export default function VideoWeekEnd({
     }
   }
   /** Contexte des vidéos sans prévisions de villes (alerte, tendance) : aucune ville ni semaine. */
-  const base = { semaine: { jours: [], villes: {} } as Semaine, villes: [] as string[], textes: { intro: ['', ''], sous: '', bandeau: '', recap: '' } as Contexte['textes'], logo, departement: nomDepartement, codeDep: dep, abonne, legendes, soustitres, soustitresFiges, voixDuree, voixDebut };
+  const base = { semaine: { jours: [], villes: {} } as Semaine, villes: [] as string[], textes: { intro: ['', ''], sous: '', bandeau: '', recap: '' } as Contexte['textes'], logo, departement: nomDepartement, codeDep: dep, abonne, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut };
   const contexte: Contexte | null =
     genre === 'alerte'
       ? { ...base, genre, alerte: { entete: saisies.entete ?? autoAlerte.entete, titre: saisies.titre ?? autoAlerte.titre, periode: saisies.periode ?? autoAlerte.periode, detail: saisies.detail ?? '', types: pictosAlerte, carte: carteAlerte } }
@@ -2296,7 +2378,7 @@ export default function VideoWeekEnd({
           ? { ...base, genre, tendance12 }
           : null
         : semaine && villes.length >= 1
-          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, legendes, soustitres, soustitresFiges, voixDuree, voixDebut, apresMidiNuit }
+          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut, apresMidiNuit }
           : null;
   const total = contexte ? dureeVideo(contexte) : 0;
 
@@ -2326,14 +2408,29 @@ export default function VideoWeekEnd({
       }
     }
     let musiqueLue: HTMLAudioElement | null = null;
+    // Lecture de la musique : si le navigateur la refuse (ou l'interrompt), on le dit et on réessaie toutes les secondes.
+    const lancerMusique = () => {
+      if (!musiqueLue) return;
+      musiqueLue
+        .play()
+        .then(() => setMusiqueErreur((e) => (e && e.startsWith('La musique ') ? null : e)))
+        .catch(() => setMusiqueErreur('La musique n’a pas pu démarrer (blocage du navigateur) : réessai en cours, sinon clique sur ⏸ puis ▶ Lecture.'));
+    };
     if (musique) {
       musiqueLue = new Audio(musique.url);
       musiqueLue.loop = true;
       musiqueLue.volume = Math.min(1, musiqueVolume * (voixValide ? 0.5 : 1)) * fonduMusique(t, total);
-      musiqueLue.currentTime = t % Math.max(1, musique.buffer.duration);
-      void musiqueLue.play().catch(() => {});
+      const position = t % Math.max(1, musique.buffer.duration);
+      try {
+        musiqueLue.currentTime = position;
+      } catch {
+        // Métadonnées pas encore lues : la position est reprise dès qu'elles le sont.
+        musiqueLue.addEventListener('loadedmetadata', () => musiqueLue && (musiqueLue.currentTime = position), { once: true });
+      }
+      lancerMusique();
       musiqueLueRef.current = musiqueLue;
     }
+    let dernierEssaiMusique = performance.now();
     const boucle = () => {
       const s = (performance.now() - debut) / 1000;
       if (s >= total) {
@@ -2343,7 +2440,13 @@ export default function VideoWeekEnd({
       }
       setT(s);
       // Fondu de la musique au début et à la fin, comme dans le MP4.
-      if (musiqueLue) musiqueLue.volume = Math.min(1, volumeMusiqueRef.current) * fonduMusique(s, total);
+      if (musiqueLue) {
+        musiqueLue.volume = Math.min(1, volumeMusiqueRef.current) * fonduMusique(s, total);
+        if (musiqueLue.paused && performance.now() - dernierEssaiMusique > 1000) {
+          dernierEssaiMusique = performance.now();
+          lancerMusique();
+        }
+      }
       id = requestAnimationFrame(boucle);
     };
     id = requestAnimationFrame(boucle);
@@ -2354,8 +2457,9 @@ export default function VideoWeekEnd({
       musiqueLue?.pause();
       musiqueLueRef.current = null;
     };
+    // La musique ou la voix ajoutée, changée ou retirée pendant la lecture relance l'aperçu à la position courante (elles se lancent aussitôt).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lecture, total]);
+  }, [lecture, total, musique?.url, voixValide?.url]);
 
   // Curseur du volume bougé pendant la lecture : la musique de l'aperçu change de volume aussitôt.
   useEffect(() => {
@@ -2367,6 +2471,8 @@ export default function VideoWeekEnd({
     setErreur(null);
     setLecture(false);
     await chargerGeoFond();
+    // Icônes des sous-titres : toutes chargées avant le premier calcul d'image.
+    await preparerImages(cleIconesSoustitres ? cleIconesSoustitres.split('|') : []);
     try {
       const c = document.createElement('canvas');
       c.width = format.l;
@@ -2452,13 +2558,15 @@ export default function VideoWeekEnd({
       enregistreur.stop();
       await fini;
       telecharger(new Blob(morceaux, { type: type.split(';')[0] }), type.startsWith('video/mp4') ? 'mp4' : 'webm');
+      // Cet export de secours n'enregistre que l'image : ni voix ni musique.
+      if (voixValide || musique) setErreur('Ce navigateur ne sait pas encoder le MP4 image par image : vidéo exportée SANS voix ni musique. Utilise Chrome ou Edge à jour sur ordinateur.');
     } catch (e) {
       console.error('Export vidéo week-end', e);
       setErreur((e as Error).message || "L'export de la vidéo a échoué.");
     } finally {
       setEtat(null);
     }
-  }, [contexte, total, jours, dep, format, voixValide, musique, musiqueVolume, soustitres.length, voixDebut]);
+  }, [contexte, total, jours, dep, format, voixValide, musique, musiqueVolume, soustitres.length, voixDebut, cleIconesSoustitres]);
 
   // Texte d'accompagnement (légende du post) rédigé par l'IA à partir des mêmes données que la vidéo.
   const [texteIA, setTexteIA] = useState('');
@@ -3026,6 +3134,25 @@ export default function VideoWeekEnd({
             </span>
           )}
         </label>
+        <fieldset className="w-full text-sm" style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }}>
+          <legend className={legende}>Icônes dans les sous-titres</legend>
+          <div className="flex flex-wrap gap-2">
+            {NIVEAUX_ICONES.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                aria-pressed={niveauIcones === n.id}
+                onClick={() => setNiveauIcones(n.id)}
+                className={`rounded-lg border px-3 py-1.5 text-sm ${niveauIcones === n.id ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}
+              >
+                {n.libelle}
+              </button>
+            ))}
+          </div>
+          <span className="mt-1 block text-xs text-muted">
+            Un picto (soleil, pluie, rafales, gel, nuages, brouillard, mer…) collé aux mots du texte. Faible : quelques mots forts, espacés. Beaucoup : tous les mots reconnus. XXL : tous, plus un très grand picto au-dessus du texte quand le mot est dit.
+          </span>
+        </fieldset>
         {!contexte && !erreur && <p className="text-sm text-muted">{genre === 'tendance' ? 'Chargement des prévisions des 12 jours…' : genre === 'cartes' ? 'Chargement des prévisions et des cartes…' : 'Chargement des villes et des prévisions…'}</p>}
       </div>
     </div>
