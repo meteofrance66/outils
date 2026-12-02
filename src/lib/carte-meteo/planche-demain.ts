@@ -28,7 +28,7 @@ export async function chargerPlancheDemain(aujourdhui: string): Promise<DonneesP
         ? brut[d]!.flatMap((p) => {
             const lat = p.lat ?? COORDS_DEPARTEMENTS[p.code]?.lat;
             const lon = p.lon ?? COORDS_DEPARTEMENTS[p.code]?.lon;
-            return lat == null || lon == null ? [] : [{ code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, pluie: p.pluieJournee, rafale: p.rafaleJournee }];
+            return lat == null || lon == null ? [] : [{ code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, tap: p.tempApresMidi, pluie: p.pluieJournee, rafale: p.rafaleJournee }];
           })
         : null,
     ])

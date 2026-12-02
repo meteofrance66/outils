@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ajouterJours, ECHEANCE_MAX } from '@/lib/carte-meteo/previsions-modeles';
+import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
+import { chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { REPERES_66, useGeoChamps } from './useGeoChamps';
 
@@ -17,76 +17,85 @@ const FORMATS = [
 ] as const;
 type FormatId = (typeof FORMATS)[number]['id'];
 
-/** Modèles proposés, dans l'ordre : les deux modèles fins à courte échéance, puis le CEP (jusqu'à J+8 ici). */
-const MODELES_CHOIX = [
-  { id: 'arome', libelle: 'AROME (Météo-France)', court: 'AROME' },
-  { id: 'harmonie', libelle: 'Harmonie (KNMI)', court: 'Harmonie' },
-  { id: 'cep', libelle: 'CEP (ECMWF)', court: 'CEP' },
-] as const;
-type ModeleChoixId = (typeof MODELES_CHOIX)[number]['id'];
+type ModeleJour = 'arome' | 'harmonie' | 'cep';
+const NOMS_MODELES: Record<ModeleJour, string> = { arome: 'AROME', harmonie: 'Harmonie', cep: 'CEP' };
 
-type Jours = Record<string, PointChampJour[] | null>;
+/**
+ * Modèle de chaque jour : AROME pour aujourd'hui (J0), Harmonie pour demain (J+1), puis le CEP. Si le modèle n'a pas le jour, on passe
+ * au suivant de la liste. Harmonie s'arrête à J+1 : sa journée de J+2 n'est couverte qu'en partie (pas de maxi ni d'après-midi).
+ */
+const modelesDuJour = (k: number): ModeleJour[] => (k <= 0 ? ['arome', 'harmonie', 'cep'] : k === 1 ? ['harmonie', 'arome', 'cep'] : ['cep']);
+/** La veille du premier jour (flèche de tendance) : AROME, sinon le CEP. */
+const MODELES_VEILLE: ModeleJour[] = ['arome', 'cep'];
 
-const bouton = (actif: boolean, desactive = false) => `rounded-lg border px-3 py-1.5 text-sm ${actif ? 'border-primary bg-primary text-white' : 'border-border bg-surface'} ${desactive ? 'cursor-not-allowed opacity-40' : ''}`;
+type JourLu = { points: PointChampJour[] | null; modele: ModeleJour | null };
+
+const bouton = (actif: boolean) => `rounded-lg border px-3 py-1.5 text-sm ${actif ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`;
 
 /**
  * Planche « cartes en couleurs » : 2 ou 4 cartes (une par jour, dès demain par défaut, ou dès aujourd'hui), champ coloré, isolignes et
- * étiquettes de fourchette, pour les maxi, les mini, la pluie, les rafales ou le résumé (pluie + rafales + flèche de tendance des
- * maxi) ; France entière (`jours`, lus côté serveur pour le CEP) ou un département (`departement`) ; modèle AROME, Harmonie ou CEP
- * (prévisions lues ici, à la demande) ; export en JPG. La vidéo TikTok de ces cartes est sur la page vidéo.
+ * étiquettes de fourchette, pour les maxi, les mini, la pluie, les rafales ou le résumé (pluie, rafales de 80 km/h et plus, moyennes
+ * de l'après-midi au Nord et au Sud avec flèche de tendance, gel) ; France entière ou un département (`departement`). Modèle par
+ * jour : AROME (J0), Harmonie (J+1), puis CEP ; le CEP de la France arrive déjà lu côté serveur (`jours`), le reste est lu ici à la
+ * demande. Export en JPG. La vidéo TikTok de ces cartes est sur la page vidéo.
  */
-export default function PlancheChamps({ aujourdhui, jours: joursFrance, departement, modeleInitial = 'cep', joursMax = 9 }: { aujourdhui: string; jours?: Jours; departement?: string; modeleInitial?: ModeleChoixId; joursMax?: number }) {
+export default function PlancheChamps({ aujourdhui, jours: joursFrance, departement, joursMax = 9 }: { aujourdhui: string; jours?: Record<string, PointChampJour[] | null>; departement?: string; joursMax?: number }) {
   const [theme, setTheme] = useState<ThemeChamp>('tx');
   const [duree, setDuree] = useState<2 | 4>(4);
   const [depart, setDepart] = useState(1);
   const [formatId, setFormatId] = useState<FormatId>('tiktok');
-  const [modeleId, setModeleId] = useState<ModeleChoixId>(modeleInitial);
   const [titre1, setTitre1] = useState('');
   const [titre2, setTitre2] = useState('');
-  /** Prévisions lues ici, par modèle et zone (France : `cep|FR`). */
-  const [lus, setLus] = useState<Record<string, Jours>>({});
+  /** Prévisions lues, par zone (France ou département) puis par jour, avec le modèle qui les a données. */
+  const [lus, setLus] = useState<Record<string, Record<string, JourLu>>>({});
   const [chargement, setChargement] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const format = FORMATS.find((f) => f.id === formatId)!;
-  const modele = MODELES_CHOIX.find((m) => m.id === modeleId)!;
   const nomZone = departement ? (DEPARTEMENTS_FR[departement] ?? departement).toUpperCase() : 'FRANCE';
+  const zone = departement ?? 'FR';
 
-  // Échéance du modèle : AROME J+1 (2 cartes), Harmonie J+2 (3 cartes), CEP jusqu'à J+8 ; on peut commencer dès aujourd'hui (J0).
-  const echeance = Math.min(ECHEANCE_MAX[modeleId], joursMax - 1);
-  const nbMax = echeance + 1;
-  const dureeEff = duree === 4 && nbMax < 4 ? 2 : duree;
-  const departMax = Math.max(0, echeance - dureeEff + 1);
+  // Jusqu'à J+8 (échéance utile du CEP) ; on peut commencer dès aujourd'hui (J0).
+  const departMax = Math.max(0, joursMax - duree);
   const departEff = Math.min(depart, departMax);
-  const isos = useMemo(() => Array.from({ length: dureeEff }, (_, k) => ajouterJours(aujourdhui, departEff + k)), [aujourdhui, departEff, dureeEff]);
+  const isos = useMemo(() => Array.from({ length: duree }, (_, k) => ajouterJours(aujourdhui, departEff + k)), [aujourdhui, departEff, duree]);
   const auto = titreAuto(theme, isos, departement ? nomZone : undefined);
   const titre: [string, string] = [titre1.trim() || auto[0], titre2.trim() || auto[1]];
-  const sourceTexte = `Prévisions du modèle ${modele.court}`;
 
   // Jours voulus : ceux de la planche, plus la veille du premier pour la flèche de tendance du résumé.
   const veilleIso = ajouterJours(isos[0], -1);
   const voulus = useMemo(() => (theme === 'resume' ? [veilleIso, ...isos] : isos), [theme, veilleIso, isos]);
-  const cle = `${modeleId}|${departement ?? 'FR'}`;
-  // France avec le CEP : prévisions déjà lues côté serveur ; sinon (autre modèle, département, jours hors de la lecture) : lues ici à la demande et gardées.
-  const connus = useMemo<Jours>(() => ({ ...(!departement && modeleId === 'cep' ? joursFrance : {}), ...lus[cle] }), [departement, modeleId, joursFrance, lus, cle]);
+  const connus = useMemo(() => lus[zone] ?? {}, [lus, zone]);
 
   useEffect(() => {
     const manquants = voulus.filter((d) => !(d in connus));
     if (manquants.length === 0) return;
     const controleur = new AbortController();
+    const indice = (iso: string) => Math.round((Date.parse(`${iso}T12:00:00Z`) - Date.parse(`${aujourdhui}T12:00:00Z`)) / 86_400_000);
+    // Un jour : le premier modèle de sa liste qui a une prévision (le CEP de la France est déjà lu côté serveur).
+    const lire = async (iso: string): Promise<JourLu> => {
+      for (const m of indice(iso) < 0 ? MODELES_VEILLE : modelesDuJour(indice(iso))) {
+        const points = m === 'cep' && !departement && joursFrance?.[iso] ? joursFrance[iso] : await chargerJourChamps(m, iso, departement ?? null, controleur.signal).catch((e: Error) => (e.name === 'AbortError' ? Promise.reject(e) : null));
+        if (points && points.length > 0) return { points, modele: m };
+      }
+      return { points: null, modele: null };
+    };
     setChargement(true);
-    chargerJoursChamps(modeleId, manquants, departement ?? null, controleur.signal)
-      .then((r) => setLus((avant) => ({ ...avant, [cle]: { ...avant[cle], ...r } })))
+    Promise.all(manquants.map(async (iso) => [iso, await lire(iso)] as const))
+      .then((r) => setLus((avant) => ({ ...avant, [zone]: { ...avant[zone], ...Object.fromEntries(r) } })))
       .catch(() => {})
       .finally(() => {
         if (!controleur.signal.aborted) setChargement(false);
       });
     return () => controleur.abort();
-  }, [voulus, connus, modeleId, departement, cle]);
+  }, [voulus, connus, zone, departement, joursFrance, aujourdhui]);
 
   const geo = useGeoChamps(departement, departement === '66' ? REPERES_66 : undefined);
-  const joursPlanche = useMemo(() => isos.map((iso) => ({ iso, points: connus[iso] ?? null })), [isos, connus]);
-  const veille = connus[veilleIso] ?? null;
-  const pret = !!geo && joursPlanche.every((j) => j.iso in connus) && (theme !== 'resume' || veilleIso in connus);
+  const joursPlanche = useMemo(() => isos.map((iso) => ({ iso, points: connus[iso]?.points ?? null })), [isos, connus]);
+  const veille = connus[veilleIso]?.points ?? null;
+  const pret = !!geo && isos.every((iso) => iso in connus) && (theme !== 'resume' || veilleIso in connus);
+  // Source écrite sur l'image : les modèles réellement utilisés, dans l'ordre des jours.
+  const modelesUtilises = [...new Set(isos.map((iso) => connus[iso]?.modele).filter((m): m is ModeleJour => !!m))];
+  const sourceTexte = modelesUtilises.length ? `Prévisions : ${modelesUtilises.map((m) => NOMS_MODELES[m]).join(', ')}` : 'Prévisions indisponibles';
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -105,7 +114,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `carte-${departement ?? 'france'}-${theme}-${modeleId}-${isos[0]}-${dureeEff}-jours-${format.id}.jpg`;
+        a.download = `carte-${departement ?? 'france'}-${theme}-${isos[0]}-${duree}-jours-${format.id}.jpg`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       },
@@ -117,8 +126,9 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
     <section id="planche-champs" className="scroll-mt-20">
       <h2 className="text-2xl font-extrabold">{departement ? `${DEPARTEMENTS_FR[departement] ?? departement} : cartes en couleurs sur 2 ou 4 jours` : 'France : cartes en couleurs sur 2 ou 4 jours'}</h2>
       <p className="mt-2 max-w-3xl text-muted">
-        Une carte par jour, en couleurs, avec les lignes de même valeur et les fourchettes écrites dessus (« 22 à 24 °C ») : températures maxi ou mini, pluie, rafales, ou le résumé (pluie, rafales fortes et flèche de
-        tendance des maxi). Modèle AROME, Harmonie ou CEP, valeurs {departement ? 'des villes et des communes de montagne' : 'des 96 départements'} lissées. Titre modifiable, export en JPG.
+        Une carte par jour, en couleurs, avec les lignes de même valeur et les fourchettes écrites dessus (« 22 à 24 °C ») : températures maxi ou mini, pluie, rafales, ou le résumé (pluie, rafales de 80 km/h et plus,
+        température de l&apos;après-midi au Nord et au Sud, gel). Modèles : AROME pour aujourd&apos;hui, Harmonie pour demain, puis CEP ; valeurs {departement ? 'des villes et des communes de montagne' : 'des 96 départements'} lissées. Titre
+        modifiable, export en JPG.
       </p>
       <div className="mt-4 flex flex-col gap-6 lg:flex-row">
         <div className="flex flex-col gap-4 lg:w-80">
@@ -131,32 +141,21 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
                 </button>
               ))}
             </div>
-            {theme === 'resume' && <span className="mt-1 block text-xs text-muted">Pluie en couleurs, pastilles pour les rafales de 70 km/h et plus, flèche rouge (hausse) ou bleue (baisse) des maxi moyens par rapport à la veille.</span>}
-          </div>
-          <div>
-            <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Modèle</span>
-            <div className="flex flex-wrap gap-2">
-              {MODELES_CHOIX.map((m) => (
-                <button key={m.id} type="button" aria-pressed={modeleId === m.id} onClick={() => setModeleId(m.id)} className={bouton(modeleId === m.id)} title={m.libelle}>
-                  {m.court}
-                </button>
-              ))}
-            </div>
-            <span className="mt-1 block text-xs text-muted">
-              {modele.libelle} : {nbMax >= 9 ? `jusqu'à J+${echeance}` : `${nbMax} jours (aujourd'hui${nbMax > 2 ? ` à J+${echeance}` : ' et demain'})`}.
-            </span>
+            {theme === 'resume' && (
+              <span className="mt-1 block text-xs text-muted">
+                Pluie en couleurs, rafales de 80 km/h et plus écrites sur la carte, température moyenne de l&apos;après-midi au Nord et au Sud avec une flèche (hausse ou baisse sur la carte précédente), « GEL » si le matin gèle en plaine sur plus de 3
+                départements.
+              </span>
+            )}
           </div>
           <div>
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Nombre de cartes</span>
             <div className="flex gap-2">
-              {([2, 4] as const).map((d) => {
-                const impossible = d === 4 && nbMax < 4;
-                return (
-                  <button key={d} type="button" aria-pressed={dureeEff === d} disabled={impossible} onClick={() => setDuree(d)} className={bouton(dureeEff === d, impossible)}>
-                    {d} jours
-                  </button>
-                );
-              })}
+              {([2, 4] as const).map((d) => (
+                <button key={d} type="button" aria-pressed={duree === d} onClick={() => setDuree(d)} className={bouton(duree === d)}>
+                  {d} jours
+                </button>
+              ))}
             </div>
           </div>
           <label className="text-sm font-medium">
@@ -168,6 +167,9 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-xs text-muted">
+              Modèle de chaque carte : {isos.map((iso, k) => `${NOMS_MODELES[(connus[iso]?.modele ?? modelesDuJour(departEff + k)[0]) as ModeleJour]}`).join(', ')}.
+            </span>
           </label>
           <label className="text-sm font-medium">
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Format de l’image</span>

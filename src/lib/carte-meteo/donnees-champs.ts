@@ -9,7 +9,7 @@ import type { PointCarte } from './previsions-modeles';
 const versChamp = (p: PointCarte): PointChampJour | null => {
   const lat = p.lat ?? COORDS_DEPARTEMENTS[p.code]?.lat;
   const lon = p.lon ?? COORDS_DEPARTEMENTS[p.code]?.lon;
-  return lat == null || lon == null ? null : { code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, pluie: p.pluieJournee, rafale: p.rafaleJournee };
+  return lat == null || lon == null ? null : { code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, tap: p.tempApresMidi, pluie: p.pluieJournee, rafale: p.rafaleJournee };
 };
 
 async function lire(url: string, signal?: AbortSignal): Promise<PointChampJour[]> {
