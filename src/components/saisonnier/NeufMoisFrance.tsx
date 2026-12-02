@@ -1,12 +1,14 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { couleur, fmtP, fmtT, type Variable } from '@/lib/saisonnier/couleurs';
-import { HAUTEUR_FR, LARGEUR_FR, projeterFrance, type EcheanceFrance, type SaisonnierFrance } from '@/lib/saisonnier/france';
+import { CADRE_FR, HAUTEUR_FR, LARGEUR_FR, projeterFrance, type EcheanceFrance, type SaisonnierFrance } from '@/lib/saisonnier/france';
+import { couleurClasse, libelleSeuil, lireMasque, placerEtiquettes, tracerPlages, type Masque } from '@/lib/saisonnier/isolignes';
 import { statsDe, type CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import TexteSurCarte from '../carte-meteo/TexteSurCarte';
+import LegendeClasses from './LegendeClasses';
 
 /** Pas de la grille (degrés), déduit des mailles. */
 function pasGrille(e: EcheanceFrance) {
@@ -15,10 +17,13 @@ function pasGrille(e: EcheanceFrance) {
   return { dLat: lats.length > 1 ? lats[1] - lats[0] : 1, dLon: lons.length > 1 ? lons[1] - lons[0] : 1 };
 }
 
-function Carte({ e, variable, traces, clip }: { e: EcheanceFrance; variable: Variable; traces: { code: string; d: string }[]; clip: string }) {
-  const { dLat, dLon } = pasGrille(e);
+/** Carte en plages de couleurs délimitées par des courbes (isolignes) étiquetées ; chiffres des mailles en option. */
+function Carte({ e, variable, traces, clip, surTerre, chiffres }: { e: EcheanceFrance; variable: Variable; traces: { code: string; d: string }[]; clip: string; surTerre: ((x: number, y: number) => boolean) | null; chiffres: boolean }) {
+  const plages = useMemo(() => tracerPlages(e.cellules, variable, CADRE_FR, LARGEUR_FR, HAUTEUR_FR), [e.cellules, variable]);
+  const etiquettes = useMemo(() => (plages && surTerre && !chiffres ? placerEtiquettes(plages.plages, surTerre, 85) : []), [plages, surTerre, chiffres]);
   const valeur = (c: EcheanceFrance['cellules'][number]) => (variable === 't' ? c[2] : c[3]);
   const z = variable === 't' ? fmtT(e.t2m) : fmtP(e.pluiePct);
+  const { dLat, dLon } = pasGrille(e);
   return (
     <figure className="overflow-hidden rounded-lg border border-border bg-white text-zinc-900">
       <figcaption className="flex items-baseline justify-between gap-2 bg-[#0b2a4a] px-3 py-1.5 text-white">
@@ -33,26 +38,58 @@ function Carte({ e, variable, traces, clip }: { e: EcheanceFrance; variable: Var
             ))}
           </clipPath>
         </defs>
+        {/* Mer et pays voisins. */}
+        <rect width={LARGEUR_FR} height={HAUTEUR_FR} fill="#cfdbe7" />
         <g clipPath={`url(#${clip})`}>
-          {e.cellules.map((c) => {
-            const a = projeterFrance(c[0] + dLat / 2, c[1] - dLon / 2);
-            const b = projeterFrance(c[0] - dLat / 2, c[1] + dLon / 2);
-            return <rect key={`${c[0]}-${c[1]}`} x={a.x} y={a.y} width={b.x - a.x + 0.5} height={b.y - a.y + 0.5} fill={couleur(valeur(c), variable)} />;
-          })}
+          {plages ? (
+            <>
+              <rect width={LARGEUR_FR} height={HAUTEUR_FR} fill={plages.fond} />
+              {plages.plages.map((p) => (
+                <path key={p.seuil} d={p.d} fill={p.couleur} fillRule="evenodd" />
+              ))}
+            </>
+          ) : (
+            e.cellules.map((c) => {
+              const a = projeterFrance(c[0] + dLat / 2, c[1] - dLon / 2);
+              const b = projeterFrance(c[0] - dLat / 2, c[1] + dLon / 2);
+              return <rect key={`${c[0]}-${c[1]}`} x={a.x} y={a.y} width={b.x - a.x + 0.5} height={b.y - a.y + 0.5} fill={couleurClasse(valeur(c), variable)} />;
+            })
+          )}
         </g>
         {traces.map((t) => (
-          <path key={t.code} d={t.d} fill="none" stroke="#334155" strokeWidth={0.5} />
+          <path key={t.code} d={t.d} fill="none" stroke="#475569" strokeOpacity={0.35} strokeWidth={0.45} />
         ))}
-        {e.cellules.map((c) => {
-          const v = valeur(c);
-          if (v === null || (e.etiquettes && !e.etiquettes.includes(`${c[0]}-${c[1]}`))) return null;
-          const p = projeterFrance(c[0], c[1]);
+        {plages ? (
+          <g clipPath={`url(#${clip})`}>
+            {plages.plages.map((p) => (
+              <path key={p.seuil} d={p.d} fill="none" stroke="#0f172a" strokeOpacity={0.8} strokeWidth={1.3} strokeLinejoin="round" />
+            ))}
+          </g>
+        ) : null}
+        {etiquettes.map((l) => {
+          const texte = libelleSeuil(l.seuil, variable);
+          const largeur = texte.length * 9 + 10;
           return (
-            <text key={`v${c[0]}-${c[1]}`} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize={14} fontWeight={800} fill="#111" stroke="#fff" strokeWidth={3.5} paintOrder="stroke">
-              {variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%')}
-            </text>
+            <g key={`${l.seuil}-${l.x}-${l.y}`}>
+              <rect x={l.x - largeur / 2} y={l.y - 11} width={largeur} height={22} rx={5} fill="#fff" fillOpacity={0.94} stroke="#0f172a" strokeWidth={0.8} />
+              <text x={l.x} y={l.y + 0.5} textAnchor="middle" dominantBaseline="middle" fontSize={15.5} fontWeight={800} fill="#0f172a">
+                {texte}
+              </text>
+            </g>
           );
         })}
+        {chiffres
+          ? e.cellules.map((c) => {
+              const v = valeur(c);
+              if (v === null || (e.etiquettes && !e.etiquettes.includes(`${c[0]}-${c[1]}`))) return null;
+              const p = projeterFrance(c[0], c[1]);
+              return (
+                <text key={`v${c[0]}-${c[1]}`} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize={14} fontWeight={800} fill="#111" stroke="#fff" strokeWidth={3.5} paintOrder="stroke">
+                  {variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%')}
+                </text>
+              );
+            })
+          : null}
       </svg>
       <p className="px-3 py-1.5 text-sm">
         Moyenne France : <b>{z}</b>
@@ -63,11 +100,13 @@ function Carte({ e, variable, traces, clip }: { e: EcheanceFrance; variable: Var
 
 const bouton = (actif: boolean) => `rounded-full border px-4 py-1.5 text-sm font-semibold ${actif ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`;
 
-export default function NeufMoisFrance({ donnees, traces, avecSemaines = false, colonnes = 3 }: { donnees: SaisonnierFrance; traces: { code: string; d: string }[]; avecSemaines?: boolean; /** Cartes par ligne (2 = cartes plus grandes, chiffres plus lisibles). */ colonnes?: 2 | 3 }) {
+export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines = false, colonnes = 3 }: { donnees: SaisonnierFrance; traces: { code: string; d: string }[]; /** Masque terre (serveur) : étiquettes des courbes posées sur la France. */ masque?: Masque | null; avecSemaines?: boolean; /** Cartes par ligne (2 = cartes plus grandes, chiffres plus lisibles). */ colonnes?: 2 | 3 }) {
   const id = useId().replace(/:/g, '');
   const [variable, setVariable] = useState<Variable>('t');
   const [pas, setPas] = useState<'hebdo' | 'mensuel'>(avecSemaines && donnees.hebdo.length ? 'hebdo' : 'mensuel');
   const echeances = pas === 'hebdo' ? donnees.hebdo : donnees.mensuel;
+  const [chiffres, setChiffres] = useState(false);
+  const surTerre = useMemo(() => lireMasque(masque), [masque]);
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
   const planche = useRef<HTMLDivElement>(null);
@@ -115,6 +154,10 @@ export default function NeufMoisFrance({ donnees, traces, avecSemaines = false, 
         <button type="button" className={bouton(variable === 'pluie')} aria-pressed={variable === 'pluie'} onClick={() => setVariable('pluie')}>
           💧 Pluie
         </button>
+        <label className="ml-2 flex items-center gap-1.5 text-sm font-medium">
+          <input type="checkbox" checked={chiffres} onChange={(ev) => setChiffres(ev.target.checked)} />
+          Chiffres des mailles
+        </label>
         <label className="ml-2 flex items-center gap-2 text-sm font-medium">
           Logo
           <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1.5">
@@ -143,9 +186,10 @@ export default function NeufMoisFrance({ donnees, traces, avecSemaines = false, 
         </div>
         <div className={`grid gap-3 sm:grid-cols-2 ${colonnes === 3 ? 'lg:grid-cols-3' : ''}`}>
           {echeances.map((e) => (
-            <Carte key={e.cle} e={e} variable={variable} traces={traces} clip={`clip-fr-${id}-${e.cle}`} />
+            <Carte key={e.cle} e={e} variable={variable} traces={traces} clip={`clip-fr-${id}-${e.cle}`} surTerre={surTerre} chiffres={chiffres} />
           ))}
         </div>
+        <LegendeClasses variable={variable} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-bold">Tableau France : {pas === 'hebdo' ? '8 semaines' : '9 mois'}</h3>

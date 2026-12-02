@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import NeufMoisFrance from '@/components/saisonnier/NeufMoisFrance';
 import { chargerFrance } from '@/lib/saisonnier/france';
-import { etiquettesFrance, tracesFrance } from '@/lib/saisonnier/geo-france';
+import { etiquettesFrance, masqueFrance, tracesFrance } from '@/lib/saisonnier/geo-france';
 
 // Le fichier CFSv2 est reconstruit une fois par jour : la page se régénère toutes les heures.
 export const revalidate = 3600;
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PageTendanceNeufMoisFrance() {
-  const [brute, traces] = await Promise.all([chargerFrance(), tracesFrance().catch(() => [])]);
+  const [brute, traces, masque] = await Promise.all([chargerFrance(), tracesFrance().catch(() => []), masqueFrance().catch(() => null)]);
   const donnees = brute ? await etiquettesFrance(brute).catch(() => brute) : null;
   return (
     <>
@@ -23,7 +23,7 @@ export default async function PageTendanceNeufMoisFrance() {
         Plus chaud ou plus frais, plus sec ou plus humide que la normale sur la France métropolitaine, mois par mois pendant 9 mois : la tendance du modèle saisonnier CFSv2 (NOAA). Mis à jour chaque jour. C’est une tendance, pas une prévision jour par jour.
       </p>
       {donnees ? (
-        <NeufMoisFrance donnees={donnees} traces={traces} colonnes={2} />
+        <NeufMoisFrance donnees={donnees} traces={traces} masque={masque} colonnes={2} />
       ) : (
         <p className="mt-6">La tendance à 9 mois n’est pas disponible pour le moment. Réessayez plus tard.</p>
       )}

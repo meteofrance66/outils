@@ -14,7 +14,7 @@ export type EcartZone = {
 /** [latitude, longitude, écart de température (°C), écart de pluie (%)] pour une maille (~1°). */
 export type Cellule = [number, number, number | null, number | null];
 
-export type Echeance = { cle: string; titre: string; sousTitre: string; occitanie: EcartZone; po: EcartZone; cellules: Cellule[] };
+export type Echeance = { cle: string; titre: string; sousTitre: string; occitanie: EcartZone; po: EcartZone; cellules: Cellule[]; /** Semaines : premier et dernier jour (AAAA-MM-JJ). */ debut?: string; fin?: string };
 
 export type Saisonnier = { init: string; hebdo: Echeance[]; mensuel: Echeance[] };
 
@@ -41,7 +41,7 @@ export function lireSaisonnier(brut: unknown): Saisonnier | null {
   if (typeof d.init !== 'string' || !Array.isArray(d.hebdo) || !Array.isArray(d.mensuel)) return null;
   const hebdo = (d.hebdo as Record<string, unknown>[])
     .filter((s) => typeof s.debut === 'string' && typeof s.fin === 'string')
-    .map((s) => ({ cle: `s${s.n}`, titre: `Semaine ${s.n}`, sousTitre: `${jourCourt(s.debut as string)} → ${jourCourt(s.fin as string)}`, occitanie: zone(s.occitanie), po: zone(s.po), cellules: cellules(s.cellules) }));
+    .map((s) => ({ cle: `s${s.n}`, titre: `Semaine ${s.n}`, sousTitre: `${jourCourt(s.debut as string)} → ${jourCourt(s.fin as string)}`, occitanie: zone(s.occitanie), po: zone(s.po), cellules: cellules(s.cellules), debut: s.debut as string, fin: s.fin as string }));
   const mensuel = (d.mensuel as Record<string, unknown>[])
     .filter((m) => typeof m.mois === 'string')
     .map((m) => ({ cle: m.mois as string, titre: libelleMois(m.mois as string), sousTitre: 'Moyenne du mois', occitanie: zone(m.occitanie), po: zone(m.po), cellules: cellules(m.cellules) }));
