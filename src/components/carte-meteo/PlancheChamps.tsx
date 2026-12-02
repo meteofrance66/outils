@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
+import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { REPERES_66, useGeoChamps } from './useGeoChamps';
@@ -35,16 +36,18 @@ const bouton = (actif: boolean) => `rounded-lg border px-3 py-1.5 text-sm ${acti
 /**
  * Planche « cartes en couleurs » : 2 ou 4 cartes (une par jour, dès demain par défaut, ou dès aujourd'hui), champ coloré, isolignes et
  * étiquettes de fourchette, pour les maxi, les mini, la pluie, les rafales ou le résumé (pluie, rafales de 80 km/h et plus, moyennes
- * de l'après-midi au Nord et au Sud avec flèche de tendance, gel) ; France entière ou un département (`departement`). Modèle par
+ * de l'après-midi au Nord et au Sud avec flèche de tendance, gel) ; France entière, région ou département (au choix, ou fixé par `departement`). Modèle par
  * jour : AROME (J0), Harmonie (J+1), puis CEP ; le CEP de la France arrive déjà lu côté serveur (`jours`), le reste est lu ici à la
  * demande. Export en JPG. La vidéo TikTok de ces cartes est sur la page vidéo.
  */
 export default function PlancheChamps({ aujourdhui, jours: joursFrance, departement, joursMax = 9 }: { aujourdhui: string; jours?: Record<string, PointChampJour[] | null>; departement?: string; joursMax?: number }) {
-  // France : résumé sur 4 jours dès J0, en format Facebook. Un département garde les réglages d'origine (maxi, dès demain, TikTok).
-  const [theme, setTheme] = useState<ThemeChamp>(departement ? 'tx' : 'resume');
+  // Par défaut, pour toutes les zones : résumé sur 4 jours dès J0, en format Facebook.
+  const [theme, setTheme] = useState<ThemeChamp>('resume');
   const [duree, setDuree] = useState<2 | 4>(4);
-  const [depart, setDepart] = useState(departement ? 1 : 0);
-  const [formatId, setFormatId] = useState<FormatId>(departement ? 'tiktok' : 'facebook');
+  const [depart, setDepart] = useState(0);
+  const [formatId, setFormatId] = useState<FormatId>('facebook');
+  /** Zone : « FR », « dep:66 » ou « reg:Bretagne ». Fixée par `departement` (page d'un département), sinon au choix. */
+  const [zoneId, setZoneId] = useState(departement ? `dep:${departement}` : 'FR');
   const [titre1, setTitre1] = useState('');
   const [titre2, setTitre2] = useState('');
   /** Prévisions lues, par zone (France ou département) puis par jour, avec le modèle qui les a données. */
@@ -52,14 +55,17 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
   const [chargement, setChargement] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const format = FORMATS.find((f) => f.id === formatId)!;
-  const nomZone = departement ? (DEPARTEMENTS_FR[departement] ?? departement).toUpperCase() : 'FRANCE';
-  const zone = departement ?? 'FR';
+  // Codes des départements de la zone : null pour la France, un seul pour un département, plusieurs pour une région.
+  const codes = useMemo(() => (zoneId === 'FR' ? null : zoneId.startsWith('dep:') ? [zoneId.slice(4)] : departementsDeLaRegion(zoneId.slice(4))), [zoneId]);
+  const zoneApi = codes === null ? null : codes.length === 1 ? codes[0] : codes;
+  const nomZone = zoneId === 'FR' ? 'FRANCE' : (zoneId.startsWith('dep:') ? (DEPARTEMENTS_FR[zoneId.slice(4)] ?? zoneId.slice(4)) : zoneId.slice(4)).toUpperCase();
+  const zone = zoneId;
 
   // Jusqu'à J+8 (échéance utile du CEP) ; on peut commencer dès aujourd'hui (J0).
   const departMax = Math.max(0, joursMax - duree);
   const departEff = Math.min(depart, departMax);
   const isos = useMemo(() => Array.from({ length: duree }, (_, k) => ajouterJours(aujourdhui, departEff + k)), [aujourdhui, departEff, duree]);
-  const auto = titreAuto(theme, isos, departement ? nomZone : undefined);
+  const auto = titreAuto(theme, isos, codes ? nomZone : undefined);
   const titre: [string, string] = [titre1.trim() || auto[0], titre2.trim() || auto[1]];
 
   // Jours voulus : ceux de la planche, plus la veille du premier pour la flèche de tendance du résumé.
@@ -75,7 +81,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
     // Un jour : le premier modèle de sa liste qui a une prévision (le CEP de la France est déjà lu côté serveur).
     const lire = async (iso: string): Promise<JourLu> => {
       for (const m of indice(iso) < 0 ? MODELES_VEILLE : modelesDuJour(indice(iso))) {
-        const points = m === 'cep' && !departement && joursFrance?.[iso] ? joursFrance[iso] : await chargerJourChamps(m, iso, departement ?? null, controleur.signal).catch((e: Error) => (e.name === 'AbortError' ? Promise.reject(e) : null));
+        const points = m === 'cep' && !codes && joursFrance?.[iso] ? joursFrance[iso] : await chargerJourChamps(m, iso, zoneApi, controleur.signal).catch((e: Error) => (e.name === 'AbortError' ? Promise.reject(e) : null));
         if (points && points.length > 0) return { points, modele: m };
       }
       return { points: null, modele: null };
@@ -88,9 +94,10 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
         if (!controleur.signal.aborted) setChargement(false);
       });
     return () => controleur.abort();
-  }, [voulus, connus, zone, departement, joursFrance, aujourdhui]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voulus, connus, zone, joursFrance, aujourdhui]);
 
-  const geo = useGeoChamps(departement, departement === '66' ? REPERES_66 : undefined);
+  const geo = useGeoChamps(zoneApi ?? undefined, zoneId === 'dep:66' ? REPERES_66 : undefined);
   // Aujourd'hui (J0) : la pluie compte à partir de 5 h du matin (le reste de la nuit est déjà passé).
   const joursPlanche = useMemo(
     () => isos.map((iso) => ({ iso, points: iso === aujourdhui ? (connus[iso]?.points?.map((p) => (p.pluie5 != null ? { ...p, pluie: p.pluie5 } : p)) ?? null) : (connus[iso]?.points ?? null) })),
@@ -119,7 +126,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `carte-${departement ?? 'france'}-${theme}-${isos[0]}-${duree}-jours-${format.id}.jpg`;
+        a.download = `carte-${nomZone.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')}-${theme}-${isos[0]}-${duree}-jours-${format.id}.jpg`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       },
@@ -129,14 +136,36 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
 
   return (
     <section id="planche-champs" className="scroll-mt-20">
-      <h2 className="text-2xl font-extrabold">{departement ? `${DEPARTEMENTS_FR[departement] ?? departement} : cartes en couleurs sur 2 ou 4 jours` : 'France : cartes en couleurs sur 2 ou 4 jours'}</h2>
+      <h2 className="text-2xl font-extrabold">{`${codes ? nomZone.charAt(0) + nomZone.slice(1).toLowerCase() : 'France'} : cartes en couleurs sur 2 ou 4 jours`}</h2>
       <p className="mt-2 max-w-3xl text-muted">
         Une carte par jour, en couleurs, avec les lignes de même valeur et les fourchettes écrites dessus (« 22 à 24 °C ») : températures maxi ou mini, pluie, rafales, ou le résumé (pluie, rafales de 80 km/h et plus,
-        température de l&apos;après-midi au Nord et au Sud, gel). Modèles : AROME pour aujourd&apos;hui, Harmonie pour demain, puis CEP ; valeurs {departement ? 'des villes et des communes de montagne' : 'des 96 départements'} lissées. Titre
+        température de l&apos;après-midi avec une flèche de tendance, gel). Modèles : AROME pour aujourd&apos;hui, Harmonie pour demain, puis CEP ; valeurs {codes ? 'des villes et des communes de montagne' : 'des 96 départements'} lissées. Titre
         modifiable, export en JPG.
       </p>
       <div className="mt-4 flex flex-col gap-6 lg:flex-row">
         <div className="flex flex-col gap-4 lg:w-80">
+          {!departement && (
+            <label className="text-sm font-medium">
+              <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Zone</span>
+              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="w-full rounded-lg border border-border bg-surface p-1.5 text-sm">
+                <option value="FR">France entière</option>
+                <optgroup label="Régions">
+                  {REGIONS_FR.map((r) => (
+                    <option key={r} value={`reg:${r}`}>
+                      {r}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Départements">
+                  {Object.entries(DEPARTEMENTS_FR).map(([code, nom]) => (
+                    <option key={code} value={`dep:${code}`}>
+                      {code} · {nom}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
+          )}
           <div>
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Thème</span>
             <div className="flex flex-wrap gap-2">
@@ -148,8 +177,8 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
             </div>
             {theme === 'resume' && (
               <span className="mt-1 block text-xs text-muted">
-                Pluie en couleurs, rafales de 80 km/h et plus écrites sur la carte, température moyenne de l&apos;après-midi au Nord et au Sud avec une flèche (hausse ou baisse sur la carte précédente), « GEL » si le matin gèle en plaine sur plus de 3
-                départements.
+                Pluie en couleurs, rafales de 80 km/h et plus écrites sur la carte, température moyenne de l&apos;après-midi au Nord et au Sud (une seule moyenne pour une région ou un département) avec une flèche (hausse ou baisse sur la carte précédente), « GEL » si le matin gèle en plaine sur plus de 3
+                départements (France entière).
               </span>
             )}
           </div>
@@ -195,9 +224,11 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
           <button type="button" onClick={exporter} disabled={!pret} className="rounded-lg bg-primary px-4 py-2 font-bold text-white disabled:opacity-50">
             Exporter la planche en JPG
           </button>
-          <a href={`/outils/carte-meteo/video/?type=cartes&zone=${departement ?? 'FR'}&format=tiktok`} className="rounded-lg border-2 border-primary bg-surface px-4 py-2 text-center text-sm font-semibold text-primary hover:bg-primary hover:text-white">
-            🎬 Vidéo TikTok de ces cartes →
-          </a>
+          {(codes === null || codes.length === 1) && (
+            <a href={`/outils/carte-meteo/video/?type=cartes&zone=${codes?.[0] ?? 'FR'}&format=tiktok`} className="rounded-lg border-2 border-primary bg-surface px-4 py-2 text-center text-sm font-semibold text-primary hover:bg-primary hover:text-white">
+              🎬 Vidéo TikTok de ces cartes →
+            </a>
+          )}
         </div>
         <div className="min-w-0 flex-1">
           {(!geo || chargement) && <p className="text-muted">{!geo ? 'Chargement du fond de carte…' : 'Chargement des prévisions…'}</p>}

@@ -76,9 +76,9 @@ export default function PlanchesDemainSurDemande({ aujourdhui }: { aujourdhui: s
           <PlancheChamps aujourdhui={aujourdhui} jours={donnees.champs} />
         ) : (
           <section id="planche-champs" className="scroll-mt-20">
-            <h2 className="text-2xl font-extrabold">France : cartes en couleurs sur 2 ou 4 jours</h2>
+            <h2 className="text-2xl font-extrabold">France, régions, départements : cartes en couleurs sur 2 ou 4 jours</h2>
             <p className="mt-2 max-w-3xl text-muted">
-              Une carte par jour, en couleurs : températures maxi ou mini, pluie, rafales, ou le résumé (modèles AROME, Harmonie ou CEP). Titre modifiable, export en JPG.
+              Une carte par jour, en couleurs, pour la France, une région ou un département : températures maxi ou mini, pluie, rafales, ou le résumé (modèles AROME, Harmonie ou CEP). Titre modifiable, export en JPG.
             </p>
             <EmplacementSurDemande libelle="Afficher les cartes en couleurs" onClick={() => ouvrir('champs')} enCours={attente('champs')} erreur={erreur} />
           </section>

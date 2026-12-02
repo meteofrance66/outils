@@ -620,9 +620,10 @@ function moyenne(points: PointChampJour[]): number | null {
 }
 
 /** Zone assez étendue (la France) pour être coupée en Nord et Sud ; un département garde une seule moyenne. */
+/** Carte de la France entière (une région comme la Nouvelle-Aquitaine s'étend sur 4,5° de latitude, la France sur plus de 8°) : seule elle a Nord / Sud et « GEL ». */
 const estNational = (points: PointChampJour[]) => {
   const lats = points.map((p) => p.lat);
-  return lats.length > 0 && Math.max(...lats) - Math.min(...lats) >= 3;
+  return lats.length > 0 && Math.max(...lats) - Math.min(...lats) >= 5;
 };
 
 /** Moyennes de la température de l'après-midi : Nord et Sud de la France, ou une seule ligne pour un département. */
