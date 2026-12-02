@@ -633,7 +633,6 @@ export function moyennesApresMidi(points: PointChampJour[] | null | undefined): 
   ];
 }
 
-const signe = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + String(Math.abs(Math.round(n)));
 
 /** Flèche pleine centrée en (cx, cy), de côté `s` : haut, bas ou (stable) vers la droite. */
 function fleche(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, sens: 'haut' | 'bas' | 'stable', couleur: string) {
@@ -713,7 +712,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
 
   const mesureEncart = (ctx: CanvasRenderingContext2D) => {
     const lt = mesure(ctx, "Température l'après-midi", police1, false);
-    const ll = Math.max(0, ...lignes.map((l) => mesure(ctx, l.texte + (l.sens && l.sens !== 'stable' ? `  ${signe(l.d!)}` : ''), police2)));
+    const ll = Math.max(0, ...lignes.map((l) => mesure(ctx, l.texte, police2)));
     return Math.max(lt, ll + wFleche) + 24 * taille;
   };
   const boiteEncart = (ctx: CanvasRenderingContext2D): Rect | null => (lignes.length ? { x: r.x + marge, y: r.y + r.h - hEncart - marge, w: mesureEncart(ctx), h: hEncart } : null);
@@ -811,11 +810,6 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
           ctx.fillStyle = '#ffffff';
           ctx.font = `bold ${police2}px Arial, sans-serif`;
           ctx.fillText(l.texte, x, yc + 1);
-          if (l.sens && l.sens !== 'stable') {
-            const dx = ctx.measureText(l.texte).width;
-            ctx.fillStyle = l.sens === 'haut' ? '#ff8a72' : '#7db4ff';
-            ctx.fillText(`  ${signe(l.d!)}`, x + dx, yc + 1);
-          }
         });
       }
       ctx.restore();
