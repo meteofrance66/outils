@@ -102,19 +102,21 @@ interface Props {
   periodeInitiale?: PeriodePlanche;
   /** Bouton à côté de l'export qui mène à une autre section de la page (ancre et texte). */
   lienVers?: { ancre: string; texte: string };
+  /** Typographie choisie à l'ouverture de la page (« standard » par défaut). */
+  typoInitiale?: TypoPlanche;
 }
 
 /**
  * Planches « jours » : un seul JPG avec une carte par jour (2 cartes pour 2 jours, 4 pour 4… 16 pour 16 jours), pour la France, une
  * région ou un département, avec un seul picto par point (le temps de la journée) et ses températures.
  */
-export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, zoneInitiale = 'france', fondCarteMeteo = false, departInitial = 1, logoInitial = 'alertesmeteo', styleInitial, modelesChoix, formatInitial = 'paysage', durees = DUREES_TENDANCES, periodeInitiale = 'journee', lienVers }: Props) {
+export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, zoneInitiale = 'france', fondCarteMeteo = false, departInitial = 1, logoInitial = 'alertesmeteo', styleInitial, modelesChoix, formatInitial = 'paysage', durees = DUREES_TENDANCES, periodeInitiale = 'journee', lienVers, typoInitiale = 'standard' }: Props) {
   const [jeuAlertes, setJeuAlertes] = useJeuAlertes();
   const [modeleId, setModeleId] = useState<string>(modele.id);
   const [formatChoisi, setFormatChoisi] = useState<FormatPlanche>(formatInitial);
   const format = FORMATS_PLANCHE[formatChoisi];
   /** Typographie « Facebook » : Inter partout (titres, températures, mentions), pensée pour la lecture sur smartphone. */
-  const [typo, setTypo] = useState<TypoPlanche>('standard');
+  const [typo, setTypo] = useState<TypoPlanche>(typoInitiale);
   const fb = typo === 'facebook';
   const interPret = useInterPret(fb);
   /** Largeur utile (px) du cadre du titre, mesurée : le titre et le sous-titre s'y ajustent. */
