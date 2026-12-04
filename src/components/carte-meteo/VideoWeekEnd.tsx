@@ -10,7 +10,7 @@ import ChoixJeuAlertes from './ChoixJeuAlertes';
 import { chargerPictoAnime, dessinerPictoAnime, type PictoAnime } from '@/lib/carte-meteo/pictos-animes';
 import { NIVEAUX_ICONES, fichiersIcones, iconesDesMots, type NiveauIcones } from '@/lib/carte-meteo/soustitres-icones';
 import { ICONES_ALERTES } from '@/lib/carte-meteo/icones-alertes';
-import { JEUX_ACCROCHE, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche } from '@/lib/carte-meteo/icones-accroche';
+import { JEUX_3D, JEUX_ACCROCHE, JEUX_DESSINES, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { SEUIL_COTE_KM, chargerCote, distanceCoteKm, secteurDe } from '@/lib/carte-meteo/secteurs';
 import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
@@ -167,7 +167,7 @@ function choisirVilles(dep: string, liste: VilleListe[], montagnes: VilleListe[]
 const montagnardes = (liste: VilleListe[], reliefs: VilleListe[], altitudeMin: number): VilleListe[] => [...reliefs, ...liste.filter((v) => (v.altitude ?? 0) >= altitudeMin)];
 /** Accroche du format « TikTok Hook » : « Quel temps chez nous ? » aux couleurs catalanes, avant l'intro. */
 const DUREE_HOOK = 2.5;
-/** Quinze accroches d'ouverture (jaune puis rouge) : la 1re est la classique, qui s'adapte au lieu (montagne, côte, France). */
+/** Accroches d'ouverture (jaune puis rouge) : la 1re est la classique, qui s'adapte au lieu (montagne, côte, France). */
 const ACCROCHES: { libelle: string; haut: string; bas: string }[] = [
   { libelle: 'QUEL TEMPS CHEZ NOUS ? (classique)', haut: 'QUEL TEMPS', bas: 'CHEZ NOUS ?' },
   { libelle: 'PARAPLUIE OU LUNETTES ?', haut: 'PARAPLUIE OU', bas: 'LUNETTES ?' },
@@ -184,7 +184,61 @@ const ACCROCHES: { libelle: string; haut: string; bas: string }[] = [
   { libelle: 'BEAU TEMPS OU PAS ?', haut: 'BEAU TEMPS', bas: 'OU PAS ?' },
   { libelle: 'CE QUI VOUS ATTEND !', haut: 'CE QUI VOUS', bas: 'ATTEND !' },
   { libelle: 'VOUS N’ALLEZ PAS Y CROIRE !', haut: 'VOUS N’ALLEZ', bas: 'PAS Y CROIRE !' },
+  { libelle: 'LA MÉTÉO VA VOUS SURPRENDRE !', haut: 'LA MÉTÉO VA', bas: 'VOUS SURPRENDRE !' },
+  { libelle: 'REGARDEZ AVANT DE SORTIR !', haut: 'REGARDEZ AVANT', bas: 'DE SORTIR !' },
+  { libelle: 'LE CIEL NOUS RÉSERVE QUOI ?', haut: 'LE CIEL NOUS', bas: 'RÉSERVE QUOI ?' },
+  { libelle: 'FAUT-IL ANNULER VOS PLANS ?', haut: 'FAUT-IL ANNULER', bas: 'VOS PLANS ?' },
+  { libelle: 'PRÊTS POUR CE QUI ARRIVE ?', haut: 'PRÊTS POUR', bas: 'CE QUI ARRIVE ?' },
+  { libelle: 'LA MÉTÉO EN UN CLIN D’ŒIL !', haut: 'LA MÉTÉO EN UN', bas: 'CLIN D’ŒIL !' },
+  { libelle: 'ÇA SENT LA PLUIE OU PAS ?', haut: 'ÇA SENT LA PLUIE', bas: 'OU PAS ?' },
+  { libelle: 'QUELLE SURPRISE AUJOURD’HUI ?', haut: 'QUELLE SURPRISE', bas: 'AUJOURD’HUI ?' },
+  { libelle: 'FAITES-VOUS CONFIANCE AU CIEL ?', haut: 'FAITES-VOUS', bas: 'CONFIANCE AU CIEL ?' },
+  { libelle: 'LE SOLEIL VA-T-IL GAGNER ?', haut: 'LE SOLEIL', bas: 'VA-T-IL GAGNER ?' },
+  { libelle: 'VESTE OU T-SHIRT ?', haut: 'VESTE', bas: 'OU T-SHIRT ?' },
+  { libelle: 'À QUOI FAUT-IL S’ATTENDRE ?', haut: 'À QUOI FAUT-IL', bas: 'S’ATTENDRE ?' },
+  { libelle: 'LA MÉTÉO À NE PAS RATER !', haut: 'LA MÉTÉO', bas: 'À NE PAS RATER !' },
+  { libelle: 'LE CIEL VA-T-IL NOUS PIÉGER ?', haut: 'LE CIEL VA-T-IL', bas: 'NOUS PIÉGER ?' },
+  { libelle: 'AVANT DE SORTIR, REGARDEZ ÇA !', haut: 'AVANT DE SORTIR,', bas: 'REGARDEZ ÇA !' },
+  { libelle: 'LE CIEL A-T-IL DIT SON DERNIER MOT ?', haut: 'LE CIEL A-T-IL DIT', bas: 'SON DERNIER MOT ?' },
+  { libelle: 'QU’EST-CE QUI NOUS ATTEND DEHORS ?', haut: 'QU’EST-CE QUI', bas: 'NOUS ATTEND DEHORS ?' },
+  { libelle: 'UNE MÉTÉO QUI FAIT PARLER !', haut: 'UNE MÉTÉO QUI', bas: 'FAIT PARLER !' },
+  { libelle: 'LE SOLEIL SERA-T-IL AU RENDEZ-VOUS ?', haut: 'LE SOLEIL SERA-T-IL', bas: 'AU RENDEZ-VOUS ?' },
+  { libelle: 'BONNE OU MAUVAISE NOUVELLE ?', haut: 'BONNE OU MAUVAISE', bas: 'NOUVELLE ?' },
+  { libelle: 'ON VA AVOIR CHAUD OU FROID ?', haut: 'ON VA AVOIR', bas: 'CHAUD OU FROID ?' },
+  { libelle: 'FAUT-IL SE MÉFIER DU CIEL ?', haut: 'FAUT-IL SE MÉFIER', bas: 'DU CIEL ?' },
+  { libelle: 'LA MÉTÉO VA-T-ELLE NOUS GÂTER ?', haut: 'LA MÉTÉO VA-T-ELLE', bas: 'NOUS GÂTER ?' },
+  { libelle: 'QUEL PROGRAMME POUR AUJOURD’HUI ?', haut: 'QUEL PROGRAMME', bas: 'POUR AUJOURD’HUI ?' },
+  { libelle: 'UNE JOURNÉE SOUS HAUTE SURVEILLANCE ?', haut: 'UNE JOURNÉE SOUS', bas: 'HAUTE SURVEILLANCE ?' },
+  { libelle: 'LE CIEL NOUS JOUE DES TOURS ?', haut: 'LE CIEL NOUS', bas: 'JOUE DES TOURS ?' },
+  { libelle: 'À QUOI RESSEMBLERA VOTRE JOURNÉE ?', haut: 'À QUOI RESSEMBLERA', bas: 'VOTRE JOURNÉE ?' },
+  { libelle: 'DEHORS, ÇA DONNE QUOI ?', haut: 'DEHORS,', bas: 'ÇA DONNE QUOI ?' },
+  { libelle: 'BONNE JOURNÉE POUR SORTIR ?', haut: 'BONNE JOURNÉE', bas: 'POUR SORTIR ?' },
+  { libelle: 'LA MÉTÉO A ENCORE FRAPPÉ !', haut: 'LA MÉTÉO A', bas: 'ENCORE FRAPPÉ !' },
 ];
+/**
+ * Phrase d'abonnement ajoutée à la fin des sous-titres (et dite par la voix) : une différente chaque jour, la même toute la journée,
+ * dans l'ordre de la liste.
+ */
+const PHRASES_ABONNEMENT = [
+  'Pour ne rien rater, abonnez-vous !',
+  'Abonnez-vous pour ne rien rater de la météo !',
+  'Pour ne rien manquer, abonnez-vous !',
+  'Abonnez-vous pour avoir la météo de demain !',
+  'Pour avoir la météo chaque jour, abonnez-vous !',
+  'Ne ratez plus aucune prévision : abonnez-vous !',
+  'Pour être prévenu avant tout le monde, abonnez-vous !',
+  'Abonnez-vous et partagez à vos proches !',
+  'Pour suivre le ciel avec nous, abonnez-vous !',
+  'Pour ne rien rater des prochains jours, abonnez-vous !',
+  'Abonnez-vous pour rester informé !',
+  'La suite demain : abonnez-vous pour ne rien rater !',
+  'Un petit abonnement pour ne rien rater ?',
+  'La météo de chez nous chaque jour : abonnez-vous !',
+];
+function phraseAbonnementDuJour(d = new Date()): string {
+  const jour = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  return PHRASES_ABONNEMENT[jour % PHRASES_ABONNEMENT.length];
+}
 const JAUNE_CATALAN = '#fcdd09';
 const ROUGE_CATALAN = '#da121a';
 const DUREE_INTRO = 3;
@@ -1938,6 +1992,11 @@ export default function VideoWeekEnd({
   const [legendesTexte, setLegendesTexte] = useState('');
   const [soustitresTexte, setSoustitresTexte] = useState('');
   const [soustitresFiges, setSoustitresFiges] = useState(false);
+  // Phrase d'abonnement du jour à la fin des sous-titres (cochée d'office).
+  const [avecPhraseAbonnement, setAvecPhraseAbonnement] = useState(true);
+  // Calculée dans le navigateur (date locale) : le rendu serveur, en UTC, pourrait tomber sur la veille autour de minuit.
+  const [phraseDuJour, setPhraseDuJour] = useState(PHRASES_ABONNEMENT[0]);
+  useEffect(() => setPhraseDuJour(phraseAbonnementDuJour()), []);
   const [niveauIcones, setNiveauIcones] = useState<NiveauIcones>('aucune');
   // Voix de synthèse (Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
   const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('remy');
@@ -2320,8 +2379,19 @@ export default function VideoWeekEnd({
     const a = ACCROCHES[accrocheId];
     return accrocheId > 0 && a ? { ...t, ligneHaut: a.haut, accroche: a.bas } : t;
   }, [mode, jours, ecart, special, france, jeuIcones, accrocheId]);
+  // Jeu à images 3D : ses PNG sont chargés à la demande (l'emoji s'affiche en attendant), puis l'aperçu se redessine.
+  useEffect(() => {
+    let vivant = true;
+    void prechargerJeuAccroche(jeuAccroche(textes.icones)).then((nouvelles) => vivant && nouvelles && setPrets((n) => n + 1));
+    return () => {
+      vivant = false;
+    };
+  }, [textes.icones]);
   const legendes = legendesTexte.split('\n').map((l) => l.trim()).filter(Boolean);
-  const soustitres = soustitresTexte.split(/\s+/).filter(Boolean);
+  // Texte parlé, suivi de la phrase d'abonnement du jour (sauf si le texte parle déjà d'abonnement).
+  const motsSoustitres = soustitresTexte.split(/\s+/).filter(Boolean);
+  const ajouterPhrase = avecPhraseAbonnement && motsSoustitres.length > 0 && !/abonn/i.test(soustitresTexte);
+  const soustitres = ajouterPhrase ? [...motsSoustitres, ...phraseDuJour.split(' ')] : motsSoustitres;
   // Icônes des sous-titres : images chargées dès que le niveau ou le texte change (l'aperçu se redessine ensuite).
   const cleIconesSoustitres = niveauIcones === 'aucune' ? '' : fichiersIcones(soustitres, niveauIcones).join('|');
   useEffect(() => {
@@ -2766,7 +2836,7 @@ export default function VideoWeekEnd({
           </select>
         </label>
         <label className="text-sm font-medium">
-          <span className={legende}>Texte de l’accroche (15 au choix)</span>
+          <span className={legende}>Texte de l’accroche ({ACCROCHES.length} au choix)</span>
           <select value={accrocheId} onChange={(e) => setAccrocheId(Number(e.target.value))} className={selectBarre}>
             {ACCROCHES.map((a, k) => (
               <option key={a.libelle} value={k}>
@@ -2778,11 +2848,20 @@ export default function VideoWeekEnd({
         <label className="text-sm font-medium">
           <span className={legende}>Icônes de l’accroche</span>
           <select value={jeuIcones} onChange={(e) => setJeuIcones(e.target.value)} className={selectBarre}>
-            {JEUX_ACCROCHE.map((j, k) => (
-              <option key={j.id} value={j.id}>
-                {k + 1}. {j.libelle}
-              </option>
-            ))}
+            <optgroup label="Icônes dessinées">
+              {JEUX_DESSINES.map((j, k) => (
+                <option key={j.id} value={j.id}>
+                  {k + 1}. {j.libelle}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Icônes 3D">
+              {JEUX_3D.map((j, k) => (
+                <option key={j.id} value={j.id}>
+                  {JEUX_DESSINES.length + k + 1}. {j.libelle}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
         {genre === 'previsions' && (
@@ -3141,6 +3220,13 @@ export default function VideoWeekEnd({
           <span className="mt-1 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={soustitresFiges} onChange={(e) => setSoustitresFiges(e.target.checked)} />
             Figer le texte (sans effet de zoom : le mot dit reste en jaune)
+          </span>
+          <span className="mt-1 flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={avecPhraseAbonnement} onChange={(e) => setAvecPhraseAbonnement(e.target.checked)} />
+            <span>
+              Finir par la phrase d’abonnement du jour (elle change chaque jour) : <strong>« {phraseDuJour} »</strong>
+              <span className="block text-xs text-muted">Ajoutée aux sous-titres et dite par la voix, sauf si votre texte parle déjà d’abonnement.</span>
+            </span>
           </span>
           {soustitres.length > 0 && total > 0 && !voixValide && (
             <span className="block text-xs text-muted">

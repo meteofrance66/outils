@@ -1,0 +1,66 @@
+# Icônes 3D de l'accroche vidéo
+
+Les jeux 16 à 35 du menu « Icônes de l'accroche » (outil vidéo, `/outils/carte-meteo/video/`) affichent des images PNG.
+Tant qu'une image manque, **l'emoji correspondant la remplace** : on peut donc ajouter les images une par une.
+
+## Où déposer les images
+
+Dossier : `public/accroche-3d/`. Il faut un fichier par icône, nommé **exactement** comme dans le tableau ci-dessous (en minuscules, sans accent, extension `.png`).
+Envoyez ensuite le dossier sur GitHub : l'image apparaît dans la vidéo dès la mise en ligne suivante.
+
+Les images générées gardent souvent des franges presque transparentes autour du dessin, et leur corps n'est pas tout à fait opaque.
+Le script `scripts/nettoyer-icone-3d.py` corrige ces deux défauts, puis recadre et centre l'icône en 1024 × 1024 :
+`python scripts/nettoyer-icone-3d.py image-recue.webp public/accroche-3d/soleil.png` (il demande Pillow, NumPy et SciPy).
+
+## Format des images
+
+- PNG à **fond 100 % transparent**, carré, de **1024 × 1024 px au minimum** (2048 × 2048 conseillé).
+- L'icône est **centrée** et occupe environ 90 % du carré : la vidéo ajoute elle-même un liseré blanc, une ombre et un halo coloré.
+- Aucun texte, aucun logo, aucun filigrane.
+- Évitez les ombres portées et les lueurs semi-transparentes autour de l'icône : le liseré blanc les suivrait et ferait une tache.
+- Gardez le même style pour toutes les icônes : 3D moderne, premium, légèrement réaliste, couleurs vives, lumière venant d'en haut à gauche.
+
+## Fichiers attendus
+
+| Fichier | Icône | Utilisée dans les jeux |
+|---|---|---|
+| `soleil.png` | ☀️ Soleil lumineux | Soleil ou pluie, Soleil sur les PO, Météo du littoral, Ambiance méditerranéenne |
+| `soleil-nuages.png` | 🌤️ Soleil et nuages | Curiosité météo, Météo locale, Identité catalane |
+| `couvert.png` | ☁️ Ciel couvert | (aucun pour l'instant) |
+| `pluie.png` | 🌧️ Nuage de pluie | Soleil ou pluie |
+| `averses.png` | 🌦️ Soleil, nuage et pluie | Alerte météo, Météo incertaine, Météo express, Bulletin météo |
+| `orage.png` | ⛈️ Nuage d'orage | Risque d'orage |
+| `eclair.png` | ⚡ Éclair seul | Risque d'orage |
+| `neige.png` | ❄️ Neige (nuage et flocons) | Froid, Neige sur les Pyrénées |
+| `tramontane.png` | 🌬️ Tramontane, rafales de vent | Tramontane |
+| `thermometre.png` | 🌡️ Thermomètre | Chaleur, Températures surprenantes |
+| `chaleur.png` | 🔥 Forte chaleur (flamme) | Chaleur |
+| `visage-froid.png` | 🥶 Visage gelé | Froid |
+| `parapluie.png` | ☔ Parapluie | Parapluie ou lunettes |
+| `lunettes.png` | 🕶️ Lunettes de soleil | Parapluie ou lunettes |
+| `alerte.png` | ⚠️ Panneau d'alerte | Attirer l'attention |
+| `gyrophare.png` | 🚨 Gyrophare | Alerte météo |
+| `montagnes.png` | ⛰️ Montagnes des Pyrénées (Canigou) | Soleil sur les PO |
+| `montagnes-neige.png` | 🏔️ Pyrénées enneigées | Neige sur les Pyrénées |
+| `mer.png` | 🌊 Vague de la Méditerranée | Météo du littoral |
+| `palmier.png` | 🌴 Palmier | Ambiance méditerranéenne |
+| `localisation.png` | 📍 Repère de localisation | Météo locale |
+| `regard.png` | 👀 Regard intrigué | Curiosité météo, Attirer l'attention |
+| `question.png` | ❓ Point d'interrogation | Météo incertaine |
+| `couleurs-catalanes.png` | 🟡🔴 Drapeau catalan (senyera) | Tramontane, Identité catalane |
+| `loupe.png` | 🔍 Loupe | Prévisions météo |
+| `globe.png` | 🌍 Globe terrestre | Prévisions météo |
+| `chrono.png` | ⏱️ Chronomètre | Météo express |
+| `visage-surpris.png` | 😱 Visage surpris | Températures surprenantes |
+| `cloche.png` | 🔔 Cloche | Bulletin météo |
+
+Sans image, la senyera est dessinée par la vidéo (drapeau qui ondule) au lieu d'un emoji.
+
+## Texte à donner au générateur d'images
+
+Pour chaque icône, remplacez `[ICÔNE]` par la description de la colonne « Icône » :
+
+> Icône météo premium 3D, moderne et légèrement réaliste : [ICÔNE]. Couleurs vives, lumineuses et contrastées, inspirées de la
+> Méditerranée et du Pays catalan. Effets de profondeur et reflets subtils, lumière venant d'en haut à gauche, contours parfaitement
+> nets. Icône seule, parfaitement centrée, occupant 90 % de l'image. Fond 100 % transparent, sans ombre portée au sol. Aucun texte,
+> aucun logo, aucun filigrane. PNG carré 2048 × 2048 px. Même style que les autres icônes de la série.

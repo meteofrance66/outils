@@ -48,6 +48,8 @@ export interface JeuAccroche {
   /** Icône sous le texte. */
   bas: Icone;
   ambiance?: Ambiance;
+  /** Images PNG du jeu (chemins publics), à charger avant de dessiner : voir `set-3d.ts`. */
+  images?: readonly string[];
 }
 
 /**
