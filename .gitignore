@@ -9,3 +9,6 @@ next-env.d.ts
 
 .claude/biais/
 .claude/launch.json
+
+# Images brutes déposées pour être nettoyées (scripts/nettoyer-icone-3d.py) : jamais publiées.
+public/accroche-3d/a-trier/
