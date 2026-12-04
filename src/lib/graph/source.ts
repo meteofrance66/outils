@@ -14,7 +14,7 @@ import type { DonneesGraph, JourGraph, NormalesGraph, ZoneGraph } from './types'
  * Une zone (région, France) est la moyenne de ses départements (chacun pèse autant). Le calcul télécharge ~150 Mo la première fois :
  * il tourne en tâche de fond, le résultat est gardé sur disque (la partie lourde, une fois par semaine ; les derniers jours, toutes les 6 h).
  */
-const BASE = 'https://object.files.data.gouv.fr/meteofrance/data/synchro_ftp/BASE';
+const BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE';
 const ARCHIVE = (process.env.OBS_ARCHIVE_URL || 'https://dicton-du-jour.alertes-meteo.com/donnees/observations').replace(/\/$/, '');
 const DIR = process.env.GRAPH_CACHE_DIR || path.join(process.cwd(), '.cache', 'graph');
 const ALT_MAX = 800;

@@ -7,7 +7,7 @@ import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
 import { useTexteIA } from '@/components/carte-meteo/TexteIA';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
-import type { DonneesGraph, JourGraph, ReponseGraph, ReponseZone, ZoneGraph } from '@/lib/graph/types';
+import type { DonneesGraph, JourGraph, ReponseAnnees, ReponseGraph, ReponseZone, ZoneAnnees, ZoneGraph } from '@/lib/graph/types';
 
 /**
  * Module Graph : graphiques de température et de pluie pour la France, une région ou un département, avec l'indicateur thermique
@@ -21,7 +21,9 @@ const ROUGE = '#dc2626';
 const BLEU = '#2563eb';
 const VERT_PLUIE = '#0d9488';
 
-type Type = 'tm' | 'ecart' | 'maxmin' | 'mensuel' | 'pluie' | 'pluie-mois';
+type TypeAnnees = 'annees-chaudes' | 'annees-froides' | 'annees-pluvieuses' | 'annees-seches';
+type Type = 'tm' | 'ecart' | 'maxmin' | 'mensuel' | 'pluie' | 'pluie-mois' | TypeAnnees;
+const estAnnees = (t: Type): t is TypeAnnees => t.startsWith('annees-');
 type Periode = '30' | '90' | 'annee' | '365';
 
 const TYPES: { id: Type; libelle: string; aide: string }[] = [
@@ -31,6 +33,10 @@ const TYPES: { id: Type; libelle: string; aide: string }[] = [
   { id: 'mensuel', libelle: '🗓️ Écart mensuel à la normale', aide: 'Écart de la température moyenne de chaque mois (mois avec au moins 25 jours de relevés).' },
   { id: 'pluie', libelle: '🌧️ Pluie quotidienne', aide: 'Cumul de pluie de chaque jour (moyenne des stations) et cumul de la période comparé à la normale.' },
   { id: 'pluie-mois', libelle: '☔ Pluie mensuelle / normale', aide: 'Cumul de chaque mois, en pourcentage de la normale 1991-2020 (mois avec au moins 25 jours de relevés).' },
+  { id: 'annees-chaudes', libelle: '🔥 Les 10 années les plus chaudes', aide: 'Classement des années depuis 1900 selon la température moyenne annuelle, d’après les relevés mensuels de Météo-France. L’année en cours est estimée (mois restants comptés à la normale).' },
+  { id: 'annees-froides', libelle: '🥶 Les 10 années les plus froides', aide: 'Classement des années depuis 1900 selon la température moyenne annuelle, d’après les relevés mensuels de Météo-France.' },
+  { id: 'annees-pluvieuses', libelle: '🌧️ Les 10 années les plus pluvieuses', aide: 'Classement des années depuis 1900 selon le cumul annuel de pluie (moyenne des stations), d’après les relevés mensuels de Météo-France.' },
+  { id: 'annees-seches', libelle: '🌵 Les 10 années les plus sèches', aide: 'Classement des années depuis 1900 selon le cumul annuel de pluie (moyenne des stations), d’après les relevés mensuels de Météo-France.' },
 ];
 const PERIODES: { id: Periode; libelle: string }[] = [
   { id: '30', libelle: '30 derniers jours' },
@@ -223,8 +229,82 @@ function Trace({ dessin, l, h }: { dessin: Dessin; l: number; h: number }) {
   );
 }
 
+/** Une barre du classement des années : rang 1 = l'année la plus marquée (dessinée à droite). */
+interface BarreAnnee {
+  a: number;
+  v: number;
+  rang: number;
+  estimee: boolean;
+}
+
+/** Couleurs des classements : du 10e (clair) au 1er (soutenu) ; l'année en cours estimée ressort en magenta. */
+const TEINTES: Record<TypeAnnees, [string, string]> = {
+  'annees-chaudes': ['#f2b316', '#e2650c'],
+  'annees-froides': ['#7cc8f2', '#1d4ed8'],
+  'annees-pluvieuses': ['#5fc9c0', '#0b6e7a'],
+  'annees-seches': ['#e6c46a', '#a0521a'],
+};
+const MAGENTA = '#c026d3';
+function melange(a: string, b: string, k: number) {
+  const c = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `rgb(${[0, 1, 2].map((i) => Math.round(c(a, i) + (c(b, i) - c(a, i)) * k)).join(',')})`;
+}
+
+/**
+ * Classement des 10 années en barres verticales, de la 10e (à gauche) à la 1re (à droite) : l'année en haut, reliée à sa barre par un
+ * trait, la valeur écrite à la verticale dans la barre. Les barres partent d'un socle commun (et non de zéro) pour que les écarts se voient.
+ */
+function TraceAnnees({ barres, type, unite, decimales, l, h }: { barres: BarreAnnee[]; type: TypeAnnees; unite: string; decimales: number; l: number; h: number }) {
+  if (!barres.length) return <text x={l / 2} y={h / 2} textAnchor="middle" fontSize={18} fill="#475569">Pas assez d’années complètes pour cette zone.</text>;
+  const n = barres.length;
+  const col = l / n;
+  const lb = col * 0.74;
+  const haut = 46;
+  const bas = h - 6;
+  const vals = barres.map((b) => b.v);
+  const mini = Math.min(...vals);
+  const maxi = Math.max(...vals);
+  const etendue = maxi - mini || Math.abs(maxi) * 0.05 || 1;
+  // Hauteurs de 38 % à 88 % de la zone utile : la moins marquée reste assez haute pour porter sa valeur.
+  const utile = bas - haut - 30;
+  const croissant = type === 'annees-chaudes' || type === 'annees-pluvieuses';
+  const hauteur = (v: number) => utile * (0.38 + 0.5 * (croissant ? (v - mini) / etendue : (maxi - v) / etendue));
+  const [clair, fonce] = TEINTES[type];
+  return (
+    <g fontFamily={POLICE}>
+      {barres.map((b, i) => {
+        const cx = col * i + col / 2;
+        const hb = hauteur(b.v);
+        const y = bas - hb;
+        const couleur = b.estimee ? MAGENTA : melange(clair, fonce, n > 1 ? (n - b.rang) / (n - 1) : 1);
+        const valeur = fr(b.v, decimales);
+        // Taille du chiffre : la largeur de la barre, sans dépasser sa hauteur.
+        const taille = Math.min(lb * 0.62, (hb - 24) / (valeur.length * 0.62 + unite.length * 0.32 + 0.6));
+        return (
+          <g key={b.a}>
+            <text x={cx} y={30} textAnchor="middle" fontSize={Math.min(26, col * 0.3)} fontWeight={800} fill={b.estimee ? MAGENTA : '#1e293b'}>
+              {b.a}
+              {b.estimee ? '*' : ''}
+            </text>
+            <line x1={cx} x2={cx} y1={haut - 4} y2={y} stroke={b.estimee ? MAGENTA : '#1e293b'} strokeWidth={1.6} />
+            <rect x={cx - lb / 2} y={y} width={lb} height={hb} fill={couleur} rx={3}>
+              <title>{`${b.rang}${b.rang === 1 ? 're' : 'e'} : ${b.a}${b.estimee ? ' (estimée)' : ''}, ${valeur} ${unite}`}</title>
+            </rect>
+            <rect x={cx - lb / 2} y={y} width={lb * 0.16} height={hb} fill="#ffffff" opacity={0.16} />
+            <text transform={`translate(${cx + taille * 0.36} ${bas - 12}) rotate(-90)`} fontSize={taille} fontWeight={800} fill="#ffffff">
+              {valeur}
+              <tspan fontSize={taille * 0.5} fontWeight={700} dx={taille * 0.08}>{unite}</tspan>
+              {b.estimee && <tspan fontSize={taille * 0.6} dy={-taille * 0.02}>*</tspan>}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 /** Rubrique pour le texte (modèles de phrases ou IA) : les n valeurs extrêmes d'une liste de points nommés, et leurs statistiques. */
-function rubrique(nom: string, unite: string, points: { lieu: string; valeur: number | null }[], sens: 'plus hautes' | 'plus basses', options: { ecart?: boolean; n?: number } = {}): RubriqueTexte | null {
+function rubrique(nom: string, unite: string, points: { lieu: string; valeur: number | null }[], sens: 'plus hautes' | 'plus basses', options: { ecart?: boolean; n?: number; preposition?: string } = {}): RubriqueTexte | null {
   const valides = points.filter((p): p is { lieu: string; valeur: number } => p.valeur != null && Number.isFinite(p.valeur));
   if (!valides.length) return null;
   const tries = [...valides].sort((a, b) => (sens === 'plus hautes' ? b.valeur - a.valeur : a.valeur - b.valeur));
@@ -233,7 +313,7 @@ function rubrique(nom: string, unite: string, points: { lieu: string; valeur: nu
     nom,
     unite,
     sens,
-    preposition: 'le',
+    preposition: options.preposition ?? 'le',
     ecart: options.ecart,
     classement: tries.slice(0, options.n ?? 4).map((p) => ({ lieu: p.lieu, valeur: Math.round(p.valeur * 10) / 10 })),
     stats: { nombre: valeurs.length, min: Math.min(...valeurs), max: Math.max(...valeurs), moyenne: valeurs.reduce((a, b) => a + b, 0) / valeurs.length },
@@ -307,6 +387,37 @@ export default function Graph() {
       annule = true;
     };
   }, [liste, zone, zonesChargees]);
+  // Séries annuelles (classements des années) : chargées à la demande, zone par zone ; premier calcul long côté serveur (202).
+  const [anneesChargees, setAnneesChargees] = useState<Record<string, ZoneAnnees | null>>({});
+  const [anneesAvancement, setAnneesAvancement] = useState<string | null>(null);
+  useEffect(() => {
+    if (!estAnnees(type) || zone in anneesChargees) return;
+    let annule = false;
+    let minuteur: ReturnType<typeof setTimeout>;
+    const lire = async () => {
+      try {
+        const r = await fetch(`/api/graph/annees/?zone=${encodeURIComponent(zone)}`, { cache: 'no-store' });
+        const j = (await r.json()) as ReponseAnnees;
+        if (annule) return;
+        if (j.etat === 'calcul') {
+          setAnneesAvancement(j.avancement);
+          minuteur = setTimeout(lire, 8000);
+          return;
+        }
+        setAnneesAvancement(null);
+        setAnneesChargees((a) => ({ ...a, [zone]: j.etat === 'pret' ? j.zone : null }));
+      } catch {
+        if (!annule) minuteur = setTimeout(lire, 15000);
+      }
+    };
+    void lire();
+    return () => {
+      annule = true;
+      clearTimeout(minuteur);
+    };
+  }, [type, zone, anneesChargees]);
+  const za = estAnnees(type) ? anneesChargees[zone] : undefined;
+
   const donnees: DonneesGraph | null = useMemo(() => (liste ? { genere: liste.genere, derniereDate: liste.derniereDate, zones: zonesChargees } : null), [liste, zonesChargees]);
   const z = donnees?.zones[zone] ?? null;
 
@@ -519,7 +630,54 @@ export default function Graph() {
     return { dessin, chiffres, titre, sousTitre, surtitre, trou, texte };
   }, [donnees, z, vue, type, zone, nomZone, mois]);
 
-  const ia = useTexteIA(() => (analyse && analyse.texte.rubriques.length ? analyse.texte : null), { x: 14, largeur: etroit ? 692 : 1252 });
+  const analyseAnnees = useMemo(() => {
+    if (!estAnnees(type) || !za) return null;
+    const temp = type === 'annees-chaudes' || type === 'annees-froides';
+    const plusHaut = type === 'annees-chaudes' || type === 'annees-pluvieuses';
+    const mot = { 'annees-chaudes': 'chaudes', 'annees-froides': 'froides', 'annees-pluvieuses': 'pluvieuses', 'annees-seches': 'sèches' }[type];
+    const valeurs = za.annees.map((x) => ({ a: x.a, v: temp ? x.tm : x.rr })).filter((x): x is { a: number; v: number } => x.v != null);
+    const tries = [...valeurs].sort((p, q) => (plusHaut ? q.v - p.v : p.v - q.v));
+    const est = za.estimee?.a ?? null;
+    const top = tries.slice(0, 10);
+    const barres: BarreAnnee[] = top.map((x, i) => ({ a: x.a, v: x.v, rang: i + 1, estimee: x.a === est })).reverse();
+    const unite = temp ? '°C' : 'mm';
+    const decimales = temp ? 1 : 0;
+    const texteValeur = (v: number) => (temp ? `${fr(v)}°` : `${Math.round(v)} mm`);
+    const rangTexte = (r: number) => `${r}${r === 1 ? 're' : 'e'}`;
+    const debut = valeurs[0]?.a;
+    const normale = temp ? za.normales.tm : za.normales.rr;
+    const fonce = TEINTES[type][1];
+    const chiffres: Chiffre[] = [];
+    if (normale != null) chiffres.push({ libelle: 'Normale', valeur: texteValeur(normale), detail: '1991-2020', couleur: '#0b2e59' });
+    if (top[0]) chiffres.push({ libelle: 'Record', valeur: texteValeur(top[0].v), detail: top[0].a === est ? `${top[0].a} (estimée)` : String(top[0].a), couleur: top[0].a === est ? MAGENTA : fonce });
+    // Dernière année : l'année en cours (estimée) ou la dernière année complète.
+    const derniere = valeurs[valeurs.length - 1];
+    if (derniere && derniere.a !== top[0]?.a) {
+      const rang = tries.findIndex((x) => x.a === derniere.a) + 1;
+      chiffres.push({ libelle: derniere.a === est ? `${derniere.a} (estimée)` : String(derniere.a), valeur: texteValeur(derniere.v), detail: `${rangTexte(rang)} sur ${valeurs.length}`, couleur: derniere.a === est ? MAGENTA : '#334155' });
+    }
+    const titre = zone === 'FR' ? `Les 10 années les plus ${mot} en France` : `Les 10 années les plus ${mot} · ${nomZone}`;
+    const sousTitre = `${temp ? 'Température moyenne annuelle' : 'Cumul annuel de pluie'} · ${valeurs.length} années classées depuis ${debut}`;
+    const surtitre = zone === 'FR' ? (temp ? 'CLIMAT · FRANCE (CALÉ SUR L’ITN)' : 'CLIMAT · FRANCE (ESTIMATION)') : `CLIMAT · ${nomZone.toUpperCase()}`;
+    const mois = za.estimee?.moisALaNormale.map((m) => MOIS[m - 1]) ?? [];
+    const moisTexte = mois.length > 1 ? `${mois.slice(0, -1).join(', ')} et ${mois[mois.length - 1]} comptés` : `${mois[0]} compté`;
+    const estDansTop = barres.some((b) => b.estimee);
+    const pied = `Source : Météo-France (relevés mensuels), ${temp ? za.stations.tm : za.stations.rr} stations de 800 m d’altitude au plus · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
+    const texte: CarteTexte = {
+      type: 'Classement climatique des années (relevés mensuels de Météo-France)',
+      titre,
+      periode: sousTitre,
+      zone: zone === 'FR' ? 'France (estimation : moyenne des départements)' : nomZone,
+      source: 'Météo-France, normales 1991-2020',
+      rubriques: [rubrique(temp ? 'Température moyenne annuelle' : 'Cumul annuel de pluie', unite, valeurs.map((x) => ({ lieu: `${x.a}${x.a === est ? ' (estimée)' : ''}`, valeur: x.v })), plusHaut ? 'plus hautes' : 'plus basses', { n: 10, preposition: 'en' })].filter((r): r is RubriqueTexte => r != null),
+    };
+    return { barres, type, unite, decimales, titre, sousTitre, surtitre, chiffres, pied, texte };
+  }, [type, za, zone, nomZone]);
+
+  const ia = useTexteIA(() => {
+    const t = estAnnees(type) ? analyseAnnees?.texte : analyse?.texte;
+    return t && t.rubriques.length ? t : null;
+  }, { x: 14, largeur: etroit ? 692 : 1252 });
 
   const exporter = async () => {
     if (!noeud.current) return;
@@ -533,7 +691,7 @@ export default function Graph() {
   };
 
   const select = 'rounded-lg border border-border bg-surface px-3 py-2 text-sm';
-  const periodeUtile = type !== 'mensuel' && type !== 'pluie-mois';
+  const periodeUtile = type !== 'mensuel' && type !== 'pluie-mois' && !estAnnees(type);
 
   if (!reponse && !erreur) return <p className="mt-6 text-sm text-muted">Chargement des données…</p>;
   if (erreur && !donnees) return <p role="alert" className="mt-6 text-sm text-danger">{erreur}</p>;
@@ -590,7 +748,40 @@ export default function Graph() {
       <p className="mt-2 text-xs text-muted">{TYPES.find((t) => t.id === type)?.aide}</p>
       {message && <p className="mt-2 text-sm" role="status">{message}</p>}
 
-      {z && analyse ? (
+      {estAnnees(type) ? (
+        analyseAnnees ? (
+          <div className="mt-4">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              {ia.bouton}
+              <TexteSurCarte cible={noeud} donnees={() => (analyseAnnees.texte.rubriques.length ? analyseAnnees.texte : null)} enLigne emplacement={emplacementTexte} />
+            </div>
+            <div ref={emplacementTexte} />
+            {ia.panneau}
+            <Cadre ref={noeud} surtitre={analyseAnnees.surtitre} titre={analyseAnnees.titre} sousTitre={analyseAnnees.sousTitre} chiffres={analyseAnnees.chiffres} pied={analyseAnnees.pied} description={`${analyseAnnees.titre} : ${analyseAnnees.barres.map((b) => `${b.a} ${fr(b.v, analyseAnnees.decimales)} ${analyseAnnees.unite}`).join(', ')}`}>
+              {(d) => (
+                <>
+                  <svg width={d.largeur} height={d.hauteur} viewBox={`0 0 ${d.largeur} ${d.hauteur}`} style={{ position: 'absolute', left: 0, top: 0 }}>
+                    <rect width={d.largeur} height={d.hauteur} fill="#ffffff" />
+                    {/* Sous le titre et les chiffres clés (leur cadre déborde de la zone des courbes des autres graphiques). */}
+                    <g transform={`translate(24 ${d.compact ? 214 : 150})`}>
+                      <TraceAnnees barres={analyseAnnees.barres} type={analyseAnnees.type as TypeAnnees} unite={analyseAnnees.unite} decimales={analyseAnnees.decimales} l={d.largeur - 48} h={d.hauteur - (d.compact ? 214 : 150) - 34} />
+                    </g>
+                  </svg>
+                  {ia.calque}
+                </>
+              )}
+            </Cadre>
+          </div>
+        ) : (
+          <p className="mt-6 max-w-xl text-sm text-muted" aria-live="polite">
+            {za === null
+              ? 'Pas de donnée pour cette zone.'
+              : anneesAvancement
+                ? `Calcul des séries annuelles en cours (première utilisation : le serveur lit les relevés mensuels de Météo-France depuis 1871, cela prend plusieurs minutes ; la page se met à jour toute seule). ${anneesAvancement}`
+                : 'Chargement des séries annuelles…'}
+          </p>
+        )
+      ) : z && analyse ? (
         <div className="mt-4">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {ia.bouton}
@@ -627,6 +818,11 @@ export default function Graph() {
         </div>
       ) : (
         <p className="mt-6 text-sm text-muted">{z === null && liste?.zones.includes(zone) ? 'Chargement de la zone…' : 'Pas de donnée pour cette zone.'}</p>
+      )}
+      {estAnnees(type) && (
+        <p className="mt-4 max-w-3xl text-xs text-muted">
+          <strong>Classement des années :</strong> d’après les relevés mensuels de Météo-France depuis 1871 (stations de 800 m d’altitude au plus, mois avec au plus 3 jours manquants). Chaque station est comparée à sa propre normale 1991-2020 (les stations fermées avant 1991 sont raccordées sur la période où elles ont mesuré en même temps que les autres) : l’écart du département est la moyenne de ces écarts, celui d’une région ou de la France la moyenne des départements. Valeur de l’année = normale 1991-2020 + écart de l’année. Pour la France, la température est calée sur la normale 1991-2020 de l’indicateur thermique national de Météo-France (12,97 °C) : le classement et les écarts sont les nôtres (moyenne des départements), ils peuvent différer d’un ou deux dixièmes de l’indicateur officiel (30 stations, séries homogénéisées). L’année en cours est estimée : les mois qui manquent sont comptés à la normale.
+        </p>
       )}
       <p className="mt-4 max-w-3xl text-xs text-muted">
         <strong>ITN estimé :</strong> moyenne des températures moyennes quotidiennes ((maxi + mini) / 2) de {liste?.stationsFR ?? '—'} stations Météo-France de basse altitude (800 m au plus) réparties sur tous les départements, chaque département pesant autant. Ce n’est pas l’indicateur officiel de Météo-France (qui utilise 30 stations) : il en donne l’allure et l’écart à la normale 1991-2020, calculée mois par mois sur les mêmes stations. Les régions et les départements se calculent de la même façon. Dernier jour : {jourMoisAnnee(donnees.derniereDate)}.

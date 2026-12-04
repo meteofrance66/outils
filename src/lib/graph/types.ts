@@ -33,6 +33,26 @@ export interface DonneesGraph {
   zones: Record<string, ZoneGraph>;
 }
 
+/** Une année d'une zone : température moyenne (°C) et cumul de pluie (mm), estimés d'après les écarts à la normale des stations. */
+export interface AnneeGraph {
+  a: number;
+  tm: number | null;
+  rr: number | null;
+}
+
+/** Séries annuelles d'une zone (classements des années les plus chaudes, froides, pluvieuses, sèches). */
+export interface ZoneAnnees {
+  annees: AnneeGraph[];
+  /** Normales annuelles 1991-2020 de la zone. */
+  normales: { tm: number | null; rr: number | null };
+  /** Année en cours, estimée : les mois manquants (numéros 1 à 12) sont comptés à la normale. Absent si l'année n'est pas classée. */
+  estimee?: { a: number; moisALaNormale: number[] };
+  /** Stations qui ont servi (au moins un mois), température et pluie. */
+  stations: { tm: number; rr: number };
+}
+
+export type ReponseAnnees = { etat: 'pret'; genere: string; zone: ZoneAnnees } | { etat: 'absente' } | { etat: 'calcul'; avancement: string };
+
 /**
  * Réponses de l'API (les séries de toutes les zones pèsent ~3 Mo : la page ne charge que la zone affichée).
  * /api/graph/ : la liste des zones, ou l'état du calcul quand il n'est pas fini ; /api/graph/?zone=<clé> : une seule zone.

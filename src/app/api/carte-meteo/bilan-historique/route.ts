@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
  */
 export const dynamic = 'force-dynamic';
 
-const BASE = 'https://object.files.data.gouv.fr/meteofrance/data/synchro_ftp/BASE/MENS/';
+const BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/MENS/';
 const FICHIERS = ['MENSQ_66_previous-1950-2024.csv.gz', 'MENSQ_66_latest-2025-2026.csv.gz'];
 const STATION = '66136001';
 const DUREE_CACHE_MS = 12 * 3_600_000;
