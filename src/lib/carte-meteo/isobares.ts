@@ -55,13 +55,11 @@ export interface Cadre {
   hauteur: number;
 }
 /**
- * CEP : cadre des cartes Europe du pipeline CEP (-45° à 41°, 28° à 61° N), en 16:9.
- * GFS : de l'Atlantique (-35°) à la Caspienne (50°), du Maghreb au nord de la Scandinavie (≈ 70° N), en 4:3.
+ * Cadre des cartes Europe (-45° à 41°, 28° à 61° N), en 16:9 : celui des grilles du pipeline CEP, que les grilles GFS
+ * (scripts/update_gfs_europe.py du dépôt GFS) reprennent à l'identique.
  */
-export const CADRES: Record<ModeleEurope, Cadre> = {
-  cep: { ouest: -45, est: 41, sud: 28, largeur: 1280, hauteur: 720 },
-  gfs: { ouest: -35, est: 50, sud: 34, largeur: 1280, hauteur: 960 },
-};
+const CADRE_EUROPE: Cadre = { ouest: -45, est: 41, sud: 28, largeur: 1280, hauteur: 720 };
+export const CADRES: Record<ModeleEurope, Cadre> = { cep: CADRE_EUROPE, gfs: CADRE_EUROPE };
 const echelle = (c: Cadre) => c.largeur / ((c.est - c.ouest) * RAD);
 const yNord = (c: Cadre) => merc(c.sud) + c.hauteur / echelle(c);
 /** Latitude du bord nord du cadre. */

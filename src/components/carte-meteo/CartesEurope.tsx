@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import AnimationEurope from './AnimationEurope';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import {
   CADRES,
@@ -37,25 +38,25 @@ interface Echeance {
 /** Heures de validité (UTC) proposées, affichées à l'heure de Paris. */
 const HEURES_UTC = [0, 6, 12, 18];
 const NOMBRE_JOURS = 16;
-const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string }[] = [
-  // Seul le CEP publie des grilles Europe (le GFS ne fournit que la France).
+export const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string }[] = [
   { id: 'cep', libelle: 'CEP (ECMWF)', detail: 'jusqu’à J+10' },
+  { id: 'gfs', libelle: 'GFS (NOAA)', detail: 'jusqu’à J+15' },
 ];
-const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS' };
+export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS' };
 
 /** Classique : fond coloré selon la pression ; sombre : fond gris, pluie, isobares colorées et températures des villes. */
-type StyleEurope = 'classique' | 'sombre' | 'clair';
+export type StyleEurope = 'classique' | 'sombre' | 'clair';
 const STYLES_EUROPE: { id: StyleEurope; libelle: string }[] = [
   { id: 'classique', libelle: 'Pression colorée' },
   { id: 'sombre', libelle: 'Pluie, isobares et températures (fond sombre)' },
   { id: 'clair', libelle: 'Températures et isobares (fond clair)' },
 ];
 
-const heureParis = (iso: string) => `${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric' }).format(new Date(iso)).replace(/\s/g, '')}`;
+export const heureParis = (iso: string) => `${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric' }).format(new Date(iso)).replace(/\s/g, '')}`;
 
 /** Fond Europe (public/geo/europe.json, voir scripts/europe-geo.mjs) en tracés SVG écran, une fois par cadre. */
 const promessesFond = new Map<Cadre, Promise<{ terres: string; frontieres: string }>>();
-function chargerFond(cadre: Cadre) {
+export function chargerFond(cadre: Cadre) {
   const connue = promessesFond.get(cadre);
   if (connue) return connue;
   const promesse = fetch('/geo/europe.json')
@@ -90,6 +91,8 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
   const [style, setStyle] = useState<StyleEurope>('sombre');
   const [fleches, setFleches] = useState(true);
   const [avecFronts, setAvecFronts] = useState(true);
+  /** Une carte par jour, ou une animation qui fait défiler les échéances (isobares, pluie et fronts). */
+  const [vue, setVue] = useState<'jours' | 'animation'>('jours');
   const [fond, setFond] = useState<{ cadre: Cadre; traces: { terres: string; frontieres: string } } | null>(null);
   const cadre = CADRES[modele];
 
@@ -128,6 +131,22 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
     <div className="mt-4">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-4">
         <fieldset>
+          <legend className="mb-1 block text-sm font-medium">Affichage</legend>
+          <div className="flex flex-wrap gap-2">
+            {([['jours', '🗓️ Une carte par jour'], ['animation', '🎞️ Animation des fronts']] as const).map(([id, libelle]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={vue === id}
+                onClick={() => setVue(id)}
+                className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${vue === id ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}
+              >
+                {libelle}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
           <legend className="mb-1 block text-sm font-medium">Modèle</legend>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             {MODELES_EUROPE.map((m) => (
@@ -162,10 +181,11 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
           <input type="checkbox" checked={fleches} onChange={(e) => setFleches(e.target.checked)} />
           Flèches de vent
         </label>
-        <label className={`flex items-center gap-2 pb-1.5 text-sm ${modele === 'cep' ? '' : 'opacity-50'}`} title="Fronts calculés automatiquement à partir du CEP (850 hPa)">
-          <input type="checkbox" checked={avecFronts && modele === 'cep'} disabled={modele !== 'cep'} onChange={(e) => setAvecFronts(e.target.checked)} />
-          Fronts {modele === 'cep' ? '(automatiques)' : '(CEP seulement)'}
+        <label className="flex items-center gap-2 pb-1.5 text-sm" title="Fronts calculés automatiquement à partir du modèle (température, humidité et géopotentiel à 850 hPa)">
+          <input type="checkbox" checked={avecFronts} onChange={(e) => setAvecFronts(e.target.checked)} />
+          Fronts (automatiques)
         </label>
+        {vue === 'jours' && (
         <label className="text-sm font-medium">
           <span className="mb-1 block text-sm font-medium">Heure</span>
           <select value={heureUtc} onChange={(e) => setHeureUtc(Number(e.target.value))} className="rounded-lg border border-border bg-surface p-1.5 text-sm">
@@ -176,6 +196,7 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
             ))}
           </select>
         </label>
+        )}
         <p className="text-sm text-muted">
           Pression au niveau de la mer et isobares tous les 4 hPa, modèle {MODELES_EUROPE.find((m) => m.id === modele)!.libelle}
           {aJour ? `, passage du ${new Date(echeances.run).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}. A : anticyclone, D : dépression.{fleches ? ' Flèches : vent déduit des isobares (il les longe, plus fort où elles se resserrent).' : ''}
@@ -190,7 +211,21 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
         </p>
       )}
       {!aJour && !erreur && <p className="mt-4 text-sm text-muted">Chargement du modèle {NOM_MODELE[modele]}…</p>}
-      {aJour && (
+      {aJour && vue === 'animation' && (
+        <AnimationEurope
+          key={`${modele}-${echeances.run}`}
+          modele={modele}
+          cadre={cadre}
+          run={echeances.run}
+          liste={echeances.liste}
+          fond={fond?.cadre === cadre ? fond.traces : null}
+          logoId={logoId}
+          style={style}
+          fleches={fleches}
+          avecFronts={avecFronts}
+        />
+      )}
+      {aJour && vue === 'jours' && (
         <div className="mt-6 grid grid-cols-1 gap-8 xl:grid-cols-2">
           {jours.map(({ n, date, echeance }) => (
             <section key={`${modele}-${date}-${heureUtc}-${style}-${avecFronts}`} className="min-w-0">
@@ -206,7 +241,7 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
                   immediat={n < 2}
                   style={style}
                   fleches={fleches}
-                  avecFronts={avecFronts && modele === 'cep'}
+                  avecFronts={avecFronts}
                 />
               ) : (
                 <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
@@ -226,8 +261,11 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
   );
 }
 
-function CarteEurope({
+export function CarteEurope({
   immediat = false,
+  grilleFournie,
+  refRendu,
+  sansEntete = false,
   style,
   fleches,
   avecFronts,
@@ -241,6 +279,12 @@ function CarteEurope({
 }: {
   /** Charger sans attendre l'approche de l'écran (premières cartes). */
   immediat?: boolean;
+  /** Grille déjà chargée (animation) : la carte ne la demande pas elle-même ; null = encore en chargement. */
+  grilleFournie?: GrilleEurope | null;
+  /** Rendu de la carte (1280 × 720, sans la réduction d'affichage), pour la capture des images de l'animation. */
+  refRendu?: (noeud: HTMLDivElement | null) => void;
+  /** Sans la ligne du haut (jour, bouton d'export, texte sur la carte) : animation. */
+  sansEntete?: boolean;
   style: StyleEurope;
   /** Flèches de vent déduites des isobares. */
   fleches: boolean;
@@ -259,7 +303,8 @@ function CarteEurope({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [facteur, setFacteur] = useState(1);
   const [visible, setVisible] = useState(immediat);
-  const [grille, setGrille] = useState<GrilleEurope | null>(null);
+  const [grilleChargee, setGrille] = useState<GrilleEurope | null>(null);
+  const grille = grilleFournie !== undefined ? grilleFournie : grilleChargee;
   const [erreur, setErreur] = useState<string | null>(null);
   const [enExport, setEnExport] = useState(false);
 
@@ -278,7 +323,7 @@ function CarteEurope({
   }, [cadre.largeur]);
 
   useEffect(() => {
-    if (!visible || grille) return;
+    if (!visible || grille || grilleFournie !== undefined) return;
     const controleur = new AbortController();
     fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${echeance.h}${style !== 'classique' ? '&complet=1' : ''}${avecFronts ? '&fronts=1' : ''}`, { signal: controleur.signal })
       .then(async (r) => {
@@ -288,7 +333,7 @@ function CarteEurope({
       })
       .catch((e: Error) => e.name !== 'AbortError' && setErreur(e.message));
     return () => controleur.abort();
-  }, [visible, grille, echeance.h, modele, style, avecFronts]);
+  }, [visible, grille, grilleFournie, echeance.h, modele, style, avecFronts]);
 
   // Fond clair : isobares tous les 5 hPa, comme sur les cartes de presse ; sinon tous les 4 hPa.
   const isobares = useMemo(() => (grille ? tracerIsobares(grille, cadre, style === 'clair' ? 5 : 4) : []), [grille, cadre, style]);
@@ -530,6 +575,8 @@ function CarteEurope({
 
   return (
     <div className="min-w-0" ref={colonneRef}>
+      {!sansEntete && (
+      <>
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="text-base font-bold">
           {nomJour} <span className="font-normal text-muted">({heure})</span>
@@ -539,13 +586,20 @@ function CarteEurope({
         </button>
       </div>
       <TexteSurCarte cible={carteRef} donnees={donneesTexte} />
+      </>
+      )}
       {erreur && (
         <p role="alert" className="mb-2 text-sm text-danger">
           {erreur}
         </p>
       )}
       <div className="cmap-cadre" style={{ height: cadre.hauteur * facteur, width: cadre.largeur * facteur, margin: '0 auto' }}>
-        <div ref={carteRef} className="cmap-rendu" style={{ width: cadre.largeur, height: cadre.hauteur, transform: `scale(${facteur})` }}>
+ <div
+          ref={(n) => {
+            carteRef.current = n;
+            refRendu?.(n);
+          }}
+          className="cmap-rendu" style={{ width: cadre.largeur, height: cadre.hauteur, transform: `scale(${facteur})` }}>
           {sombre && (
             // Fond sombre : mer gris-violet, terres un peu plus claires (sous la pluie).
             <svg className="cmap-svg" viewBox={`0 0 ${cadre.largeur} ${cadre.hauteur}`} width={cadre.largeur} height={cadre.hauteur}>

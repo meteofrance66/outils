@@ -11,11 +11,17 @@ export const dynamic = 'force-dynamic';
  * températures » (?complet=1) la pluie de la période et la température à 2 m des grandes villes.
  *   - CEP : grilles « CEV1 » (sondes) des cartes Europe du pipeline CEP (ECMWF IFS 0,25°, Mercator -45° à 41°, 28° à 61° N,
  *     toutes les 3 h puis 6 h jusqu'à +240 h), dépôt meteofrance66/ECMWF, branche data (index : maps-europe/index.json) ;
- *   - GFS : plus de grilles Europe publiées (le dépôt GFS ne contient que la France) : pas de choix GFS ici.
- *   GET /api/carte-meteo/europe/?modele=cep                  → passage et échéances disponibles
- *   GET /api/carte-meteo/europe/?modele=cep&h=24[&complet=1] → grilles (× 10, régulières en latitude et longitude)
+ *   - GFS : mêmes grilles, même cadre et même format, produites par scripts/update_gfs_europe.py du dépôt meteofrance66/GFS
+ *     (GFS 0,25°, toutes les 3 h jusqu'à +120 h puis 6 h jusqu'à +360 h), branche data-europe.
+ *   GET /api/carte-meteo/europe/?modele=cep|gfs                  → passage et échéances disponibles
+ *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1] → grilles (× 10, régulières en latitude et longitude)
  */
-const SOURCE_CEP = 'https://raw.githubusercontent.com/meteofrance66/ECMWF/data';
+type Modele = 'cep' | 'gfs';
+const SOURCES: Record<Modele, string> = {
+  cep: 'https://raw.githubusercontent.com/meteofrance66/ECMWF/data',
+  // Variable d'environnement : essais sur une copie locale des grilles.
+  gfs: (process.env.CARTE_EUROPE_GFS_SOURCE || 'https://raw.githubusercontent.com/meteofrance66/GFS/data-europe').replace(/\/$/, ''),
+};
 const INDEX_TTL_MS = 10 * 60_000;
 
 interface Echeance {
@@ -40,8 +46,8 @@ interface Index {
   bornes?: { south: number; west: number; north: number; east: number };
 }
 
-/** Index du passage CEP, relu toutes les 10 minutes. */
-let indexCourant: { lu: number; donnees: Index } | null = null;
+/** Index du passage de chaque modèle, relu toutes les 10 minutes. */
+const indexCourants = new Map<Modele, { lu: number; donnees: Index }>();
 /** Grilles déjà extraites (clé : passage, échéance, style), les plus anciennes retirées au-delà de 40. */
 const grilles = new Map<string, GrilleEurope>();
 
@@ -51,9 +57,10 @@ async function lire(url: string): Promise<Response> {
   return r;
 }
 
-async function indexCep(): Promise<Index> {
-  if (indexCourant && Date.now() - indexCourant.lu < INDEX_TTL_MS) return indexCourant.donnees;
-  const j = (await (await lire(`${SOURCE_CEP}/maps-europe/index.json`)).json()) as {
+async function indexModele(modele: Modele): Promise<Index> {
+  const courant = indexCourants.get(modele);
+  if (courant && Date.now() - courant.lu < INDEX_TTL_MS) return courant.donnees;
+  const j = (await (await lire(`${SOURCES[modele]}/maps-europe/index.json`)).json()) as {
     run_time: string;
     generated_at: string;
     bounds: Index['bornes'];
@@ -76,7 +83,7 @@ async function indexCep(): Promise<Index> {
       periode: k > 0 ? s.lead_hour - etapes[k - 1].lead_hour : undefined,
     })),
   };
-  indexCourant = { lu: Date.now(), donnees };
+  indexCourants.set(modele, { lu: Date.now(), donnees });
   return donnees;
 }
 
@@ -133,9 +140,9 @@ const temperaturesVilles = (lecteur: (lon: number, lat: number) => number | null
     return t == null ? [] : [{ nom, lat, lon, t: Math.round(t) }];
   });
 
-async function grilleCep(idx: Index, e: Echeance, complet: boolean, avecFronts: boolean): Promise<GrilleEurope> {
+async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean): Promise<GrilleEurope> {
   const bornes = idx.bornes!;
-  const charger = async (f: string) => lecteurCep(Buffer.from(await (await lire(`${SOURCE_CEP}/${f}`)).arrayBuffer()), bornes);
+  const charger = async (f: string) => lecteurCep(Buffer.from(await (await lire(`${SOURCES[modele]}/${f}`)).arrayBuffer()), bornes);
   const pas = 0.25;
   const nLat = Math.round((bornes.north - bornes.south) / pas) + 1;
   const nLon = Math.round((bornes.east - bornes.west) / pas) + 1;
@@ -173,39 +180,36 @@ async function grilleCep(idx: Index, e: Echeance, complet: boolean, avecFronts: 
 
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
-  if (!rateLimit(`carte-europe:${ip}`, 60, 60_000)) {
+  if (!rateLimit(`carte-europe:${ip}`, 240, 60_000)) {
     return NextResponse.json({ erreur: 'Trop de requêtes. Réessayez dans une minute.' }, { status: 429, headers: { 'Retry-After': '60' } });
   }
   const url = new URL(req.url);
-  // Seul le CEP publie des grilles Europe : tout autre modèle est refusé clairement.
-  if (url.searchParams.get('modele') === 'gfs') {
-    return NextResponse.json({ erreur: 'Carte Europe : seul le modèle CEP est disponible.' }, { status: 404 });
-  }
+  const modele: Modele = url.searchParams.get('modele') === 'gfs' ? 'gfs' : 'cep';
   const complet = url.searchParams.get('complet') === '1';
-  // Fronts : CEP (champs à 850 hPa).
+  // Fronts : champs à 850 hPa (CEP et GFS).
   const avecFronts = url.searchParams.get('fronts') === '1';
   try {
-    const idx = await indexCep();
+    const idx = await indexModele(modele);
     const h = url.searchParams.get('h');
     if (h == null) {
       return NextResponse.json(
-        { modele: 'cep', run: idx.run, genere: idx.genere, echeances: idx.echeances.map(({ h, valide }) => ({ h, valide })) },
+        { modele, run: idx.run, genere: idx.genere, echeances: idx.echeances.map(({ h, valide }) => ({ h, valide })) },
         { headers: { 'Cache-Control': 'public, max-age=300' } }
       );
     }
     const e = idx.echeances.find((x) => String(x.h) === h);
     if (!e || !cheminSur(e.fichier)) return NextResponse.json({ erreur: 'Échéance inconnue.' }, { status: 404 });
 
-    const cle = `${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}`;
+    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}`;
     let grille = grilles.get(cle);
     if (!grille) {
-      grille = await grilleCep(idx, e, complet, avecFronts);
+      grille = await grilleModele(modele, idx, e, complet, avecFronts);
       grilles.set(cle, grille);
       if (grilles.size > 40) grilles.delete(grilles.keys().next().value!);
     }
     return NextResponse.json(grille, { headers: { 'Cache-Control': 'public, max-age=600' } });
   } catch (erreur) {
-    console.error('Carte Europe cep', erreur);
+    console.error('Carte Europe', modele, erreur);
     return NextResponse.json({ erreur: 'Données du modèle momentanément indisponibles.' }, { status: 503 });
   }
 }
