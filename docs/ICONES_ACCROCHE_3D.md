@@ -1,6 +1,6 @@
 # Icônes 3D de l'accroche vidéo
 
-Les jeux 16 à 35 du menu « Icônes de l'accroche » (outil vidéo, `/outils/carte-meteo/video/`) affichent des images PNG.
+Les jeux 16 à 43 du menu « Icônes de l'accroche » (outil vidéo, `/outils/carte-meteo/video/`) affichent des images PNG.
 Tant qu'une image manque, **l'emoji correspondant la remplace** : on peut donc ajouter les images une par une.
 
 ## Où déposer les images
@@ -24,7 +24,7 @@ Le script `scripts/nettoyer-icone-3d.py` corrige ces deux défauts, puis recadre
 
 | Fichier | Icône | Utilisée dans les jeux |
 |---|---|---|
-| `soleil.png` | ☀️ Soleil lumineux | Soleil ou pluie, Soleil sur les PO, Météo du littoral, Ambiance méditerranéenne |
+| `soleil.png` | ☀️ Soleil lumineux | Soleil ou pluie, Soleil sur les PO, Météo du littoral, Ambiance méditerranéenne, Journée plage |
 | `soleil-nuages.png` | 🌤️ Soleil et nuages | Curiosité météo, Météo locale, Identité catalane |
 | `couvert.png` | ☁️ Ciel couvert | (aucun pour l'instant) |
 | `pluie.png` | 🌧️ Nuage de pluie | Soleil ou pluie |
@@ -53,6 +53,21 @@ Le script `scripts/nettoyer-icone-3d.py` corrige ces deux défauts, puis recadre
 | `chrono.png` | ⏱️ Chronomètre | Météo express |
 | `visage-surpris.png` | 😱 Visage surpris | Températures surprenantes |
 | `cloche.png` | 🔔 Cloche | Bulletin météo |
+| `chrono-soleil.png` | ⏱️ Variante « chrono soleil » | Tour du ciel |
+| `cloche-rayures.png` | 🔔 Variante « cloche rayures » | Coup de théâtre |
+| `visage-froid-bonnet.png` | 🥶 Variante « visage froid bonnet » | Pluie et froid |
+| `visage-froid-catalan.png` | 🥶 Variante « visage froid catalan » | Village sous la neige |
+| `globe-drapeau.png` | 🌍 Variante « globe drapeau » | Tour du ciel |
+| `gyrophare-catalan.png` | 🚨 Variante « gyrophare catalan » | Orage catalan |
+| `gyrophare-bleu.png` | 🚨 Variante « gyrophare bleu » | Urgence orage |
+| `palmier-ile.png` | 🌴 Variante « palmier ile » | Journée plage |
+| `orage-catalan.png` | ⛈️ Variante « orage catalan » | Orage catalan |
+| `soleil-pluie-chateau.png` | 🌦️ Variante « soleil pluie chateau » | Ciel catalan |
+| `visage-surpris-thermometres.png` | 😱 Variante « visage surpris thermometres » | Coup de théâtre |
+| `loupe-paysage.png` | 🔍 Variante « loupe paysage » | Ciel catalan |
+| `nuage-pluie-gris.png` | 🌧️ Variante « nuage pluie gris » | Pluie et froid |
+| `village-neige.png` | 🏘️ Variante « village neige » | Village sous la neige |
+| `eclair-penche.png` | ⚡ Variante « eclair penche » | Urgence orage |
 
 Sans image, la senyera est dessinée par la vidéo (drapeau qui ondule) au lieu d'un emoji.
 

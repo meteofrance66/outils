@@ -1,5 +1,5 @@
 /**
- * Jeux d'accroche « 3D » : vingt jeux dont les icônes sont des images PNG (rendu 3D premium, fond transparent) déposées dans
+ * Jeux d'accroche « 3D » : vingt-huit jeux dont les icônes sont des images PNG (rendu 3D premium, fond transparent) déposées dans
  * `public/accroche-3d/` (liste des fichiers et consignes : docs/ICONES_ACCROCHE_3D.md).
  *
  * Tant qu'une image manque (ou n'est pas encore chargée), l'emoji correspondant la remplace : les jeux sont utilisables tout de suite
@@ -66,6 +66,21 @@ const MODELES = {
   chrono: { emoji: '⏱️', mouvement: 'pulse', halo: '#ffd23f' },
   'visage-surpris': { emoji: '😱', mouvement: 'pulse', halo: '#ffb03a' },
   cloche: { emoji: '🔔', mouvement: 'sonne', halo: '#ffd23f' },
+  'chrono-soleil': { emoji: '⏱️', mouvement: 'pulse', halo: '#ffd23f' },
+  'cloche-rayures': { emoji: '🔔', mouvement: 'sonne', halo: '#ffd23f' },
+  'visage-froid-bonnet': { emoji: '🥶', mouvement: 'balance', halo: '#8fd8ff' },
+  'visage-froid-catalan': { emoji: '🥶', mouvement: 'balance', halo: '#8fd8ff' },
+  'globe-drapeau': { emoji: '🌍', mouvement: 'balance', halo: '#4fc3f7' },
+  'gyrophare-catalan': { emoji: '🚨', mouvement: 'clignote', halo: '#ff3b30' },
+  'gyrophare-bleu': { emoji: '🚨', mouvement: 'clignote', halo: '#ff3b30' },
+  'palmier-ile': { emoji: '🌴', mouvement: 'balance', halo: '#ffe08a' },
+  'orage-catalan': { emoji: '⛈️', mouvement: 'balance', halo: '#b48cff' },
+  'soleil-pluie-chateau': { emoji: '🌦️', mouvement: 'balance', halo: '#9fd8ff' },
+  'visage-surpris-thermometres': { emoji: '😱', mouvement: 'pulse', halo: '#ffb03a' },
+  'loupe-paysage': { emoji: '🔍', mouvement: 'balance', halo: '#9fd8ff' },
+  'nuage-pluie-gris': { emoji: '🌧️', mouvement: 'balance', halo: '#6ec6ff' },
+  'village-neige': { emoji: '🏘️', mouvement: 'fixe', halo: '#bfe9ff' },
+  'eclair-penche': { emoji: '⚡', mouvement: 'clignote', halo: '#fff07a' },
 } as const satisfies Record<string, Modele>;
 
 export type NomIcone3D = keyof typeof MODELES;
@@ -249,7 +264,7 @@ function icone3D(nom: NomIcone3D): Icone {
   };
 }
 
-// ── Les vingt jeux ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Les vingt-huit jeux ──────────────────────────────────────────────────────────────────────────────────────────────────
 function jeu3D(id: string, libelle: string, haut: NomIcone3D, bas: NomIcone3D, ambiance: Ambiance | undefined): JeuAccroche {
   return { id: `3d-${id}`, libelle, haut: icone3D(haut), bas: icone3D(bas), ambiance, images: [chemin(haut), chemin(bas)] };
 }
@@ -276,4 +291,12 @@ export const JEUX_3D: readonly JeuAccroche[] = [
   jeu3D('bulletin', '🔔🌦️ Bulletin météo', 'cloche', 'averses', matin.ambiance),
   jeu3D('attention', '👀⚠️ Attirer l’attention', 'regard', 'alerte', alerte.ambiance),
   jeu3D('catalane', '🟡🌤️ Identité catalane', 'couleurs-catalanes', 'soleil-nuages', soleil.ambiance),
+  jeu3D('orage-catalan', '⛈️🚨 Orage catalan', 'orage-catalan', 'gyrophare-catalan', orage.ambiance),
+  jeu3D('chateau', '🌦️🔍 Ciel catalan', 'soleil-pluie-chateau', 'loupe-paysage', soleil.ambiance),
+  jeu3D('village-neige', '🏘️🥶 Village sous la neige', 'village-neige', 'visage-froid-catalan', neige.ambiance),
+  jeu3D('grisaille', '🌧️🥶 Pluie et froid', 'nuage-pluie-gris', 'visage-froid-bonnet', froid.ambiance),
+  jeu3D('urgence', '🚨⚡ Urgence orage', 'gyrophare-bleu', 'eclair-penche', alerte.ambiance),
+  jeu3D('tour-du-ciel', '⏱️🌍 Tour du ciel', 'chrono-soleil', 'globe-drapeau', radar.ambiance),
+  jeu3D('ecart', '🔔😱 Coup de théâtre', 'cloche-rayures', 'visage-surpris-thermometres', matin.ambiance),
+  jeu3D('plage', '🌴☀️ Journée plage', 'soleil', 'palmier-ile', mer.ambiance),
 ];
