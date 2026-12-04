@@ -1,5 +1,5 @@
 /**
- * Jeux d'icônes de l'écran d'accroche (« QUEL TEMPS / CHEZ NOUS ? ») : quinze jeux dessinés et vingt-huit jeux à images 3D, chacun avec deux icônes animées (une au-dessus du texte,
+ * Jeux d'icônes de l'écran d'accroche (« QUEL TEMPS / CHEZ NOUS ? ») : quinze jeux dessinés et quarante-trois jeux à images 3D, chacun avec deux icônes animées (une au-dessus du texte,
  * une dessous) et une ambiance plein écran. Voir `commun.ts` pour le cadre (autocollant, composition) et `set-*.ts` pour les jeux.
  */
 import type { JeuAccroche } from './commun';

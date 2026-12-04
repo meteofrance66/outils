@@ -1,5 +1,5 @@
 /**
- * Jeux d'accroche « 3D » : vingt-huit jeux dont les icônes sont des images PNG (rendu 3D premium, fond transparent) déposées dans
+ * Jeux d'accroche « 3D » : quarante-trois jeux dont les icônes sont des images PNG (rendu 3D premium, fond transparent) déposées dans
  * `public/accroche-3d/` (liste des fichiers et consignes : docs/ICONES_ACCROCHE_3D.md).
  *
  * Tant qu'une image manque (ou n'est pas encore chargée), l'emoji correspondant la remplace : les jeux sont utilisables tout de suite
@@ -81,6 +81,36 @@ const MODELES = {
   'nuage-pluie-gris': { emoji: '🌧️', mouvement: 'balance', halo: '#6ec6ff' },
   'village-neige': { emoji: '🏘️', mouvement: 'fixe', halo: '#bfe9ff' },
   'eclair-penche': { emoji: '⚡', mouvement: 'clignote', halo: '#fff07a' },
+  'ane': { emoji: '🫏', mouvement: 'balance', halo: '#ffe08a' },
+  'ane-assis': { emoji: '🫏', mouvement: 'saute', halo: '#ffd23f' },
+  'ane-soleil': { emoji: '🫏', mouvement: 'balance', halo: '#ffcf3a' },
+  'ane-parapluie': { emoji: '🫏', mouvement: 'balance', halo: '#6ec6ff' },
+  'ane-vent': { emoji: '🫏', mouvement: 'balance', halo: '#bfe9ff' },
+  'ane-orage': { emoji: '🫏', mouvement: 'balance', halo: '#b48cff' },
+  'ane-neige': { emoji: '🫏', mouvement: 'balance', halo: '#bfe9ff' },
+  'ane-chaleur': { emoji: '🫏', mouvement: 'pulse', halo: '#ff7a00' },
+  'ane-canicule': { emoji: '🥵', mouvement: 'pulse', halo: '#ff7a00' },
+  'ane-thermometres': { emoji: '🫏', mouvement: 'pulse', halo: '#ffb03a' },
+  'ane-bulletin': { emoji: '🫏', mouvement: 'fixe', halo: '#9fd8ff' },
+  'ane-salut': { emoji: '🫏', mouvement: 'saute', halo: '#ffd23f' },
+  'escargot': { emoji: '🐌', mouvement: 'balance', halo: '#ffd23f' },
+  'vent-catalan': { emoji: '🌬️', mouvement: 'balance', halo: '#bfe9ff' },
+  'barretina': { emoji: '🎩', mouvement: 'balance', halo: '#ff3b30' },
+  'canigou': { emoji: '🏔️', mouvement: 'fixe', halo: '#ffe08a' },
+  'castillet': { emoji: '🏰', mouvement: 'fixe', halo: '#ffe08a' },
+  'vague-catalane': { emoji: '🌊', mouvement: 'balance', halo: '#4fc3f7' },
+  'glacon': { emoji: '🧊', mouvement: 'balance', halo: '#8fd8ff' },
+  'cible-soleil': { emoji: '🎯', mouvement: 'pulse', halo: '#ffcf3a' },
+  'bombe-orage': { emoji: '💣', mouvement: 'clignote', halo: '#ff3b30' },
+  'boule-cristal': { emoji: '🔮', mouvement: 'balance', halo: '#b48cff' },
+  'cadeau-soleil': { emoji: '🎁', mouvement: 'saute', halo: '#ffd23f' },
+  'tete-explose': { emoji: '🤯', mouvement: 'pulse', halo: '#ffb03a' },
+  'radar': { emoji: '📡', mouvement: 'fixe', halo: '#6dff8a' },
+  'boussole': { emoji: '🧭', mouvement: 'balance', halo: '#ffd23f' },
+  'calendrier': { emoji: '📅', mouvement: 'balance', halo: '#9fd8ff' },
+  'de-meteo': { emoji: '🎲', mouvement: 'saute', halo: '#ffd23f' },
+  'bouclier-orage': { emoji: '🛡️', mouvement: 'pulse', halo: '#ffd23f' },
+  'roi-soleil': { emoji: '👑', mouvement: 'balance', halo: '#ffcf3a' },
 } as const satisfies Record<string, Modele>;
 
 export type NomIcone3D = keyof typeof MODELES;
@@ -135,6 +165,36 @@ const LIBELLES: Record<NomIcone3D, string> = {
   'nuage-pluie-gris': 'Nuage gris de pluie',
   'village-neige': 'Village sous la neige',
   'eclair-penche': 'Éclair penché',
+  'ane': 'Âne catalan',
+  'ane-assis': 'Âne étonné',
+  'ane-soleil': 'Âne au soleil',
+  'ane-parapluie': 'Âne sous le parapluie',
+  'ane-vent': 'Âne dans le vent',
+  'ane-orage': 'Âne sous l’orage',
+  'ane-neige': 'Âne dans la neige',
+  'ane-chaleur': 'Âne qui a trop chaud',
+  'ane-canicule': 'Tête d’âne en canicule',
+  'ane-thermometres': 'Âne et thermomètres',
+  'ane-bulletin': 'Âne présentateur',
+  'ane-salut': 'Âne joyeux',
+  'escargot': 'Escargot catalan',
+  'vent-catalan': 'Vent catalan',
+  'barretina': 'Barretina envolée',
+  'canigou': 'Canigou et genêts',
+  'castillet': 'Castillet',
+  'vague-catalane': 'Vague catalane',
+  'glacon': 'Glaçon catalan',
+  'cible-soleil': 'Cible soleil',
+  'bombe-orage': 'Bombe orageuse',
+  'boule-cristal': 'Boule de cristal',
+  'cadeau-soleil': 'Cadeau ensoleillé',
+  'tete-explose': 'Tête qui explose',
+  'radar': 'Radar de pluie',
+  'boussole': 'Boussole',
+  'calendrier': 'Calendrier météo',
+  'de-meteo': 'Dé météo',
+  'bouclier-orage': 'Bouclier orage',
+  'roi-soleil': 'Roi soleil',
 };
 /** Les icônes 3D au choix, une par une. */
 export const ICONES_3D = NOMS_ICONES_3D.map((nom) => ({ nom, libelle: `${MODELES[nom].emoji || '🟡'} ${LIBELLES[nom]}` }));
@@ -327,7 +387,7 @@ export function remplacerIcones(base: JeuAccroche, haut?: string, bas?: string):
   };
 }
 
-// ── Les vingt-huit jeux ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Les quarante-trois jeux ──────────────────────────────────────────────────────────────────────────────────────────────────
 function jeu3D(id: string, libelle: string, haut: NomIcone3D, bas: NomIcone3D, ambiance: Ambiance | undefined): JeuAccroche {
   return { id: `3d-${id}`, libelle, haut: icone3D(haut), bas: icone3D(bas), ambiance, images: [chemin(haut), chemin(bas)] };
 }
@@ -362,4 +422,19 @@ export const JEUX_3D: readonly JeuAccroche[] = [
   jeu3D('tour-du-ciel', '⏱️🌍 Tour du ciel', 'chrono-soleil', 'globe-drapeau', radar.ambiance),
   jeu3D('ecart', '🔔😱 Coup de théâtre', 'cloche-rayures', 'visage-surpris-thermometres', matin.ambiance),
   jeu3D('plage', '🌴☀️ Journée plage', 'soleil', 'palmier-ile', mer.ambiance),
+  jeu3D('ane', '🫏📅 L’âne et le calendrier', 'ane', 'calendrier', matin.ambiance),
+  jeu3D('ane-soleil', '🫏👑 Âne au soleil', 'ane-soleil', 'roi-soleil', soleil.ambiance),
+  jeu3D('ane-pluie', '🫏📡 Âne sous la pluie', 'ane-parapluie', 'radar', pluie.ambiance),
+  jeu3D('ane-vent', '🫏🌬️ Âne dans le vent', 'ane-vent', 'vent-catalan', vent.ambiance),
+  jeu3D('ane-orage', '🫏💣 Âne sous l’orage', 'ane-orage', 'bombe-orage', orage.ambiance),
+  jeu3D('ane-neige', '🫏🧊 Âne frigorifié', 'ane-neige', 'glacon', froid.ambiance),
+  jeu3D('ane-chaleur', '🥵🎯 Coup de chaud', 'ane-canicule', 'cible-soleil', chaleur.ambiance),
+  jeu3D('ane-ecart', '🫏🤯 Écart de températures', 'ane-thermometres', 'tete-explose', chaleur.ambiance),
+  jeu3D('ane-bulletin', '🫏🔮 Le bulletin de l’âne', 'ane-bulletin', 'boule-cristal', radar.ambiance),
+  jeu3D('ane-fete', '🫏🎁 Bonne nouvelle', 'ane-salut', 'cadeau-soleil', soleil.ambiance),
+  jeu3D('ane-surprise', '🫏🎲 Pile ou face', 'ane-assis', 'de-meteo', couvert.ambiance),
+  jeu3D('ane-canicule', '🫏🏰 Chaleur à Perpignan', 'ane-chaleur', 'castillet', chaleur.ambiance),
+  jeu3D('canigou', '🏔️🐌 Doucement vers le Canigou', 'canigou', 'escargot', matin.ambiance),
+  jeu3D('bourrasques', '🎩🧭 Gare à la barretina', 'barretina', 'boussole', vent.ambiance),
+  jeu3D('vagues', '🌊🛡️ Coup de mer', 'bouclier-orage', 'vague-catalane', mer.ambiance),
 ];
