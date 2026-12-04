@@ -89,6 +89,56 @@ export const NOMS_ICONES_3D = Object.keys(MODELES) as NomIcone3D[];
 
 const chemin = (nom: NomIcone3D) => `${DOSSIER_3D}/${nom}.png`;
 
+/** Noms affichés dans les menus « Icône du haut » et « Icône du bas ». */
+const LIBELLES: Record<NomIcone3D, string> = {
+  'soleil': 'Soleil',
+  'soleil-nuages': 'Soleil et nuages',
+  'couvert': 'Ciel couvert',
+  'pluie': 'Nuage de pluie',
+  'averses': 'Averses',
+  'orage': 'Orage',
+  'eclair': 'Éclair',
+  'neige': 'Neige',
+  'tramontane': 'Tramontane',
+  'thermometre': 'Thermomètre',
+  'chaleur': 'Flamme',
+  'visage-froid': 'Visage gelé',
+  'parapluie': 'Parapluie',
+  'lunettes': 'Lunettes de soleil',
+  'alerte': 'Panneau d’alerte',
+  'gyrophare': 'Gyrophare',
+  'montagnes': 'Montagnes',
+  'montagnes-neige': 'Montagnes enneigées',
+  'mer': 'Vague',
+  'palmier': 'Palmier',
+  'localisation': 'Repère de localisation',
+  'regard': 'Regard intrigué',
+  'question': 'Point d’interrogation',
+  'couleurs-catalanes': 'Drapeau catalan',
+  'loupe': 'Loupe',
+  'globe': 'Globe',
+  'chrono': 'Chronomètre',
+  'visage-surpris': 'Visage surpris',
+  'cloche': 'Cloche',
+  'chrono-soleil': 'Chronomètre et soleil',
+  'cloche-rayures': 'Cloche catalane',
+  'visage-froid-bonnet': 'Visage gelé à bonnet bleu',
+  'visage-froid-catalan': 'Visage gelé catalan',
+  'globe-drapeau': 'Globe et drapeau',
+  'gyrophare-catalan': 'Gyrophare catalan',
+  'gyrophare-bleu': 'Gyrophare à socle bleu',
+  'palmier-ile': 'Palmier sur son île',
+  'orage-catalan': 'Orage catalan',
+  'soleil-pluie-chateau': 'Averses et château',
+  'visage-surpris-thermometres': 'Visage surpris et thermomètres',
+  'loupe-paysage': 'Loupe et paysage',
+  'nuage-pluie-gris': 'Nuage gris de pluie',
+  'village-neige': 'Village sous la neige',
+  'eclair-penche': 'Éclair penché',
+};
+/** Les icônes 3D au choix, une par une. */
+export const ICONES_3D = NOMS_ICONES_3D.map((nom) => ({ nom, libelle: `${MODELES[nom].emoji || '🟡'} ${LIBELLES[nom]}` }));
+
 // ── Chargement des images ───────────────────────────────────────────────────────────────────────────────────────────
 /** Images chargées (`null` : absente ou illisible, on garde l'emoji). */
 const images = new Map<string, HTMLImageElement | null>();
@@ -261,6 +311,19 @@ function icone3D(nom: NomIcone3D): Icone {
             if (b < 0.12) lueur(ctx, 0, 0, 60, '#ffffff', 0.35 * clamp(1 - b / 0.12));
           }
         : undefined,
+  };
+}
+
+/** Le jeu `base` avec, au choix, une autre icône en haut et/ou en bas (nom inconnu ou vide : on garde celle du jeu). */
+export function remplacerIcones(base: JeuAccroche, haut?: string, bas?: string): JeuAccroche {
+  const h = NOMS_ICONES_3D.find((n) => n === haut);
+  const b = NOMS_ICONES_3D.find((n) => n === bas);
+  if (!h && !b) return base;
+  return {
+    ...base,
+    haut: h ? icone3D(h) : base.haut,
+    bas: b ? icone3D(b) : base.bas,
+    images: [...(base.images ?? []), ...[h, b].flatMap((n) => (n ? [chemin(n)] : []))],
   };
 }
 

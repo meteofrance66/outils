@@ -18,11 +18,11 @@ import { jeu as alerte } from './set-alerte';
 import { jeu as tempete } from './set-tempete';
 import { jeu as radar } from './set-radar';
 import { jeu as matin } from './set-matin';
-import { JEUX_3D } from './set-3d';
+import { JEUX_3D, remplacerIcones } from './set-3d';
 
 export { dessinerAmbianceAccroche, dessinerIconesAccroche } from './commun';
 export type { JeuAccroche } from './commun';
-export { prechargerJeuAccroche } from './set-3d';
+export { ICONES_3D, prechargerJeuAccroche } from './set-3d';
 
 /** Les jeux dessinés en code (les quinze premiers du menu). */
 export const JEUX_DESSINES: readonly JeuAccroche[] = [soleil, orage, pluie, neige, vent, chaleur, froid, nuit, arcenciel, mer, couvert, alerte, tempete, radar, matin];
@@ -32,5 +32,11 @@ export { JEUX_3D };
 /** Les jeux, dans l'ordre du menu. */
 export const JEUX_ACCROCHE: readonly JeuAccroche[] = [...JEUX_DESSINES, ...JEUX_3D];
 
-/** Le jeu d'identifiant `id` ; le premier si l'identifiant est inconnu ou absent (anciens réglages mémorisés). */
-export const jeuAccroche = (id?: string | null): JeuAccroche => JEUX_ACCROCHE.find((j) => j.id === id) ?? JEUX_ACCROCHE[0];
+/** Identifiant d'un jeu dont l'icône du haut et celle du bas sont choisies à part (« jeu|haut|bas », vide : celle du jeu). */
+export const composerJeu = (id: string, haut: string, bas: string): string => (haut || bas ? `${id}|${haut}|${bas}` : id);
+
+/** Le jeu d'identifiant `id` (éventuellement composé) ; le premier si l'identifiant est inconnu ou absent (anciens réglages mémorisés). */
+export function jeuAccroche(id?: string | null): JeuAccroche {
+  const [base, haut, bas] = (id ?? '').split('|');
+  return remplacerIcones(JEUX_ACCROCHE.find((j) => j.id === base) ?? JEUX_ACCROCHE[0], haut, bas);
+}

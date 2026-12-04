@@ -10,7 +10,7 @@ import ChoixJeuAlertes from './ChoixJeuAlertes';
 import { chargerPictoAnime, dessinerPictoAnime, type PictoAnime } from '@/lib/carte-meteo/pictos-animes';
 import { NIVEAUX_ICONES, fichiersIcones, iconesDesMots, type NiveauIcones } from '@/lib/carte-meteo/soustitres-icones';
 import { ICONES_ALERTES } from '@/lib/carte-meteo/icones-alertes';
-import { JEUX_3D, JEUX_ACCROCHE, JEUX_DESSINES, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
+import { ICONES_3D, JEUX_3D, JEUX_ACCROCHE, JEUX_DESSINES, composerJeu, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { SEUIL_COTE_KM, chargerCote, distanceCoteKm, secteurDe } from '@/lib/carte-meteo/secteurs';
 import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
@@ -2370,15 +2370,18 @@ export default function VideoWeekEnd({
   }, [listeVilles, dep, villes]);
   const carteDansVideo = avecCarte && villes.some((v) => positions[v]);
   const [jeuIcones, setJeuIcones] = useState<string>(JEUX_ACCROCHE[0].id);
+  // Icône du haut et du bas choisies chacune à part (vide : celle du jeu).
+  const [iconeHaut, setIconeHaut] = useState('');
+  const [iconeBas, setIconeBas] = useState('');
   const [accrocheId, setAccrocheId] = useState(0);
   const textes = useMemo(() => {
     let t = textesVideo(mode, jours, ecart, france ? 'auto' : special, france);
     // Jeu d'icônes choisi (la variante montagne impose le jeu « neige »).
-    if (!t.icones) t = { ...t, icones: jeuIcones };
+    t = { ...t, icones: composerJeu(t.icones ?? jeuIcones, iconeHaut, iconeBas) };
     // Autre accroche que la classique : ses deux lignes remplacent « QUEL TEMPS » et « CHEZ NOUS ? ».
     const a = ACCROCHES[accrocheId];
     return accrocheId > 0 && a ? { ...t, ligneHaut: a.haut, accroche: a.bas } : t;
-  }, [mode, jours, ecart, special, france, jeuIcones, accrocheId]);
+  }, [mode, jours, ecart, special, france, jeuIcones, iconeHaut, iconeBas, accrocheId]);
   // Jeu à images 3D : ses PNG sont chargés à la demande (l'emoji s'affiche en attendant), puis l'aperçu se redessine.
   useEffect(() => {
     let vivant = true;
@@ -2862,6 +2865,28 @@ export default function VideoWeekEnd({
                 </option>
               ))}
             </optgroup>
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className={legende}>Icône du haut</span>
+          <select value={iconeHaut} onChange={(e) => setIconeHaut(e.target.value)} className={selectBarre}>
+            <option value="">Celle du jeu choisi</option>
+            {ICONES_3D.map((i) => (
+              <option key={i.nom} value={i.nom}>
+                {i.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className={legende}>Icône du bas</span>
+          <select value={iconeBas} onChange={(e) => setIconeBas(e.target.value)} className={selectBarre}>
+            <option value="">Celle du jeu choisi</option>
+            {ICONES_3D.map((i) => (
+              <option key={i.nom} value={i.nom}>
+                {i.libelle}
+              </option>
+            ))}
           </select>
         </label>
         {genre === 'previsions' && (

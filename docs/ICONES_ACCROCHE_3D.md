@@ -3,6 +3,8 @@
 Les jeux 16 à 43 du menu « Icônes de l'accroche » (outil vidéo, `/outils/carte-meteo/video/`) affichent des images PNG.
 Tant qu'une image manque, **l'emoji correspondant la remplace** : on peut donc ajouter les images une par une.
 
+Les menus « Icône du haut » et « Icône du bas » permettent aussi de choisir chaque image séparément, quel que soit le jeu.
+
 ## Où déposer les images
 
 Dossier : `public/accroche-3d/`. Il faut un fichier par icône, nommé **exactement** comme dans le tableau ci-dessous (en minuscules, sans accent, extension `.png`).
