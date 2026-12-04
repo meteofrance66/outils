@@ -62,7 +62,7 @@ Chaque outil génère : `title`, `meta description`, canonical, Open Graph, fil 
 - `/confidentialite/` est un **modèle** à faire relire par un juriste avant mise en ligne.
 
 ## Déploiement
-- **Vercel** : importer le dépôt, définir les variables de `.env.example`. `DATABASE_URL` vers un Postgres managé (facultatif). `npx prisma db push` une fois.
+- **Production (VPS)** : automatique à chaque envoi sur `main`. GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) construit le site, envoie le dossier `.next` sur le VPS et redémarre PM2 (`outils-meteo`) ; si le site ne répond plus, l'ancienne version est remise en place. Secrets GitHub requis : `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY_B64`. Secours manuel sur le VPS : `./deploy.sh`.
 - **Node** : `npm ci && npm run build && npm start` (sortie `standalone` disponible : `node .next/standalone/server.js`).
 - **Docker** : `docker compose up --build` (Postgres inclus), puis `docker compose exec web npx prisma db push`. Définir `ADMIN_PASSWORD` et `NEXT_PUBLIC_SITE_URL` (figée au build).
 
