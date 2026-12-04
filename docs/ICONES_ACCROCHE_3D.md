@@ -1,6 +1,6 @@
 # Icônes 3D de l'accroche vidéo
 
-Les jeux 16 à 58 du menu « Icônes de l'accroche » (outil vidéo, `/outils/carte-meteo/video/`) affichent des images PNG.
+Les jeux à images 3D du menu « Icônes de l'accroche » (outil vidéo, `/outils/carte-meteo/video/` ; les jeux de l’âne sont en tête, le premier par défaut) affichent des images PNG.
 Tant qu'une image manque, **l'emoji correspondant la remplace** : on peut donc ajouter les images une par une.
 
 Les menus « Icône du haut » et « Icône du bas » permettent aussi de choisir chaque image séparément, quel que soit le jeu.
@@ -71,23 +71,28 @@ Le script `scripts/nettoyer-icone-3d.py` corrige ces deux défauts, puis recadre
 | `village-neige.png` | 🏘️ Variante « village neige » | Village sous la neige |
 | `eclair-penche.png` | ⚡ Variante « eclair penche » | Urgence orage |
 | `ane.png` | 🫏 Âne catalan | L’âne et le calendrier |
+| `ane-salut.png` | 🫏 Âne joyeux | Bonne nouvelle |
+| `ane-parapluie.png` | 🫏 Âne sous le parapluie | Âne sous la pluie |
+| `ane-orage.png` | 🫏 Âne sous l’orage | Âne sous l’orage |
+| `ane-bulletin.png` | 🫏 Âne présentateur | Le bulletin de l’âne |
+| `ane-nuages.png` | 🫏 Âne sous les nuages | Âne sous les nuages |
+| `ane-brise.png` | 🫏 Âne dans la brise | Âne dans la brise |
+| `ane-pluie.png` | 🫏 Âne sous l’averse | Averse surprise |
+| `ane-soleil-catalan.png` | 🫏 Âne et soleil catalan | Soleil catalan |
+| `ane-frisson.png` | 🫏 Âne qui grelotte | Frissons au Canigou |
 | `ane-assis.png` | 🫏 Âne étonné | Pile ou face |
 | `ane-soleil.png` | 🫏 Âne au soleil | Âne au soleil |
-| `ane-parapluie.png` | 🫏 Âne sous le parapluie | Âne sous la pluie |
 | `ane-vent.png` | 🫏 Âne dans le vent | Âne dans le vent |
-| `ane-orage.png` | 🫏 Âne sous l’orage | Âne sous l’orage |
 | `ane-neige.png` | 🫏 Âne dans la neige | Âne frigorifié |
 | `ane-chaleur.png` | 🫏 Âne qui a trop chaud | Chaleur à Perpignan |
 | `ane-canicule.png` | 🥵 Tête d’âne en canicule | Coup de chaud |
 | `ane-thermometres.png` | 🫏 Âne et thermomètres | Écart de températures |
-| `ane-bulletin.png` | 🫏 Âne présentateur | Le bulletin de l’âne |
-| `ane-salut.png` | 🫏 Âne joyeux | Bonne nouvelle |
 | `escargot.png` | 🐌 Escargot catalan | Doucement vers le Canigou |
 | `vent-catalan.png` | 🌬️ Vent catalan | Âne dans le vent |
-| `barretina.png` | 🎩 Barretina envolée | Gare à la barretina |
-| `canigou.png` | 🏔️ Canigou et genêts | Doucement vers le Canigou |
+| `barretina.png` | 🎩 Barretina envolée | Gare à la barretina, Âne dans la brise |
+| `canigou.png` | 🏔️ Canigou et genêts | Doucement vers le Canigou, Frissons au Canigou |
 | `castillet.png` | 🏰 Castillet | Chaleur à Perpignan |
-| `vague-catalane.png` | 🌊 Vague catalane | Coup de mer |
+| `vague-catalane.png` | 🌊 Vague catalane | Coup de mer, Soleil catalan |
 | `glacon.png` | 🧊 Glaçon catalan | Âne frigorifié |
 | `cible-soleil.png` | 🎯 Cible soleil | Coup de chaud |
 | `bombe-orage.png` | 💣 Bombe orageuse | Âne sous l’orage |
@@ -96,8 +101,8 @@ Le script `scripts/nettoyer-icone-3d.py` corrige ces deux défauts, puis recadre
 | `tete-explose.png` | 🤯 Tête qui explose | Écart de températures |
 | `radar.png` | 📡 Radar de pluie | Âne sous la pluie |
 | `boussole.png` | 🧭 Boussole | Gare à la barretina |
-| `calendrier.png` | 📅 Calendrier météo | L’âne et le calendrier |
-| `de-meteo.png` | 🎲 Dé météo | Pile ou face |
+| `calendrier.png` | 📅 Calendrier météo | L’âne et le calendrier, Âne sous les nuages |
+| `de-meteo.png` | 🎲 Dé météo | Pile ou face, Averse surprise |
 | `bouclier-orage.png` | 🛡️ Bouclier orage | Coup de mer |
 | `roi-soleil.png` | 👑 Roi soleil | Âne au soleil |
 

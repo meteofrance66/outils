@@ -10,7 +10,7 @@ import ChoixJeuAlertes from './ChoixJeuAlertes';
 import { chargerPictoAnime, dessinerPictoAnime, type PictoAnime } from '@/lib/carte-meteo/pictos-animes';
 import { NIVEAUX_ICONES, fichiersIcones, iconesDesMots, type NiveauIcones } from '@/lib/carte-meteo/soustitres-icones';
 import { ICONES_ALERTES } from '@/lib/carte-meteo/icones-alertes';
-import { ICONES_3D, JEUX_3D, JEUX_ACCROCHE, JEUX_DESSINES, composerJeu, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
+import { ICONES_3D, JEUX_3D, JEUX_ACCROCHE, JEUX_ANES, JEUX_DESSINES, composerJeu, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { SEUIL_COTE_KM, chargerCote, distanceCoteKm, secteurDe } from '@/lib/carte-meteo/secteurs';
 import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
@@ -2851,17 +2851,24 @@ export default function VideoWeekEnd({
         <label className="text-sm font-medium">
           <span className={legende}>Icônes de l’accroche</span>
           <select value={jeuIcones} onChange={(e) => setJeuIcones(e.target.value)} className={selectBarre}>
+            <optgroup label="Les ânes">
+              {JEUX_ANES.map((j, k) => (
+                <option key={j.id} value={j.id}>
+                  {k + 1}. {j.libelle}
+                </option>
+              ))}
+            </optgroup>
             <optgroup label="Icônes dessinées">
               {JEUX_DESSINES.map((j, k) => (
                 <option key={j.id} value={j.id}>
-                  {k + 1}. {j.libelle}
+                  {JEUX_ANES.length + k + 1}. {j.libelle}
                 </option>
               ))}
             </optgroup>
             <optgroup label="Icônes 3D">
               {JEUX_3D.map((j, k) => (
                 <option key={j.id} value={j.id}>
-                  {JEUX_DESSINES.length + k + 1}. {j.libelle}
+                  {JEUX_ANES.length + JEUX_DESSINES.length + k + 1}. {j.libelle}
                 </option>
               ))}
             </optgroup>
