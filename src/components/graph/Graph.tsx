@@ -679,7 +679,7 @@ export default function Graph() {
     const mois = za.estimee?.moisALaNormale.map((m) => MOIS[m - 1]) ?? [];
     const moisTexte = mois.length > 1 ? `${mois.slice(0, -1).join(', ')} et ${mois[mois.length - 1]} comptés` : `${mois[0]} compté`;
     const estDansTop = barres.some((b) => b.estimee);
-    const pied = `Source : Météo-France (relevés mensuels), ${temp ? za.stations.tm : za.stations.rr} stations de 800 m d’altitude au plus · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est || toutes) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
+    const pied = `Source : Météo-France, moyenne de ${(temp ? za.stations.tm : za.stations.rr).toLocaleString('fr-FR')} stations météo (montagne exclue : au-dessus de 800 m d’altitude) · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est || toutes) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
     const texte: CarteTexte = {
       type: 'Classement climatique des années (relevés mensuels de Météo-France)',
       titre,
@@ -852,7 +852,7 @@ export default function Graph() {
       )}
       {estAnnees(type) && (
         <p className="mt-4 max-w-3xl text-xs text-muted">
-          <strong>Classement des années :</strong> d’après les relevés mensuels de Météo-France depuis 1871 (stations de 800 m d’altitude au plus, mois avec au plus 3 jours manquants). Chaque station est comparée à sa propre normale 1991-2020 (les stations fermées avant 1991 sont raccordées sur la période où elles ont mesuré en même temps que les autres) : l’écart du département est la moyenne de ces écarts, celui d’une région ou de la France la moyenne des départements. Valeur de l’année = normale 1991-2020 + écart de l’année. Pour la France, la température est calée sur la normale 1991-2020 de l’indicateur thermique national de Météo-France (12,97 °C) : le classement et les écarts sont les nôtres (moyenne des départements), ils peuvent différer d’un ou deux dixièmes de l’indicateur officiel (30 stations, séries homogénéisées). L’année en cours est estimée : les mois qui manquent sont comptés à la normale.
+          <strong>Classement des années :</strong> d’après les relevés mensuels de Météo-France depuis 1871 (stations situées à 800 m d’altitude ou moins, la montagne étant exclue ; mois avec au plus 3 jours manquants). Chaque station est comparée à sa propre normale 1991-2020 (les stations fermées avant 1991 sont raccordées sur la période où elles ont mesuré en même temps que les autres) : l’écart du département est la moyenne de ces écarts, celui d’une région ou de la France la moyenne des départements. Valeur de l’année = normale 1991-2020 + écart de l’année. Pour la France, la température est calée sur la normale 1991-2020 de l’indicateur thermique national de Météo-France (12,97 °C) : le classement et les écarts sont les nôtres (moyenne des départements), ils peuvent différer d’un ou deux dixièmes de l’indicateur officiel (30 stations, séries homogénéisées). L’année en cours est estimée : les mois qui manquent sont comptés à la normale.
         </p>
       )}
       <p className="mt-4 max-w-3xl text-xs text-muted">
