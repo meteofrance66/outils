@@ -1097,11 +1097,35 @@ function texteContour(ctx: CanvasRenderingContext2D, texte: string, x: number, y
   ctx.fillText(texte, x, y);
 }
 
-/** Cloche jaune qui sonne (elle se balance), centrée en (cx, cy), de hauteur `s`. */
+/** Cloche 3D de l'écran « Abonnez-vous ! » (public/accroche-3d/cloche.png), chargée au premier besoin ; la cloche dessinée la remplace en attendant. */
+let imageCloche: HTMLImageElement | null | undefined;
+function chargerCloche(): HTMLImageElement | null {
+  if (imageCloche === undefined && typeof window !== 'undefined') {
+    imageCloche = null;
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth > 0) imageCloche = img;
+    };
+    img.src = '/accroche-3d/cloche.png';
+  }
+  return imageCloche ?? null;
+}
+// Chargée dès l'ouverture de l'outil, pour être prête à l'export.
+if (typeof window !== 'undefined') chargerCloche();
+
+/** Cloche qui sonne (elle se balance depuis son anneau), centrée en (cx, cy), de hauteur `s`. */
 function cloche(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, t: number) {
   ctx.save();
   ctx.translate(cx, cy - s * 0.5);
   ctx.rotate(Math.sin(t * 10) * 0.3);
+  const img = chargerCloche();
+  if (img) {
+    // Image carrée dont la cloche occupe 92 % de la hauteur : l'anneau est en haut, au pivot du balancement.
+    const d = s / 0.92;
+    ctx.drawImage(img, -d / 2, -0.04 * d, d, d);
+    ctx.restore();
+    return;
+  }
   ctx.beginPath();
   ctx.moveTo(-0.52 * s, 0.86 * s);
   ctx.bezierCurveTo(-0.38 * s, 0.74 * s, -0.34 * s, 0.55 * s, -0.32 * s, 0.38 * s);

@@ -54,9 +54,15 @@ Le script `scripts/nettoyer-icone-3d.py` corrige ces deux défauts, puis recadre
 | `globe.png` | 🌍 Globe terrestre | Prévisions météo |
 | `chrono.png` | ⏱️ Chronomètre | Météo express |
 | `visage-surpris.png` | 😱 Visage surpris | Températures surprenantes |
-| `cloche.png` | 🔔 Cloche | Bulletin météo |
+| `cloche.png` | 🔔 Cloche catalane à foulard (aussi la cloche de l’écran « Abonnez-vous ! ») | Bulletin météo |
 | `chrono-soleil.png` | ⏱️ Variante « chrono soleil » | Tour du ciel |
 | `cloche-rayures.png` | 🔔 Variante « cloche rayures » | Coup de théâtre |
+| `cloche-meteo.png` | 🔔 Cloche, nuage et soleil (ancienne `cloche.png`) | (menus Icône du haut / du bas) |
+| `cloche-doree.png` | 🔔 Cloche dorée à rayures | (menus Icône du haut / du bas) |
+| `cloche-barretina.png` | 🔔 Cloche à barretina | (menus Icône du haut / du bas) |
+| `cloche-beret.png` | 🔔 Cloche à béret et foulard | (menus Icône du haut / du bas) |
+| `cloche-village.png` | 🔔 Cloche et village côtier | (menus Icône du haut / du bas) |
+| `cloche-chateau.png` | 🔔 Cloche et château | (menus Icône du haut / du bas) |
 | `visage-froid-bonnet.png` | 🥶 Variante « visage froid bonnet » | Pluie et froid |
 | `visage-froid-catalan.png` | 🥶 Variante « visage froid catalan » | Village sous la neige |
 | `globe-drapeau.png` | 🌍 Variante « globe drapeau » | Tour du ciel |
