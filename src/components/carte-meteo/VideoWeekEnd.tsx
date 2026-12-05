@@ -681,7 +681,9 @@ function dessinerTendance(ctx: CanvasRenderingContext2D, local: number, c: Conte
   const { villes, logo, tendance } = c;
   const { width: W, height: H } = ctx.canvas;
   const u = unite(W, H);
-  const bas = H - 250 * u;
+  // Avec des sous-titres (texte parlé ou annonce de la tendance), les cartes s'arrêtent au-dessus de leur bande (à 80 % de la hauteur).
+  const avecSousTitres = (c.soustitres?.length ?? 0) > 0 || (c.annonces?.length ?? 0) > 0;
+  const bas = avecSousTitres ? Math.min(H - 250 * u, H * 0.8 - 110 * u) : H - 250 * u;
   const ville = tendance.ville;
   const jours = tendance.villes[ville] ?? [];
   texteAjuste(ctx, 'TENDANCE DES PROCHAINS JOURS', W / 2, 150 * u, 80 * u, POLICE, W * 0.92, '#ffe27a');
