@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { COOKIE_ACCES, cleAcces, egalSur } from '@/lib/acces';
 import { rateLimit } from '@/lib/rate-limit';
+import { texteVoix } from '@/lib/carte-meteo/texte-voix';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,8 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ erreur: 'Demande invalide.' }, { status: 400 });
   }
-  const texte = typeof corps.texte === 'string' ? corps.texte.replace(/\s+/g, ' ').trim() : '';
+  // Jamais « Celsius » : les températures sont dites en « degrés ».
+  const texte = typeof corps.texte === 'string' ? texteVoix(corps.texte) : '';
   if (!texte) return NextResponse.json({ erreur: 'Aucun texte à dire.' }, { status: 400 });
   if (texte.length > MAX_CARACTERES) return NextResponse.json({ erreur: `Texte trop long (${MAX_CARACTERES} caractères au plus).` }, { status: 413 });
   const voix = VOIX_AZURE[(typeof corps.voix === 'string' ? corps.voix : 'denise') as keyof typeof VOIX_AZURE] ?? VOIX_AZURE.denise;
