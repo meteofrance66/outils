@@ -12,6 +12,7 @@ import { NIVEAUX_ICONES, fichiersIcones, iconesDesMots, type NiveauIcones } from
 import { ICONES_ALERTES } from '@/lib/carte-meteo/icones-alertes';
 import { ICONES_3D, JEUX_3D, JEUX_ACCROCHE, JEUX_ANES, JEUX_DESSINES, composerJeu, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
+import { surZone } from '@/lib/carte-meteo/texte-voix';
 import { SEUIL_COTE_KM, chargerCote, distanceCoteKm, secteurDe } from '@/lib/carte-meteo/secteurs';
 import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, jourLong as jourLongChamps, titreAuto as titreAutoChamps, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
@@ -600,10 +601,11 @@ interface Contexte {
   voixDuree?: number;
   /** Début de la voix (s) : après l'accroche et l'intro dans les vidéos de prévisions, sinon après un court silence. */
   voixDebut?: number;
-  /** Phrase d'abonnement (mots), dite et sous-titrée quand la cloche de l'écran « Abonnez-vous ! » apparaît (pas à la suite du texte parlé). */
-  phrase?: string[];
-  /** Durée de cette phrase dite par la voix de synthèse (s) ; sans voix, ses sous-titres durent PHRASE_DUREE_MUETTE. */
-  phraseDuree?: number;
+  /**
+   * Annonces dites et sous-titrées à part, au moment de leur écran (pas à la suite du texte parlé) : « Et maintenant, voici la tendance… »
+   * quand la tendance apparaît, la phrase d'abonnement quand la cloche apparaît. Durée : celle de leur voix de synthèse, sinon PHRASE_DUREE_MUETTE.
+   */
+  annonces?: Annonce[];
   alerte?: DonneesAlerte;
   tendance12?: DonneesTendance;
   /** Vidéo « cartes en couleurs » : montage prêt à dessiner (une carte par jour, puis la planche complète). */
@@ -615,28 +617,50 @@ function dureeContenu(c: Contexte): number {
   if (c.genre === 'alerte' && c.alerte) return DUREE_ALERTE_DEBUT + (c.alerte.carte ? DUREE_ALERTE_CARTE : 0) + c.alerte.types.length * DUREE_ALERTE_TYPE + DUREE_ALERTE_FIN;
   if (c.genre === 'cartes' && c.champs) return c.champs.duree;
   if (c.genre === 'tendance' && c.tendance12) return dureeCartesTendance(c.tendance12.jours.length) + (c.tendance12.semaines ? DUREE_SEMAINES : 0);
-  return dureeTotale(c.villes.length, !!c.hook, !!c.tendance, !!c.carte, c.semaine.jours.length);
+  return dureeTotale(c.villes.length, !!c.hook, !!c.tendance, !!c.carte, c.semaine.jours.length) + allongementTendance(c);
 }
-/** La phrase d'abonnement commence quand la cloche apparaît, un peu après le début de l'écran final. */
-const PHRASE_DECALAGE = 0.5;
-/** Durée des sous-titres de la phrase d'abonnement quand elle n'est pas dite. */
+/** Durée totale : le contenu, puis l'écran « Abonnez-vous ! » si l'option est cochée (dans l'alerte, il est déjà dans la dernière scène). */
+const dureeVideo = (c: Contexte): number => {
+  const total = dureeContenu(c) + (c.abonne && c.genre !== 'alerte' ? DUREE_ABONNE : 0);
+  const a = annoncePlacee(c, 'abonne');
+  // L'écran final dure assez pour que la phrase d'abonnement y soit dite en entier.
+  return a ? Math.max(total, a.debut + a.duree + 0.6) : total;
+};
+
+/** Annonce dite à part, au moment de son écran : « tendance » (écran de la tendance) ou « abonne » (cloche de l'écran final). */
+interface Annonce {
+  id: 'tendance' | 'abonne';
+  mots: string[];
+  /** Durée de la voix de l'annonce (s), si elle a été générée. */
+  duree?: number;
+}
+/** L'annonce commence quand son écran apparaît, un peu après son début. */
+const ANNONCE_DECALAGE = 0.5;
+/** Durée des sous-titres d'une annonce qui n'est pas dite. */
 const PHRASE_DUREE_MUETTE = 2.4;
 /** Début de l'écran « Abonnez-vous ! » (dans l'alerte, celui de sa dernière scène). */
 function debutEcranFinal(c: Contexte): number {
   if (c.genre === 'alerte' && c.alerte) return DUREE_ALERTE_DEBUT + (c.alerte.carte ? DUREE_ALERTE_CARTE : 0) + c.alerte.types.length * DUREE_ALERTE_TYPE;
   return dureeContenu(c);
 }
-/** Début de la phrase d'abonnement (s), ou null si elle n'est pas séparée du texte parlé (écran « Abonnez-vous ! » décoché). */
-const debutPhrase = (c: Contexte): number | null => (c.abonne && c.phrase && c.phrase.length > 0 ? debutEcranFinal(c) + PHRASE_DECALAGE : null);
-const dureePhrase = (c: Contexte): number => c.phraseDuree ?? PHRASE_DUREE_MUETTE;
-/**
- * Durée totale : le contenu, puis l'écran « Abonnez-vous ! » si l'option est cochée (dans l'alerte, il est déjà dans la dernière scène).
- * Cet écran dure assez pour que la phrase d'abonnement y soit dite en entier.
- */
-const dureeVideo = (c: Contexte): number => {
-  const total = dureeContenu(c) + (c.abonne && c.genre !== 'alerte' ? DUREE_ABONNE : 0);
-  const p = debutPhrase(c);
-  return p === null ? total : Math.max(total, p + dureePhrase(c) + 0.6);
+/** Écran de la tendance des prochains jours (vidéo de prévisions) : début, ou null s'il n'y en a pas. */
+const debutTendance = (c: Contexte): number | null =>
+  (c.genre ?? 'previsions') === 'previsions' && c.tendance && c.semaine ? dureeTotale(c.villes.length, !!c.hook, false, !!c.carte, c.semaine.jours.length) : null;
+/** L'annonce `id` placée dans la vidéo (début et durée, en s), ou null si elle n'y est pas (écran absent, option décochée). */
+function annoncePlacee(c: Contexte, id: Annonce['id']): { debut: number; duree: number; mots: string[] } | null {
+  const a = c.annonces?.find((x) => x.id === id && x.mots.length > 0);
+  if (!a) return null;
+  const ecran = id === 'abonne' ? (c.abonne ? debutEcranFinal(c) : null) : debutTendance(c);
+  return ecran === null ? null : { debut: ecran + ANNONCE_DECALAGE, duree: a.duree ?? PHRASE_DUREE_MUETTE, mots: a.mots };
+}
+const annoncesPlacees = (c: Contexte) => (['tendance', 'abonne'] as const).flatMap((id) => {
+  const a = annoncePlacee(c, id);
+  return a ? [{ id, ...a }] : [];
+});
+/** Écran de la tendance allongé pour que son annonce y soit dite en entier. */
+const allongementTendance = (c: Contexte): number => {
+  const a = annoncePlacee(c, 'tendance');
+  return a ? Math.max(0, ANNONCE_DECALAGE + a.duree + 0.5 - DUREE_TENDANCE) : 0;
 };
 
 /** Écran « carte » après l'intro : les villes apparaissent une à une sur la carte, puis la carte reste affichée. */
@@ -1684,11 +1708,11 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
   else if (c.genre === 'tendance' && c.tendance12) dessinerTendance12(ctx, t, c, c.tendance12);
   else dessinerPrevisions(ctx, t, c);
   if (c.legendes && c.legendes.length > 0) dessinerLegendes(ctx, t, dureeVideo(c), c.legendes);
-  // Phrase d'abonnement séparée : le texte parlé s'arrête à l'écran final, la phrase y est sous-titrée quand la cloche apparaît.
-  const p = debutPhrase(c);
-  const finTexte = p === null ? dureeVideo(c) : debutEcranFinal(c);
+  // Annonces dites à part : le texte parlé s'arrête avant la première, chacune est sous-titrée quand son écran apparaît.
+  const annonces = annoncesPlacees(c);
+  const finTexte = annonces.length ? annonces[0].debut - ANNONCE_DECALAGE : dureeVideo(c);
   if (c.soustitres && c.soustitres.length > 0 && t < finTexte) dessinerSousTitres(ctx, t, finTexte, c.soustitres, c.voixDuree, c.voixDebut, c.soustitresFiges, c.niveauIcones);
-  if (p !== null && c.phrase) dessinerSousTitres(ctx, t, dureeVideo(c), c.phrase, p + dureePhrase(c), p, c.soustitresFiges, c.niveauIcones);
+  for (const a of annonces) dessinerSousTitres(ctx, t, dureeVideo(c), a.mots, a.debut + a.duree, a.debut, c.soustitresFiges, c.niveauIcones);
 }
 
 /**
@@ -1701,7 +1725,7 @@ const FONDU_FIN = 3;
 /** Part du volume de la musique à l'instant `s` d'une vidéo de `duree` secondes (0 → 1 au début, 1 → 0 à la fin). */
 const fonduMusique = (s: number, duree: number) => Math.max(0, Math.min(1, s / Math.min(FONDU_DEBUT, duree / 4), (duree - s) / Math.min(FONDU_FIN, duree / 3)));
 
-async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | null, duree: number, volumeMusique: number, voixDebut = VOIX_SILENCE, phrase: { buffer: AudioBuffer; debut: number } | null = null): Promise<AudioBuffer> {
+async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | null, duree: number, volumeMusique: number, voixDebut = VOIX_SILENCE, annonces: { buffer: AudioBuffer; debut: number }[] = []): Promise<AudioBuffer> {
   const SR = 48_000;
   const ctx = new OfflineAudioContext(2, Math.ceil(duree * SR), SR);
   if (musique) {
@@ -1723,11 +1747,11 @@ async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | nu
     source.connect(ctx.destination);
     source.start(voixDebut);
   }
-  if (phrase) {
+  for (const a of annonces) {
     const source = ctx.createBufferSource();
-    source.buffer = phrase.buffer;
+    source.buffer = a.buffer;
     source.connect(ctx.destination);
-    source.start(phrase.debut);
+    source.start(a.debut);
   }
   return ctx.startRendering();
 }
@@ -2070,6 +2094,8 @@ export default function VideoWeekEnd({
   const [soustitresFiges, setSoustitresFiges] = useState(false);
   // Phrase d'abonnement du jour à la fin des sous-titres (cochée d'office).
   const [avecPhraseAbonnement, setAvecPhraseAbonnement] = useState(true);
+  // Annonce « Et maintenant, voici la tendance… » dite quand l'écran de la tendance apparaît (cochée d'office).
+  const [avecAnnonceTendanceCoche, setAvecAnnonceTendance] = useState(true);
   // Calculée dans le navigateur (date locale) : le rendu serveur, en UTC, pourrait tomber sur la veille autour de minuit.
   const [phraseDuJour, setPhraseDuJour] = useState(PHRASES_ABONNEMENT[0]);
   useEffect(() => setPhraseDuJour(phraseAbonnementDuJour()), []);
@@ -2077,7 +2103,7 @@ export default function VideoWeekEnd({
   // Voix de synthèse (Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
   const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('remy');
   const [voixVitesse, setVoixVitesse] = useState(1);
-  const [voix, setVoix] = useState<{ buffer: AudioBuffer; url: string; texte: string; phrase?: { buffer: AudioBuffer; url: string; texte: string } } | null>(null);
+  const [voix, setVoix] = useState<{ buffer: AudioBuffer; url: string; texte: string; annonces: Partial<Record<Annonce['id'], { buffer: AudioBuffer; url: string; texte: string }>> } | null>(null);
   const [voixEnCours, setVoixEnCours] = useState(false);
   const [voixErreur, setVoixErreur] = useState<string | null>(null);
   // Musique de fond : fichier audio choisi par l'utilisateur, décodé dans le navigateur (rien n'est envoyé au serveur).
@@ -2473,8 +2499,11 @@ export default function VideoWeekEnd({
   const ajouterPhrase = avecPhraseAbonnement && motsSoustitres.length > 0 && !/abonn/i.test(soustitresTexte);
   // Avec l'écran « Abonnez-vous ! », la phrase est dite à part, quand la cloche apparaît ; sinon elle suit le texte parlé.
   const phraseSeparee = ajouterPhrase && abonne;
-  const phraseMots = phraseSeparee ? phraseDuJour.split(' ') : [];
   const soustitres = ajouterPhrase && !phraseSeparee ? [...motsSoustitres, ...phraseDuJour.split(' ')] : motsSoustitres;
+  // Annonce de la tendance (vidéo de prévisions avec l'écran tendance) : dite quand cet écran apparaît.
+  const annonceTendance = `Et maintenant, voici la tendance des prochains jours ${surZone(nomDepartement)}.`;
+  const avecAnnonceTendance = avecAnnonceTendanceCoche && motsSoustitres.length > 0 && genre === 'previsions' && !!tendance;
+  const textesAnnonces: Partial<Record<Annonce['id'], string>> = { ...(avecAnnonceTendance ? { tendance: annonceTendance } : {}), ...(phraseSeparee ? { abonne: phraseDuJour } : {}) };
   // Icônes des sous-titres : images chargées dès que le niveau ou le texte change (l'aperçu se redessine ensuite).
   const cleIconesSoustitres = niveauIcones === 'aucune' ? '' : fichiersIcones(soustitres, niveauIcones).join('|');
   useEffect(() => {
@@ -2486,8 +2515,9 @@ export default function VideoWeekEnd({
     };
   }, [cleIconesSoustitres]);
   // La voix générée ne vaut que pour le texte avec lequel elle a été faite.
-  const voixValide = voix && voix.texte === soustitres.join(' ') && (!phraseSeparee || voix.phrase?.texte === phraseDuJour) ? voix : null;
-  const phraseDuree = phraseSeparee && voixValide?.phrase ? voixValide.phrase.buffer.duration : undefined;
+  const voixValide =
+    voix && voix.texte === soustitres.join(' ') && (Object.entries(textesAnnonces) as [Annonce['id'], string][]).every(([id, texte]) => voix.annonces[id]?.texte === texte) ? voix : null;
+  const annonces: Annonce[] = (Object.entries(textesAnnonces) as [Annonce['id'], string][]).map(([id, texte]) => ({ id, mots: texte.split(' '), duree: voixValide?.annonces[id]?.buffer.duration }));
   // Vidéo de prévisions : la voix (et les sous-titres) démarrent après la présentation (accroche puis intro), pas pendant.
   const voixDebut = genre === 'previsions' ? (avecHook ? DUREE_HOOK : 0) + DUREE_INTRO + VOIX_SILENCE : VOIX_SILENCE;
   const voixDuree = voixValide ? voixValide.buffer.duration + voixDebut : undefined;
@@ -2506,11 +2536,12 @@ export default function VideoWeekEnd({
         return { buffer, url, texte };
       };
       const principale = await synthese(soustitres.join(' '));
-      const phrase = phraseSeparee ? await synthese(phraseDuJour) : undefined;
+      const annoncesDites: NonNullable<typeof voix>['annonces'] = {};
+      for (const [id, texte] of Object.entries(textesAnnonces) as [Annonce['id'], string][]) annoncesDites[id] = await synthese(texte);
       setVoix((ancienne) => {
         if (ancienne) URL.revokeObjectURL(ancienne.url);
-        if (ancienne?.phrase) URL.revokeObjectURL(ancienne.phrase.url);
-        return { ...principale, phrase };
+        for (const a of Object.values(ancienne?.annonces ?? {})) URL.revokeObjectURL(a.url);
+        return { ...principale, annonces: annoncesDites };
       });
     } catch (e) {
       setVoixErreur((e as Error).message);
@@ -2538,7 +2569,7 @@ export default function VideoWeekEnd({
     }
   }
   /** Contexte des vidéos sans prévisions de villes (alerte, tendance) : aucune ville ni semaine. */
-  const base = { semaine: { jours: [], villes: {} } as Semaine, villes: [] as string[], textes: { intro: ['', ''], sous: '', bandeau: '', recap: '' } as Contexte['textes'], logo, departement: nomDepartement, codeDep: dep, abonne, cloche: clocheFin, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut, phrase: phraseMots, phraseDuree };
+  const base = { semaine: { jours: [], villes: {} } as Semaine, villes: [] as string[], textes: { intro: ['', ''], sous: '', bandeau: '', recap: '' } as Contexte['textes'], logo, departement: nomDepartement, codeDep: dep, abonne, cloche: clocheFin, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut, annonces };
   const contexte: Contexte | null =
     genre === 'alerte'
       ? { ...base, genre, alerte: { entete: saisies.entete ?? autoAlerte.entete, titre: saisies.titre ?? autoAlerte.titre, periode: saisies.periode ?? autoAlerte.periode, detail: saisies.detail ?? '', types: pictosAlerte, carte: carteAlerte } }
@@ -2551,9 +2582,10 @@ export default function VideoWeekEnd({
           ? { ...base, genre, tendance12 }
           : null
         : semaine && villes.length >= 1
-          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, cloche: clocheFin, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut, phrase: phraseMots, phraseDuree, apresMidiNuit }
+          ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, cloche: clocheFin, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut, annonces, apresMidiNuit }
           : null;
   const total = contexte ? dureeVideo(contexte) : 0;
+  const premiereAnnonce = contexte ? annoncesPlacees(contexte)[0] : undefined;
 
   // Aperçu : redessiné à chaque rendu (position de lecture, textes, données, format).
   useEffect(() => {
@@ -2580,20 +2612,21 @@ export default function VideoWeekEnd({
         minuteurVoix = window.setTimeout(() => void audio.play().catch(() => {}), (voixDebut - t) * 1000);
       }
     }
-    // Phrase d'abonnement : jouée quand la cloche apparaît.
-    let phraseLue: HTMLAudioElement | null = null;
-    let minuteurPhrase = 0;
-    const dp = contexte ? debutPhrase(contexte) : null;
-    if (voixValide?.phrase && dp !== null) {
-      const audio = new Audio(voixValide.phrase.url);
-      phraseLue = audio;
-      if (t >= dp) {
-        if (t < dp + voixValide.phrase.buffer.duration) {
-          audio.currentTime = t - dp;
+    // Annonces (tendance, abonnement) : jouées quand leur écran apparaît.
+    const annoncesLues: HTMLAudioElement[] = [];
+    const minuteursAnnonces: number[] = [];
+    for (const a of contexte ? annoncesPlacees(contexte) : []) {
+      const dite = voixValide?.annonces[a.id];
+      if (!dite) continue;
+      const audio = new Audio(dite.url);
+      annoncesLues.push(audio);
+      if (t >= a.debut) {
+        if (t < a.debut + dite.buffer.duration) {
+          audio.currentTime = t - a.debut;
           void audio.play().catch(() => {});
         }
       } else {
-        minuteurPhrase = window.setTimeout(() => void audio.play().catch(() => {}), (dp - t) * 1000);
+        minuteursAnnonces.push(window.setTimeout(() => void audio.play().catch(() => {}), (a.debut - t) * 1000));
       }
     }
     let musiqueLue: HTMLAudioElement | null = null;
@@ -2642,9 +2675,9 @@ export default function VideoWeekEnd({
     return () => {
       cancelAnimationFrame(id);
       clearTimeout(minuteurVoix);
-      clearTimeout(minuteurPhrase);
+      minuteursAnnonces.forEach(clearTimeout);
       voixLue?.pause();
-      phraseLue?.pause();
+      annoncesLues.forEach((a) => a.pause());
       musiqueLue?.pause();
       musiqueLueRef.current = null;
     };
@@ -2659,8 +2692,10 @@ export default function VideoWeekEnd({
 
   const exporter = useCallback(async () => {
     if (!contexte) return;
-    const dpExport = debutPhrase(contexte);
-    const phraseAudio = voixValide?.phrase && dpExport !== null ? { buffer: voixValide.phrase.buffer, debut: dpExport } : null;
+    const annoncesAudio = annoncesPlacees(contexte).flatMap((a) => {
+      const dite = voixValide?.annonces[a.id];
+      return dite ? [{ buffer: dite.buffer, debut: a.debut }] : [];
+    });
     setErreur(null);
     setLecture(false);
     await chargerGeoFond();
@@ -2707,7 +2742,7 @@ export default function VideoWeekEnd({
         }
         await sortie.start();
         if (sourceAudio) {
-          await sourceAudio.add(await melangerAudio(voixValide?.buffer ?? null, musique?.buffer ?? null, total, musiqueVolume, voixDebut, phraseAudio));
+          await sourceAudio.add(await melangerAudio(voixValide?.buffer ?? null, musique?.buffer ?? null, total, musiqueVolume, voixDebut, annoncesAudio));
           sourceAudio.close();
         }
         const nb = Math.round(total * FPS);
@@ -3277,6 +3312,7 @@ export default function VideoWeekEnd({
                 <span className="text-xs text-muted">
                   Voix de {voixValide.buffer.duration.toFixed(1).replace('.', ',')} s : les sous-titres sont calés dessus, elle est jouée avec l’aperçu (bouton Lecture) et ajoutée au MP4.
                   {voixValide.buffer.duration + voixDebut > total && ' Attention : elle dépasse la durée de la vidéo, elle sera coupée.'}
+                  {premiereAnnonce && voixValide.buffer.duration + voixDebut > premiereAnnonce.debut && voixValide.buffer.duration + voixDebut <= total && ' Attention : votre texte déborde sur l’annonce de la tendance ou de l’abonnement ; raccourcissez-le un peu.'}
                 </span>
               </>
             )}
@@ -3386,6 +3422,15 @@ export default function VideoWeekEnd({
               <span className="block text-xs text-muted">Ajoutée aux sous-titres et dite par la voix, sauf si votre texte parle déjà d’abonnement. Avec l’écran « Abonnez-vous ! », elle est dite quand la cloche apparaît.</span>
             </span>
           </span>
+          {genre === 'previsions' && tendance && (
+            <span className="mt-1 flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={avecAnnonceTendanceCoche} onChange={(e) => setAvecAnnonceTendance(e.target.checked)} />
+              <span>
+                Annoncer la tendance : <strong>« {annonceTendance} »</strong>
+                <span className="block text-xs text-muted">Dite et sous-titrée quand l’écran de la tendance des prochains jours apparaît (votre texte s’arrête juste avant).</span>
+              </span>
+            </span>
+          )}
           {soustitres.length > 0 && total > 0 && !voixValide && (
             <span className="block text-xs text-muted">
               {soustitres.length} mots sur {Math.round(total)} s, soit {(soustitres.length / total).toFixed(1).replace('.', ',')} mot/s (une voix naturelle : 2 à 3 mots/s).

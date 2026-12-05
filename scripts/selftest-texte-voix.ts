@@ -14,3 +14,18 @@ const cas: [string, string][] = [
 for (const [entree, attendu] of cas) assert.equal(texteVoix(entree), attendu, entree);
 for (const [entree] of cas) assert.doesNotMatch(texteVoix(entree), /celsius|°|º/i);
 console.log(`texte-voix : ${cas.length} cas OK`);
+
+import { surZone } from '../src/lib/carte-meteo/texte-voix';
+for (const [nom, attendu] of [
+  ['Pyrénées-Orientales', 'sur les Pyrénées-Orientales'],
+  ['Aude', 'sur l’Aude'],
+  ['Hérault', 'sur l’Hérault'],
+  ['Haute-Garonne', 'sur la Haute-Garonne'],
+  ['Haut-Rhin', 'sur le Haut-Rhin'],
+  ['Hautes-Pyrénées', 'sur les Hautes-Pyrénées'],
+  ['Gard', 'sur le Gard'],
+  ['Lozère', 'sur la Lozère'],
+  ['Paris', 'sur Paris'],
+  ['France', 'en France'],
+]) assert.equal(surZone(nom), attendu, nom);
+console.log('surZone : OK');
