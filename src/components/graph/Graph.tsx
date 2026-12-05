@@ -679,7 +679,7 @@ export default function Graph() {
     const mois = za.estimee?.moisALaNormale.map((m) => MOIS[m - 1]) ?? [];
     const moisTexte = mois.length > 1 ? `${mois.slice(0, -1).join(', ')} et ${mois[mois.length - 1]} comptés` : `${mois[0]} compté`;
     const estDansTop = barres.some((b) => b.estimee);
-    const pied = `Source : Météo-France, moyenne de ${(temp ? za.stations.tm : za.stations.rr).toLocaleString('fr-FR')} stations météo (montagne exclue : au-dessus de 800 m d’altitude) · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est || toutes) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
+    const pied = `Source : Météo-France, ${(temp ? za.stations.tm : za.stations.rr).toLocaleString('fr-FR')} stations de plaine et de moyenne altitude · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est || toutes) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
     const texte: CarteTexte = {
       type: 'Classement climatique des années (relevés mensuels de Météo-France)',
       titre,
