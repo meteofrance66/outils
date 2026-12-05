@@ -1106,7 +1106,8 @@ function chargerCloche(): HTMLImageElement | null {
     img.onload = () => {
       if (img.naturalWidth > 0) imageCloche = img;
     };
-    img.src = '/accroche-3d/cloche.png';
+    // « ?v= » : à changer avec l'image, pour que les navigateurs ne gardent pas l'ancienne en cache.
+    img.src = '/accroche-3d/cloche.png?v=2026-12-05';
   }
   return imageCloche ?? null;
 }
