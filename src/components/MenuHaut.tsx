@@ -86,7 +86,14 @@ const RUBRIQUES: Rubrique[] = [
     ].map(lien),
   },
   { titre: 'Tab Val', href: '/outils/tab-val/', pages: [] },
-  { titre: 'Graph', href: '/outils/graph/', pages: [] },
+  {
+    titre: 'Graph',
+    pages: [
+      { href: '/outils/graph/', libelle: '📈 Graph : températures et pluie' },
+      { href: '/outils/graph/?graphique=annees-chaudes', libelle: '🔥 Les 10 années les plus chaudes' },
+      { href: '/outils/graph/?graphique=annees-chaudes&forme=rayures', libelle: '🌈 Les années en rayures' },
+    ],
+  },
   {
     titre: 'Liens',
     pages: [

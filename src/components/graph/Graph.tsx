@@ -1,8 +1,10 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Cadre, { POLICE, type Chiffre } from '@/components/nuits-tropicales/Cadre';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import TraceFormeAnnees, { FORMES_ANNEES, type FormeAnnees } from '@/components/graph/FormesAnnees';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
 import { useTexteIA } from '@/components/carte-meteo/TexteIA';
@@ -333,6 +335,17 @@ export default function Graph() {
   const [zonesChargees, setZonesChargees] = useState<Record<string, ZoneGraph>>({});
   const [type, setType] = useState<Type>('tm');
   const [periode, setPeriode] = useState<Periode>('90');
+  const [forme, setForme] = useState<FormeAnnees>('barres');
+  // Lien direct : /outils/graph/?graphique=annees-chaudes&forme=rayures
+  const parametres = useSearchParams();
+  useEffect(() => {
+    const p = parametres;
+    const g = TYPES.find((t) => t.id === p.get('graphique'));
+    const f = FORMES_ANNEES.find((x) => x.id === p.get('forme'));
+    if (g) setType(g.id);
+    if (f) setForme(f.id);
+    else if (g) setForme('barres');
+  }, [parametres]);
   const [message, setMessage] = useState<string | null>(null);
   const noeud = useRef<HTMLDivElement>(null);
   const emplacementTexte = useRef<HTMLDivElement>(null);
@@ -656,13 +669,17 @@ export default function Graph() {
       const rang = tries.findIndex((x) => x.a === derniere.a) + 1;
       chiffres.push({ libelle: derniere.a === est ? `${derniere.a} (estimée)` : String(derniere.a), valeur: texteValeur(derniere.v), detail: `${rangTexte(rang)} sur ${valeurs.length}`, couleur: derniere.a === est ? MAGENTA : '#334155' });
     }
-    const titre = zone === 'FR' ? `Les 10 années les plus ${mot} en France` : `Les 10 années les plus ${mot} · ${nomZone}`;
-    const sousTitre = `${temp ? 'Température moyenne annuelle' : 'Cumul annuel de pluie'} · ${valeurs.length} années classées depuis ${debut}`;
+    // Formes « toutes les années » : le titre ne parle plus des 10 premières.
+    const toutes = FORMES_ANNEES.some((x) => x.id === forme && x.toutes);
+    const sujet = toutes ? `${temp ? 'La température' : 'La pluie'} année par année` : `Les 10 années les plus ${mot}`;
+    const titre = zone === 'FR' ? `${sujet} en France` : `${sujet} · ${nomZone}`;
+    const sousTitre = `${temp ? 'Température moyenne annuelle' : 'Cumul annuel de pluie'} · ${toutes ? `${valeurs.length} années depuis ${debut}` : `${valeurs.length} années classées depuis ${debut}`}${forme === 'rayures' ? ` · ${temp ? 'rouge : plus chaud, bleu : plus froid' : 'bleu-vert : plus arrosé, brun : plus sec'} que la normale` : ''}`;
+    const annees = valeurs.map((x) => ({ a: x.a, v: x.v, rang: tries.findIndex((y) => y.a === x.a) + 1, estimee: x.a === est }));
     const surtitre = zone === 'FR' ? (temp ? 'CLIMAT · FRANCE (CALÉ SUR L’ITN)' : 'CLIMAT · FRANCE (ESTIMATION)') : `CLIMAT · ${nomZone.toUpperCase()}`;
     const mois = za.estimee?.moisALaNormale.map((m) => MOIS[m - 1]) ?? [];
     const moisTexte = mois.length > 1 ? `${mois.slice(0, -1).join(', ')} et ${mois[mois.length - 1]} comptés` : `${mois[0]} compté`;
     const estDansTop = barres.some((b) => b.estimee);
-    const pied = `Source : Météo-France (relevés mensuels), ${temp ? za.stations.tm : za.stations.rr} stations de 800 m d’altitude au plus · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
+    const pied = `Source : Météo-France (relevés mensuels), ${temp ? za.stations.tm : za.stations.rr} stations de 800 m d’altitude au plus · écarts à la normale 1991-2020${est && (estDansTop || derniere?.a === est || toutes) ? ` · *${est} estimée : ${moisTexte} à la normale` : ''}`;
     const texte: CarteTexte = {
       type: 'Classement climatique des années (relevés mensuels de Météo-France)',
       titre,
@@ -671,8 +688,8 @@ export default function Graph() {
       source: 'Météo-France, normales 1991-2020',
       rubriques: [rubrique(temp ? 'Température moyenne annuelle' : 'Cumul annuel de pluie', unite, valeurs.map((x) => ({ lieu: `${x.a}${x.a === est ? ' (estimée)' : ''}`, valeur: x.v })), plusHaut ? 'plus hautes' : 'plus basses', { n: 10, preposition: 'en' })].filter((r): r is RubriqueTexte => r != null),
     };
-    return { barres, type, unite, decimales, titre, sousTitre, surtitre, chiffres, pied, texte };
-  }, [type, za, zone, nomZone]);
+    return { barres, annees, normale, temp, accent: fonce, type, unite, decimales, titre, sousTitre, surtitre, chiffres, pied, texte };
+  }, [type, forme, za, zone, nomZone]);
 
   const ia = useTexteIA(() => {
     const t = estAnnees(type) ? analyseAnnees?.texte : analyse?.texte;
@@ -683,7 +700,7 @@ export default function Graph() {
     if (!noeud.current) return;
     setMessage('Export en cours…');
     try {
-      await exporterEnJpg(noeud.current, `graph-${zone.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${type}`, noeud.current.offsetWidth, noeud.current.offsetHeight);
+      await exporterEnJpg(noeud.current, `graph-${zone.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${type}${estAnnees(type) && forme !== 'barres' ? `-${forme}` : ''}`, noeud.current.offsetWidth, noeud.current.offsetHeight);
       setMessage(null);
     } catch {
       setMessage('L’export a échoué : réessayez dans un instant.');
@@ -743,6 +760,16 @@ export default function Graph() {
             </select>
           </label>
         )}
+        {estAnnees(type) && (
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Forme</span>
+            <select value={forme} onChange={(e) => setForme(e.target.value as FormeAnnees)} className={select} aria-label="Forme du graphique">
+              {FORMES_ANNEES.map((x) => (
+                <option key={x.id} value={x.id}>{x.libelle}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="button" onClick={exporter} className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold">⬇ Exporter en JPG</button>
       </div>
       <p className="mt-2 text-xs text-muted">{TYPES.find((t) => t.id === type)?.aide}</p>
@@ -764,7 +791,11 @@ export default function Graph() {
                     <rect width={d.largeur} height={d.hauteur} fill="#ffffff" />
                     {/* Sous le titre et les chiffres clés (leur cadre déborde de la zone des courbes des autres graphiques). */}
                     <g transform={`translate(24 ${d.compact ? 214 : 150})`}>
-                      <TraceAnnees barres={analyseAnnees.barres} type={analyseAnnees.type as TypeAnnees} unite={analyseAnnees.unite} decimales={analyseAnnees.decimales} l={d.largeur - 48} h={d.hauteur - (d.compact ? 214 : 150) - 34} />
+                      {forme === 'barres' ? (
+                        <TraceAnnees barres={analyseAnnees.barres} type={analyseAnnees.type as TypeAnnees} unite={analyseAnnees.unite} decimales={analyseAnnees.decimales} l={d.largeur - 48} h={d.hauteur - (d.compact ? 214 : 150) - 34} />
+                      ) : (
+                        <TraceFormeAnnees forme={forme} annees={analyseAnnees.annees} normale={analyseAnnees.normale} temperature={analyseAnnees.temp} accent={analyseAnnees.accent} l={d.largeur - 48} h={d.hauteur - (d.compact ? 214 : 150) - 34} />
+                      )}
                     </g>
                   </svg>
                   {ia.calque}

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import Graph from '@/components/graph/Graph';
 
 export const metadata: Metadata = {
@@ -15,7 +16,10 @@ export default function PageGraph() {
       <p className="mt-2 max-w-3xl text-muted">
         L’indicateur thermique national (estimé) et les graphiques de température et de pluie de la France, de chaque région et de chaque département, comparés à la normale 1991-2020. Chaque graphique s’exporte en JPG.
       </p>
-      <Graph />
+      {/* Graph lit le graphique et la forme demandés dans l’adresse. */}
+      <Suspense>
+        <Graph />
+      </Suspense>
     </>
   );
 }
