@@ -62,7 +62,7 @@ function niveauxReguliers(min: number, max: number): number[] {
   return o;
 }
 
-const bandeTemperature = (a: number | null, b: number | null) => (a == null ? `moins de ${b} °C` : b == null ? `plus de ${a} °C` : `${a} à ${b} °C`);
+const bandeTemperature = (a: number | null, b: number | null) => (a == null ? `moins de ${b}°C` : b == null ? `plus de ${a}°C` : `${a} à ${b}°C`);
 
 const THEME_PLUIE: DefTheme = {
   id: 'pluie',
