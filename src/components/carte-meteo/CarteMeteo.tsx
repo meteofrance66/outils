@@ -2225,7 +2225,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
                 {MODELES.filter((m) => modeleDisponible(m.id, depVue) || m.departements).map((m) => {
                   const disponible = modeleDisponible(m.id, depVue);
                   return (
-                    <label key={m.id} className={`text-sm ${disponible ? '' : 'opacity-50'}`} title={disponible ? `${m.libelle} — ${m.fournisseur}` : `${m.libelle} : publié pour ${m.departements?.includes('66') ? 'les Pyrénées-Orientales' : 'certains départements'} seulement`}>
+                    <label key={m.id} className={`text-sm ${disponible ? '' : 'opacity-50'}`} title={disponible ? `${m.libelle} — ${m.fournisseur}` : `${m.libelle} : publié pour ${m.departements?.length === 1 && m.departements[0] === '66' ? 'les Pyrénées-Orientales seulement' : 'certains départements (vue département)'}`}>
                       <input type="radio" name={nom('modele')} checked={modele === m.id} disabled={!disponible} onChange={() => changerModele(m.id)} className="mr-1.5" />
                       {m.libelle} ({m.fournisseur})
                     </label>
