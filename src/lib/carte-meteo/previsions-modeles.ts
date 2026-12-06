@@ -27,7 +27,7 @@ export type ModeleSource = Exclude<ModeleMeteo, 'moyenne'>;
 export const MODELES_MOYENNE_FRANCE: ModeleSource[] = ['arome', 'harmonie', 'arpege', 'cep', 'gfs'];
 export const MODELES_MOYENNE: ModeleSource[] = ['arome', 'harmonie2km', 'harmonie', 'arpege', 'cep', 'gfs', 'aromeifs', 'arpege025', 'icon', 'ukmo', 'iconeu', 'wrf', 'aifs'];
 
-/** Départements entièrement couverts par le domaine d'ICON-CH1 et ICON-CH2 (index.json du dépôt ICON-CH-MeteoSwiss). */
+/** Départements entièrement couverts par le domaine d'ICON-CH1 (index.json du dépôt ICON-CH-MeteoSwiss) ; ICON-CH2 n'a pas la Haute-Garonne (31). */
 const ICON_CH_DEPARTEMENTS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '15', '18', '19', '21', '23', '25', '26', '27', '28', '30', '31', '34', '36', '37', '38', '39', '41', '42', '43', '45', '46', '48', '51', '52', '54', '55', '57', '58', '60', '63', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '81', '82', '83', '84', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95'];
 
 export const MODELES: { id: ModeleMeteo; libelle: string; fournisseur: string; departements?: string[]; vueDepartement?: boolean }[] = [
@@ -49,7 +49,7 @@ export const MODELES: { id: ModeleMeteo; libelle: string; fournisseur: string; d
   { id: 'iconeu', libelle: 'ICON-EU', fournisseur: 'DWD' },
   // ICON-CH1 et ICON-CH2 de MeteoSwiss (membre de contrôle), publiés pour les départements entièrement dans leur domaine (dépôt ICON-CH-MeteoSwiss).
   { id: 'iconch1', libelle: 'ICON-CH1 1 km', fournisseur: 'MeteoSwiss', departements: ICON_CH_DEPARTEMENTS },
-  { id: 'iconch2', libelle: 'ICON-CH2 2 km', fournisseur: 'MeteoSwiss', departements: ICON_CH_DEPARTEMENTS },
+  { id: 'iconch2', libelle: 'ICON-CH2 2 km', fournisseur: 'MeteoSwiss', departements: ICON_CH_DEPARTEMENTS.filter((d) => d !== '31') },
   // WRF 12 km de MeteoGalicia, publié pour les Pyrénées-Orientales seulement (dépôt WRF-MeteoGalicia-12-km).
   { id: 'wrf', libelle: 'WRF MeteoGalicia', fournisseur: 'MeteoGalicia', departements: ['66'] },
 ];
