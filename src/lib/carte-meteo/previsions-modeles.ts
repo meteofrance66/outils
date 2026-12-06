@@ -17,7 +17,7 @@ import { temperaturePlausible, ventPlausible } from './limites';
  *   - iconeu : ICON-EU 7 km du DWD, pas horaire, 5 jours (sans direction du vent ni neige) ;
  *   - wrf : WRF-ARW 12 km de MeteoGalicia, pas horaire, ~4 jours, Pyrénées-Orientales seulement.
  */
-export type ModeleMeteo = 'moyenne' | 'arome' | 'aromeifs' | 'harmonie2km' | 'harmonie' | 'arpege' | 'arpege025' | 'icon' | 'ukmo' | 'iconeu' | 'wrf' | 'cep' | 'aifs' | 'gfs';
+export type ModeleMeteo = 'moyenne' | 'arome' | 'aromeifs' | 'harmonie2km' | 'harmonie' | 'arpege' | 'arpege025' | 'icon' | 'ukmo' | 'iconeu' | 'iconch1' | 'iconch2' | 'wrf' | 'cep' | 'aifs' | 'gfs';
 /** Modèles qui ont leurs propres fichiers de prévision (tous sauf la moyenne). */
 export type ModeleSource = Exclude<ModeleMeteo, 'moyenne'>;
 /** Modèles moyennés par « Moyenne des modèles » (Harmonie 2 km et WRF seulement là où ils sont publiés). */
@@ -26,6 +26,9 @@ export type ModeleSource = Exclude<ModeleMeteo, 'moyenne'>;
 // plus de 700 Mo en mémoire) ; les départements et les régions, bien plus légers, utilisent toute la liste.
 export const MODELES_MOYENNE_FRANCE: ModeleSource[] = ['arome', 'harmonie', 'arpege', 'cep', 'gfs'];
 export const MODELES_MOYENNE: ModeleSource[] = ['arome', 'harmonie2km', 'harmonie', 'arpege', 'cep', 'gfs', 'aromeifs', 'arpege025', 'icon', 'ukmo', 'iconeu', 'wrf', 'aifs'];
+
+/** Départements entièrement couverts par le domaine d'ICON-CH1 et ICON-CH2 (index.json du dépôt ICON-CH-MeteoSwiss). */
+const ICON_CH_DEPARTEMENTS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '15', '18', '19', '21', '23', '25', '26', '27', '28', '30', '31', '34', '36', '37', '38', '39', '41', '42', '43', '45', '46', '48', '51', '52', '54', '55', '57', '58', '60', '63', '66', '67', '68', '69', '70', '71', '72', '73', '74', '75', '76', '77', '78', '81', '82', '83', '84', '86', '87', '88', '89', '90', '91', '92', '93', '94', '95'];
 
 export const MODELES: { id: ModeleMeteo; libelle: string; fournisseur: string; departements?: string[]; vueDepartement?: boolean }[] = [
   // Moyenne des modèles qui couvrent le jour, pour la France, une région ou un département (valeurs moyennées point par point).
@@ -44,6 +47,9 @@ export const MODELES: { id: ModeleMeteo; libelle: string; fournisseur: string; d
   { id: 'ukmo', libelle: 'UKMO', fournisseur: 'Met Office' },
   { id: 'aifs', libelle: 'AIFS (IA)', fournisseur: 'ECMWF' },
   { id: 'iconeu', libelle: 'ICON-EU', fournisseur: 'DWD' },
+  // ICON-CH1 et ICON-CH2 de MeteoSwiss (membre de contrôle), publiés pour les départements entièrement dans leur domaine (dépôt ICON-CH-MeteoSwiss).
+  { id: 'iconch1', libelle: 'ICON-CH1 1 km', fournisseur: 'MeteoSwiss', departements: ICON_CH_DEPARTEMENTS },
+  { id: 'iconch2', libelle: 'ICON-CH2 2 km', fournisseur: 'MeteoSwiss', departements: ICON_CH_DEPARTEMENTS },
   // WRF 12 km de MeteoGalicia, publié pour les Pyrénées-Orientales seulement (dépôt WRF-MeteoGalicia-12-km).
   { id: 'wrf', libelle: 'WRF MeteoGalicia', fournisseur: 'MeteoGalicia', departements: ['66'] },
 ];
@@ -66,7 +72,7 @@ export const modeleParDefautJ0 = (dep: string | null): ModeleMeteo => (modeleDis
  * qu'en partie (le passage de 01 h UTC s'arrête le samedi à 14 h) ; AROME (48 h) s'arrête à J+1 ; le CEP et GFS vont jusqu'à 15 jours
  * (J+15 n'a des données que selon l'heure du passage).
  */
-export const ECHEANCE_MAX: Record<ModeleMeteo, number> = { moyenne: 1, arome: 1, aromeifs: 1, harmonie2km: 2, harmonie: 2, arpege: 3, arpege025: 3, icon: 6, ukmo: 6, iconeu: 4, wrf: 3, cep: 15, aifs: 14, gfs: 15 };
+export const ECHEANCE_MAX: Record<ModeleMeteo, number> = { moyenne: 1, arome: 1, aromeifs: 1, harmonie2km: 2, harmonie: 2, arpege: 3, arpege025: 3, icon: 6, ukmo: 6, iconeu: 4, iconch1: 1, iconch2: 4, wrf: 3, cep: 15, aifs: 14, gfs: 15 };
 
 /**
  * Dernier jour (J+n) d'une période « sur une période » : les modèles à courte échéance (AROME 48 h, AROME-IFS 51 h, Harmonie 60 h)

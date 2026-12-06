@@ -31,6 +31,8 @@ const BASES: Record<ModeleSource, string> = {
   ukmo: 'https://data.alertes-meteo.com/modeles/UKMO-GLOBAL-10-km',
   aifs: 'https://raw.githubusercontent.com/meteofrance66/aifs/data',
   iconeu: 'https://raw.githubusercontent.com/meteofrance66/ICON-EU-7-km/data',
+  iconch1: 'https://raw.githubusercontent.com/meteofrance66/ICON-CH-MeteoSwiss/data-ch1',
+  iconch2: 'https://raw.githubusercontent.com/meteofrance66/ICON-CH-MeteoSwiss/data-ch2',
   wrf: 'https://gitlab.com/alertes-meteo-group/WRF-MeteoGalicia-12-km/-/raw/data',
 };
 /** Secours Pyrénées-Orientales : si le dépôt GitHub du modèle ne répond pas, copie du fichier du 66 sur le serveur de données (VPS2). */
@@ -51,6 +53,8 @@ const LIBELLES: Record<ModeleSource, string> = {
   ukmo: 'UKMO global 10 km (Met Office)',
   aifs: 'AIFS (ECMWF, IA)',
   iconeu: 'ICON-EU 7 km (DWD)',
+  iconch1: 'ICON-CH1 1 km (MeteoSwiss)',
+  iconch2: 'ICON-CH2 2 km (MeteoSwiss)',
   wrf: 'WRF-ARW 12 km (MeteoGalicia)',
 };
 

@@ -17,6 +17,8 @@ export const DEPOT_MODELE: Record<ModeleSource, string> = {
   ukmo: 'ukmo-global-10-km',
   aifs: 'aifs',
   iconeu: 'icon-eu-7-km',
+  iconch1: 'icon-ch-meteoswiss',
+  iconch2: 'icon-ch-meteoswiss',
   wrf: 'wrf-meteogalicia-12-km',
 };
 
