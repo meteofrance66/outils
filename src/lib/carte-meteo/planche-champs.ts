@@ -705,7 +705,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
       if (m.v == null) return null;
       const d = precedent[i]?.v != null ? m.v - precedent[i].v! : null;
       const sens: 'haut' | 'bas' | 'stable' | null = d == null ? null : d >= SEUIL_TENDANCE ? 'haut' : d <= -SEUIL_TENDANCE ? 'bas' : 'stable';
-      return { texte: `${m.lib} ${Math.round(m.v)} °C`, sens, d };
+      return { texte: `${m.lib} ${Math.round(m.v)}°`, sens, d };
     })
     .filter((x): x is { texte: string; sens: 'haut' | 'bas' | 'stable' | null; d: number | null } => x != null);
   const hLigne = 32 * taille;
@@ -714,7 +714,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
   const wFleche = 32 * taille;
 
   const mesureEncart = (ctx: CanvasRenderingContext2D) => {
-    const lt = mesure(ctx, "Température l'après-midi", police1, false);
+    const lt = mesure(ctx, 'T° max', police1, false);
     const ll = Math.max(0, ...lignes.map((l) => mesure(ctx, l.texte, police2)));
     return Math.max(lt, ll + wFleche) + 24 * taille;
   };
@@ -749,7 +749,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
       const fortes = pts.filter((p) => p.rafale != null && p.rafale >= SEUIL_RAFALE_RESUME).sort((a, b) => b.rafale! - a.rafale!);
       for (const p of fortes) {
         const e2 = versEcran(versMonde(p.lat, p.lon), vue);
-        const v = Math.round(p.rafale!);
+        const v = Math.round((p.rafale! + 5) / 5) * 5;
         const w = mesure(ctx, `${v} km/h`, Math.round(19 * taille)) + 18 * taille;
         const b = { x: e2.x - w / 2, y: e2.y - 16 * taille, w, h: 32 * taille };
         if (!dansLaCarte(b) || o.some((x) => seChevauchent(b, x, 6)) || this.rafales.some((x) => seChevauchent(b, x.b, 6))) continue;
@@ -805,7 +805,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
         ctx.textAlign = 'left';
         ctx.fillStyle = '#c9d1e2';
         ctx.font = `${police1}px Arial, sans-serif`;
-        ctx.fillText("Température l'après-midi", e.x + 12 * taille, e.y + hEntete * 0.62);
+        ctx.fillText('T° max', e.x + 12 * taille, e.y + hEntete * 0.62);
         lignes.forEach((l, i) => {
           const yc = e.y + hEntete + hLigne * (i + 0.5);
           if (l.sens) fleche(ctx, e.x + 12 * taille + wFleche / 2 - 4 * taille, yc, 26 * taille, l.sens, l.sens === 'haut' ? '#e8412c' : l.sens === 'bas' ? '#2f7fe6' : '#9aa3b2');
