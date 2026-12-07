@@ -698,6 +698,10 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   /** Titre de la carte : « … JUSQU'À LA FIN DU RUN » devient « … JUSQU'AU LUNDI 16 NOVEMBRE À 16 H ». */
   const themeAffiche = (theme: ThemePrevision): ThemePrevision => {
     const fin = infoRun(theme).sousTitreRun;
+    // Neige limitée aux communes à 300 m et moins : c'est la carte de la neige en plaine, le titre le dit (jour, période et 24 h).
+    if (theme.id.startsWith('risque-neige') && sensRelief === 'moins' && reliefAlt === 300) {
+      return { ...theme, titre: theme.titre.replace('RISQUE DE NEIGE', 'RISQUE DE NEIGE EN PLAINE < 300 M') };
+    }
     return theme.run && fin ? { ...theme, titre: theme.titre.replace('À LA FIN DU RUN', `AU ${fin.fin}`) } : theme;
   };
 
