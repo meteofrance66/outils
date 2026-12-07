@@ -2105,8 +2105,8 @@ export default function VideoWeekEnd({
   const [soustitresFiges, setSoustitresFiges] = useState(false);
   // Phrase d'abonnement du jour à la fin des sous-titres (cochée d'office).
   const [avecPhraseAbonnement, setAvecPhraseAbonnement] = useState(true);
-  // Annonce « Et maintenant, voici la tendance… » dite quand l'écran de la tendance apparaît (cochée d'office).
-  const [avecAnnonceTendanceCoche, setAvecAnnonceTendance] = useState(true);
+  // Annonce « Et maintenant, voici la tendance… » dite quand l'écran de la tendance apparaît (décochée d'office).
+  const [avecAnnonceTendanceCoche, setAvecAnnonceTendance] = useState(false);
   // Calculée dans le navigateur (date locale) : le rendu serveur, en UTC, pourrait tomber sur la veille autour de minuit.
   const [phraseDuJour, setPhraseDuJour] = useState(PHRASES_ABONNEMENT[0]);
   useEffect(() => setPhraseDuJour(phraseAbonnementDuJour()), []);
@@ -2130,7 +2130,8 @@ export default function VideoWeekEnd({
   const [typesAlerte, setTypesAlerte] = useState<string[]>(['vent']);
   const [ecartAlerte, setEcartAlerte] = useState(0);
   const [saisies, setSaisies] = useState<{ entete?: string; titre?: string; periode?: string; detail?: string }>({});
-  const [modele, setModele] = useState<ModeleMeteo>('moyenne');
+  // WRF par défaut (publié pour les Pyrénées-Orientales seulement) : voir « modele » plus bas.
+  const [modeleChoisi, setModele] = useState<ModeleMeteo>('wrf');
   const [dep, setDep] = useState(zoneInitiale === FRANCE || (zoneInitiale && CODES_DEPARTEMENTS.includes(zoneInitiale)) ? zoneInitiale : '66');
   const [listeVilles, setListeVilles] = useState<{ dep: string; villes: VilleListe[]; reliefs: VilleListe[]; altRelief: number } | null>(null);
   const [choix, setChoix] = useState<string[]>([]);
@@ -2180,13 +2181,15 @@ export default function VideoWeekEnd({
     const codes = [...new Set(villes.map((v) => listeVilles.villes.find((w) => w.nom === v)?.dep).filter((c): c is string => !!c))].sort();
     return codes.length > 0 ? `&deps=${codes.join(',')}` : null;
   }, [france, dep, listeVilles, villes]);
-  const cle = `${modele}|${jours.join(',')}|${dep}|${zoneRequete}`;
   // Jours entre aujourd'hui et le dernier jour de la vidéo : seuls les modèles qui vont jusque-là sont proposés (la moyenne va aussi loin que le CEP).
   const echeanceDimanche = Math.round((Date.parse(`${jours[jours.length - 1]}T12:00:00Z`) - Date.parse(`${aujourdhui}T12:00:00Z`)) / 86_400_000);
   const modelesProposes = useMemo(
     () => MODELES.filter((m) => (m.id === 'moyenne' ? ECHEANCE_MAX.cep : ECHEANCE_MAX[m.id]) >= echeanceDimanche && (!m.departements || m.departements.includes(dep))),
     [echeanceDimanche, dep]
   );
+  // Modèle utilisé : celui choisi s'il couvre la zone et les jours de la vidéo, sinon la moyenne (le choix revient dès qu'il les couvre).
+  const modele: ModeleMeteo = modelesProposes.some((m) => m.id === modeleChoisi) ? modeleChoisi : 'moyenne';
+  const cle = `${modele}|${jours.join(',')}|${dep}|${zoneRequete}`;
 
   // Villes du département : liste indépendante du week-end (le modèle choisi peut ne pas couvrir la date), puis choix automatique.
   useEffect(() => {
@@ -2223,11 +2226,6 @@ export default function VideoWeekEnd({
     return () => controleur.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dep, aujourdhui, modeleRelief]);
-
-  // Le modèle choisi doit couvrir le week-end : sinon, retour à la moyenne.
-  useEffect(() => {
-    if (!modelesProposes.some((m) => m.id === modele)) setModele('moyenne');
-  }, [modelesProposes, modele]);
 
   useEffect(() => {
     if (genre !== 'previsions' || zoneRequete === null || donnees?.cle === cle) return;
