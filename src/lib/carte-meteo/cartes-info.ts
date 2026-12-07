@@ -864,6 +864,8 @@ export function texteInfo(theme: ThemeInfo, v: number): string {
 /** Réponse : stations (une fois) et, par carte, les valeurs [indice de station, valeur] et la période couverte. */
 export interface ReponseBilans {
   majA: string | null;
+  /** Heure du relevé le plus récent (surveillance : une collecte peut réussir sans rien apporter de neuf). */
+  releveA?: string;
   /** Cartes du mois : mois affiché et mois disponibles dans l'archive (AAAA-MM, du plus ancien au plus récent). */
   mois?: { affiche: string; courant: string; disponibles: string[] };
   /** [id, nom, département, lat, lon, altitude] */

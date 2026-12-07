@@ -5,12 +5,10 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { GROUPE_OBS, GROUPE_PLUIE_DIRECT, RUBRIQUES_OBS, THEMES_BILAN } from '@/lib/carte-meteo/cartes-info';
 import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
 import CarteInfo, { type PoliceValeurs, type PointInfo } from './CarteInfo';
-import { useBilans } from './useBilans';
+import { SEUIL_RETARD_MIN, useBilans } from './useBilans';
 import ChoixZone, { useZone } from './ChoixZone';
 import ImportMeteoCiel, { useComplements } from './ImportMeteoCiel';
 
-/** Au-delà, les observations sont jugées périmées : alerte rouge. */
-const SEUIL_RETARD_MIN = 60;
 const THEMES_OBS = THEMES_BILAN.filter((t) => t.groupe === GROUPE_OBS);
 /** Pluie en direct : relevés, cumuls moyens du mois et de l'année, records de 24 h du mois et absolus, battus ? */
 const THEMES_PLUIE = THEMES_BILAN.filter((t) => t.groupe === GROUPE_PLUIE_DIRECT);
@@ -25,6 +23,29 @@ const COULEURS: Record<(typeof RUBRIQUES_OBS)[number], string> = {
   Vent: 'bg-[#0ea5a4] text-white',
   Autres: 'bg-[#6ee0d0] text-[#0b3b36]',
 };
+const ICONES_RUBRIQUES: Record<(typeof RUBRIQUES_OBS)[number], string> = {
+  Température: '🌡️',
+  'T°C minis / maxis': '❄️🔥',
+  Pluviométrie: '🌧️',
+  Vent: '💨',
+  Autres: '🧭',
+};
+/** Icône d'un bouton de mesure, d'après la grandeur du classement (l'ordre compte : « raf » avant « rr », « dt » avant « t »). */
+const ICONES_MESURES: [RegExp, string][] = [
+  [/^raf/, '💨'],
+  [/^rr/, '💧'],
+  [/^tn/, '❄️'],
+  [/^tx/, '🔥'],
+  [/^dt/, '↕️'],
+  [/^humidex/, '🥵'],
+  [/^windchill/, '🥶'],
+  [/^dp/, '📉'],
+  [/^pmer/, '⏲️'],
+  [/^u$/, '💦'],
+  [/^insol/, '☀️'],
+  [/^t$/, '🌡️'],
+];
+const icone = (classement: string) => ICONES_MESURES.find(([motif]) => motif.test(classement))?.[1] ?? '';
 
 /**
  * Observations en direct (France) : une carte de toutes les stations Météo-France, avec ses boutons rangés par rubrique —
@@ -46,6 +67,8 @@ export default function ObservationsDirect() {
   const [echelleTop, setEchelleTop] = useState(0);
   // Cartes de pluie : valeurs affichées à partir de ce cumul (mm) ; 0 = toutes.
   const [seuilMm, setSeuilMm] = useState(10);
+  // Cartes des minimales : seulement les stations à 0° ou moins.
+  const [geleesSeules, setGeleesSeules] = useState(false);
   // Nom de la ville sous chaque valeur, et flèche vers la station (décoché par défaut).
   const [reperes, setReperes] = useState(false);
   const [policeV, setPoliceV] = useState<PoliceValeurs>('condensee');
@@ -79,6 +102,9 @@ export default function ObservationsDirect() {
 
   const theme = THEMES_OBS.find((t) => t.id === themeId) ?? THEMES_OBS[0];
   const pluie = THEMES_PLUIE.find((t) => t.id === pluieId) ?? THEMES_PLUIE[0];
+  const carteMinimales = !!theme?.classement.startsWith('tn');
+  const filtreGelees = carteMinimales && geleesSeules;
+  const pointsTheme = (points[theme?.id ?? ''] ?? []).filter((p) => !filtreGelees || p.valeur <= 0);
   const sousTitre = (id: string) => (bilans?.cartes[id]?.fenetre ?? '').replace(/\s*\(heure de Paris\)/, '').toUpperCase();
 
   return (
@@ -211,7 +237,7 @@ export default function ObservationsDirect() {
         <div id="carte-observations" className="mx-auto mt-6 max-w-5xl">
           {/* Menu à deux niveaux : la rubrique (onglets), puis les mesures de cette rubrique. */}
           <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
               {RUBRIQUES_OBS.map((rubrique) => {
                 const active = theme.obs?.rubrique === rubrique;
                 return (
@@ -225,6 +251,7 @@ export default function ObservationsDirect() {
                       active ? `${COULEURS[rubrique]} shadow` : 'bg-bg text-muted hover:text-text'
                     }`}
                   >
+                    <span aria-hidden="true" className="mb-0.5 block text-2xl leading-none">{ICONES_RUBRIQUES[rubrique]}</span>
                     {rubrique}
                     <span className="ml-1.5 text-xs font-semibold opacity-70">{THEMES_OBS.filter((t) => t.obs?.rubrique === rubrique).length}</span>
                   </button>
@@ -242,10 +269,18 @@ export default function ObservationsDirect() {
                     theme.id === t.id ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'
                   }`}
                 >
+                  <span aria-hidden="true" className="mr-1">{icone(t.classement)}</span>
                   {t.court}
                 </button>
               ))}
             </div>
+            {carteMinimales && (
+              <label className="mx-auto mt-3 flex w-fit cursor-pointer items-center gap-2 rounded-full border-2 border-[#3b82f6] px-4 py-2 text-sm font-bold">
+                <input type="checkbox" checked={geleesSeules} onChange={(e) => setGeleesSeules(e.target.checked)} />
+                🧊 Gelées seulement (0° ou moins)
+              </label>
+            )}
+            {filtreGelees && pointsTheme.length === 0 && <p role="status" className="mt-2 text-center text-sm text-muted">Aucune station à 0° ou moins sur cette période.</p>}
           </div>
           <CarteInfo
             key={theme.id}
@@ -256,8 +291,8 @@ export default function ObservationsDirect() {
             tailleNoms={tailleNoms}
             zone={zone.zone}
             carre
-            points={points[theme.id] ?? []}
-            sousTitre={sousTitre(theme.id)}
+            points={pointsTheme}
+            sousTitre={filtreGelees ? `${sousTitre(theme.id)} · GELÉES (0° OU MOINS)` : sousTitre(theme.id)}
             logoId={logoId}
             prefixeFichier={`observations-en-direct-${zone.nomFichier}`}
             contexte="Observations des stations Météo-France"
@@ -291,6 +326,7 @@ export default function ObservationsDirect() {
                       : 'bg-[#6ee0d0] text-[#0b3b36] hover:opacity-90'
                 }`}
               >
+                <span aria-hidden="true" className="mr-1">{t.pluie?.vue === 'releve' ? '🌧️' : t.pluie?.vue.startsWith('normale') ? '📊' : t.pluie?.vue.startsWith('record') ? '🏆' : '🚨'}</span>
                 {t.court}
               </button>
             ))}

@@ -26,8 +26,32 @@ const PAUSE_MS = Number(process.env.METEOFRANCE_PAUSE_MS || 1300);
 
 type Disk = ObsSnapshot & { stationsAt?: string };
 
-let mem: Disk | null = null;
-let running: Promise<void> | null = null;
+/**
+ * État partagé via globalThis : Next compile instrumentation.ts (collecte en tâche de fond) et les routes de l'API dans des paquets
+ * séparés, donc ce module existe en plusieurs exemplaires. Sans partage, la tâche de fond mettait à jour sa propre copie et les
+ * pages gardaient la leur : relevés vieux de plusieurs heures à la première visite.
+ */
+const etat = ((globalThis as { __observationsMeteo?: unknown }).__observationsMeteo ??= {
+  mem: null,
+  running: null,
+  synopAt: 0,
+  six: {},
+  sixLast: 0,
+  sixTimer: null,
+  sixRunning: false,
+  climato: null,
+  climatoRunning: null,
+}) as {
+  mem: Disk | null;
+  running: Promise<void> | null;
+  synopAt: number;
+  six: Record<string, SixObs[]>;
+  sixLast: number;
+  sixTimer: ReturnType<typeof setInterval> | null;
+  sixRunning: boolean;
+  climato: { at: string; v?: number; data: Record<string, StationRecords> } | null;
+  climatoRunning: Promise<void> | null;
+};
 
 /** Une seule clé suffit si les deux API sont souscrites dans la même application du portail ; sinon, une clé par API. */
 const paquetKey = () => process.env.METEOFRANCE_PAQUET_API_KEY || process.env.METEOFRANCE_API_KEY;
@@ -35,13 +59,13 @@ const stationsKey = () => process.env.METEOFRANCE_OBS_API_KEY || process.env.MET
 export const obsConfigured = () => !!paquetKey() || !!process.env.AMATEUR_OBS_URL;
 
 async function load(): Promise<Disk> {
-  if (mem) return mem;
+  if (etat.mem) return etat.mem;
   try {
-    mem = JSON.parse(await readFile(FILE, 'utf8')) as Disk;
+    etat.mem = JSON.parse(await readFile(FILE, 'utf8')) as Disk;
   } catch {
-    mem = { updatedAt: null, source: 'Météo-France (API Observations)', stations: [], obs: {}, errors: [] };
+    etat.mem = { updatedAt: null, source: 'Météo-France (API Observations)', stations: [], obs: {}, errors: [] };
   }
-  return mem;
+  return etat.mem;
 }
 
 async function save(d: Disk) {
@@ -85,10 +109,9 @@ async function fetchAmateur(): Promise<{ stations: Station[]; obs: Record<string
 }
 
 /** Rafales SYNOP : fichier annuel (~25 Mo), téléchargé au plus toutes les 3 heures. */
-let synopAt = 0;
 async function addSynop(d: Disk) {
-  if (process.env.SYNOP_DISABLED === '1' || Date.now() - synopAt < 3 * 3600_000 || !d.stations.length) return;
-  synopAt = Date.now();
+  if (process.env.SYNOP_DISABLED === '1' || Date.now() - etat.synopAt < 3 * 3600_000 || !d.stations.length) return;
+  etat.synopAt = Date.now();
   const res = await fetch(SYNOP_URL(new Date().getUTCFullYear()), { cache: 'no-store', signal: AbortSignal.timeout(180_000) });
   if (!res.ok) throw new Error(`${res.status}`);
   if (!res.body) throw new Error('réponse vide');
@@ -179,7 +202,7 @@ async function refresh() {
   d.updatedAt = new Date().toISOString();
   d.errors = errors;
   console.log(`[obs] collecte terminée : ${Object.keys(d.obs).length} stations, ${errors.length} erreur(s)`);
-  mem = d;
+  etat.mem = d;
   await save(d).catch((e) => console.error('[obs] écriture du cache impossible', e));
 }
 
@@ -200,21 +223,18 @@ function idDept(id: string): string | undefined {
 }
 
 const SIX_ON = process.env.OBS_6MIN !== '0';
-const six: Record<string, SixObs[]> = {};
-let sixLast = 0;
-let sixTimer: ReturnType<typeof setInterval> | null = null;
-let sixRunning = false;
+const six = etat.six;
 const STEP = 360_000;
 
 async function refreshSix() {
   const key = paquetKey();
-  if (!key || sixRunning) return;
-  sixRunning = true;
+  if (!key || etat.sixRunning) return;
+  etat.sixRunning = true;
   try {
     const d = await load();
     // Échéances publiées (≈ 3 à 9 min de délai) : on rattrape au plus les 10 dernières.
     const newest = Math.floor((Date.now() - 9 * 60_000) / STEP) * STEP;
-    let t = Math.max(sixLast + STEP, newest - 9 * STEP);
+    let t = Math.max(etat.sixLast + STEP, newest - 9 * STEP);
     let n = 0;
     for (; t <= newest; t += STEP) {
       try {
@@ -230,7 +250,7 @@ async function refreshSix() {
             if (h[hourEnd] == null || p.obs.raf > h[hourEnd]) h[hourEnd] = p.obs.raf;
           }
         }
-        sixLast = t;
+        etat.sixLast = t;
         n++;
       } catch (e) {
         console.error('[obs] 6 min :', (e as Error).message);
@@ -244,9 +264,9 @@ async function refreshSix() {
       six[id] = six[id].filter((x) => Date.parse(x.time) >= limit).sort((a, b) => a.time.localeCompare(b.time));
       if (!six[id].length) delete six[id];
     }
-    if (n) console.log(`[obs] 6 min : ${n} échéance(s), dernière ${new Date(sixLast).toISOString()}, ${Object.keys(six).length} stations`);
+    if (n) console.log(`[obs] 6 min : ${n} échéance(s), dernière ${new Date(etat.sixLast).toISOString()}, ${Object.keys(six).length} stations`);
   } finally {
-    sixRunning = false;
+    etat.sixRunning = false;
   }
 }
 
@@ -269,16 +289,16 @@ function dernierReleveHoraire(obs: Record<string, HourlyObs[]>): number {
 
 export async function getSnapshot(): Promise<ObsSnapshot> {
   const d = await load();
-  if (SIX_ON && !sixTimer && paquetKey()) {
-    sixTimer = setInterval(() => { refreshSix().catch(() => {}); }, STEP);
+  if (SIX_ON && !etat.sixTimer && paquetKey()) {
+    etat.sixTimer = setInterval(() => { refreshSix().catch(() => {}); }, STEP);
     refreshSix().catch(() => {});
   }
   const age = d.updatedAt ? Date.now() - Date.parse(d.updatedAt) : Infinity;
   // Relevé horaire suivant sans doute publié (dernier relevé de plus d'1 h 15) : nouvelle collecte au bout de 10 min,
   // sans attendre REFRESH_MIN (le relevé de 16 h manquait encore à 17 h).
   const stale = age > REFRESH_MIN * 60_000 || (age > 10 * 60_000 && Date.now() - dernierReleveHoraire(d.obs) > 75 * 60_000);
-  if (stale && obsConfigured() && !running) {
-    running = refresh().catch((e) => console.error('[obs] rafraîchissement', e)).finally(() => { running = null; });
+  if (stale && obsConfigured() && !etat.running) {
+    etat.running = refresh().catch((e) => console.error('[obs] rafraîchissement', e)).finally(() => { etat.running = null; });
   }
   return d;
 }
@@ -293,8 +313,6 @@ const CLIMATO_FILE = path.join(DIR, 'climato-records.json');
 const CLIMATO_TTL = 7 * 24 * 3600_000;
 /** Format du cache : à changer quand fromClimato lit de nouveaux champs (v2 : normales de pluie et d'ensoleillement). */
 const CLIMATO_VERSION = 2;
-let climato: { at: string; v?: number; data: Record<string, StationRecords> } | null = null;
-let climatoRunning: Promise<void> | null = null;
 
 async function refreshClimato() {
   console.log('[obs] normales et records (climato) : début');
@@ -319,23 +337,23 @@ async function refreshClimato() {
     }
   };
   await Promise.all(Array.from({ length: 8 }, worker));
-  climato = { at: new Date().toISOString(), v: CLIMATO_VERSION, data };
+  etat.climato = { at: new Date().toISOString(), v: CLIMATO_VERSION, data };
   await mkdir(DIR, { recursive: true });
-  await writeFile(CLIMATO_FILE, JSON.stringify(climato));
+  await writeFile(CLIMATO_FILE, JSON.stringify(etat.climato));
   console.log(`[obs] normales et records (climato) : ${Object.keys(data).length} stations`);
 }
 
 async function getClimato(): Promise<Record<string, StationRecords>> {
   if (!CLIMATO_URL) return {};
-  if (!climato) {
-    try { climato = JSON.parse(await readFile(CLIMATO_FILE, 'utf8')); } catch { /* premier lancement */ }
+  if (!etat.climato) {
+    try { etat.climato = JSON.parse(await readFile(CLIMATO_FILE, 'utf8')); } catch { /* premier lancement */ }
   }
-  const stale = !climato || climato.v !== CLIMATO_VERSION || Date.now() - Date.parse(climato.at) > CLIMATO_TTL;
+  const stale = !etat.climato || etat.climato.v !== CLIMATO_VERSION || Date.now() - Date.parse(etat.climato.at) > CLIMATO_TTL;
   // Attendre que la liste des stations soit connue pour ne télécharger que les stations utiles.
-  if (stale && !climatoRunning && (await load()).stations.length) {
-    climatoRunning = refreshClimato().catch((e) => console.error('[obs] climato :', (e as Error).message)).finally(() => { climatoRunning = null; });
+  if (stale && !etat.climatoRunning && (await load()).stations.length) {
+    etat.climatoRunning = refreshClimato().catch((e) => console.error('[obs] climato :', (e as Error).message)).finally(() => { etat.climatoRunning = null; });
   }
-  return climato?.data ?? {};
+  return etat.climato?.data ?? {};
 }
 
 let manual: { at: number; data: Record<string, StationRecords> } | null = null;

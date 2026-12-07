@@ -217,6 +217,7 @@ export async function GET(req: Request) {
         cle: enAttente ? `${cle}|un-an-en-attente` : cle,
         reponse: {
           majA: snap.updatedAt,
+          releveA: new Date(now).toISOString(),
           stations: stations.map((s) => [s.id, s.name, s.dept, s.lat!, s.lon!, s.alt ?? null]),
           cartes,
           // Records de chaque mois, pour la planche « Records des 12 mois » (stations du 66 seulement : la réponse reste légère).
