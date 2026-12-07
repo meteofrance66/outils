@@ -129,7 +129,7 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
         placeholder={enCours ? 'Rédaction en cours…' : 'Le texte apparaîtra ici ; il reste modifiable.'}
         className="mt-2 w-full rounded-lg border border-border bg-surface p-2 text-sm"
       />
-      <p className="text-xs text-muted">Texte rédigé par une IA (Claude) à partir des valeurs de la carte : relisez-le avant de le publier.</p>
+      <p className="text-xs text-muted">Texte rédigé par une IA à partir des valeurs de la carte : relisez-le avant de le publier.</p>
     </div>
   );
 

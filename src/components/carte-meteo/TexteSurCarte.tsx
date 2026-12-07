@@ -326,7 +326,7 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
           {donnees && (
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => rediger()} className="rounded-md border border-primary px-2 py-1 text-xs font-semibold text-primary">
-                {redaction ? 'Régénérer le texte' : 'Rédiger le texte'}
+                Générer le texte
               </button>
               {!redacteur && <select value={format} onChange={(e) => { const f = e.target.value as FormatTexte; setFormat(f); if (redaction) rediger(f); }} aria-label="Format du texte" className="rounded-md border border-border bg-surface p-1 text-xs">
                 <option value="court">Court (réseaux sociaux)</option>
@@ -375,7 +375,7 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
           className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium"
           title="Rédiger automatiquement un texte à partir des valeurs de la carte (sans IA)"
         >
-          Régénérer le texte
+          Générer le texte
         </button>
       )}
       {calque}

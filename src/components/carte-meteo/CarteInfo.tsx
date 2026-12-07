@@ -194,7 +194,7 @@ interface Props {
   valeursEnMer?: boolean;
   /** Classement (tableau « Les plus froides… ») : seules les stations situées jusqu'à cette altitude (m) y figurent, comme dans le texte IA ; 0 ou absent = toutes. */
   altitudeMaxTableau?: number;
-  /** « Régénérer le texte » liste les relevés (« On a pu relever : ») au lieu de rédiger des phrases. */
+  /** « Générer le texte » liste les relevés (« On a pu relever : ») au lieu de rédiger des phrases. */
   listeReleves?: boolean;
   /** `altitudeMaxTableau` s'applique aussi aux valeurs de la carte. */
   plafondSurCarte?: boolean;
