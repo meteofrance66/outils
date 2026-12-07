@@ -11,7 +11,7 @@ export interface Releve {
   valeur: number;
 }
 
-const NOMBRE = 5;
+const NOMBRE = 15;
 const NOMS_USUELS: Record<string, string> = { 'METZ FRESCATY': 'Metz' };
 
 const cle = (nom: string) =>

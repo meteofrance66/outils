@@ -67,6 +67,8 @@ export default function ObservationsDirect() {
   const [echelleTop, setEchelleTop] = useState(0);
   // Cartes de pluie : valeurs affichées à partir de ce cumul (mm) ; 0 = toutes.
   const [seuilMm, setSeuilMm] = useState(10);
+  // Cartes de rafales : valeurs affichées à partir de cette vitesse (km/h) ; 0 = toutes.
+  const [seuilRafales, setSeuilRafales] = useState(0);
   // Cartes des minimales : seulement les stations à 0° ou moins.
   const [geleesSeules, setGeleesSeules] = useState(false);
   // Nom de la ville sous chaque valeur, et flèche vers la station (décoché par défaut).
@@ -164,6 +166,17 @@ export default function ObservationsDirect() {
             {[1, 2, 5, 10, 20, 30, 50, 100].map((mm) => (
               <option key={mm} value={mm}>
                 {mm} mm et plus
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Rafales : afficher à partir de</span>
+          <select value={seuilRafales} onChange={(e) => setSeuilRafales(Number(e.target.value))} className={selectBarre} title="Cartes de rafales : seules les stations ayant relevé au moins cette vitesse sont affichées">
+            <option value={0}>Toutes les valeurs</option>
+            {[40, 50, 60, 70, 80, 90, 100, 120, 150].map((v) => (
+              <option key={v} value={v}>
+                {v} km/h et plus
               </option>
             ))}
           </select>
@@ -284,7 +297,7 @@ export default function ObservationsDirect() {
             key={theme.id}
             theme={theme}
             listeReleves
-            valeurMin={theme.unite === 'mm' ? seuilMm : undefined}
+            valeurMin={theme.unite === 'mm' ? seuilMm : theme.unite === 'km/h' ? seuilRafales : undefined}
             reperes={reperes}
             policeValeurs={policeV}
             tailleNoms={tailleNoms}
