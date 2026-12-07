@@ -112,7 +112,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
   const echeances = pas === 'hebdo' ? donnees.hebdo : donnees.mensuel;
   const [chiffres, setChiffres] = useState(false);
   const surTerre = useMemo(() => lireMasque(masque), [masque]);
-  const [taille, setTaille] = useState(1);
+  const [taille, setTaille] = useState(1.3);
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
   const planche = useRef<HTMLDivElement>(null);

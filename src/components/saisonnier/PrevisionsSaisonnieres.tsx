@@ -72,8 +72,8 @@ function Carte({ e, variable, traces, clip, surTerre, chiffres }: { e: Echeance;
           ? e.cellules.map((c) => {
               const p = projeter(c[0], c[1]);
               const v = valeur(c, variable);
-              return v === null ? null : (
-                <text key={`v${c[0]}-${c[1]}`} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize={13} fontWeight={700} fill="#111" stroke="#fff" strokeWidth={3} paintOrder="stroke">
+              return v === null || (surTerre && !surTerre(p.x, p.y)) ? null : (
+                <text key={`v${c[0]}-${c[1]}`} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize={18} fontWeight={800} fill="#111" stroke="#fff" strokeWidth={4} paintOrder="stroke">
                   {variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%')}
                 </text>
               );
@@ -93,7 +93,7 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
   const id = useId().replace(/:/g, '');
   const [pas, setPas] = useState<Pas>('hebdo');
   const [variable, setVariable] = useState<Variable>('t');
-  const [chiffres, setChiffres] = useState(false);
+  const [chiffres, setChiffres] = useState(true);
   const surTerre = useMemo(() => lireMasque(masque), [masque]);
   const [exportEnCours, setExportEnCours] = useState(false);
   const planche = useRef<HTMLDivElement>(null);
