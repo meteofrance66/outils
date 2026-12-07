@@ -634,6 +634,8 @@ interface Annonce {
   /** Durée de la voix de l'annonce (s), si elle a été générée. */
   duree?: number;
 }
+/** Silence entre la fin d'une voix et le début de la suivante (s). */
+const ANNONCE_SILENCE = 0.3;
 /** L'annonce commence quand son écran apparaît, un peu après son début. */
 const ANNONCE_DECALAGE = 0.5;
 /** Durée des sous-titres d'une annonce qui n'est pas dite. */
@@ -651,7 +653,11 @@ function annoncePlacee(c: Contexte, id: Annonce['id']): { debut: number; duree: 
   const a = c.annonces?.find((x) => x.id === id && x.mots.length > 0);
   if (!a) return null;
   const ecran = id === 'abonne' ? (c.abonne ? debutEcranFinal(c) : null) : debutTendance(c);
-  return ecran === null ? null : { debut: ecran + ANNONCE_DECALAGE, duree: a.duree ?? PHRASE_DUREE_MUETTE, mots: a.mots };
+  if (ecran === null) return null;
+  // Jamais deux voix à la fois : l'annonce attend la fin de votre texte, et celle d'abonnement la fin de celle de la tendance.
+  const tendance = id === 'abonne' ? annoncePlacee(c, 'tendance') : null;
+  const libre = Math.max(c.voixDuree ?? 0, tendance ? tendance.debut + tendance.duree : 0);
+  return { debut: Math.max(ecran + ANNONCE_DECALAGE, libre ? libre + ANNONCE_SILENCE : 0), duree: a.duree ?? PHRASE_DUREE_MUETTE, mots: a.mots };
 }
 const annoncesPlacees = (c: Contexte) => (['tendance', 'abonne'] as const).flatMap((id) => {
   const a = annoncePlacee(c, id);
@@ -660,7 +666,7 @@ const annoncesPlacees = (c: Contexte) => (['tendance', 'abonne'] as const).flatM
 /** Écran de la tendance allongé pour que son annonce y soit dite en entier. */
 const allongementTendance = (c: Contexte): number => {
   const a = annoncePlacee(c, 'tendance');
-  return a ? Math.max(0, ANNONCE_DECALAGE + a.duree + 0.5 - DUREE_TENDANCE) : 0;
+  return a ? Math.max(0, a.debut - debutTendance(c)! + a.duree + 0.5 - DUREE_TENDANCE) : 0;
 };
 
 /** Écran « carte » après l'intro : les villes apparaissent une à une sur la carte, puis la carte reste affichée. */
@@ -1712,7 +1718,7 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
   if (c.legendes && c.legendes.length > 0) dessinerLegendes(ctx, t, dureeVideo(c), c.legendes);
   // Annonces dites à part : le texte parlé s'arrête avant la première, chacune est sous-titrée quand son écran apparaît.
   const annonces = annoncesPlacees(c);
-  const finTexte = annonces.length ? annonces[0].debut - ANNONCE_DECALAGE : dureeVideo(c);
+  const finTexte = annonces.length ? Math.max(annonces[0].debut - ANNONCE_DECALAGE, c.voixDuree ?? 0) : dureeVideo(c);
   if (c.soustitres && c.soustitres.length > 0 && t < finTexte) dessinerSousTitres(ctx, t, finTexte, c.soustitres, c.voixDuree, c.voixDebut, c.soustitresFiges, c.niveauIcones);
   for (const a of annonces) dessinerSousTitres(ctx, t, dureeVideo(c), a.mots, a.debut + a.duree, a.debut, c.soustitresFiges, c.niveauIcones);
 }
@@ -1786,6 +1792,9 @@ function iconeSousTitre(ctx: CanvasRenderingContext2D, chemin: string, cote: num
   ctx.restore();
   dessinerPicto(ctx, chemin, -cote / 2, -cote / 2, cote, t, decalage);
 }
+
+/** Texte brut des sous-titres : les icônes d'un texte collé (➡️, ❄️, drapeaux…) sont retirées, elles seraient affichées et lues par la voix. */
+const sansIcones = (texte: string) => texte.replace(/(?![©®™])[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u{FE0F}\u{200D}\u{20E3}]+[ \t]*/gu, '');
 
 /**
  * Sous-titres automatiques : le texte parlé défile mot à mot en bas de l'écran (groupes de 4 mots), le mot dit est en jaune, gros, avec
@@ -2587,7 +2596,6 @@ export default function VideoWeekEnd({
           ? { semaine, villes, logo, departement: nomDepartement, textes, hook: avecHook, carte: carteDansVideo, tendance, codeDep: dep, positions, genre, abonne, cloche: clocheFin, legendes, soustitres, soustitresFiges, niveauIcones, voixDuree, voixDebut, annonces, apresMidiNuit }
           : null;
   const total = contexte ? dureeVideo(contexte) : 0;
-  const premiereAnnonce = contexte ? annoncesPlacees(contexte)[0] : undefined;
 
   // Aperçu : redessiné à chaque rendu (position de lecture, textes, données, format).
   useEffect(() => {
@@ -3314,7 +3322,6 @@ export default function VideoWeekEnd({
                 <span className="text-xs text-muted">
                   Voix de {voixValide.buffer.duration.toFixed(1).replace('.', ',')} s : les sous-titres sont calés dessus, elle est jouée avec l’aperçu (bouton Lecture) et ajoutée au MP4.
                   {voixValide.buffer.duration + voixDebut > total && ' Attention : elle dépasse la durée de la vidéo, elle sera coupée.'}
-                  {premiereAnnonce && voixValide.buffer.duration + voixDebut > premiereAnnonce.debut && voixValide.buffer.duration + voixDebut <= total && ' Attention : votre texte déborde sur l’annonce de la tendance ou de l’abonnement ; raccourcissez-le un peu.'}
                 </span>
               </>
             )}
@@ -3408,7 +3415,7 @@ export default function VideoWeekEnd({
           <span className={legende}>Sous-titres automatiques (facultatif)</span>
           <textarea
             value={soustitresTexte}
-            onChange={(e) => setSoustitresTexte(e.target.value)}
+            onChange={(e) => setSoustitresTexte(sansIcones(e.target.value))}
             rows={14}
             placeholder={'Collez le texte que vous dites à voix haute : il défile mot à mot en bas de l\'écran, le mot dit en jaune, réparti sur toute la vidéo.'}
             className="min-h-[16rem] w-full resize-y rounded-lg border border-border bg-surface p-3 text-base leading-relaxed"
