@@ -19,6 +19,7 @@ import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_FRANCE, ZONE_UTIL
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { statsDe } from '@/lib/carte-meteo/texte-ia';
 import { useTexteIA } from './TexteIA';
+import { texteReleves } from '@/lib/carte-meteo/texte-releves';
 import { estStationGrandeVille, sousPlafondAltitude } from '@/lib/carte-meteo/stations-bilan';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import TexteSurCarte from './TexteSurCarte';
@@ -193,6 +194,12 @@ interface Props {
   valeursEnMer?: boolean;
   /** Classement (tableau « Les plus froides… ») : seules les stations situées jusqu'à cette altitude (m) y figurent, comme dans le texte IA ; 0 ou absent = toutes. */
   altitudeMaxTableau?: number;
+  /** « Régénérer le texte » liste les relevés (« On a pu relever : ») au lieu de rédiger des phrases. */
+  listeReleves?: boolean;
+  /** `altitudeMaxTableau` s'applique aussi aux valeurs de la carte. */
+  plafondSurCarte?: boolean;
+  /** Seules les valeurs inférieures ou égales sont montrées (gelées : 0). */
+  valeurMax?: number;
   /** Carte figée rouverte : retouches à rétablir à l'ouverture (lues une seule fois). */
   retouchesInitiales?: RetouchesCarte;
   /** Appelé à chaque retouche (et quand elles sont remises à zéro), pour que la page puisse les garder avec la carte figée. */
@@ -261,7 +268,7 @@ function titreEnMinuscules(titre: string): string {
 /** Valeur d'une pastille dans son champ de saisie : nombre arrondi comme à l'affichage, virgule décimale, sans unité. */
 const saisieDe = (theme: ThemeInfo, v: number) => (theme.decimales ? v.toFixed(theme.decimales) : String(Math.round(v))).replace('.', ',').replace(/,0+$/, '');
 
-export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
+export default function CarteInfo({ listeReleves, plafondSurCarte, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
   const affichage = useContext(AffichageContexte);
   const fleuves = useFleuves(affichage?.fleuves !== 'aucun');
   const contoursReg = useContours(zonageFin || affichage?.contours === 'regions' ? FICHIERS_CONTOURS.regions : null);
@@ -442,10 +449,12 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
   const seuil = valeurMin ?? affichage?.seuils?.[theme.texteValeur ? 'niveau' : theme.unite] ?? (theme.unite === 'mm' ? affichage?.seuilPluie ?? 0 : 0);
   // Plafond (cartes en mm) : « moins de 5 mm », « moins de 10 mm », « moins de 20 mm ».
   const seuilMax = theme.unite === 'mm' ? affichage?.seuilPluieMax ?? 0 : 0;
-  const dansZone = useMemo(
-    () => pointsCorriges.filter((p) => selection.has(p.dep) && Number.isFinite(p.valeur) && valeurPlausible(theme, p.valeur) && (!seuil || p.neige || p.valeur >= seuil) && (!seuilMax || p.neige || p.valeur < seuilMax)),
-    [pointsCorriges, selection, theme, seuil, seuilMax]
-  );
+  const dansZone = useMemo(() => {
+    const retenus = pointsCorriges.filter((p) => selection.has(p.dep) && Number.isFinite(p.valeur) && valeurPlausible(theme, p.valeur) && (!seuil || p.neige || p.valeur >= seuil) && (!seuilMax || p.neige || p.valeur < seuilMax));
+    // L'altitude d'abord, les gelées ensuite : une zone sans gelée en plaine ne doit pas faire réapparaître les sommets.
+    const bas = plafondSurCarte ? sousPlafondAltitude(retenus, altitudeMaxTableau) : retenus;
+    return valeurMax == null ? bas : bas.filter((p) => p.valeur <= valeurMax);
+  }, [pointsCorriges, selection, theme, seuil, seuilMax, plafondSurCarte, altitudeMaxTableau, valeurMax]);
   // Du « meilleur » (le plus chaud, le plus arrosé…) au moins remarquable.
   const tries = useMemo(
     () => [...dansZone].sort((a, b) => (theme.ordre === 'desc' ? b.valeur - a.valeur : a.valeur - b.valeur) || a.nom.localeCompare(b.nom, 'fr')),
@@ -883,7 +892,7 @@ export default function CarteInfo({ theme, zone, points, sousTitre, dateCarte, r
         <p className="text-base font-bold">{theme.court}</p>
         <div className="flex flex-wrap gap-2 [&_button]:whitespace-nowrap">
           {texteIA.bouton}
-          <TexteSurCarte cible={carteRef} donnees={texteIA.construire} enLigne emplacement={emplacementTexte} />
+          <TexteSurCarte cible={carteRef} donnees={texteIA.construire} redacteur={listeReleves ? () => texteReleves(triesClassement.filter((p) => !p.neige), theme.unite, theme.decimales, theme.signe) : undefined} enLigne emplacement={emplacementTexte} />
           <button
             type="button"
             aria-pressed={edition}

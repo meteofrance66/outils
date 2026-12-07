@@ -104,7 +104,6 @@ export default function ObservationsDirect() {
   const pluie = THEMES_PLUIE.find((t) => t.id === pluieId) ?? THEMES_PLUIE[0];
   const carteMinimales = !!theme?.classement.startsWith('tn');
   const filtreGelees = carteMinimales && geleesSeules;
-  const pointsTheme = (points[theme?.id ?? ''] ?? []).filter((p) => !filtreGelees || p.valeur <= 0);
   const sousTitre = (id: string) => (bilans?.cartes[id]?.fenetre ?? '').replace(/\s*\(heure de Paris\)/, '').toUpperCase();
 
   return (
@@ -180,8 +179,8 @@ export default function ObservationsDirect() {
           </select>
         </label>
         <label className="text-sm font-medium">
-          <span className="mb-1 block">Tableau des températures : stations jusqu&apos;à</span>
-          <select value={altTableau} onChange={(e) => setAltTableau(Number(e.target.value))} className={selectBarre} title="Les stations de montagne écrasent le classement des températures : seules celles situées jusqu'à cette altitude y figurent. La carte garde toutes les stations.">
+          <span className="mb-1 block">Températures (carte et tableau) : stations jusqu&apos;à</span>
+          <select value={altTableau} onChange={(e) => setAltTableau(Number(e.target.value))} className={selectBarre} title="Seules les stations situées jusqu'à cette altitude figurent sur la carte, dans le tableau et dans le texte. Une zone sans station aussi basse garde toutes les siennes.">
             {ALTITUDES_TABLEAU.map((a) => (
               <option key={a} value={a}>
                 {a === 0 ? 'Toutes altitudes' : `${a.toLocaleString('fr-FR')} m d'altitude`}
@@ -280,18 +279,20 @@ export default function ObservationsDirect() {
                 🧊 Gelées seulement (0° ou moins)
               </label>
             )}
-            {filtreGelees && pointsTheme.length === 0 && <p role="status" className="mt-2 text-center text-sm text-muted">Aucune station à 0° ou moins sur cette période.</p>}
           </div>
           <CarteInfo
             key={theme.id}
             theme={theme}
+            listeReleves
             valeurMin={theme.unite === 'mm' ? seuilMm : undefined}
             reperes={reperes}
             policeValeurs={policeV}
             tailleNoms={tailleNoms}
             zone={zone.zone}
             carre
-            points={pointsTheme}
+            points={points[theme.id] ?? []}
+            valeurMax={filtreGelees ? 0 : undefined}
+            plafondSurCarte
             sousTitre={filtreGelees ? `${sousTitre(theme.id)} · GELÉES (0° OU MOINS)` : sousTitre(theme.id)}
             logoId={logoId}
             prefixeFichier={`observations-en-direct-${zone.nomFichier}`}
@@ -334,6 +335,7 @@ export default function ObservationsDirect() {
           <CarteInfo
             key={pluie.id}
             theme={pluie}
+            listeReleves={pluie.pluie?.vue === 'releve'}
             valeurMin={pluie.unite === 'mm' ? seuilMm : undefined}
             reperes={reperes}
             policeValeurs={policeV}

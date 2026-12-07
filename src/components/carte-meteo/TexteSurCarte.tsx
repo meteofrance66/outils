@@ -21,7 +21,7 @@ const REGLAGES_DEFAUT: Reglages = { couleur: '#ffffff', taille: 36, gras: true, 
 
 const champ = 'mt-0.5 block w-full rounded-md border border-border bg-surface p-1 text-sm';
 
-export default function TexteSurCarte({ cible, donnees, enLigne = false, emplacement }: { cible: RefObject<HTMLElement | null>; donnees?: () => CarteTexte | null; /** Boutons dans une barre d'outils (à côté de « Texte IA »). */ enLigne?: boolean; /** Élément (sous la barre d'outils) où s'affiche le panneau, dans le flux de la page : il ne recouvre pas la carte. */ emplacement?: RefObject<HTMLElement | null> }) {
+export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = false, emplacement }: { cible: RefObject<HTMLElement | null>; donnees?: () => CarteTexte | null; /** Rédaction propre à la page, à la place des modèles de phrases (liste des relevés). */ redacteur?: () => Promise<string | null>; /** Boutons dans une barre d'outils (à côté de « Texte IA »). */ enLigne?: boolean; /** Élément (sous la barre d'outils) où s'affiche le panneau, dans le flux de la page : il ne recouvre pas la carte. */ emplacement?: RefObject<HTMLElement | null> }) {
   const [ouvert, setOuvert] = useState(false);
   const [noeud, setNoeud] = useState<HTMLElement | null>(null);
   const [textes, setTextes] = useState<Annotation[]>([]);
@@ -39,7 +39,15 @@ export default function TexteSurCarte({ cible, donnees, enLigne = false, emplace
   const [erreur, setErreur] = useState<string | null>(null);
 
   /** Rédaction automatique (modèles de phrases, sans IA) à partir des valeurs de la carte ; le résultat reste modifiable. */
-  function rediger(f: FormatTexte = format) {
+  async function rediger(f: FormatTexte = format) {
+    if (redacteur) {
+      const texte = await redacteur();
+      setRedactionOuverte(true);
+      setErreur(texte ? null : 'Pas de donnée sur cette carte.');
+      setRedaction(texte ?? '');
+      poserSurCarte(texte ?? '', surCarte);
+      return;
+    }
     const carte = donnees?.();
     if (!carte) {
       setErreur('Pas de donnée sur cette carte.');
@@ -55,7 +63,8 @@ export default function TexteSurCarte({ cible, donnees, enLigne = false, emplace
 
   /** Pose (ou met à jour) la rédaction dans un encadré de texte sur la carte, repris dans l'export ; `actif` faux : le retire. */
   function poserSurCarte(texte: string, actif: boolean) {
-    const sansHashtags = texte.split('\n').filter((l) => !l.trim().startsWith('#')).join(' ').replace(/\s+/g, ' ').trim();
+    // Une liste de relevés garde ses lignes ; un texte rédigé est remis en un seul paragraphe.
+    const sansHashtags = texte.split('\n').filter((l) => !l.trim().startsWith('#')).join(redacteur ? '\n' : ' ').replace(redacteur ? /[ \t]+/g : /\s+/g, ' ').trim();
     if (!actif || !sansHashtags) {
       setTextes((liste) => liste.filter((t) => t.id !== ID_REDACTION));
       return;
@@ -66,13 +75,14 @@ export default function TexteSurCarte({ cible, donnees, enLigne = false, emplace
     const parLigne = Math.max(20, Math.floor((largeur * 0.62) / (taille * 0.5)));
     const lignes: string[] = [];
     let courante = '';
-    for (const mot of sansHashtags.split(' ')) {
+    for (const mot of redacteur ? [] : sansHashtags.split(' ')) {
       if (courante && (courante + ' ' + mot).length > parLigne) {
         lignes.push(courante);
         courante = mot;
       } else courante = courante ? courante + ' ' + mot : mot;
     }
     if (courante) lignes.push(courante);
+    if (redacteur) lignes.push(...sansHashtags.split('\n'));
     const contenu = lignes.join('\n');
     setTextes((liste) => {
       const existant = liste.find((t) => t.id === ID_REDACTION);
@@ -318,10 +328,10 @@ export default function TexteSurCarte({ cible, donnees, enLigne = false, emplace
               <button type="button" onClick={() => rediger()} className="rounded-md border border-primary px-2 py-1 text-xs font-semibold text-primary">
                 {redaction ? 'Régénérer le texte' : 'Rédiger le texte'}
               </button>
-              <select value={format} onChange={(e) => { const f = e.target.value as FormatTexte; setFormat(f); if (redaction) rediger(f); }} aria-label="Format du texte" className="rounded-md border border-border bg-surface p-1 text-xs">
+              {!redacteur && <select value={format} onChange={(e) => { const f = e.target.value as FormatTexte; setFormat(f); if (redaction) rediger(f); }} aria-label="Format du texte" className="rounded-md border border-border bg-surface p-1 text-xs">
                 <option value="court">Court (réseaux sociaux)</option>
                 <option value="long">Long (article)</option>
-              </select>
+              </select>}
             </div>
           )}
           {erreur && (
