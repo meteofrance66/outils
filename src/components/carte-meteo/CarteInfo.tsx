@@ -198,6 +198,8 @@ interface Props {
   listeReleves?: boolean;
   /** `altitudeMaxTableau` s'applique aussi aux valeurs de la carte. */
   plafondSurCarte?: boolean;
+  /** Deux pastilles voisines de même valeur : une seule est gardée (la plus prioritaire). */
+  sansDoublons?: boolean;
   /** Seules les valeurs inférieures ou égales sont montrées (gelées : 0). */
   valeurMax?: number;
   /** Carte figée rouverte : retouches à rétablir à l'ouverture (lues une seule fois). */
@@ -268,7 +270,7 @@ function titreEnMinuscules(titre: string): string {
 /** Valeur d'une pastille dans son champ de saisie : nombre arrondi comme à l'affichage, virgule décimale, sans unité. */
 const saisieDe = (theme: ThemeInfo, v: number) => (theme.decimales ? v.toFixed(theme.decimales) : String(Math.round(v))).replace('.', ',').replace(/,0+$/, '');
 
-export default function CarteInfo({ listeReleves, plafondSurCarte, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
+export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
   const affichage = useContext(AffichageContexte);
   const fleuves = useFleuves(affichage?.fleuves !== 'aucun');
   const contoursReg = useContours(zonageFin || affichage?.contours === 'regions' ? FICHIERS_CONTOURS.regions : null);
@@ -774,7 +776,17 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, valeurMax, th
     const positions = placerSansChevauchement(elements, obstacles, { largeur, hauteur: hauteurCarte }, taille * (avecReperes ? 7 : theme.toutes ? 1.6 : 0.9), surTerre, avecReperes);
     const parCode = new Map(ecran.map((e) => [e.p.code, e.p]));
     const origine = new Map(ecran.map((e) => [e.p.code, { ox: e.x, oy: e.y }]));
-    const placees = elements.filter((e) => positions.has(e.code));
+    let placees = elements.filter((e) => positions.has(e.code));
+    if (sansDoublons) {
+      const gardees: { texte: string; x: number; y: number }[] = [];
+      placees = placees.filter((e) => {
+        const texte = texteInfo(theme, parCode.get(e.code)!.valeur);
+        const { x, y } = positions.get(e.code)!;
+        if (gardees.some((g) => g.texte === texte && Math.hypot(g.x - x, g.y - y) < 4.5 * taille)) return false;
+        gardees.push({ texte, x, y });
+        return true;
+      });
+    }
     // Densité, toutes les stations : part de ce qui tient sur la carte (un nombre fixe de 500 ne coupait jamais rien), extrêmes
     // compris. Les premières placées sont gardées (extrêmes, grandes villes, puis les autres dans leur ordre de répartition) : le
     // placement se faisant dans cet ordre, chacune garde exactement la place qu'elle aurait seule avec celles d'avant.
@@ -784,7 +796,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, valeurMax, th
       .filter((e) => horsDensite(e) || restantes-- > 0)
       .map((e) => ({ p: parCode.get(e.code)!, ...positions.get(e.code)!, ...origine.get(e.code)! }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tries, top, triesClassement, vue, contoursDep.length, theme, niveau, largeur, taille, hauteurTop, hauteurLegende, logoUrl, hauteurLogo, enDepartement, enFrance, avecNoms, avecReperes, echNoms, cleTexte, largeurTitre, hauteurSeuils, plafond, parDepartementMax, pictos, enZones, valeursEnMer, partValeurs]);
+  }, [tries, top, triesClassement, vue, contoursDep.length, theme, niveau, largeur, taille, hauteurTop, hauteurLegende, logoUrl, hauteurLogo, enDepartement, enFrance, avecNoms, avecReperes, echNoms, cleTexte, largeurTitre, hauteurSeuils, plafond, parDepartementMax, pictos, enZones, valeursEnMer, partValeurs, sansDoublons]);
 
   // Zones et fourchettes : une étiquette par zone (fourchette, avec un petit picto sur les grandes zones) et une par valeur
   // locale, posées au centre de leur zone puis écartées au besoin pour ne pas se chevaucher.

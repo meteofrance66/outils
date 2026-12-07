@@ -306,6 +306,7 @@ export default function ObservationsDirect() {
             points={points[theme.id] ?? []}
             valeurMax={filtreGelees ? 0 : undefined}
             plafondSurCarte
+            sansDoublons={theme.unite === '°' && !theme.signe}
             sousTitre={filtreGelees ? `${sousTitre(theme.id)} · GELÉES (0° OU MOINS)` : sousTitre(theme.id)}
             logoId={logoId}
             prefixeFichier={`observations-en-direct-${zone.nomFichier}`}
