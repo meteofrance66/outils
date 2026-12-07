@@ -19,6 +19,7 @@ import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_FRANCE, ZONE_UTIL
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { statsDe } from '@/lib/carte-meteo/texte-ia';
 import { useTexteIA } from './TexteIA';
+import { useNomZone } from './NomZone';
 import { texteReleves } from '@/lib/carte-meteo/texte-releves';
 import { estStationGrandeVille, sousPlafondAltitude } from '@/lib/carte-meteo/stations-bilan';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
@@ -364,8 +365,10 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     const i = sousTitre.toUpperCase().indexOf(run.modele);
     return i >= 0 ? `${sousTitre.slice(0, i)}${nomRun}${sousTitre.slice(i + run.modele.length)}` : `${sousTitre} · ${nomRun}`;
   })();
-  const sousTitreAffiche = sousTitreSaisi ?? (bulletinTemperature ? sousTitreZones(theme.id) : sousTitreAvecRun);
-  const periodePluie = sousTitreSaisi ?? periodePrevision ?? sousTitre;
+  // Région et département : leur nom en tête du sous-titre, sinon la carte exportée ne dit pas quelle zone elle montre.
+  const { prefixe: prefixeZone, caseNom } = useNomZone(zone);
+  const sousTitreAffiche = sousTitreSaisi ?? `${prefixeZone}${bulletinTemperature ? sousTitreZones(theme.id) : sousTitreAvecRun}`;
+  const periodePluie = sousTitreSaisi ?? `${prefixeZone}${periodePrevision ?? sousTitre}`;
   /** Date d'élaboration de la carte (Paris), en bas à droite. */
   const maintenant = affichage?.elaboreeLe ? new Date(affichage.elaboreeLe) : new Date();
   const dateElaboree =
@@ -903,6 +906,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
       <div className="mb-2 flex flex-col gap-2">
         <p className="text-base font-bold">{theme.court}</p>
         <div className="flex flex-wrap gap-2 [&_button]:whitespace-nowrap">
+          {caseNom}
           {texteIA.bouton}
           <TexteSurCarte cible={carteRef} donnees={texteIA.construire} redacteur={listeReleves ? () => texteReleves(triesClassement.filter((p) => !p.neige), theme.unite, theme.decimales, theme.signe) : undefined} enLigne emplacement={emplacementTexte} />
           <button

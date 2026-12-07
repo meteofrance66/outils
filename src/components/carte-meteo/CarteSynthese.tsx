@@ -13,6 +13,7 @@ import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { statsDe } from '@/lib/carte-meteo/texte-ia';
 import { useTexteIA } from './TexteIA';
+import { useNomZone } from './NomZone';
 import TexteSurCarte from './TexteSurCarte';
 
 /** Un phénomène de la synthèse : son thème (couleurs, unité, sens du classement), son pictogramme et ses points. */
@@ -64,6 +65,8 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
   const [enExport, setEnExport] = useState(false);
   const [erreurExport, setErreurExport] = useState<string | null>(null);
   const largeur = LARGEUR_CARTE;
+  const { prefixe: prefixeZone, caseNom } = useNomZone(zone);
+  const sousTitreAffiche = `${prefixeZone}${sousTitre}`;
   const enFrance = zone === 'france';
   const enDepartement = zone.startsWith('dep:');
 
@@ -108,7 +111,7 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
         : {
             type: `Synthèse des extrêmes — ${contexte}`,
             titre,
-            periode: sousTitre,
+            periode: sousTitreAffiche,
             zone: nomZone,
             source: contexte,
             rubriques: rubriques
@@ -169,6 +172,7 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="text-base font-bold">{rubriques.map((r) => r.libelle).join(', ')}</p>
         <div className="flex gap-2">
+          {caseNom}
           {texteIA.bouton}
           <TexteSurCarte cible={carteRef} donnees={texteIA.construire} enLigne emplacement={emplacementTexte} />
           <button type="button" onClick={exporter} disabled={enExport || contoursDep.length === 0} className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium disabled:opacity-60">
@@ -199,7 +203,7 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
         echelleMarqueurs={1}
         afficherNoms={false}
         titre={titre}
-        sousTitre={sousTitre}
+        sousTitre={sousTitreAffiche}
         logoUrl={logoUrl}
         logoFondBlanc={logo?.fondBlanc !== false}
         hauteurLogo={hauteurLogo || undefined}
