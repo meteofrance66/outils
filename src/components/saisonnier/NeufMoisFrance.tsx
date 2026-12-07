@@ -18,12 +18,24 @@ function pasGrille(e: EcheanceFrance) {
 }
 
 /** Carte en plages de couleurs délimitées par des courbes (isolignes) étiquetées ; chiffres des mailles en option. */
-function Carte({ e, variable, traces, clip, surTerre, chiffres }: { e: EcheanceFrance; variable: Variable; traces: { code: string; d: string }[]; clip: string; surTerre: ((x: number, y: number) => boolean) | null; chiffres: boolean }) {
+function Carte({ e, variable, traces, clip, surTerre, chiffres, taille }: { e: EcheanceFrance; variable: Variable; traces: { code: string; d: string }[]; clip: string; surTerre: ((x: number, y: number) => boolean) | null; chiffres: boolean; /** Grossissement des chiffres (1 = normal). */ taille: number }) {
   const plages = useMemo(() => tracerPlages(e.cellules, variable, CADRE_FR, LARGEUR_FR, HAUTEUR_FR), [e.cellules, variable]);
-  const etiquettes = useMemo(() => (plages && surTerre && !chiffres ? placerEtiquettes(plages.plages, surTerre, 85) : []), [plages, surTerre, chiffres]);
+  const etiquettes = useMemo(() => (plages && surTerre && !chiffres ? placerEtiquettes(plages.plages, surTerre, 85 * taille) : []), [plages, surTerre, chiffres, taille]);
   const valeur = (c: EcheanceFrance['cellules'][number]) => (variable === 't' ? c[2] : c[3]);
   const z = variable === 't' ? fmtT(e.t2m) : fmtP(e.pluiePct);
   const { dLat, dLon } = pasGrille(e);
+  // Chiffres des mailles : en grossissant, ceux qui chevaucheraient un chiffre déjà posé sont retirés.
+  const poses: { x: number; y: number; l: number }[] = [];
+  const mailles = (chiffres ? e.cellules : []).flatMap((c) => {
+    const v = valeur(c);
+    if (v === null || (e.etiquettes && !e.etiquettes.includes(`${c[0]}-${c[1]}`))) return [];
+    const p = projeterFrance(c[0], c[1]);
+    const texte = variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%');
+    const l = texte.length * 0.55 * 14 * taille;
+    if (taille > 1 && poses.some((q) => Math.abs(q.x - p.x) < (q.l + l) / 2 && Math.abs(q.y - p.y) < 14 * taille)) return [];
+    poses.push({ x: p.x, y: p.y, l });
+    return [{ cle: `v${c[0]}-${c[1]}`, x: p.x, y: p.y, texte }];
+  });
   return (
     <figure className="overflow-hidden rounded-lg border border-border bg-white text-zinc-900">
       <figcaption className="flex items-baseline justify-between gap-2 bg-[#0b2a4a] px-3 py-1.5 text-white">
@@ -68,28 +80,21 @@ function Carte({ e, variable, traces, clip, surTerre, chiffres }: { e: EcheanceF
         ) : null}
         {etiquettes.map((l) => {
           const texte = libelleSeuil(l.seuil, variable);
-          const largeur = texte.length * 9 + 10;
+          const largeur = (texte.length * 9 + 10) * taille;
           return (
             <g key={`${l.seuil}-${l.x}-${l.y}`}>
-              <rect x={l.x - largeur / 2} y={l.y - 11} width={largeur} height={22} rx={5} fill="#fff" fillOpacity={0.94} stroke="#0f172a" strokeWidth={0.8} />
-              <text x={l.x} y={l.y + 0.5} textAnchor="middle" dominantBaseline="middle" fontSize={15.5} fontWeight={800} fill="#0f172a">
+              <rect x={l.x - largeur / 2} y={l.y - 11 * taille} width={largeur} height={22 * taille} rx={5} fill="#fff" fillOpacity={0.94} stroke="#0f172a" strokeWidth={0.8} />
+              <text x={l.x} y={l.y + 0.5} textAnchor="middle" dominantBaseline="middle" fontSize={15.5 * taille} fontWeight={800} fill="#0f172a">
                 {texte}
               </text>
             </g>
           );
         })}
-        {chiffres
-          ? e.cellules.map((c) => {
-              const v = valeur(c);
-              if (v === null || (e.etiquettes && !e.etiquettes.includes(`${c[0]}-${c[1]}`))) return null;
-              const p = projeterFrance(c[0], c[1]);
-              return (
-                <text key={`v${c[0]}-${c[1]}`} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize={14} fontWeight={800} fill="#111" stroke="#fff" strokeWidth={3.5} paintOrder="stroke">
-                  {variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%')}
-                </text>
-              );
-            })
-          : null}
+        {mailles.map((m) => (
+          <text key={m.cle} x={m.x} y={m.y} textAnchor="middle" dominantBaseline="middle" fontSize={14 * taille} fontWeight={800} fill="#111" stroke="#fff" strokeWidth={3.5 * taille} paintOrder="stroke">
+            {m.texte}
+          </text>
+        ))}
       </svg>
       <p className="px-3 py-1.5 text-sm">
         Moyenne France : <b>{z}</b>
@@ -107,6 +112,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
   const echeances = pas === 'hebdo' ? donnees.hebdo : donnees.mensuel;
   const [chiffres, setChiffres] = useState(false);
   const surTerre = useMemo(() => lireMasque(masque), [masque]);
+  const [taille, setTaille] = useState(1);
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
   const planche = useRef<HTMLDivElement>(null);
@@ -159,6 +165,15 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
           Chiffres des mailles
         </label>
         <label className="ml-2 flex items-center gap-2 text-sm font-medium">
+          Taille des chiffres
+          <select value={taille} onChange={(ev) => setTaille(Number(ev.target.value))} className="rounded-lg border border-border bg-surface px-2 py-1.5">
+            <option value={1}>Normale</option>
+            <option value={1.3}>Grande</option>
+            <option value={1.6}>Très grande</option>
+            <option value={2}>Énorme</option>
+          </select>
+        </label>
+        <label className="ml-2 flex items-center gap-2 text-sm font-medium">
           Logo
           <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1.5">
             {LOGOS_PRESETS.map((l) => (
@@ -186,7 +201,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
         </div>
         <div className={`grid gap-3 sm:grid-cols-2 ${colonnes === 3 ? 'lg:grid-cols-3' : ''}`}>
           {echeances.map((e) => (
-            <Carte key={e.cle} e={e} variable={variable} traces={traces} clip={`clip-fr-${id}-${e.cle}`} surTerre={surTerre} chiffres={chiffres} />
+            <Carte key={e.cle} e={e} variable={variable} traces={traces} clip={`clip-fr-${id}-${e.cle}`} surTerre={surTerre} chiffres={chiffres} taille={taille} />
           ))}
         </div>
         <LegendeClasses variable={variable} />
