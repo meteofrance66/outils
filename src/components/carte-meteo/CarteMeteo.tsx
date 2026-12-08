@@ -1333,6 +1333,20 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     let restantes = Math.max(0, cible - imposes.size);
     const retenus = placesOk.filter((m) => imposes.has(m.code) || restantes-- > 0).map((m) => ({ ...m, ...places.get(m.code)! }));
 
+    // Pyrénées-Orientales : chaque ville prend la place voulue la plus proche de sa position calculée (les plus proches d'abord).
+    // À faire avant de poser les rafales : sinon leurs pastilles, calculées pour l'ancienne position, se chevauchent.
+    if (zone === 'dep:66' && !grilleFrance) {
+      const paires = retenus.flatMap((m, i) => PLACES_PO.map((c, j) => ({ i, j, d: Math.hypot(m.x - c.x, m.y - c.y) })));
+      const villes = new Set<number>();
+      const pris = new Set<number>();
+      for (const { i, j, d } of paires.sort((a, b) => a.d - b.d)) {
+        if (d > 260 || villes.has(i) || pris.has(j)) continue;
+        Object.assign(retenus[i], PLACES_PO[j]);
+        villes.add(i);
+        pris.add(j);
+      }
+    }
+
     // Indicateurs de rafale : sous le picto de préférence, sinon à côté ou au-dessus, sans chevaucher pictos, textes ni autres rafales.
     const elementDe = new Map(elements.map((e) => [e.code, e]));
     const rectsMarqueurs = new Map(
@@ -1435,25 +1449,11 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   }, [pointsAffiches, points, editions, vue, periode, niveauNoms, codesRafales, enDepartement, seuilRafales, nomsVisibles, echelleMarqueurs, zone, densite, largeurCarte, grilleFrance, pied, afficherFleches, terre, maxRafales, styleVent, afficherRessenti, hauteurLogo, rafalesManuelles, rafalesRetirees, rafalesAjoutees, miniMaxiAM, xTitreFrance, tailleIcones, tailleVent]);
 
   const altitudeDe = (code: string, picto: string) => (estPictoNeige(picto) ? altitudes[`${periode}|${code}`] ?? altitudeNeige : undefined);
-  // Pyrénées-Orientales : chaque ville prend la place voulue la plus proche de sa position calculée (les plus proches d'abord).
-  const placesPO = useMemo(() => {
-    const r = new Map<string, { x: number; y: number }>();
-    if (zone !== 'dep:66' || grilleFrance) return r;
-    const paires = marqueurs.flatMap((m, i) => PLACES_PO.map((c, j) => ({ i, j, d: Math.hypot(m.x - c.x, m.y - c.y) })));
-    const pris = new Set<number>();
-    for (const { i, j, d } of paires.sort((a, b) => a.d - b.d)) {
-      if (d > 260 || r.has(marqueurs[i].code) || pris.has(j)) continue;
-      r.set(marqueurs[i].code, PLACES_PO[j]);
-      pris.add(j);
-    }
-    return r;
-  }, [marqueurs, zone, grilleFrance]);
   const marqueursAffiches: Marqueur[] = [
     ...marqueurs
       .filter((m) => !pictosRetires.has(`${zone}|${m.code}`))
       .map((m) => ({
         ...m,
-        ...(placesPO.get(m.code) ?? {}),
         ...(pictosDeplaces[`${zone}|${m.code}`] ?? {}),
         neige: estPictoNeige(m.picto),
         altitude: altitudeDe(m.code, m.picto),
