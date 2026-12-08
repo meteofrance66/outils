@@ -6,6 +6,8 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { placerSansChevauchement } from '@/lib/carte-meteo/placement';
 import { ajusterVue, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import type { PointCarte } from '@/lib/carte-meteo/previsions-modeles';
+import { statsDe, type CarteTexte } from '@/lib/carte-meteo/texte-ia';
+import TexteSurCarte from './TexteSurCarte';
 import { FICHIERS_CONTOURS, libelleJour, useContours } from './CarteMeteo';
 
 /** Dimensions d'une carte de la planche (px). La planche fait 4 cartes de large : 7 jours et la légende. */
@@ -129,6 +131,13 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
   });
   const maxBarres = Math.max(100, ...barres.map((b) => b?.rafale ?? 0));
 
+  const donneesTexte = (): CarteTexte | null => {
+    const valeurs = barres.flatMap((b, i) => (b ? [{ lieu: `${libelleJour(dates[i]).toLowerCase()}${commune ? '' : ` à ${b.nom}`}`, valeur: b.rafale }] : []));
+    if (!valeurs.length) return null;
+    valeurs.sort((a, b) => b.valeur - a.valeur);
+    return { type: 'Prévision de vent', titre: 'Tramontane sur les Pyrénées-Orientales', periode: '7 prochains jours', zone: commune ? communes.find(([c]) => c === commune)?.[1] ?? '' : 'Pyrénées-Orientales', source: modele === 'auto' ? 'AROME, Harmonie, WRF, ARPEGE, CEP selon l’échéance' : modele.toUpperCase(), rubriques: [{ nom: 'Rafales maximales par jour', unite: 'km/h', sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
+  };
+
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;
     setEnExport(true);
@@ -191,6 +200,9 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
         <p className="mt-3 text-sm text-muted">Chargement des prévisions de vent…</p>
       ) : (
         <>
+        <div className="mt-3">
+          <TexteSurCarte cible={planche} donnees={donneesTexte} />
+        </div>
         <div className="mt-3 overflow-x-auto">
           <div ref={planche} style={{ width: 4 * L + 5 * 10 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
             <div className="mb-[10px] flex items-center justify-center gap-4 text-white">
@@ -283,6 +295,9 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
           <button type="button" onClick={() => exporter(graphique.current, 'tramontane-graphique')} disabled={enExport} className="ml-auto rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {enExport ? 'Export…' : 'Exporter le graphique en JPG'}
           </button>
+        </div>
+        <div className="mt-3">
+          <TexteSurCarte cible={graphique} donnees={donneesTexte} />
         </div>
         <div className="mt-3 overflow-x-auto">
           <div ref={graphique} style={{ width: 4 * L + 5 * 10 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">

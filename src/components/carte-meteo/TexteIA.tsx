@@ -14,7 +14,7 @@ const MAX_LIGNES = 6;
  * Texte d'accompagnement rédigé par l'IA, à la demande : un bouton à côté de l'export, un panneau sous la carte (texte
  * modifiable, copier, court / long) et, en option, le texte posé sur l'image dans `zone` (pixels de la carte).
  */
-export function useTexteIA(construire: () => CarteTexte | null, zone: { x: number; largeur: number }) {
+export function useTexteIA(construire: () => CarteTexte | null, zone: { x: number; largeur: number }, /** Pas de case « Afficher sur l'image » : la carte ne sait pas placer ce texte. */ sansImage = false) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState('');
   const [format, setFormat] = useState<FormatTexte>('court');
@@ -74,7 +74,7 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
   );
 
   const panneau = ouvert && (
-    <div className="mt-2 rounded-lg border border-border bg-surface p-3">
+    <div className="mt-2 w-full rounded-lg border border-border bg-surface p-3">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="font-semibold">Texte IA</span>
         <label>
@@ -109,10 +109,12 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
         >
           {copie ? 'Copié ✓' : 'Copier'}
         </button>
-        <label className="flex items-center gap-1.5 text-xs">
-          <input type="checkbox" checked={surImage} onChange={(e) => setSurImage(e.target.checked)} disabled={!texte} />
-          Afficher sur l&apos;image
-        </label>
+        {!sansImage && (
+          <label className="flex items-center gap-1.5 text-xs">
+            <input type="checkbox" checked={surImage} onChange={(e) => setSurImage(e.target.checked)} disabled={!texte} />
+            Afficher sur l&apos;image
+          </label>
+        )}
         <button type="button" onClick={() => setOuvert(false)} className="ml-auto text-xs text-muted" aria-label="Fermer le texte IA">
           Fermer
         </button>

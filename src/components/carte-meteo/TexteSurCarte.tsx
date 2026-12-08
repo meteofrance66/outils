@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Poin
 import { createPortal } from 'react-dom';
 import type { CarteTexte, FormatTexte } from '@/lib/carte-meteo/texte-ia';
 import { redigerTexte } from '@/lib/carte-meteo/texte-auto';
+import { useTexteIA } from './TexteIA';
 import { COULEURS_TEXTE, POLICES, styleTexte, type Annotation, type FondTexte, type PoliceTexte } from './Annotations';
 
 /**
@@ -37,6 +38,8 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
   const [copie, setCopie] = useState(false);
   const [format, setFormat] = useState<FormatTexte>('court');
   const [erreur, setErreur] = useState<string | null>(null);
+  // « Texte IA » : les barres d'outils (enLigne) ont déjà leur bouton ; partout ailleurs il est ajouté ici.
+  const ia = useTexteIA(() => donnees?.() ?? null, { x: 0, largeur: 1000 }, true);
 
   /** Rédaction automatique (modèles de phrases, sans IA) à partir des valeurs de la carte ; le résultat reste modifiable. */
   async function rediger(f: FormatTexte = format) {
@@ -378,6 +381,8 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
           Générer le texte
         </button>
       )}
+      {donnees && !enLigne && ia.bouton}
+      {donnees && !enLigne && ia.panneau}
       {calque}
       {ouvert && (lieu ? createPortal(panneau, lieu) : panneau)}
       {redactionOuverte && (lieu ? createPortal(zoneRedaction, lieu) : zoneRedaction)}

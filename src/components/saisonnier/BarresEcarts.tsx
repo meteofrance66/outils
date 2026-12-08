@@ -1,5 +1,7 @@
 'use client';
 
+import TexteSurCarte from '../carte-meteo/TexteSurCarte';
+import { statsDe, type CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
@@ -236,6 +238,18 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
     );
   };
 
+  const donneesTexte = (): CarteTexte | null => {
+    const rubrique = (variable: 't' | 'pluie') => {
+      const valeurs = colonnes.flatMap((c) => {
+        const v = variable === 't' ? c.t : c.p;
+        return v == null ? [] : [{ lieu: titreMois(c), valeur: v }];
+      });
+      return { nom: variable === 't' ? 'Écart de température' : 'Écart de pluie', unite: variable === 't' ? '°C' : '%', ecart: true, sens: 'plus hautes' as const, preposition: 'pour', classement: valeurs.sort((a, b) => b.valeur - a.valeur), stats: statsDe(valeurs.map((v) => v.valeur)) };
+    };
+    const rubriques = [rubrique('t'), rubrique('pluie')].filter((r) => r.classement.length);
+    return rubriques.length ? { type: 'Prévisions saisonnières, écart à la normale', titre: 'Écarts à la normale', periode: sousTitre, zone: zone.nom, source: pied, rubriques } : null;
+  };
+
   const exporter = async () => {
     if (!planche.current) return;
     setExportEnCours(true);
@@ -292,6 +306,7 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
           {exportEnCours ? 'Export…' : 'Exporter en JPG (1920 × 1080)'}
         </button>
       </div>
+      <TexteSurCarte cible={planche} donnees={donneesTexte} />
       <div ref={cadre} className="relative w-full overflow-hidden rounded-xl bg-[#0b2a4a]" style={{ aspectRatio: `${L} / ${H}` }}>
         <div
           ref={planche}

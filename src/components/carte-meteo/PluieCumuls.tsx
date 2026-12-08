@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { placerSansChevauchement } from '@/lib/carte-meteo/placement';
 import { ajusterVue, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
+import { statsDe, type CarteTexte } from '@/lib/carte-meteo/texte-ia';
+import TexteSurCarte from './TexteSurCarte';
 import type { PluieDepartement, StationPluie } from '@/lib/carte-meteo/pluie-cumuls';
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 
@@ -74,7 +76,7 @@ function parMois(d: PluieDepartement, s: StationPluie) {
   });
 }
 
-function Bloc({ titre, sousTitre, nom, children }: { titre: string; sousTitre: string; nom: string; children: ReactNode }) {
+function Bloc({ titre, sousTitre, nom, donnees, children }: { titre: string; sousTitre: string; nom: string; donnees: () => CarteTexte | null; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [enExport, setEnExport] = useState(false);
   const exporter = async () => {
@@ -91,6 +93,7 @@ function Bloc({ titre, sousTitre, nom, children }: { titre: string; sousTitre: s
       <button type="button" onClick={exporter} disabled={enExport} className="mb-2 rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
         {enExport ? 'Export…' : 'Exporter en JPG'}
       </button>
+      <TexteSurCarte cible={ref} donnees={donnees} />
       <div className="overflow-x-auto">
         <div ref={ref} style={{ width: L + 20 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
           <p className="mb-2 text-center text-xl font-extrabold text-white">
@@ -159,6 +162,11 @@ export default function PluieCumuls() {
         )
       : null;
 
+  const texte = (titreCarte: string, periodeTexte: string, nom: string, valeurs: { lieu: string; valeur: number }[], preposition = 'à'): CarteTexte | null =>
+    valeurs.length ? { type: 'Bilan des stations : pluie relevée', titre: titreCarte, periode: periodeTexte, zone: 'Pyrénées-Orientales', source: 'Relevés Météo-France, normales 1991-2020', rubriques: [{ nom, unite: 'mm', sens: 'plus hautes', preposition, classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] } : null;
+  const texteCumul = () => texte(titre, sousTitre, `Cumul de pluie depuis ${mois} mois`, (periode?.liste ?? []).map((c) => ({ lieu: c.s.nom, valeur: c.mm })));
+  const texteDetail = () => texte(`Pluie mois par mois à ${detail?.nom ?? ''}`, '12 derniers mois', 'Pluie du mois', barres.flatMap((b) => (b.mm == null ? [] : [{ lieu: b.nom, valeur: b.mm }])).sort((a, b) => b.valeur - a.valeur), 'pour');
+
   return (
     <section>
       <h2 className="text-2xl font-extrabold">Pluie tombée depuis 1 à 12 mois</h2>
@@ -181,7 +189,7 @@ export default function PluieCumuls() {
         <p className="mt-3 text-sm text-muted">Chargement des relevés de pluie (une minute au premier affichage)…</p>
       ) : (
         <>
-          <Bloc titre={titre} sousTitre={sousTitre} nom={`pluie-66-carte-${mois}-mois`}>
+          <Bloc titre={titre} sousTitre={sousTitre} nom={`pluie-66-carte-${mois}-mois`} donnees={texteCumul}>
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} className="block bg-[#cfdbe7]">
               <path d={contour.d} transform={`translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`} fill="#f4f1e8" stroke="#475569" strokeWidth={1.2 / vue.echelle} />
               {periode.liste.map((c) => {
@@ -204,7 +212,7 @@ export default function PluieCumuls() {
             <Legende />
           </Bloc>
 
-          <Bloc titre={titre} sousTitre={`${sousTitre} · trait noir : la normale`} nom={`pluie-66-diagramme-${mois}-mois`}>
+          <Bloc titre={titre} sousTitre={`${sousTitre} · trait noir : la normale`} nom={`pluie-66-diagramme-${mois}-mois`} donnees={texteCumul}>
             <div className="p-3">
               {periode.liste.map((c) => (
                 <div key={c.s.id} className="flex items-center gap-2 py-[3px] text-xs">
@@ -232,7 +240,7 @@ export default function PluieCumuls() {
               ))}
             </select>
           </label>
-          <Bloc titre={`PLUIE MOIS PAR MOIS À ${detail.nom.toUpperCase()}`} sousTitre={`12 derniers mois, jusqu'au ${texteDate(periode.fin)} (mois en cours incomplet)`} nom={`pluie-66-${detail.id}-12-mois`}>
+          <Bloc titre={`PLUIE MOIS PAR MOIS À ${detail.nom.toUpperCase()}`} sousTitre={`12 derniers mois, jusqu'au ${texteDate(periode.fin)} (mois en cours incomplet)`} nom={`pluie-66-${detail.id}-12-mois`} donnees={texteDetail}>
             <div className="flex items-end gap-2 p-3" style={{ height: 320 }}>
               {barres.map((b, i) => (
                 <div key={i} className="flex h-full flex-1 flex-col justify-end text-center text-xs">

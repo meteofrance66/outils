@@ -1,5 +1,7 @@
 'use client';
 
+import TexteSurCarte from './TexteSurCarte';
+import { statsDe } from '@/lib/carte-meteo/texte-ia';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { nuitTerminee, palierDe, texteInfo, THEMES_BILAN, titreCarte, type ThemeBilan } from '@/lib/carte-meteo/cartes-info';
 import { COLONNES, uniteEntete } from '@/lib/carte-meteo/colonnes-releves';
@@ -364,6 +366,12 @@ export default function TabVal({ aujourdhui }: { aujourdhui: string }) {
             ))}
           </div>
 
+          {lignes.length > 0 && (
+            <TexteSurCarte
+              cible={planchRef}
+              donnees={() => ({ type: 'Tableau de valeurs', titre: titreSaisi ?? theme?.titre ?? 'Tableau de valeurs', periode: sousTitreSaisi ?? '', zone: lieu, source, rubriques: [{ nom: theme?.court ?? 'Valeurs', unite: theme?.unite === '°' ? '°C' : theme?.unite ?? '', sens: sens === 'asc' ? 'plus basses' : 'plus hautes', classement: lignes.map((l) => ({ lieu: l.nom, valeur: l.valeur })), stats: statsDe(lignes.map((l) => l.valeur)) }] })}
+            />
+          )}
           <div ref={colonneRef} className="min-w-0">
             {lignes.length === 0 && (
               <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Colle ta liste de valeurs à gauche (une par ligne) : le tableau apparaît ici.</p>
