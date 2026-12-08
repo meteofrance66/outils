@@ -12,6 +12,7 @@ import { FICHIERS_CONTOURS, libelleJour, useContours } from './CarteMeteo';
 const L = 285;
 const H = 230;
 const MODELES = [
+  { id: 'auto', libelle: 'Automatique (selon l’échéance)' },
   { id: 'cep', libelle: 'CEP (ECMWF)' },
   { id: 'gfs', libelle: 'GFS (NOAA)' },
 ] as const;
@@ -31,6 +32,52 @@ const niveauDe = (rafale: number, direction: number | null | undefined) => (deTr
 
 const jourSuivant = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+interface JourVent {
+  points: PointCarte[];
+  /** Modèles réellement moyennés ce jour-là. */
+  modeles: string;
+}
+
+/** Dernier jour (J+n) servi par chaque modèle : au-delà, inutile de le demander. */
+const ECHEANCE: Record<string, number> = { arome: 1, harmonie2km: 2, harmonie: 2, wrf: 3, arpege: 3, cep: 15, gfs: 15 };
+const NOMS: Record<string, string> = { arome: 'AROME', harmonie2km: 'Harmonie', harmonie: 'Harmonie', wrf: 'WRF', arpege: 'ARPEGE', cep: 'CEP', gfs: 'GFS' };
+
+/** Moyenne, commune par commune, des rafales et de leur direction (moyenne des vecteurs), de 5 en 5 km/h. */
+function moyenner(listes: PointCarte[][]): PointCarte[] {
+  return (listes[0] ?? []).map((base) => {
+    const memes = listes.map((l) => l.find((p) => p.code === base.code)).filter((p): p is PointCarte => p?.rafaleJournee != null);
+    if (!memes.length) return { ...base, rafaleJournee: null };
+    const angles = memes.flatMap((p) => (p.directionRafaleJournee == null ? [] : [(p.directionRafaleJournee * Math.PI) / 180]));
+    const direction = angles.length ? Math.round((Math.atan2(angles.reduce((a, r) => a + Math.sin(r), 0), angles.reduce((a, r) => a + Math.cos(r), 0)) * 180) / Math.PI + 360) % 360 : null;
+    // Rafales annoncées de 5 en 5 km/h : la couleur et le niveau suivent la valeur affichée.
+    return { ...base, rafaleJournee: Math.round(memes.reduce((a, p) => a + p.rafaleJournee!, 0) / memes.length / 5) * 5, directionRafaleJournee: direction };
+  });
+}
+
+/**
+ * Prévision d'un jour. Automatique : moyenne AROME, Harmonie et WRF tant qu'AROME va jusque-là ; puis Harmonie et WRF ; puis moyenne
+ * CEP et ARPEGE ; puis CEP seul. Harmonie : DMI 2 km, ou KNMI s'il manque.
+ */
+async function chargerJour(choix: string, date: string, echeance: number, departement: string, signal: AbortSignal): Promise<JourVent> {
+  const lire = async (m: string) => {
+    if (echeance > ECHEANCE[m]) return [];
+    const r = await fetch(`/api/carte-meteo/previsions/?modele=${m}&date=${date}&dep=${departement}`, { signal });
+    // Un modèle sans donnée ce jour-là est laissé de côté.
+    return r.ok ? ((await r.json()) as { points: PointCarte[] }).points.filter((p) => p.rafaleJournee != null) : [];
+  };
+  const assembler = (...sources: [string, PointCarte[]][]): JourVent => {
+    const presentes = sources.filter(([, points]) => points.length);
+    return { points: moyenner(presentes.map(([, points]) => points)), modeles: presentes.map(([m]) => NOMS[m]).join(' + ') };
+  };
+  if (choix !== 'auto') return assembler([choix, await lire(choix)]);
+  const [arome, dmi, wrf] = await Promise.all([lire('arome'), lire('harmonie2km'), lire('wrf')]);
+  const harmonie = dmi.length ? dmi : await lire('harmonie');
+  // WRF seul (J+3) ne suffit pas : on passe à CEP et ARPEGE.
+  if (arome.length || harmonie.length) return assembler(['arome', arome], ['harmonie2km', harmonie], ['wrf', wrf]);
+  const [cep, arpege] = await Promise.all([lire('cep'), lire('arpege')]);
+  return assembler(['cep', cep], ['arpege', arpege]);
+}
+
 /** `n` valeurs bien réparties : la plus forte, puis à chaque fois la commune la plus éloignée de celles déjà prises. */
 function repartir<T extends { x: number; y: number }>(tries: T[], n: number): T[] {
   if (!n || tries.length <= n) return tries;
@@ -42,8 +89,8 @@ function repartir<T extends { x: number; y: number }>(tries: T[], n: number): T[
 
 /** Planche « Tramontane » : rafale maximale et sens du vent dans les communes du département, jour par jour sur 7 jours. */
 export default function PlancheTramontane({ aujourdhui, departement }: { aujourdhui: string; departement: string }) {
-  const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('cep');
-  const [donnees, setDonnees] = useState<{ cle: string; jours: PointCarte[][] } | null>(null);
+  const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('auto');
+  const [donnees, setDonnees] = useState<{ cle: string; jours: JourVent[] } | null>(null);
   const [erreur, setErreur] = useState(false);
   const [essai, setEssai] = useState(0);
   const [enExport, setEnExport] = useState(false);
@@ -60,16 +107,8 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
   useEffect(() => {
     const controleur = new AbortController();
     setErreur(false);
-    Promise.all(
-      dates.map(async (date) => {
-        const r = await fetch(`/api/carte-meteo/previsions/?modele=${modele}&date=${date}&dep=${departement}`, { signal: controleur.signal });
-        // Un jour au-delà de l'échéance du modèle reste vide, sans bloquer les autres.
-        const points = r.ok ? ((await r.json()) as { points: PointCarte[] }).points : [];
-        // Rafales annoncées de 5 en 5 km/h : la couleur et le niveau suivent la valeur affichée.
-        return points.map((p) => (p.rafaleJournee == null ? p : { ...p, rafaleJournee: Math.round(p.rafaleJournee / 5) * 5 }));
-      })
-    )
-      .then((jours) => (jours.some((j) => j.length) ? setDonnees({ cle, jours }) : setErreur(true)))
+    Promise.all(dates.map((date, i) => chargerJour(modele, date, i, departement, controleur.signal)))
+      .then((jours) => (jours.some((j) => j.points.length) ? setDonnees({ cle, jours }) : setErreur(true)))
       .catch((e) => {
         if ((e as Error).name !== 'AbortError') setErreur(true);
       });
@@ -82,8 +121,8 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
   const logo = LOGOS_PRESETS.find((l) => l.id === 'pays-catalan-hd');
 
   // Graphique en barres : rafale de la commune choisie, ou la plus forte rafale de tramontane du département.
-  const communes = [...new Map((jours ?? []).flat().map((p) => [p.code, p.nom]))].sort((a, b) => a[1].localeCompare(b[1], 'fr'));
-  const barres = (jours ?? []).map((points) => {
+  const communes = [...new Map((jours ?? []).flatMap((j) => j.points).map((p) => [p.code, p.nom]))].sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+  const barres = (jours ?? []).map(({ points }) => {
     const retenus = points.filter((p) => p.rafaleJournee != null && (commune ? p.code === commune : deTramontane(p.directionRafaleJournee)));
     const pire = retenus.sort((a, b) => b.rafaleJournee! - a.rafaleJournee!)[0];
     return pire ? { rafale: Math.round(pire.rafaleJournee!), nom: pire.nom, niveau: niveauDe(pire.rafaleJournee!, pire.directionRafaleJournee) } : null;
@@ -168,7 +207,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
             </div>
             <div className="grid gap-[10px]" style={{ gridTemplateColumns: `repeat(4, ${L}px)` }}>
               {dates.map((date, i) => {
-                const points = jours[i].flatMap((p) => (p.lat != null && p.lon != null && p.rafaleJournee != null ? [{ ...p, ...versEcran(versMonde(p.lat, p.lon), vue), rafale: p.rafaleJournee }] : []));
+                const points = jours[i].points.flatMap((p) => (p.lat != null && p.lon != null && p.rafaleJournee != null ? [{ ...p, ...versEcran(versMonde(p.lat, p.lon), vue), rafale: p.rafaleJournee }] : []));
                 const tries = [...points].sort((a, b) => b.rafale - a.rafale);
                 const affiches = repartir(tries.filter((p) => p.rafale >= seuil), nombre);
                 const positions = placerSansChevauchement(
@@ -181,7 +220,9 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                 const niveau = pire ? niveauDe(pire.rafale, pire.directionRafaleJournee)! : null;
                 return (
                   <figure key={date} className="overflow-hidden rounded-lg bg-white">
-                    <figcaption className="bg-[#16406e] py-1 text-center text-sm font-bold text-white">{libelleJour(date)}</figcaption>
+                    <figcaption className="bg-[#16406e] py-1 text-center text-sm font-bold text-white">{libelleJour(date)}
+                      <span className="block text-[11px] font-semibold opacity-80">{jours[i].modeles}</span>
+                    </figcaption>
                     <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} className="block bg-[#cfdbe7]">
                       <path d={contour.d} transform={`translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`} fill="#f4f1e8" stroke="#475569" strokeWidth={1 / vue.echelle} />
                       {affiches.map((p) => {
@@ -222,7 +263,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
               </div>
             </div>
             <p className="mt-[10px] text-center text-xs text-white">
-              Modèle {MODELES.find((m) => m.id === modele)!.libelle} · www.alertes-meteo.com
+              {modele === 'auto' ? 'Modèles indiqués pour chaque jour' : `Modèle ${MODELES.find((m) => m.id === modele)!.libelle}`} · www.alertes-meteo.com
             </p>
           </div>
         </div>
@@ -257,7 +298,8 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                     <span className="w-3/5 rounded-t" style={{ height: ((b?.rafale ?? 0) / maxBarres) * 260, background: b?.niveau?.fond ?? '#cbd5e1' }} />
                   </div>
                   <span className="mt-1 text-xs font-bold">{libelleJour(dates[i]).replace(/ \d{4}$/, '')}</span>
-                  <span className="text-[11px] text-zinc-600">{!b ? (jours[i].length ? 'Pas de tramontane' : 'Pas de donnée') : commune ? b.niveau?.nom ?? 'Pas de tramontane' : b.nom}</span>
+                  <span className="text-[11px] text-zinc-600">{!b ? (jours[i].points.length ? 'Pas de tramontane' : 'Pas de donnée') : commune ? b.niveau?.nom ?? 'Pas de tramontane' : b.nom}</span>
+                  <span className="mt-0.5 text-[10px] font-semibold text-zinc-400">{jours[i].modeles}</span>
                 </div>
               ))}
             </div>
@@ -268,7 +310,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                 </span>
               ))}
             </div>
-            <p className="mt-2 text-center text-xs text-white">Modèle {MODELES.find((m) => m.id === modele)!.libelle} · www.alertes-meteo.com</p>
+            <p className="mt-2 text-center text-xs text-white">{modele === 'auto' ? 'Modèles indiqués pour chaque jour' : `Modèle ${MODELES.find((m) => m.id === modele)!.libelle}`} · www.alertes-meteo.com</p>
           </div>
         </div>
         </>
