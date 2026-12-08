@@ -31,6 +31,15 @@ const niveauDe = (rafale: number, direction: number | null | undefined) => (deTr
 
 const jourSuivant = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+/** `n` valeurs bien réparties : la plus forte, puis à chaque fois la commune la plus éloignée de celles déjà prises. */
+function repartir<T extends { x: number; y: number }>(tries: T[], n: number): T[] {
+  if (!n || tries.length <= n) return tries;
+  const pris = [tries[0]];
+  const ecart = (p: T) => Math.min(...pris.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+  while (pris.length < n) pris.push(tries.filter((p) => !pris.includes(p)).reduce((a, b) => (ecart(b) > ecart(a) ? b : a)));
+  return pris;
+}
+
 /** Planche « Tramontane » : rafale maximale et sens du vent dans les communes du département, jour par jour sur 7 jours. */
 export default function PlancheTramontane({ aujourdhui, departement }: { aujourdhui: string; departement: string }) {
   const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('cep');
@@ -42,6 +51,9 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
   const graphique = useRef<HTMLDivElement>(null);
   /** Commune du graphique ; vide : la plus forte du département chaque jour. */
   const [commune, setCommune] = useState('');
+  /** Valeurs écrites sur chaque carte : leur nombre (0 : toutes) et la rafale minimale. */
+  const [nombre, setNombre] = useState(0);
+  const [seuil, setSeuil] = useState(0);
   const dates = useMemo(() => Array.from({ length: 7 }, (_, i) => jourSuivant(aujourdhui, i)), [aujourdhui]);
   const cle = `${modele}|${aujourdhui}|${departement}`;
 
@@ -102,6 +114,28 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
             ))}
           </select>
         </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          Valeurs par carte
+          <select value={nombre} onChange={(e) => setNombre(Number(e.target.value))} className="rounded-lg border border-border bg-surface px-2 py-1.5">
+            <option value={0}>Toutes</option>
+            {[3, 5, 8, 10, 12, 15].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          À partir de
+          <select value={seuil} onChange={(e) => setSeuil(Number(e.target.value))} className="rounded-lg border border-border bg-surface px-2 py-1.5">
+            <option value={0}>Toutes les rafales</option>
+            {[30, 40, 50, 60, 70, 80, 90, 100].map((v) => (
+              <option key={v} value={v}>
+                {v} km/h
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="button" onClick={() => exporter(planche.current, 'tramontane')} disabled={enExport || !jours || !vue} className="ml-auto rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
           {enExport ? 'Export…' : 'Exporter la planche en JPG'}
         </button>
@@ -136,8 +170,9 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
               {dates.map((date, i) => {
                 const points = jours[i].flatMap((p) => (p.lat != null && p.lon != null && p.rafaleJournee != null ? [{ ...p, ...versEcran(versMonde(p.lat, p.lon), vue), rafale: p.rafaleJournee }] : []));
                 const tries = [...points].sort((a, b) => b.rafale - a.rafale);
+                const affiches = repartir(tries.filter((p) => p.rafale >= seuil), nombre);
                 const positions = placerSansChevauchement(
-                  tries.map((p) => ({ code: p.code, x: p.x, y: p.y, gauche: 24, droite: 24, haut: 10, bas: 10, priorite: 1 })),
+                  affiches.map((p) => ({ code: p.code, x: p.x, y: p.y, gauche: 24, droite: 24, haut: 10, bas: 10, priorite: 1 })),
                   [],
                   { largeur: L, hauteur: H },
                   24
@@ -149,7 +184,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                     <figcaption className="bg-[#16406e] py-1 text-center text-sm font-bold text-white">{libelleJour(date)}</figcaption>
                     <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} className="block bg-[#cfdbe7]">
                       <path d={contour.d} transform={`translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`} fill="#f4f1e8" stroke="#475569" strokeWidth={1 / vue.echelle} />
-                      {tries.map((p) => {
+                      {affiches.map((p) => {
                         const place = positions.get(p.code);
                         if (!place) return null;
                         const c = niveauDe(p.rafale, p.directionRafaleJournee) ?? SANS;
@@ -232,7 +267,6 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                   {n.nom} : {n.plage}
                 </span>
               ))}
-              <span className="rounded px-2 py-1" style={{ background: SANS.fond, color: SANS.texte }}>Gris : pas de tramontane notable</span>
             </div>
             <p className="mt-2 text-center text-xs text-white">Modèle {MODELES.find((m) => m.id === modele)!.libelle} · www.alertes-meteo.com</p>
           </div>
