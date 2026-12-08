@@ -1,5 +1,6 @@
 import 'server-only';
 import { gunzipSync } from 'node:zlib';
+import { depStation } from './stations-bilan';
 
 /**
  * Pluie des 13 derniers mois, station par station, d'un département :
@@ -39,13 +40,32 @@ async function csv(url: string) {
   return { lignes: lignes.slice(1), col: (nom: string) => colonnes.indexOf(nom) };
 }
 
-const nomPropre = (n: string) => n.trim().toLowerCase().replace(/(^|[\s\-_'(])(\p{L})/gu, (_, s, l) => s + l.toUpperCase());
+const nomPropre = (n: string) => n.trim().replace(/_sapc$/i, '').toLowerCase().replace(/(^|[\s\-_'(])(\p{L})/gu, (_, s, l) => s + l.toUpperCase());
+
+type Quotidien = Record<string, { rr?: number | null; n?: number }>;
+const journees = new Map<string, { a: number; v: Promise<Quotidien | null> }>();
+
+/** Relevés d'un jour de l'archive (toute la France) : gardés 30 minutes, une région les demande pour chacun de ses départements. */
+function journee(date: string): Promise<Quotidien | null> {
+  const connue = journees.get(date);
+  if (connue && Date.now() - connue.a < 30 * 60_000) return connue.v;
+  const v = fetch(`${ARCHIVE}/jours/${date}/quotidien.json`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
+    .then(async (r) => (r.ok ? ((await r.json()) as Quotidien) : null))
+    .catch(() => {
+      journees.delete(date);
+      return null;
+    });
+  journees.set(date, { a: Date.now(), v });
+  return v;
+}
 
 async function calculer(dep: string): Promise<PluieDepartement> {
   const aujourdhui = Date.parse(`${jour(Date.now())}T00:00:00Z`);
   const t0 = aujourdhui - JOURS * 86_400_000;
   const annee = new Date(aujourdhui).getUTCFullYear();
-  const [quot, mens] = await Promise.all([csv(`${BASE}/QUOT/Q_${dep}_latest-${annee - 1}-${annee}_RR-T-Vent.csv.gz`), csv(`${BASE}/MENS/MENSQ_${dep}_previous-1950-${annee - 2}.csv.gz`)]);
+  // Corse : Météo-France réunit les deux départements dans les fichiers « 20 ».
+  const fichier = dep === '2A' || dep === '2B' ? '20' : dep;
+  const [quot, mens] = await Promise.all([csv(`${BASE}/QUOT/Q_${fichier}_latest-${annee - 1}-${annee}_RR-T-Vent.csv.gz`), csv(`${BASE}/MENS/MENSQ_${fichier}_previous-1950-${annee - 2}.csv.gz`)]);
 
   const stations = new Map<string, StationPluie>();
   const [iP, iN, iLat, iLon, iAlt, iD, iRR] = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJ', 'RR'].map(quot.col);
@@ -65,11 +85,12 @@ async function calculer(dep: string): Promise<PluieDepartement> {
     if (i > dernier) dernier = i;
   }
 
+  if (fichier === '20') for (const [id, s] of stations) if (depStation('20', s.lat) !== dep) stations.delete(id);
+
   // Derniers jours, pas encore dans le fichier : archive des observations.
   for (let i = Math.max(0, dernier - 2); i < JOURS; i++) {
-    const r = await fetch(`${ARCHIVE}/jours/${jour(t0 + i * 86_400_000)}/quotidien.json`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) }).catch(() => null);
-    if (!r?.ok) continue;
-    const q = (await r.json()) as Record<string, { rr?: number | null; n?: number }>;
+    const q = await journee(jour(t0 + i * 86_400_000));
+    if (!q) continue;
     for (const s of stations.values()) {
       const v = q[s.id];
       if (s.rr[i] == null && v?.rr != null && v.rr >= 0 && v.rr <= 400 && (v.n ?? 0) >= 18) {

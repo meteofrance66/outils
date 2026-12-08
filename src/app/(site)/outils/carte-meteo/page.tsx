@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import CarteMeteo, { type DonneesCarte } from '@/components/carte-meteo/CarteMeteo';
 import { ChoixThemePage } from '@/components/carte-meteo/ChoixThemeCarte';
 import PlanchesDemainSurDemande from '@/components/carte-meteo/PlanchesDemainSurDemande';
+import PluieCumuls from '@/components/carte-meteo/PluieCumuls';
 import SurDemande from '@/components/carte-meteo/SurDemande';
 import { aujourdhuiParis } from '@/lib/carte-meteo/previsions-modeles';
 import { chargerPrevisionsCarte } from '@/lib/carte-meteo/sources';
@@ -41,6 +42,14 @@ export default async function PageCarteMeteo() {
       <p className="mt-2 text-muted sm:whitespace-nowrap">
         Températures de l&apos;après-midi et rafales de vent, par région ou département. Pictos et valeurs modifiables avant export en JPG.
       </p>
+      <nav aria-label="Plus bas sur la page" className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+        <a href="#planche-champs" className="rounded-full border border-border bg-surface px-4 py-1.5">
+          Cartes en couleurs sur 2 ou 4 jours ↓
+        </a>
+        <a href="#pluie" className="rounded-full border border-border bg-surface px-4 py-1.5">
+          Pluie tombée depuis 1 à 12 mois ↓
+        </a>
+      </nav>
       <div className="mt-6">
         <CarteMeteo aujourdhui={aujourdhui} initial={initial} reglages={{ jeuPictos: 'alertes-pro' }} themeEnHaut />
       </div>
@@ -58,6 +67,12 @@ export default async function PageCarteMeteo() {
 
       <div className="mt-12">
         <PlanchesDemainSurDemande aujourdhui={aujourdhui} />
+      </div>
+
+      <div id="pluie" className="mt-12 scroll-mt-4">
+        <SurDemande libelle="Afficher la pluie tombée depuis 1 à 12 mois (département ou région)">
+          <PluieCumuls />
+        </SurDemande>
       </div>
     </>
   );

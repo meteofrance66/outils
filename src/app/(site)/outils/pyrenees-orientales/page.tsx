@@ -80,7 +80,7 @@ export default async function PagePyreneesOrientales({ searchParams }: { searchP
       </div>
 
       <div id="pluie" className="mt-12 scroll-mt-4">
-        <PluieCumuls />
+        <PluieCumuls departement={DEPARTEMENT} />
       </div>
 
       <div className="mt-12">
