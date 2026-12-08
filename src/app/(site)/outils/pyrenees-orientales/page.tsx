@@ -7,6 +7,8 @@ import CarteMeteo from '@/components/carte-meteo/CarteMeteo';
 import CartesInfo from '@/components/carte-meteo/CartesInfo';
 import PlanchesJours from '@/components/carte-meteo/PlanchesJours';
 import PlancheChamps from '@/components/carte-meteo/PlancheChamps';
+import PlancheTramontane from '@/components/carte-meteo/PlancheTramontane';
+import PluieCumuls from '@/components/carte-meteo/PluieCumuls';
 import { aujourdhuiParis, estModele, MODELES, type ModeleSource } from '@/lib/carte-meteo/previsions-modeles';
 import { chargerSeriesAnimation, type SeriesAnimation } from '@/lib/carte-meteo/sources';
 
@@ -48,6 +50,8 @@ export default async function PagePyreneesOrientales({ searchParams }: { searchP
         {[
           ['#carte', 'Carte du jour'],
           ['#planche', 'Planche et tableau'],
+          ['#tramontane', 'Tramontane 7 jours'],
+          ['#pluie', 'Pluie 1 à 12 mois'],
           ['#planche-champs', 'Cartes en couleurs'],
           ['#infos', 'Cartes infos'],
           ['#animation-releves', 'Relevés animés'],
@@ -69,6 +73,14 @@ export default async function PagePyreneesOrientales({ searchParams }: { searchP
 
       <div id="planche" className="mt-12 scroll-mt-4">
         <PlanchesJours aujourdhui={aujourdhui} modele={{ id: 'cep', libelle: 'CEP', fournisseur: 'ECMWF' }} jours={{}} modelesChoix={MODELES_PLANCHE} zoneInitiale={`dep:${DEPARTEMENT}`} departInitial={2} logoInitial="pays-catalan-hd" styleInitial="mediterranee-sauge" lienVers={{ ancre: 'planche-champs', texte: '🎨 Cartes en couleurs (maxi, mini, pluie, rafales) ↓' }} typoInitiale="facebook" />
+      </div>
+
+      <div id="tramontane" className="mt-12 scroll-mt-4">
+        <PlancheTramontane aujourdhui={aujourdhui} departement={DEPARTEMENT} />
+      </div>
+
+      <div id="pluie" className="mt-12 scroll-mt-4">
+        <PluieCumuls />
       </div>
 
       <div className="mt-12">
