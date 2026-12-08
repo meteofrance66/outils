@@ -113,6 +113,8 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
   const [chiffres, setChiffres] = useState(false);
   const surTerre = useMemo(() => lireMasque(masque), [masque]);
   const [taille, setTaille] = useState(1.3);
+  /** Cartes par ligne : plus il y en a, plus elles sont petites. */
+  const [parLigne, setParLigne] = useState<number>(colonnes);
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
   const planche = useRef<HTMLDivElement>(null);
@@ -165,6 +167,15 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
           Chiffres des mailles
         </label>
         <label className="ml-2 flex items-center gap-2 text-sm font-medium">
+          Taille des cartes
+          <select value={parLigne} onChange={(ev) => setParLigne(Number(ev.target.value))} className="rounded-lg border border-border bg-surface px-2 py-1.5">
+            <option value={2}>Grandes (2 par ligne)</option>
+            <option value={3}>Moyennes (3 par ligne)</option>
+            <option value={4}>Petites (4 par ligne)</option>
+            <option value={5}>Très petites (5 par ligne)</option>
+          </select>
+        </label>
+        <label className="ml-2 flex items-center gap-2 text-sm font-medium">
           Taille des chiffres
           <select value={taille} onChange={(ev) => setTaille(Number(ev.target.value))} className="rounded-lg border border-border bg-surface px-2 py-1.5">
             <option value={1}>Normale</option>
@@ -199,7 +210,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
             <span className="block text-xs font-normal opacity-80">Modèle CFSv2 (NOAA), run du {run} · www.alertes-meteo.com</span>
           </p>
         </div>
-        <div className={`grid gap-3 sm:grid-cols-2 ${colonnes === 3 ? 'lg:grid-cols-3' : ''}`}>
+        <div className={`grid gap-3 sm:grid-cols-2 ${parLigne === 3 ? 'lg:grid-cols-3' : parLigne === 4 ? 'lg:grid-cols-4' : parLigne === 5 ? 'lg:grid-cols-5' : ''}`}>
           {echeances.map((e) => (
             <Carte key={e.cle} e={e} variable={variable} traces={traces} clip={`clip-fr-${id}-${e.cle}`} surTerre={surTerre} chiffres={chiffres} taille={taille} />
           ))}
