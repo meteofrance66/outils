@@ -52,7 +52,9 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
       dates.map(async (date) => {
         const r = await fetch(`/api/carte-meteo/previsions/?modele=${modele}&date=${date}&dep=${departement}`, { signal: controleur.signal });
         // Un jour au-delà de l'échéance du modèle reste vide, sans bloquer les autres.
-        return r.ok ? ((await r.json()) as { points: PointCarte[] }).points : [];
+        const points = r.ok ? ((await r.json()) as { points: PointCarte[] }).points : [];
+        // Rafales annoncées de 5 en 5 km/h : la couleur et le niveau suivent la valeur affichée.
+        return points.map((p) => (p.rafaleJournee == null ? p : { ...p, rafaleJournee: Math.round(p.rafaleJournee / 5) * 5 }));
       })
     )
       .then((jours) => (jours.some((j) => j.length) ? setDonnees({ cle, jours }) : setErreur(true)))
