@@ -3,7 +3,7 @@
  * l'accompagne. Seuls ces champs (bornés) sont transmis au modèle : pas de texte libre de l'utilisateur.
  */
 
-export type FormatTexte = 'court' | 'long';
+export type FormatTexte = 'court' | 'long' | 'tiktok';
 
 export interface RubriqueTexte {
   /** Phénomène (« Températures maximales », « Rafales »…). */
@@ -61,7 +61,7 @@ export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
   });
   if (rubriques.length === 0) return null;
   return {
-    format: d.format === 'long' ? 'long' : 'court',
+    format: d.format === 'long' || d.format === 'tiktok' ? d.format : 'court',
     carte: {
       type: texte(c.type, 200),
       titre: texte(c.titre, 120),
@@ -94,4 +94,14 @@ export function sansDecimales(texte: string): string {
     const arrondi = Math.round(valeur);
     return `${arrondi === 0 && valeur > 0 && (unite === 'mm' || unite === 'cm') ? 1 : arrondi}${espace}${unite}`;
   });
+}
+
+/** Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met) et sans virgule décimale. */
+export function nettoyerTexte(texte: string): string {
+  const sansIcones = texte
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u{FE0F}\u{200D}]/gu, '')
+    .replace(/[ 	]{2,}/g, ' ')
+    .replace(/^[ 	]+|[ 	]+$/gm, '')
+    .trim();
+  return sansDecimales(sansIcones);
 }

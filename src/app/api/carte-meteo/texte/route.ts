@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { lireDemandeTexte, sansDecimales } from '@/lib/carte-meteo/texte-ia';
+import { lireDemandeTexte, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
 import { cleDe, ErreurIA, fournisseurIA, texteAutreFournisseur } from '@/lib/carte-meteo/ia-fournisseurs';
 
 export const dynamic = 'force-dynamic';
@@ -19,17 +19,18 @@ Règles :
 - N'écris jamais « demain » ni « après-demain » : désigne toujours le jour par son nom (« lundi », « mardi »…) ou par sa date.
 - Mentionne la zone, la date ou la période, les valeurs extrêmes et leurs lieux, et ce qu'il faut en retenir.
 - Pour une projection climatique, rappelle qu'il s'agit d'une moyenne projetée (trajectoire de référence TRACC de Météo-France), pas d'une prévision.
-- Texte brut : pas de titre, pas de liste à puces, pas de markdown. Emojis seulement si le format le demande.
+- Texte brut : pas de titre, pas de liste à puces, pas de markdown. Aucun emoji, aucune icône ni aucun pictogramme.
 
 Style attendu (exemple de ton et de construction, à ne jamais recopier : les lieux, valeurs et dates viennent uniquement des données fournies) :
-« ☁️ Ciel couvert et vent au rendez-vous ce lundi 9 novembre : rafales jusqu'à 65 km/h et des températures douces, de 17 à 22°C dans les terres, environ 21°C sur la côte et 11 à 16°C sur les reliefs.
-Mardi et mercredi restent gris mais doux, avant le retour de la pluie jeudi. 🌧️ »
-Ce qui fait ce style : une première phrase qui donne le temps du jour (ciel, vent, rafales) puis les températures par secteur (terres, côte, reliefs) quand les données le permettent ; une seconde phrase courte sur la tendance des jours suivants, avec un emoji d'ouverture et un de clôture qui illustrent le temps. Quand les données contiennent plusieurs jours, termine par cette tendance ; sinon n'en invente pas.
+« Ciel couvert et vent au rendez-vous ce lundi 9 novembre : rafales jusqu'à 65 km/h et des températures douces, de 17 à 22°C dans les terres, environ 21°C sur la côte et 11 à 16°C sur les reliefs.
+Mardi et mercredi restent gris mais doux, avant le retour de la pluie jeudi. »
+Ce qui fait ce style : une première phrase qui donne le temps du jour (ciel, vent, rafales) puis les températures par secteur (terres, côte, reliefs) quand les données le permettent ; une seconde phrase courte sur la tendance des jours suivants. Quand les données contiennent plusieurs jours, termine par cette tendance ; sinon n'en invente pas.
 Secteurs : le nom d'un lieu peut être suivi, entre parenthèses, de son secteur (« côte », « terres » ou « reliefs »), parfois précédé du ciel. Regroupe alors les températures par secteur (« de 17 à 22°C dans les terres, environ 21°C sur la côte, 11 à 16°C sur les reliefs ») en donnant l'écart entre la plus basse et la plus haute valeur du secteur, ou une valeur unique s'il n'y a qu'une ville. N'écris un secteur que s'il apparaît dans les données, et ne cite pas les villes si le secteur suffit.`;
 
 const FORMATS = {
-  court: "Format réseaux sociaux : 5 à 7 phrases, 110 à 160 mots, dans le style de l'exemple : un emoji de temps en tête de la première phrase et un autre à la fin. Développe : le temps général, puis les valeurs les plus hautes et les plus basses avec leurs lieux, les contrastes entre secteurs (nord/sud, côte/terres/reliefs) quand les données le permettent, et ce qu'il faut en retenir. Pas de hashtag.",
+  court: "Format réseaux sociaux : 5 à 7 phrases, 110 à 160 mots, dans le style de l'exemple, sans emoji. Développe : le temps général, puis les valeurs les plus hautes et les plus basses avec leurs lieux, les contrastes entre secteurs (nord/sud, côte/terres/reliefs) quand les données le permettent, et ce qu'il faut en retenir. Pas de hashtag.",
   long: 'Format article : 3 à 4 paragraphes, 300 à 420 mots, sans emoji ni hashtag. Détaille les valeurs et leurs lieux, compare les secteurs, situe les chiffres (extrêmes, moyenne) et termine par ce qu’il faut retenir.',
+  tiktok: "Format légende TikTok : 2 à 3 phrases courtes et percutantes, 30 à 50 mots, sans emoji : le temps du jour et les valeurs qui frappent, avec leurs lieux. Puis, sur une dernière ligne séparée, 4 à 6 hashtags en minuscules, sans accent ni espace, dont #meteo et celui de la zone.",
 } as const;
 
 /**
@@ -66,7 +67,7 @@ export async function POST(req: Request) {
   // Autre fournisseur que Claude (IA_FOURNISSEUR = openai, mistral ou gemini).
   if (fournisseur !== 'anthropic') {
     try {
-      return NextResponse.json({ texte: sansDecimales(await texteAutreFournisseur(fournisseur, SYSTEME, invite)) });
+      return NextResponse.json({ texte: nettoyerTexte(await texteAutreFournisseur(fournisseur, SYSTEME, invite)) });
     } catch (erreur) {
       if (erreur instanceof ErreurIA) return NextResponse.json({ erreur: erreur.message }, { status: erreur.statut });
       console.error('Texte IA', erreur);
@@ -99,7 +100,7 @@ export async function POST(req: Request) {
       .join('\n')
       .trim();
     if (!texte) return NextResponse.json({ erreur: 'Réponse vide. Réessayez.' }, { status: 502 });
-    return NextResponse.json({ texte: sansDecimales(texte) });
+    return NextResponse.json({ texte: nettoyerTexte(texte) });
   } catch (erreur) {
     if (erreur instanceof Anthropic.RateLimitError) {
       return NextResponse.json({ erreur: 'Service IA saturé. Réessayez dans un instant.' }, { status: 429 });

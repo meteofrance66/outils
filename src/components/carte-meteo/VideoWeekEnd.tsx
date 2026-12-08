@@ -2809,6 +2809,10 @@ export default function VideoWeekEnd({
   const [texteEnCours, setTexteEnCours] = useState(false);
   const [texteErreur, setTexteErreur] = useState<string | null>(null);
   const [texteCopie, setTexteCopie] = useState(false);
+  const [texteTikTok, setTexteTikTok] = useState('');
+  const [tikTokEnCours, setTikTokEnCours] = useState(false);
+  const [tikTokErreur, setTikTokErreur] = useState<string | null>(null);
+  const [tikTokCopie, setTikTokCopie] = useState(false);
 
   async function donneesTexte(): Promise<CarteTexte | null> {
     if (!semaine || villes.length === 0) return null;
@@ -2896,6 +2900,36 @@ export default function VideoWeekEnd({
       setTimeout(() => setTexteCopie(false), 2000);
     } catch {
       setTexteErreur('Copie impossible : sélectionnez le texte et copiez-le à la main.');
+    }
+  }
+
+  async function genererTikTok() {
+    setTikTokEnCours(true);
+    const carte = await donneesTexte();
+    if (!carte) {
+      setTikTokEnCours(false);
+      return;
+    }
+    setTikTokErreur(null);
+    try {
+      const r = await fetch('/api/carte-meteo/texte/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: 'tiktok', carte }) });
+      const json = (await r.json().catch(() => null)) as { texte?: string; erreur?: string } | null;
+      if (!r.ok || !json?.texte) throw new Error(json?.erreur ?? 'Service IA momentanément indisponible.');
+      setTexteTikTok(json.texte);
+    } catch (e) {
+      setTikTokErreur(e instanceof Error ? e.message : 'Service IA momentanément indisponible.');
+    } finally {
+      setTikTokEnCours(false);
+    }
+  }
+
+  async function copierTikTok() {
+    try {
+      await navigator.clipboard.writeText(texteTikTok);
+      setTikTokCopie(true);
+      setTimeout(() => setTikTokCopie(false), 2000);
+    } catch {
+      setTikTokErreur('Copie impossible : sélectionnez le texte et copiez-le à la main.');
     }
   }
 
@@ -3404,6 +3438,22 @@ export default function VideoWeekEnd({
           {texteErreur && (
             <p role="alert" className="text-sm text-danger">
               {texteErreur}
+            </p>
+          )}
+          <button type="button" onClick={genererTikTok} disabled={!contexte || tikTokEnCours} className="mt-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium disabled:opacity-60">
+            {tikTokEnCours ? '✍️ Rédaction du texte…' : texteTikTok ? '✍️ Régénérer le post TikTok' : '✍️ Générer le post TikTok'}
+          </button>
+          {texteTikTok && (
+            <>
+              <textarea value={texteTikTok} onChange={(e) => setTexteTikTok(e.target.value)} rows={6} className="w-full rounded-lg border border-border bg-surface p-2 text-sm" aria-label="Texte du post TikTok" />
+              <button type="button" onClick={copierTikTok} className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium">
+                {tikTokCopie ? '✓ Copié' : '📋 Copier le texte TikTok'}
+              </button>
+            </>
+          )}
+          {tikTokErreur && (
+            <p role="alert" className="text-sm text-danger">
+              {tikTokErreur}
             </p>
           )}
         </div>
