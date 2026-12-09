@@ -44,10 +44,10 @@ const pluiePicto = (mm: number | null) => (mm == null ? null : mm > 1 ? mm : 0);
 const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ').replace(/ h 00$/, ' h');
 
-/** Période et jour de départ : la dernière période commencée (l'après-midi dès midi, le matin dès 6 h, sinon la journée d'hier). */
+/** Période et jour de départ : la dernière période entièrement relevée (hier avant 13 h, le matin jusqu'à 19 h, puis l'après-midi). */
 function departParDefaut(): { jour: 0 | -1; periode: PeriodeObs } {
   const h = Number(new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }).slice(0, 2));
-  return h >= 13 ? { jour: 0, periode: 'apres-midi' } : h >= 7 ? { jour: 0, periode: 'matin' } : { jour: -1, periode: 'journee' };
+  return h >= 19 ? { jour: 0, periode: 'apres-midi' } : h >= 13 ? { jour: 0, periode: 'matin' } : { jour: -1, periode: 'journee' };
 }
 
 interface Candidat {
