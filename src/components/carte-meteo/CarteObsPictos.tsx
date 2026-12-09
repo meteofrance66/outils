@@ -22,6 +22,7 @@ const JEU = 'alertes-pro' as const;
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
 const PERIODES: { id: PeriodeObs; libelle: string; heures: string }[] = [
+  { id: 'direct', libelle: 'En direct', heures: '' },
   { id: 'matin', libelle: 'Matin', heures: '6 h-12 h' },
   { id: 'apres-midi', libelle: 'Après-midi', heures: '12 h-18 h' },
   { id: 'journee', libelle: 'Journée', heures: '0 h-24 h' },
@@ -44,11 +45,8 @@ const pluiePicto = (mm: number | null) => (mm == null ? null : mm > 1 ? mm : 0);
 const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ').replace(/ h 00$/, ' h');
 
-/** Période et jour de départ : la dernière période entièrement relevée (hier avant 13 h, le matin jusqu'à 19 h, puis l'après-midi). */
-function departParDefaut(): { jour: 0 | -1; periode: PeriodeObs } {
-  const h = Number(new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }).slice(0, 2));
-  return h >= 19 ? { jour: 0, periode: 'apres-midi' } : h >= 13 ? { jour: 0, periode: 'matin' } : { jour: -1, periode: 'journee' };
-}
+/** Le ciel d'une station est connu : ensoleillement mesuré, ou pluie à signaler. */
+const ciel = (c: { s: PointPicto }) => c.s.nuages != null || (c.s.pluie ?? 0) > 1;
 
 interface Candidat {
   s: PointPicto;
@@ -89,9 +87,9 @@ interface Props {
  * l'ensoleillement : seules les stations qui le mesurent ont un picto ; la pluie et la neige viennent de leurs relevés.
  */
 export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
-  const depart = useMemo(departParDefaut, []);
-  const [jour, setJour] = useState<0 | -1>(depart.jour);
-  const [periode, setPeriode] = useState<PeriodeObs>(depart.periode);
+  // Au départ : les relevés du moment.
+  const [jour, setJour] = useState<0 | -1>(0);
+  const [periode, setPeriode] = useState<PeriodeObs>('direct');
   const [densite, setDensite] = useState<'leger' | 'moyen' | 'eleve'>('moyen');
   const [tailleIcones, setTailleIcones] = useState(100);
   const [seuilChoisi, setSeuilChoisi] = useState<number | null>(null);
@@ -140,6 +138,21 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     return () => controleur.abort();
   }, [jour, periode, essai]);
 
+  // Le direct se renouvelle tout seul (relevés toutes les 6 minutes), sauf si des valeurs ont été corrigées à la main.
+  const corrige = useRef(false);
+  corrige.current = Object.keys(corrections).length > 0;
+  useEffect(() => {
+    if (periode !== 'direct') return;
+    const id = setInterval(() => {
+      if (corrige.current || document.hidden) return;
+      fetch('/api/carte-meteo/observations-pictos/?jour=0&periode=direct')
+        .then((r) => (r.ok ? (r.json() as Promise<ReponsePictos>) : null))
+        .then((json) => json?.stations && setDonnees(json))
+        .catch(() => {});
+    }, 5 * 60_000);
+    return () => clearInterval(id);
+  }, [periode]);
+
   const fleuves = useFleuves(true);
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const codes = useMemo(() => codesDeLaZone(zone), [zone]);
@@ -162,7 +175,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   const infosPeriode = PERIODES.find((p) => p.id === periode)!;
   const dateLongue = donnees ? jourLong(donnees.jour) : '';
   const titre = `OBSERVATIONS · ${dateLongue.toUpperCase()}`.trim();
-  const libellePeriode = `${infosPeriode.libelle.toUpperCase()} (${infosPeriode.heures.toUpperCase()})${donnees && !donnees.complete ? ` · JUSQU'À ${heureParis(donnees.jusqua).toUpperCase()}` : ''}`;
+  const direct = periode === 'direct';
+  const libellePeriode = direct
+    ? `EN DIRECT${donnees ? ` · RELEVÉS DE ${heureParis(donnees.jusqua).toUpperCase()}` : ''}`
+    : `${infosPeriode.libelle.toUpperCase()} (${infosPeriode.heures.toUpperCase()})${donnees && !donnees.complete ? ` · JUSQU'À ${heureParis(donnees.jusqua).toUpperCase()}` : ''}`;
   const sousTitre = `${prefixeZone}${libellePeriode}`;
 
   /** Stations de la zone, avec leur position sur la carte. */
@@ -178,7 +194,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     const kTemp = enFrance ? 1 : K_TEMP_LOCAL;
     const dimensions = (c: Candidat) => {
       const mini = journee && c.s.mini != null;
-      const largeurLigne = 2.35 * kPicto + (mini ? 2.55 : enFrance ? 1.85 : 2.25) * kTemp;
+      const largeurLigne = (ciel(c) ? 2.35 * kPicto : 0.3) + (mini ? 2.55 : enFrance ? 1.85 : 2.25) * kTemp;
       const hautLigne = Math.max(mini ? 3.4 * kTemp : 2.6 * kPicto, 2.3 * kPicto);
       const nomLarge = avecNoms ? nomPropre(c.s.nom).length * 0.32 * em : 0;
       return { demi: (Math.max(largeurLigne * em, nomLarge) + 4) / 2, haut: hautLigne * em + (avecNoms ? 0.9 * em : 0) };
@@ -239,8 +255,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     return retenus.map((c): Marqueur => {
       const p = places.get(c.s.id)!;
       const v = vent.get(c.s.id);
-      const nuages = c.s.nuages ?? 90;
-      const picto = averseNuageGris(pictoDepuisPrevision({ code: null, nuages, pluie: pluiePicto(c.s.pluie), temperature: c.s.maxi, voile: false }, JEU), JEU);
+      // Sans mesure d'ensoleillement ni pluie (le direct, la nuit), le ciel est inconnu : pas de picto plutôt qu'un picto inventé.
+      const picto = ciel(c)
+        ? averseNuageGris(pictoDepuisPrevision({ code: null, nuages: c.s.nuages ?? 90, pluie: pluiePicto(c.s.pluie), temperature: c.s.maxi, voile: false }, JEU), JEU)
+        : ('' as Marqueur['picto']);
       const corr = corrections[c.s.id];
       return {
         code: c.s.id,
@@ -280,15 +298,15 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       const rafales = lieux.filter((s) => (s.raf ?? 0) >= seuilRafales).sort((a, b) => b.raf! - a.raf!).map((s) => ({ lieu: s.nom, departement: s.dep, valeur: s.raf! }));
       const pluies = lieux.filter((s) => (s.pluie ?? 0) > 1).sort((a, b) => b.pluie! - a.pluie!).map((s) => ({ lieu: s.nom, departement: s.dep, valeur: Math.round(s.pluie!) }));
       return {
-        type: 'Observations des stations Météo-France : temps relevé',
+        type: direct ? 'Observations des stations Météo-France : temps relevé en ce moment' : 'Observations des stations Météo-France : temps relevé',
         titre,
         periode: libellePeriode,
         zone: nomZone,
         source: 'Relevés horaires des stations Météo-France ; le ciel est déduit de l’ensoleillement',
         rubriques: [
-          ...rubrique('Températures maximales relevées', '°C', parMaxi),
+          ...rubrique(direct ? 'Températures relevées en ce moment' : 'Températures maximales relevées', '°C', parMaxi),
           ...(journee ? rubrique('Températures minimales relevées', '°C', parMini, 'plus basses') : []),
-          ...rubrique('Rafales maximales', 'km/h', rafales),
+          ...rubrique(direct ? 'Rafales de la dernière heure' : 'Rafales maximales', 'km/h', rafales),
           ...rubrique('Pluie cumulée', 'mm', pluies),
         ],
       };
@@ -318,15 +336,26 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-2 rounded-xl border border-border bg-surface p-3">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Jour">
           {([[0, 'Aujourd’hui'], [-1, 'Hier']] as const).map(([j, libelle]) => (
-            <button key={j} type="button" aria-pressed={jour === j} onClick={() => setJour(j)} className={bouton(jour === j)}>
+            <button
+              key={j}
+              type="button"
+              aria-pressed={jour === j}
+              onClick={() => {
+                setJour(j);
+                // Aujourd'hui : les relevés du moment ; hier : le direct n'existe plus, on passe à la journée.
+                if (j === 0) setPeriode('direct');
+                else if (periode === 'direct') setPeriode('journee');
+              }}
+              className={bouton(jour === j)}
+            >
               {libelle}
             </button>
           ))}
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Période">
-          {PERIODES.map((p) => (
+          {PERIODES.filter((p) => jour === 0 || p.id !== 'direct').map((p) => (
             <button key={p.id} type="button" aria-pressed={periode === p.id} onClick={() => setPeriode(p.id)} className={bouton(periode === p.id)}>
-              {p.libelle} <span className="font-normal opacity-80">({p.heures})</span>
+              {p.libelle} {p.heures && <span className="font-normal opacity-80">({p.heures})</span>}
             </button>
           ))}
         </div>
@@ -392,7 +421,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           Pas encore de relevé pour cette période : {infosPeriode.libelle.toLowerCase()} {donnees.jour === '' ? '' : `du ${jourLong(donnees.jour)}`}. Choisissez une période déjà commencée.
         </p>
       ) : dansZone.length === 0 ? (
-        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Aucune station avec un ciel mesuré dans cette zone pour cette période.</p>
+        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">{direct ? 'Aucune station de cette zone n’a de relevé récent.' : 'Aucune station avec un ciel mesuré dans cette zone pour cette période.'}</p>
       ) : (
         <CarteRendu
           carteRef={carteRef}
@@ -436,8 +465,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       )}
       {donnees && donnees.stations.length > 0 && (
         <p className="mt-2 text-xs text-muted">
-          Valeurs relevées par les stations Météo-France (température la plus haute{journee ? ' et la plus basse' : ''} de la période, rafale maximale). Le ciel est déduit de
-          l&apos;ensoleillement : seules les stations qui le mesurent ont un picto ; la pluie et la neige viennent de leurs relevés (plus d&apos;1 mm). Cliquez sur une valeur pour la corriger.
+          {direct
+            ? 'En direct : température et rafales (dernière heure) relevées toutes les 6 minutes par les stations Météo-France ; ciel et pluie d’après les relevés horaires des 3 dernières heures. '
+            : `Valeurs relevées par les stations Météo-France (température la plus haute${journee ? ' et la plus basse' : ''} de la période, rafale maximale). `}
+          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto. Cliquez sur une valeur pour la corriger.
         </p>
       )}
       {texteIA.panneau}

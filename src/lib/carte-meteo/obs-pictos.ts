@@ -1,5 +1,5 @@
 import 'server-only';
-import type { HourlyObs, ObsSnapshot } from '@/lib/obs/types';
+import type { HourlyObs, ObsSnapshot, SixObs } from '@/lib/obs/types';
 import { depStation } from './stations-bilan';
 
 /**
@@ -7,10 +7,10 @@ import { depStation } from './stations-bilan';
  * d'aujourd'hui ou d'hier, à partir des relevés horaires. Les relevés ne donnent pas le ciel : il est déduit de l'ensoleillement
  * (minutes de soleil dans chaque heure de jour), donc seules les stations qui mesurent l'insolation ont un picto de ciel.
  */
-export type PeriodeObs = 'matin' | 'apres-midi' | 'journee';
-export const PERIODES_OBS: PeriodeObs[] = ['matin', 'apres-midi', 'journee'];
+export type PeriodeObs = 'direct' | 'matin' | 'apres-midi' | 'journee';
+export const PERIODES_OBS: PeriodeObs[] = ['direct', 'matin', 'apres-midi', 'journee'];
 /** Heures locales (Paris) de début et de fin de chaque période. */
-const HEURES: Record<PeriodeObs, [number, number]> = { matin: [6, 12], 'apres-midi': [12, 18], journee: [0, 24] };
+const HEURES: Record<Exclude<PeriodeObs, 'direct'>, [number, number]> = { matin: [6, 12], 'apres-midi': [12, 18], journee: [0, 24] };
 /** Une heure n'est « de jour » que si le soleil y dépasse cette hauteur (degrés) : au ras de l'horizon, l'insolation ne dit rien du ciel. */
 const HAUTEUR_SOLEIL_MIN = 6;
 /** Part de l'heure ensoleillée qui correspond à un ciel dégagé (le seuil de mesure de l'insolation n'est pas atteint à 100 %). */
@@ -114,7 +114,7 @@ export function valeursPeriode(obs: HourlyObs[], rafH: Record<string, number> | 
 }
 
 /** Stations retenues : celles qui ont une température et soit un ciel (insolation), soit de la pluie à signaler. */
-export function pictosObservations(snap: ObsSnapshot, jourDemande: 0 | -1, periode: PeriodeObs): ReponsePictos | null {
+export function pictosObservations(snap: ObsSnapshot, jourDemande: 0 | -1, periode: Exclude<PeriodeObs, 'direct'>): ReponsePictos | null {
   let dernier = 0;
   for (const liste of Object.values(snap.obs)) dernier = Math.max(dernier, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
   if (!dernier) return null;
@@ -134,4 +134,56 @@ export function pictosObservations(snap: ObsSnapshot, jourDemande: 0 | -1, perio
     }
   }
   return { majA: snap.updatedAt, jour, periode, jusqua: new Date(fin > debut ? fin : debut).toISOString(), complete: dernier >= finPeriode, stations };
+}
+
+/** En direct : au-delà de ce délai (ms) avant le relevé le plus récent, la valeur d'une station est jugée périmée. */
+const PEREMPTION_DIRECT = 2 * H;
+/** Rafales retenues : celles de la dernière heure ; pluie et ciel : celles des 3 dernières heures complètes. */
+const FENETRE_RAFALES = H;
+const FENETRE_CIEL_PLUIE = 3 * H;
+
+/**
+ * Temps relevé en ce moment : température et rafales des relevés au pas de 6 minutes (à défaut, du dernier relevé horaire), pluie et
+ * ciel des 3 dernières heures complètes. Une station sans ciel connu (nuit, soleil trop bas, pas de mesure d'insolation) est gardée,
+ * sans picto : la température et les rafales du moment valent mieux qu'une carte vide.
+ */
+export function pictosDirect(snap: ObsSnapshot, six: Record<string, SixObs[]>): ReponsePictos | null {
+  let dernierHoraire = 0;
+  for (const liste of Object.values(snap.obs)) dernierHoraire = Math.max(dernierHoraire, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
+  let dernierSix = 0;
+  for (const liste of Object.values(six)) dernierSix = Math.max(dernierSix, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
+  const dernier = Math.max(dernierHoraire, dernierSix);
+  if (!dernier) return null;
+  const stations: PointPicto[] = [];
+  for (const s of snap.stations) {
+    if (s.lat == null || s.lon == null || s.kind === 'amateur') continue;
+    const releves = six[s.id] ?? [];
+    const horaires = snap.obs[s.id] ?? [];
+    // Température du moment : dernier relevé 6 min avec température, sinon dernière heure.
+    let t: number | null = null;
+    let tInstant = 0;
+    for (let i = releves.length - 1; i >= 0; i--) {
+      if (releves[i].t != null) {
+        t = releves[i].t!;
+        tInstant = Date.parse(releves[i].time);
+        break;
+      }
+    }
+    if (t == null || dernier - tInstant > PEREMPTION_DIRECT) {
+      t = null;
+      for (let i = horaires.length - 1; i >= 0; i--) {
+        if (horaires[i].t != null) {
+          t = horaires[i].t!;
+          tInstant = Date.parse(horaires[i].time);
+          break;
+        }
+      }
+      if (t == null || dernier - tInstant > PEREMPTION_DIRECT) continue;
+    }
+    let raf: number | null = null;
+    for (const r of releves) if (r.raf != null && Date.parse(r.time) > dernier - FENETRE_RAFALES && (raf == null || r.raf > raf)) raf = r.raf;
+    const periode = valeursPeriode(horaires, snap.rafH?.[s.id], s.lat, s.lon, dernierHoraire - FENETRE_CIEL_PLUIE, dernierHoraire);
+    stations.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, maxi: arrondi(t), mini: null, raf: raf == null ? null : Math.round(raf), pluie: periode.pluie, nuages: periode.nuages });
+  }
+  return { majA: snap.updatedAt, jour: jourParis(dernier), periode: 'direct', jusqua: new Date(dernier).toISOString(), complete: false, stations };
 }

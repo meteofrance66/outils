@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { getSnapshot, obsConfigured } from '@/lib/obs/store';
-import { PERIODES_OBS, pictosObservations, type PeriodeObs, type ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
+import { dernierReleveSix, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
+import { PERIODES_OBS, pictosDirect, pictosObservations, type PeriodeObs, type ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,8 +9,9 @@ export const dynamic = 'force-dynamic';
 const caches = new Map<string, { cle: string; reponse: ReponsePictos }>();
 
 /**
- * GET /api/carte-meteo/observations-pictos/?jour=0|-1&periode=matin|apres-midi|journee : temps relevé par les stations Météo-France
- * pendant la période (températures, rafales, pluie, ciel déduit de l'ensoleillement), pour la carte des observations en pictos.
+ * GET /api/carte-meteo/observations-pictos/?jour=0|-1&periode=direct|matin|apres-midi|journee : temps relevé par les stations Météo-France
+ * en ce moment (« direct », aujourd'hui seulement) ou pendant la période (températures, rafales, pluie, ciel déduit de l'ensoleillement),
+ * pour la carte des observations en pictos.
  */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
@@ -20,17 +21,18 @@ export async function GET(req: Request) {
   if (!obsConfigured()) return NextResponse.json({ erreur: 'Observations non disponibles.' }, { status: 503 });
 
   const url = new URL(req.url);
-  const jour = url.searchParams.get('jour') === '-1' ? -1 : 0;
   const demandee = url.searchParams.get('periode');
-  const periode: PeriodeObs = PERIODES_OBS.find((p) => p === demandee) ?? 'apres-midi';
+  const periode: PeriodeObs = PERIODES_OBS.find((p) => p === demandee) ?? 'direct';
+  const jour = periode !== 'direct' && url.searchParams.get('jour') === '-1' ? -1 : 0;
 
   try {
     const snap = await getSnapshot();
-    const cle = `${snap.updatedAt}`;
+    // Le direct suit aussi les relevés 6 minutes, qui arrivent plus souvent que les relevés horaires.
+    const cle = periode === 'direct' ? `${snap.updatedAt}|${dernierReleveSix()}` : `${snap.updatedAt}`;
     const nom = `${jour}|${periode}`;
     let cache = caches.get(nom);
     if (cache?.cle !== cle) {
-      const reponse = pictosObservations(snap, jour, periode);
+      const reponse = periode === 'direct' ? pictosDirect(snap, getSix()) : pictosObservations(snap, jour, periode);
       if (!reponse) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
       cache = { cle, reponse };
       caches.set(nom, cache);
