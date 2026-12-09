@@ -28,6 +28,8 @@ const num = (v: unknown): number | undefined => {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const k2c = (v: unknown) => { const n = num(v); return n == null ? undefined : r1(n - 273.15); };
 const ms2kmh = (v: unknown) => { const n = num(v); return n == null ? undefined : r1(n * 3.6); };
+/** Direction du vent en degrés (0-360) ; 0 et 360 = nord, 990 = vent variable, valeurs hors plage = inconnue. */
+const direction = (v: unknown): number | undefined => { const n = num(v); return n == null || n < 0 || n > 360 ? undefined : Math.round(n) % 360; };
 const pa2hpa = (v: unknown) => { const n = num(v); return n == null ? undefined : r1(n / 100); };
 
 /** Convertit une ligne du paquet horaire en observation normalisée. */
@@ -40,7 +42,7 @@ export function parsePaquetRow(x: Record<string, unknown>): { id: string; obs: H
     obs: {
       time: new Date(Date.parse(time)).toISOString(),
       t: k2c(x.t), td: k2c(x.td), tx: k2c(x.tx), tn: k2c(x.tn),
-      u: num(x.u), ff: ms2kmh(x.ff), fxi: ms2kmh(x.fxi), fxy: ms2kmh(x.fxy),
+      u: num(x.u), ff: ms2kmh(x.ff), dd: direction(x.dd), fxi: ms2kmh(x.fxi), fxy: ms2kmh(x.fxy),
       rr1: num(x.rr1), insol: num(x.insolh), pmer: pa2hpa(x.pmer),
       t10: k2c(x.t_10), t20: k2c(x.t_20), t50: k2c(x.t_50), t100: k2c(x.t_100),
       vv: num(x.vv), snow: (() => { const n = num(x.sss); return n == null ? undefined : Math.round(n * 100); })(),
@@ -106,7 +108,7 @@ export function parseSixRow(x: Record<string, unknown>): { id: string; obs: SixO
     id,
     obs: {
       time: new Date(Date.parse(time)).toISOString(),
-      t: k2c(x.t), td: k2c(x.td), u: num(x.u), ff: ms2kmh(x.ff),
+      t: k2c(x.t), td: k2c(x.td), u: num(x.u), ff: ms2kmh(x.ff), dd: direction(x.dd),
       raf: ms2kmh(x.raf10 ?? x.fxi10), pmer: pa2hpa(x.pmer),
     },
   };

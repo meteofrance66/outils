@@ -171,6 +171,8 @@ const s2 = A('lever-coucher-soleil', { ville: 'paris', date: '2026-12-21' });
   // Paquet 6 min v2 : rafales raf10 (extrait réel de Boulogne-sur-Mer, 27/09/2026)
   const s6 = MF.parseSixRow({ geo_id_insee: '62160001', validity_time: '2026-09-27T20:18:00Z', t: 291.85, td: 289.45, u: 86, ff: 5.2, raf10: 8.3, pmer: 101610 })!;
   eq('paquet 6 min v2 : raf10 8,3 m/s = 29,9 km/h, T 18,7 °C', s6.obs.raf === 29.9 && s6.obs.t === 18.7 && s6.obs.pmer === 1016.1, JSON.stringify(s6));
+  const dir6 = (dd: unknown) => MF.parseSixRow({ geo_id_insee: '62160001', validity_time: '2026-09-27T20:18:00Z', t: 291.85, ff: 5.2, dd })!.obs.dd;
+  eq('direction du vent : degrés conservés, 360 = nord, 990 (variable) et vide = inconnue', dir6(320) === 320 && dir6(360) === 0 && dir6('45') === 45 && dir6(990) === undefined && dir6(undefined) === undefined && dir6(-1) === undefined);
   eq('échéance 6 min au format API', MF.sixDate(Date.parse('2026-09-27T20:21:30Z')) === '2026-09-27T20:18:00Z');
   const nowSix = Date.now();
   const sixList = [0, 1, 2, 12].map((k) => ({ time: new Date(nowSix - k * 360_000).toISOString(), t: 18 + k, raf: 20 + k * 3 })).reverse();
@@ -181,6 +183,7 @@ const s2 = A('lever-coucher-soleil', { ville: 'paris', date: '2026-12-21' });
 
   const p = MF.parsePaquetRow({ geo_id_insee: '13054001', validity_time: '2026-07-15T13:00:00Z', t_10: 295.15, t_100: 291.65, t: 308.15, td: 290.15, tx: 309.05, tn: 307.15, ff: 5, pmer: 101520, rr1: 0.4, insolh: 60 })!;
   eq('paquet MF : K → °C, m/s → km/h, Pa → hPa', p.obs.t === 35 && p.obs.tx === 35.9 && p.obs.ff === 18 && p.obs.pmer === 1015.2 && p.obs.insol === 60 && p.obs.t10 === 22 && p.obs.t100 === 18.5, JSON.stringify(p));
+  eq('paquet horaire : direction du vent moyen (dd)', MF.parsePaquetRow({ geo_id_insee: '13054001', validity_time: '2026-07-15T13:00:00Z', ff: 5, dd: 290 })!.obs.dd === 290);
   eq('id-departement sans zéro initial, Corse = 20', MF.deptParam('01') === '1' && MF.deptParam('20') === '20' && MF.DEPARTEMENTS.length === 95 && MF.DEPARTEMENTS.includes('20'));
   const csv = 'Id_station;Id_omm;Nom_usuel;Latitude;Longitude;Altitude;Date_ouverture;Pack\n13054001;07650;MARIGNANE;43.44;5.22;9;1920-01-01;RADOME\n13001009;;AIX;43.5;5.4;173;1990-05-01;ETENDU\n99999999;;HORS;0;0;0;;RADOME';
   const sl = MF.parseStationsCsv(csv, (id) => (id.startsWith('13') ? '13' : undefined));

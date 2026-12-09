@@ -29,6 +29,8 @@ export interface PointPicto {
   mini: number | null;
   /** Rafale maximale (km/h) et pluie cumulée (mm) de la période. */
   raf: number | null;
+  /** D'où vient le vent au moment de la rafale maximale (degrés, 0 = nord) ; nul si la station ne le donne pas. */
+  dir: number | null;
   pluie: number | null;
   /** Nébulosité déduite de l'ensoleillement (0 = ciel dégagé, 100 = couvert) ; nul sans mesure d'insolation de jour. */
   nuages: number | null;
@@ -81,6 +83,7 @@ export function valeursPeriode(obs: HourlyObs[], rafH: Record<string, number> | 
   let maxi: number | null = null;
   let mini: number | null = null;
   let raf: number | null = null;
+  let dir: number | null = null;
   let pluie = 0;
   let nbPluie = 0;
   let insolation = 0;
@@ -94,7 +97,10 @@ export function valeursPeriode(obs: HourlyObs[], rafH: Record<string, number> | 
     if (haut != null && (maxi == null || haut > maxi)) maxi = haut;
     if (bas != null && (mini == null || bas < mini)) mini = bas;
     const rafale = rafH?.[o.time] ?? o.fxi ?? o.gust;
-    if (rafale != null && (raf == null || rafale > raf)) raf = rafale;
+    if (rafale != null && (raf == null || rafale > raf)) {
+      raf = rafale;
+      dir = o.dd ?? null;
+    }
     if (o.rr1 != null) {
       pluie += o.rr1;
       nbPluie++;
@@ -108,6 +114,7 @@ export function valeursPeriode(obs: HourlyObs[], rafH: Record<string, number> | 
     maxi: maxi == null ? null : arrondi(maxi),
     mini: mini == null ? null : arrondi(mini),
     raf: raf == null ? null : Math.round(raf),
+    dir: raf == null ? null : dir,
     pluie: nbPluie ? arrondi(pluie) : null,
     nuages: nbJour ? Math.round(100 * (1 - Math.min(1, insolation / (60 * nbJour) / INSOLATION_CIEL_DEGAGE))) : null,
   };
@@ -181,9 +188,16 @@ export function pictosDirect(snap: ObsSnapshot, six: Record<string, SixObs[]>): 
       if (t == null || dernier - tInstant > PEREMPTION_DIRECT) continue;
     }
     let raf: number | null = null;
-    for (const r of releves) if (r.raf != null && Date.parse(r.time) > dernier - FENETRE_RAFALES && (raf == null || r.raf > raf)) raf = r.raf;
+    let dir: number | null = null;
+    for (const r of releves) {
+      if (r.raf == null || Date.parse(r.time) <= dernier - FENETRE_RAFALES || (raf != null && r.raf <= raf)) continue;
+      raf = r.raf;
+      dir = r.dd ?? null;
+    }
+    // Pas de direction sur ce relevé : celle du vent moyen le plus récent de la dernière heure.
+    if (raf != null && dir == null) for (let i = releves.length - 1; i >= 0 && Date.parse(releves[i].time) > dernier - FENETRE_RAFALES; i--) if (releves[i].dd != null) { dir = releves[i].dd!; break; }
     const periode = valeursPeriode(horaires, snap.rafH?.[s.id], s.lat, s.lon, dernierHoraire - FENETRE_CIEL_PLUIE, dernierHoraire);
-    stations.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, maxi: arrondi(t), mini: null, raf: raf == null ? null : Math.round(raf), pluie: periode.pluie, nuages: periode.nuages });
+    stations.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, maxi: arrondi(t), mini: null, raf: raf == null ? null : Math.round(raf), dir: raf == null ? null : dir, pluie: periode.pluie, nuages: periode.nuages });
   }
   return { majA: snap.updatedAt, jour: jourParis(dernier), periode: 'direct', jusqua: new Date(dernier).toISOString(), complete: false, stations };
 }

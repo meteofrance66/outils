@@ -8,6 +8,7 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { averseNuageGris, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
+import { angleFleche } from '@/lib/carte-meteo/vent';
 import { calculerDegrade, couleurTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import type { PeriodeObs, PointPicto, ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
@@ -31,14 +32,14 @@ const PERIODES: { id: PeriodeObs; libelle: string; heures: string }[] = [
 
 /** Nombre de stations affichées selon la zone et la densité : le reste est écarté pour garder une carte lisible. */
 const NOMBRE: Record<'france' | 'region' | 'departement', Record<'leger' | 'moyen' | 'eleve', number>> = {
-  france: { leger: 22, moyen: 38, eleve: 60 },
-  region: { leger: 8, moyen: 14, eleve: 22 },
-  departement: { leger: 5, moyen: 9, eleve: 14 },
+  france: { leger: 30, moyen: 55, eleve: 90 },
+  region: { leger: 12, moyen: 22, eleve: 34 },
+  departement: { leger: 6, moyen: 12, eleve: 20 },
 };
 /** Même taille des pictos et des températures que la carte météo à pictos. */
 const K_PICTO_LOCAL = 1.05;
 const K_TEMP_LOCAL = 1.15;
-const ECHELLE_FRANCE = 1.15;
+const ECHELLE_FRANCE = 0.72;
 /** Légende du fond de températures (pixels de la carte) : posée en bas à droite, au-dessus de la signature. */
 const LEGENDE = { w: 290, h: 62, bas: 40 };
 /** Pas (pixels de la carte) du calcul du fond de températures. */
@@ -59,23 +60,38 @@ interface Candidat {
   y: number;
 }
 
-/** Stations réparties sur la carte : la plus chaude, la plus froide, puis à chaque fois la plus éloignée de celles déjà choisies. */
+/** Part des stations choisies qui ont un ciel connu (un picto) ; les autres, des thermomètres, comblent les vides (montagne, stations sans mesure du soleil). */
+const PART_CIEL = 0.75;
+
+/**
+ * Stations réparties sur la carte : la plus chaude, la plus froide, puis à chaque fois la plus éloignée de celles déjà choisies.
+ * Les stations avec un picto passent d'abord, les thermomètres viennent combler les vides.
+ */
 function repartir(candidats: Candidat[], n: number): Candidat[] {
   if (candidats.length <= n) return candidats;
   const choisis: Candidat[] = [];
+  const pris = new Set<Candidat>();
   const dernierMaxi = (c: Candidat) => c.s.maxi ?? 0;
   const chaud = candidats.reduce((a, b) => (dernierMaxi(b) > dernierMaxi(a) ? b : a));
   const froid = candidats.reduce((a, b) => (dernierMaxi(b) < dernierMaxi(a) ? b : a));
-  choisis.push(chaud);
-  if (froid !== chaud) choisis.push(froid);
-  const distance = new Map(candidats.map((c) => [c, Math.min(...choisis.map((d) => Math.hypot(c.x - d.x, c.y - d.y)))]));
-  while (choisis.length < n) {
-    let meilleur: Candidat | null = null;
-    for (const c of candidats) if (!choisis.includes(c) && (!meilleur || distance.get(c)! > distance.get(meilleur)!)) meilleur = c;
-    if (!meilleur) break;
-    choisis.push(meilleur);
-    for (const c of candidats) distance.set(c, Math.min(distance.get(c)!, Math.hypot(c.x - meilleur.x, c.y - meilleur.y)));
-  }
+  const distance = new Map(candidats.map((c) => [c, Infinity]));
+  const ajouter = (c: Candidat) => {
+    choisis.push(c);
+    pris.add(c);
+    for (const d of candidats) distance.set(d, Math.min(distance.get(d)!, Math.hypot(d.x - c.x, d.y - c.y)));
+  };
+  ajouter(chaud);
+  if (froid !== chaud) ajouter(froid);
+  const completer = (retenue: (c: Candidat) => boolean, jusqua: number) => {
+    while (choisis.length < jusqua) {
+      let meilleur: Candidat | null = null;
+      for (const c of candidats) if (!pris.has(c) && retenue(c) && (!meilleur || distance.get(c)! > distance.get(meilleur)!)) meilleur = c;
+      if (!meilleur) break;
+      ajouter(meilleur);
+    }
+  };
+  completer(ciel, Math.ceil(n * PART_CIEL));
+  completer(() => true, n);
   return choisis;
 }
 
@@ -227,14 +243,20 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     const kTemp = enFrance ? 1 : K_TEMP_LOCAL;
     const dimensions = (c: Candidat) => {
       const mini = journee && c.s.mini != null;
-      const largeurLigne = (ciel(c) ? 2.35 * kPicto : 0.3) + (mini ? 2.55 : enFrance ? 1.85 : 2.25) * kTemp;
-      const hautLigne = Math.max(mini ? 3.4 * kTemp : 2.6 * kPicto, 2.3 * kPicto);
+      const avecCiel = ciel(c);
+      const largeurLigne = (avecCiel ? 2.35 * kPicto : 0.9 * kPicto) + (mini ? 2.55 : enFrance ? 1.85 : 2.25) * kTemp;
+      // Sans ciel : un thermomètre et la température, plus bas qu'un picto.
+      const hautLigne = avecCiel ? Math.max(mini ? 3.4 * kTemp : 2.6 * kPicto, 2.3 * kPicto) : Math.max(mini ? 3.4 * kTemp : 1.75 * Math.max(kTemp, kPicto), 1.75);
       const nomLarge = avecNoms ? nomPropre(c.s.nom).length * 0.32 * em : 0;
       return { demi: (Math.max(largeurLigne * em, nomLarge) + 4) / 2, haut: hautLigne * em + (avecNoms ? 0.9 * em : 0) };
     };
     const nombre = NOMBRE[niveau][densite];
-    // Rafales à signaler : toujours affichées (les plus fortes d'abord), puis les stations les mieux réparties.
-    const fortes = dansZone.filter((c) => (c.s.raf ?? 0) >= seuilRafales).sort((a, b) => (b.s.raf ?? 0) - (a.s.raf ?? 0)).slice(0, Math.max(3, Math.round(nombre / 3)));
+    // Rafales à signaler : toujours affichées (les plus fortes d'abord, sans en entasser plusieurs au même endroit), puis les stations les mieux réparties.
+    const fortes: Candidat[] = [];
+    for (const c of dansZone.filter((c) => (c.s.raf ?? 0) >= seuilRafales).sort((a, b) => (b.s.raf ?? 0) - (a.s.raf ?? 0))) {
+      if (fortes.length >= Math.max(3, Math.round(nombre / 4))) break;
+      if (fortes.every((f) => Math.hypot(f.x - c.x, f.y - c.y) >= 6 * em)) fortes.push(c);
+    }
     const reste = repartir(dansZone.filter((c) => !fortes.includes(c)), Math.max(0, nombre - fortes.length) + Math.ceil(nombre * 0.4));
     const ordre = [...fortes, ...reste];
     const largeurTitre = Math.min(largeur - 60, Math.max(titre.length * 16.5, sousTitre.length * 12) + 30);
@@ -251,7 +273,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     // Jamais de picto en mer : un marqueur décalé pour éviter un voisin doit rester sur la terre (le picto est à gauche de la température).
     // Seule exception, une rafale à signaler laissée à la place de sa station (elle est sur la terre, même au bord de l'eau).
     const decalagePicto = (enFrance ? 1.2 : 1.5) * em * (tailleIcones / 100);
-    const versLePicto = new Map(ordre.map((c) => [c.s.id, ciel(c) ? decalagePicto * 0.47 : 0]));
+    const versLePicto = new Map(ordre.map((c) => [c.s.id, decalagePicto * (ciel(c) ? 0.47 : 0.2)]));
     // « Bien sur terre » : le centre du picto et quatre points autour (la largeur d'un chiffre) y sont, à une exception près. Une station
     // sur un îlot (Ouessant, Batz) ou au bout d'un cap n'y est pas : son marqueur serait seul au milieu de l'eau.
     const bienSurTerre = (x: number, y: number) => [[0, 0], [-11, 0], [11, 0], [0, -9], [0, 9]].filter(([dx, dy]) => surTerre!(x + dx, y + dy)).length >= 4;
@@ -306,6 +328,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       const picto = ciel(c)
         ? averseNuageGris(pictoDepuisPrevision({ code: null, nuages: c.s.nuages ?? 90, pluie: pluiePicto(c.s.pluie), temperature: c.s.maxi, voile: false }, JEU), JEU)
         : ('' as Marqueur['picto']);
+      const avecCiel = ciel(c);
       const corr = corrections[c.s.id];
       return {
         code: c.s.id,
@@ -319,8 +342,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
         rafaleTexte: corr?.rafale,
         vent: v ? { dx: v.dx, dy: v.dy } : undefined,
         ventReduit: v?.reduit,
-        direction: null,
+        // La flèche de la pastille : là où souffle le vent à l'heure de la rafale (sans direction relevée, pastille seule).
+        direction: v ? angleFleche(c.s.dir) : null,
         ton: null,
+        thermometre: !avecCiel,
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -564,6 +589,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           carteLocale={!enFrance}
           pictosEmoji={false}
           styleVent="pastille"
+          flecheVentGrande
           echelleVent={tailleVent / 100}
           moyennes={[]}
           paletteOuvertePour={null}
@@ -577,7 +603,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           {direct
             ? 'En direct : température et rafales (dernière heure) relevées toutes les 6 minutes par les stations Météo-France ; ciel et pluie d’après les relevés horaires des 3 dernières heures. '
             : `Valeurs relevées par les stations Météo-France (température la plus haute${journee ? ' et la plus basse' : ''} de la période, rafale maximale). `}
-          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto. Cliquez sur une valeur pour la corriger.
+          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto, les autres un thermomètre. La flèche d&apos;une rafale indique où souffle le vent. Cliquez sur une valeur pour la corriger.
         </p>
       )}
       {texteIA.panneau}

@@ -95,6 +95,8 @@ export interface Marqueur {
   altitude?: string;
   /** Le picto est un picto de neige (l'altitude est alors modifiable dans la palette). */
   neige?: boolean;
+  /** Station dont le ciel n'est pas connu : un thermomètre tient la place du picto (sans `picto`). */
+  thermometre?: boolean;
 }
 
 /** Rafale ajoutée à la main (clic sur la carte) : pastille seule, posée où l'utilisateur l'a voulue, avec la direction du vent. */
@@ -281,6 +283,8 @@ interface Props {
   resetMers?: number;
   /** Pictos plus grands (vue département). */
   grosPictos?: boolean;
+  /** Flèche de direction du vent agrandie dans les pastilles de rafale, sans agrandir les pictos. */
+  flecheVentGrande?: boolean;
   /** Carte de région ou de département : températures +15 % et pictos +5 % (voir `.cmap-local` dans globals.css). */
   carteLocale?: boolean;
   /** Style de la carte de référence (France « Moyen ») : température « 15° » au-dessus du picto (voir `.cmap-capture`). */
@@ -518,6 +522,7 @@ export default function CarteRendu({
   onDeplacerMerFigee,
   resetMers = 0,
   grosPictos = false,
+  flecheVentGrande = false,
   carteLocale = false,
   styleCapture = false,
   pictosEmoji = false,
@@ -924,7 +929,15 @@ export default function CarteRendu({
               >
                 {/* Taille des icônes : les images (en em) et les emojis suivent la taille de ce bloc. */}
                 <span style={{ display: 'block', fontSize: `${echellePictos}em`, lineHeight: 1 }}>
-                  {estPictoImage(m.picto) ? (
+                  {m.thermometre && !m.picto ? (
+                    // Thermomètre marine à contour blanc (lisible sur le fond de températures), de la hauteur d'un chiffre.
+                    <svg viewBox="0 0 16 32" style={{ display: 'block', width: '0.42em', height: '0.84em', margin: '0 0.04em' }} aria-hidden>
+                      <g fill="#1b2a7a" stroke="#ffffff" strokeWidth={2.4} strokeLinejoin="round" paintOrder="stroke">
+                        <rect x={5.4} y={1.5} width={5.2} height={19} rx={2.6} />
+                        <circle cx={8} cy={24.2} r={6} />
+                      </g>
+                    </svg>
+                  ) : estPictoImage(m.picto) ? (
                     <img
                       src={cheminPictoImage(m.picto)}
                       draggable={false}
@@ -1003,7 +1016,7 @@ export default function CarteRendu({
                 direction={m.direction ?? null}
                 ressenti={m.ressenti ?? null}
                 style={styleVent}
-                flecheGrande={grosPictos}
+                flecheGrande={grosPictos || flecheVentGrande}
               />
               {directionOuvertePour === `m:${m.code}` && (
                 <RoseVents

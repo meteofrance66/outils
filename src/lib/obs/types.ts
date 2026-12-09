@@ -25,6 +25,7 @@ export type HourlyObs = {
   tn?: number; // °C, min de l'heure
   u?: number; // %
   ff?: number; // km/h, vent moyen
+  dd?: number; // degrés, d'où vient le vent moyen (0 = nord)
   fxi?: number; // km/h, rafale max (non fournie par le paquet horaire à ce jour)
   fxy?: number; // km/h, vent moyen sur 10 min maximal dans l'heure
   gust?: number; // km/h, rafale max. du message SYNOP (stations principales, décalage ~1 jour)
@@ -57,4 +58,4 @@ export type Normals = { tx?: number; tn?: number; rr?: number; insol?: number };
 export type StationRecords = { monthly?: Record<string, RecordSet>; absolute?: RecordSet; normals?: Record<string, Normals> };
 
 /** Observation au pas de 6 minutes (paquet v2). */
-export type SixObs = { time: string; t?: number; td?: number; u?: number; ff?: number; raf?: number; pmer?: number };
+export type SixObs = { time: string; t?: number; td?: number; u?: number; ff?: number; dd?: number; raf?: number; pmer?: number };
