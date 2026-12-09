@@ -63,6 +63,8 @@ export default function ObservationsDirect() {
     return () => clearInterval(id);
   }, []);
   const retardMin = bilans?.majA ? Math.max(0, Math.round((maintenant - Date.parse(bilans.majA)) / 60_000)) : 0;
+  /** Onglet « Pictos » du menu : la carte du temps relevé, à la place des cartes de valeurs. */
+  const [pictos, setPictos] = useState(false);
   const [taille, setTaille] = useState(150);
   const [logoId, setLogoId] = useState('aucun');
   const [echelleTop, setEchelleTop] = useState(0);
@@ -250,16 +252,19 @@ export default function ObservationsDirect() {
         <div id="carte-observations" className="mx-auto mt-6 max-w-5xl">
           {/* Menu à deux niveaux : la rubrique (onglets), puis les mesures de cette rubrique. */}
           <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-6">
               {RUBRIQUES_OBS.map((rubrique) => {
-                const active = theme.obs?.rubrique === rubrique;
+                const active = !pictos && theme.obs?.rubrique === rubrique;
                 return (
                   <button
                     key={rubrique}
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setThemeId(THEMES_OBS.find((t) => t.obs?.rubrique === rubrique)?.id ?? themeId)}
+                    onClick={() => {
+                      setPictos(false);
+                      setThemeId(THEMES_OBS.find((t) => t.obs?.rubrique === rubrique)?.id ?? themeId);
+                    }}
                     className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${
                       active ? `${COULEURS[rubrique]} shadow` : 'bg-bg text-muted hover:text-text'
                     }`}
@@ -270,65 +275,77 @@ export default function ObservationsDirect() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pictos}
+                onClick={() => setPictos(true)}
+                className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${pictos ? 'bg-[#38bdf8] text-[#06324a] shadow' : 'bg-bg text-muted hover:text-text'}`}
+              >
+                <span aria-hidden="true" className="mb-0.5 block text-2xl leading-none">🌤️</span>
+                Pictos
+                <span className="ml-1.5 text-xs font-semibold opacity-70">3</span>
+              </button>
             </div>
-            <div role="group" aria-label="Mesure" className="mt-3 flex flex-wrap justify-center gap-1.5">
-              {THEMES_OBS.filter((t) => t.obs?.rubrique === theme.obs?.rubrique).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={theme.id === t.id}
-                  onClick={() => setThemeId(t.id)}
-                  className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${
-                    theme.id === t.id ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'
-                  }`}
-                >
-                  <span aria-hidden="true" className="mr-1">{icone(t.classement)}</span>
-                  {t.court}
-                </button>
-              ))}
-            </div>
-            {carteMinimales && (
+            {!pictos && (
+              <div role="group" aria-label="Mesure" className="mt-3 flex flex-wrap justify-center gap-1.5">
+                {THEMES_OBS.filter((t) => t.obs?.rubrique === theme.obs?.rubrique).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={theme.id === t.id}
+                    onClick={() => setThemeId(t.id)}
+                    className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${
+                      theme.id === t.id ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="mr-1">{icone(t.classement)}</span>
+                    {t.court}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!pictos && carteMinimales && (
               <label className="mx-auto mt-3 flex w-fit cursor-pointer items-center gap-2 rounded-full border-2 border-[#3b82f6] px-4 py-2 text-sm font-bold">
                 <input type="checkbox" checked={geleesSeules} onChange={(e) => setGeleesSeules(e.target.checked)} />
                 🧊 Gelées seulement (0° ou moins)
               </label>
             )}
           </div>
-          <CarteInfo
-            key={theme.id}
-            theme={theme}
-            listeReleves
-            valeurMin={theme.unite === 'mm' ? seuilMm : theme.unite === 'km/h' ? seuilRafales : undefined}
-            surAfficherTout={() => (theme.unite === 'mm' ? setSeuilMm(0) : setSeuilRafales(0))}
-            reperes={reperes}
-            policeValeurs={policeV}
-            tailleNoms={tailleNoms}
-            zone={zone.zone}
-            carre
-            points={points[theme.id] ?? []}
-            valeurMax={filtreGelees ? 0 : undefined}
-            plafondSurCarte
-            sansDoublons={theme.unite === '°' && !theme.signe}
-            sousTitre={filtreGelees ? `${sousTitre(theme.id)} · GELÉES (0° OU MOINS)` : sousTitre(theme.id)}
-            logoId={logoId}
-            prefixeFichier={`observations-en-direct-${zone.nomFichier}`}
-            contexte="Observations des stations Météo-France"
-            altitudeMaxTableau={theme.unite === '°' ? altTableau : undefined}
-            echelleTop={echelleTop || 1}
-            sansTableau={echelleTop === 0}
-            topRouge
-            titreDroite={echelleTop !== 0}
-            echelleValeurs={taille / 100}
-            partValeurs={densite}
-            valeursEnMer={valeursEnMer}
-          />
+          {pictos ? (
+            <CarteObsPictos zone={zone.zone} logoId={logoId} nomFichier={`observations-pictos-${zone.nomFichier}`} />
+          ) : (
+            <CarteInfo
+              key={theme.id}
+              theme={theme}
+              listeReleves
+              valeurMin={theme.unite === 'mm' ? seuilMm : theme.unite === 'km/h' ? seuilRafales : undefined}
+              surAfficherTout={() => (theme.unite === 'mm' ? setSeuilMm(0) : setSeuilRafales(0))}
+              reperes={reperes}
+              policeValeurs={policeV}
+              tailleNoms={tailleNoms}
+              zone={zone.zone}
+              carre
+              points={points[theme.id] ?? []}
+              valeurMax={filtreGelees ? 0 : undefined}
+              plafondSurCarte
+              sansDoublons={theme.unite === '°' && !theme.signe}
+              sousTitre={filtreGelees ? `${sousTitre(theme.id)} · GELÉES (0° OU MOINS)` : sousTitre(theme.id)}
+              logoId={logoId}
+              prefixeFichier={`observations-en-direct-${zone.nomFichier}`}
+              contexte="Observations des stations Météo-France"
+              altitudeMaxTableau={theme.unite === '°' ? altTableau : undefined}
+              echelleTop={echelleTop || 1}
+              sansTableau={echelleTop === 0}
+              topRouge
+              titreDroite={echelleTop !== 0}
+              echelleValeurs={taille / 100}
+              partValeurs={densite}
+              valeursEnMer={valeursEnMer}
+            />
+          )}
         </div>
       )}
-
-      <section id="carte-pictos" className="mx-auto mt-12 max-w-5xl scroll-mt-4">
-        <h2 className="mb-3 text-2xl font-extrabold">Le temps relevé en pictos (matin, après-midi, journée)</h2>
-        <CarteObsPictos zone={zone.zone} logoId={logoId} nomFichier={`observations-pictos-${zone.nomFichier}`} />
-      </section>
 
       {bilans && pluie && (
         <section id="carte-pluie" className="mx-auto mt-12 max-w-5xl scroll-mt-4">
