@@ -1,0 +1,44 @@
+import { NextResponse } from 'next/server';
+import { rateLimit } from '@/lib/rate-limit';
+import { dernierReleveSix, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
+import { MODES_TEMPERATURE, temperaturesObservees, type ModeTemperature, type ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
+
+export const dynamic = 'force-dynamic';
+
+/** Réponse partagée entre visiteurs tant que les observations n'ont pas changé (une entrée par mode et par jour). */
+const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
+
+/**
+ * GET /api/carte-meteo/observations-temperature/?mode=direct|maxi|mini&jour=0|-1 : température de chaque station Météo-France, du moment
+ * (« direct ») ou la plus haute / la plus basse de la journée (aujourd'hui depuis 0 h, ou hier), pour l'affiche des températures observées.
+ */
+export async function GET(req: Request) {
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
+  if (!rateLimit(`observations-temperature:${ip}`, 30, 60_000)) {
+    return NextResponse.json({ erreur: 'Trop de requêtes. Réessayez dans une minute.' }, { status: 429, headers: { 'Retry-After': '60' } });
+  }
+  if (!obsConfigured()) return NextResponse.json({ erreur: 'Observations non disponibles.' }, { status: 503 });
+
+  const url = new URL(req.url);
+  const demande = url.searchParams.get('mode');
+  const mode: ModeTemperature = MODES_TEMPERATURE.find((m) => m === demande) ?? 'direct';
+  const jour = mode !== 'direct' && url.searchParams.get('jour') === '-1' ? -1 : 0;
+
+  try {
+    const snap = await getSnapshot();
+    // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
+    const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
+    const nom = `${mode}|${jour}`;
+    let cache = caches.get(nom);
+    if (cache?.cle !== cle) {
+      const reponse = temperaturesObservees(snap, getSix(), mode, jour);
+      if (!reponse) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
+      cache = { cle, reponse };
+      caches.set(nom, cache);
+    }
+    return NextResponse.json(cache.reponse, { headers: { 'Cache-Control': 'public, max-age=300' } });
+  } catch (erreur) {
+    console.error('Observations des températures', erreur);
+    return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
+  }
+}

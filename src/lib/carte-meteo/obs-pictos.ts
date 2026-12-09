@@ -144,10 +144,35 @@ export function pictosObservations(snap: ObsSnapshot, jourDemande: 0 | -1, perio
 }
 
 /** En direct : au-delà de ce délai (ms) avant le relevé le plus récent, la valeur d'une station est jugée périmée. */
-const PEREMPTION_DIRECT = 2 * H;
+export const PEREMPTION_DIRECT = 2 * H;
 /** Rafales retenues : celles de la dernière heure ; pluie et ciel : celles des 3 dernières heures complètes. */
 const FENETRE_RAFALES = H;
 const FENETRE_CIEL_PLUIE = 3 * H;
+
+/** Température du moment d'une station : dernier relevé 6 min avec température, sinon dernière heure ; nulle si trop ancienne. */
+export function temperatureDuMoment(horaires: HourlyObs[], releves: SixObs[], dernier: number): { t: number; instant: number } | null {
+  let t: number | null = null;
+  let instant = 0;
+  for (let i = releves.length - 1; i >= 0; i--) {
+    if (releves[i].t != null) {
+      t = releves[i].t!;
+      instant = Date.parse(releves[i].time);
+      break;
+    }
+  }
+  if (t == null || dernier - instant > PEREMPTION_DIRECT) {
+    t = null;
+    for (let i = horaires.length - 1; i >= 0; i--) {
+      if (horaires[i].t != null) {
+        t = horaires[i].t!;
+        instant = Date.parse(horaires[i].time);
+        break;
+      }
+    }
+    if (t == null || dernier - instant > PEREMPTION_DIRECT) return null;
+  }
+  return { t, instant };
+}
 
 /**
  * Temps relevé en ce moment : température et rafales des relevés au pas de 6 minutes (à défaut, du dernier relevé horaire), pluie et
@@ -166,27 +191,9 @@ export function pictosDirect(snap: ObsSnapshot, six: Record<string, SixObs[]>): 
     if (s.lat == null || s.lon == null || s.kind === 'amateur') continue;
     const releves = six[s.id] ?? [];
     const horaires = snap.obs[s.id] ?? [];
-    // Température du moment : dernier relevé 6 min avec température, sinon dernière heure.
-    let t: number | null = null;
-    let tInstant = 0;
-    for (let i = releves.length - 1; i >= 0; i--) {
-      if (releves[i].t != null) {
-        t = releves[i].t!;
-        tInstant = Date.parse(releves[i].time);
-        break;
-      }
-    }
-    if (t == null || dernier - tInstant > PEREMPTION_DIRECT) {
-      t = null;
-      for (let i = horaires.length - 1; i >= 0; i--) {
-        if (horaires[i].t != null) {
-          t = horaires[i].t!;
-          tInstant = Date.parse(horaires[i].time);
-          break;
-        }
-      }
-      if (t == null || dernier - tInstant > PEREMPTION_DIRECT) continue;
-    }
+    const actuelle = temperatureDuMoment(horaires, releves, dernier);
+    if (!actuelle) continue;
+    const t = actuelle.t;
     let raf: number | null = null;
     let dir: number | null = null;
     for (const r of releves) {

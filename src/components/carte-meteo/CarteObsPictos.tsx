@@ -9,6 +9,7 @@ import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { averseNuageGris, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
+import { nomPropre } from '@/lib/carte-meteo/noms-stations';
 import { calculerDegrade, couleurTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import type { PeriodeObs, PointPicto, ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
@@ -46,13 +47,16 @@ const LEGENDE = { w: 290, h: 62, bas: 40 };
 const PAS_DEGRADE = 4;
 
 /** « BALAN_AERO » → « Balan Aero ». */
-const nomPropre = (n: string) => n.trim().replace(/[_ ]sapc$/i, '').replace(/_/g, ' ').toLowerCase().replace(/(^|[\s\-'(])(\p{L})/gu, (_, s: string, l: string) => s + l.toUpperCase());
 const pluiePicto = (mm: number | null) => (mm == null ? null : mm > 1 ? mm : 0);
 const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ').replace(/ h 00$/, ' h');
 
 /** Le ciel d'une station est connu : ensoleillement mesuré, ou pluie à signaler. */
-const ciel = (c: { s: PointPicto }) => c.s.nuages != null || (c.s.pluie ?? 0) > 1;
+/** Au-dessus de cette altitude (m), aucune température : celle d'un sommet ne dit rien du temps qu'il fait en bas, ni sur le fond de couleurs. */
+const ALTITUDE_MAX = 1000;
+const sousLimiteAltitude = (s: { alt: number | null }) => (s.alt ?? 0) <= ALTITUDE_MAX;
+
+const ciel = (c: { s: PointPicto }) =>c.s.nuages != null || (c.s.pluie ?? 0) > 1;
 
 interface Candidat {
   s: PointPicto;
@@ -151,11 +155,13 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     fetch(`/api/carte-meteo/observations-pictos/?jour=${jour}&periode=${periode}`, { signal: controleur.signal })
       .then(async (r) => {
         const json = (await r.json().catch(() => null)) as (ReponsePictos & { erreur?: string }) | null;
+        // Requête remplacée entre-temps (changement de période) : sa réponse ne compte plus.
+        if (controleur.signal.aborted) return;
         if (!r.ok || !json?.stations) throw new Error(json?.erreur ?? 'Observations momentanément indisponibles.');
         setDonnees(json);
       })
       .catch((e: Error) => {
-        if (e.name !== 'AbortError') setErreur(e.message);
+        if (e.name !== 'AbortError' && !controleur.signal.aborted) setErreur(e.message);
       });
     return () => controleur.abort();
   }, [jour, periode, essai]);
@@ -225,14 +231,14 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   /** Fond de températures : relevés de toutes les stations (aussi celles hors de la zone, pour des bords justes) interpolés sur la carte. */
   const champ = useMemo(() => {
     if (!degrade || !donnees || contoursDep.length === 0) return null;
-    const points = donnees.stations.filter((s) => s.maxi != null).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.maxi! }));
+    const points = donnees.stations.filter((s) => s.maxi != null && sousLimiteAltitude(s)).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.maxi! }));
     const zoneVue = { x0: -vue.tx / vue.echelle, y0: -vue.ty / vue.echelle, x1: (largeur - vue.tx) / vue.echelle, y1: (HAUTEUR_CARTE - vue.ty) / vue.echelle };
     return calculerDegrade(points, zoneVue, PAS_DEGRADE / vue.echelle);
   }, [degrade, donnees, contoursDep.length, vue, largeur]);
 
   /** Stations de la zone, avec leur position sur la carte. */
   const dansZone = useMemo(
-    () => (donnees?.stations ?? []).filter((s) => selection.has(s.dep) && s.maxi != null).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })),
+    () => (donnees?.stations ?? []).filter((s) => selection.has(s.dep) && s.maxi != null && sousLimiteAltitude(s)).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })),
     [donnees, selection, vue]
   );
 
@@ -603,7 +609,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           {direct
             ? 'En direct : température et rafales (dernière heure) relevées toutes les 6 minutes par les stations Météo-France ; ciel et pluie d’après les relevés horaires des 3 dernières heures. '
             : `Valeurs relevées par les stations Météo-France (température la plus haute${journee ? ' et la plus basse' : ''} de la période, rafale maximale). `}
-          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto, les autres un thermomètre. La flèche d&apos;une rafale indique où souffle le vent. Cliquez sur une valeur pour la corriger.
+          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto, les autres un thermomètre. Les stations au-dessus de 1000 m ne sont pas affichées. La flèche d&apos;une rafale indique où souffle le vent. Cliquez sur une valeur pour la corriger.
         </p>
       )}
       {texteIA.panneau}

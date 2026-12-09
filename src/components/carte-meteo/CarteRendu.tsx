@@ -133,6 +133,48 @@ export const SEUIL_VENT_REDUIT = 60;
 const POLICE_VALEUR = "Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif";
 const CONTOUR_SOMBRE = 'rgba(5, 12, 30, 0.55)';
 
+/** Couleur de la colonne d'un thermomètre selon la température : bleu au gel, bleu clair, orangé, rouge à partir de 25 °. */
+function couleurThermometre(t: number): string {
+  if (t <= 0) return '#1f6fe0';
+  if (t < 12) return '#2a9fd6';
+  if (t < 20) return '#f2a31b';
+  if (t < 28) return '#ee6a1f';
+  return '#e5191e';
+}
+
+/**
+ * Thermomètre d'une station dont le ciel est inconnu : verre blanc cerclé de marine (lisible sur toutes les plages de couleurs),
+ * réservoir rond, colonne de la couleur de la température et d'autant plus haute qu'il fait chaud, trois graduations.
+ */
+function ThermometreCarte({ valeur }: { valeur: string }) {
+  const t = parseFloat(valeur.replace(',', '.').replace('−', '-'));
+  const connue = Number.isFinite(t);
+  const niveau = connue ? Math.min(1, Math.max(0.15, (t + 10) / 50)) : 0.5;
+  const haut = 31 - niveau * 25;
+  const couleur = connue ? couleurThermometre(t) : '#1f6fe0';
+  const verre = (
+    <>
+      <rect x={6} y={1.5} width={8} height={31} rx={4} />
+      <circle cx={10} cy={35} r={7.6} />
+    </>
+  );
+  return (
+    <svg viewBox="0 0 22 44" style={{ display: 'block', width: '0.5em', height: '1em', margin: '0 0.03em' }} aria-hidden>
+      {[8, 15, 22].map((y, i) => (
+        <g key={y} strokeLinecap="round">
+          <line x1={15} y1={y} x2={i === 1 ? 19 : 20.5} y2={y} stroke="#ffffff" strokeWidth={3.6} />
+          <line x1={15} y1={y} x2={i === 1 ? 19 : 20.5} y2={y} stroke="#16264f" strokeWidth={1.4} />
+        </g>
+      ))}
+      <g fill="#ffffff" stroke="#ffffff" strokeWidth={4.2} strokeLinejoin="round">{verre}</g>
+      <g fill="#f3f7ff" stroke="#16264f" strokeWidth={1.3}>{verre}</g>
+      <rect x={8.2} y={haut} width={3.6} height={34 - haut} rx={1.8} fill={couleur} />
+      <circle cx={10} cy={35} r={5.3} fill={couleur} />
+      <circle cx={8} cy={33} r={1.5} fill="#ffffff" fillOpacity={0.55} />
+    </svg>
+  );
+}
+
 function BadgeVent({
   rafale,
   texteRafale,
@@ -930,13 +972,7 @@ export default function CarteRendu({
                 {/* Taille des icônes : les images (en em) et les emojis suivent la taille de ce bloc. */}
                 <span style={{ display: 'block', fontSize: `${echellePictos}em`, lineHeight: 1 }}>
                   {m.thermometre && !m.picto ? (
-                    // Thermomètre marine à contour blanc (lisible sur le fond de températures), de la hauteur d'un chiffre.
-                    <svg viewBox="0 0 16 32" style={{ display: 'block', width: '0.42em', height: '0.84em', margin: '0 0.04em' }} aria-hidden>
-                      <g fill="#1b2a7a" stroke="#ffffff" strokeWidth={2.4} strokeLinejoin="round" paintOrder="stroke">
-                        <rect x={5.4} y={1.5} width={5.2} height={19} rx={2.6} />
-                        <circle cx={8} cy={24.2} r={6} />
-                      </g>
-                    </svg>
+                    <ThermometreCarte valeur={m.valeur} />
                   ) : estPictoImage(m.picto) ? (
                     <img
                       src={cheminPictoImage(m.picto)}

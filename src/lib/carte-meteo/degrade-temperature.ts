@@ -61,11 +61,24 @@ const VOISINES = 24;
 /** Lissages (moyenne 3 × 3) après l'interpolation. */
 const LISSAGES = 3;
 
+/** Champ interpolé : grille de `nx` × `ny` nœuds (bordée de `BAS`), le nœud (k, m) étant en (x0 + (k − 1)·pas, y0 + (m − 1)·pas). */
+export interface ChampTemperature {
+  val: Float64Array;
+  nx: number;
+  ny: number;
+  x0: number;
+  y0: number;
+  pas: number;
+  /** Plus petite et plus grande valeurs de la grille. */
+  min: number;
+  max: number;
+}
+
 /**
  * Champ de températures sur la zone `[x0, x1] × [y0, y1]` (monde), nœuds espacés de `pas` : moyenne des stations voisines pondérée par
  * une gaussienne dont la largeur suit la densité des stations (resserrée là où elles sont nombreuses), puis quelques lissages.
  */
-export function calculerDegrade(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number): Degrade | null {
+export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number): ChampTemperature | null {
   if (points.length < 4) return null;
   const nx = Math.ceil((zone.x1 - zone.x0) / pas) + 4;
   const ny = Math.ceil((zone.y1 - zone.y0) / pas) + 4;
@@ -148,6 +161,14 @@ export function calculerDegrade(points: PointTemperature[], zone: { x0: number; 
       if (v < min) min = v;
       if (v > max) max = v;
     }
+  return { val, nx, ny, x0: zone.x0, y0: zone.y0, pas, min, max };
+}
+
+/** Fond de températures en plages de couleurs (une par degré) : le champ interpolé, découpé en isolignes. */
+export function calculerDegrade(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number): Degrade | null {
+  const champ = calculerChamp(points, zone, pas);
+  if (!champ) return null;
+  const { val, nx, ny, min, max } = champ;
   // Une plage par degré entier : les seuils sont les entiers compris dans la zone ; chaque plage a la couleur de son milieu.
   const bas = Math.ceil(min);
   const haut = Math.floor(max);
@@ -155,5 +176,5 @@ export function calculerDegrade(points: PointTemperature[], zone: { x0: number; 
   for (let s = bas; s <= haut; s++) seuils.push(s);
   const couleurs = [couleurTemperature(bas - 0.5), ...seuils.map((s) => couleurTemperature(s + 0.5))];
   const plages = plagesDepuisGrille(val, nx, ny, pas, seuils, couleurs, pas * 0.08);
-  return { plages, x0: zone.x0, y0: zone.y0, pas, largeur: (nx - 2) * pas, hauteur: (ny - 2) * pas, bas: bas - 1, haut };
+  return { plages, x0: champ.x0, y0: champ.y0, pas, largeur: (nx - 2) * pas, hauteur: (ny - 2) * pas, bas: bas - 1, haut };
 }
