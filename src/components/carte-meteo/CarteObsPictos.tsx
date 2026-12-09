@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
@@ -8,6 +8,7 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { averseNuageGris, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
+import { calculerDegrade, couleurTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import type { PeriodeObs, PointPicto, ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
 import CarteRendu, { ECHELLE_VENT_REDUIT, HAUTEUR_CARTE, HAUTEUR_VENT, LARGEUR_CARTE, LARGEUR_VENT, SEUIL_VENT_REDUIT, type Marqueur } from './CarteRendu';
@@ -38,6 +39,10 @@ const NOMBRE: Record<'france' | 'region' | 'departement', Record<'leger' | 'moye
 const K_PICTO_LOCAL = 1.05;
 const K_TEMP_LOCAL = 1.15;
 const ECHELLE_FRANCE = 1.15;
+/** Légende du fond de températures (pixels de la carte) : posée en bas à droite, au-dessus de la signature. */
+const LEGENDE = { w: 290, h: 62, bas: 40 };
+/** Pas (pixels de la carte) du calcul du fond de températures. */
+const PAS_DEGRADE = 4;
 
 /** « BALAN_AERO » → « Balan Aero ». */
 const nomPropre = (n: string) => n.trim().replace(/[_ ]sapc$/i, '').replace(/_/g, ' ').toLowerCase().replace(/(^|[\s\-'(])(\p{L})/gu, (_, s: string, l: string) => s + l.toUpperCase());
@@ -94,6 +99,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   const [tailleIcones, setTailleIcones] = useState(100);
   const [seuilChoisi, setSeuilChoisi] = useState<number | null>(null);
   const [avecNoms, setAvecNoms] = useState(false);
+  const [degrade, setDegrade] = useState(true);
   const [donnees, setDonnees] = useState<ReponsePictos | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
@@ -181,6 +187,33 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     : `${infosPeriode.libelle.toUpperCase()} (${infosPeriode.heures.toUpperCase()})${donnees && !donnees.complete ? ` · JUSQU'À ${heureParis(donnees.jusqua).toUpperCase()}` : ''}`;
   const sousTitre = `${prefixeZone}${libellePeriode}`;
 
+  const idClip = useId().replace(/:/g, '');
+  // France : en bas à gauche, sur l'océan (la Corse et la Méditerranée sont à droite). Cartes locales : en haut à gauche (titre à droite, logo en bas).
+  const legendeX = enFrance ? 28 : 29;
+  const legendeY = enFrance ? HAUTEUR_CARTE - LEGENDE.bas - LEGENDE.h : 24;
+
+  /** Une position de la carte (pixels) est-elle sur le territoire affiché ? Nul tant que les contours ne sont pas chargés. */
+  const surTerre = useMemo(() => {
+    if (typeof document === 'undefined' || contoursDep.length === 0) return null;
+    const retenus = contoursDep.filter((c) => selection.has(c.code));
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx || retenus.length === 0) return null;
+    const chemins = retenus.map((c) => ({ boite: c.boite, chemin: new Path2D(c.d) }));
+    return (x: number, y: number) => {
+      const mx = (x - vue.tx) / vue.echelle;
+      const my = (y - vue.ty) / vue.echelle;
+      return chemins.some((c) => mx >= c.boite.minX && mx <= c.boite.maxX && my >= c.boite.minY && my <= c.boite.maxY && ctx.isPointInPath(c.chemin, mx, my));
+    };
+  }, [contoursDep, selection, vue]);
+
+  /** Fond de températures : relevés de toutes les stations (aussi celles hors de la zone, pour des bords justes) interpolés sur la carte. */
+  const champ = useMemo(() => {
+    if (!degrade || !donnees || contoursDep.length === 0) return null;
+    const points = donnees.stations.filter((s) => s.maxi != null).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.maxi! }));
+    const zoneVue = { x0: -vue.tx / vue.echelle, y0: -vue.ty / vue.echelle, x1: (largeur - vue.tx) / vue.echelle, y1: (HAUTEUR_CARTE - vue.ty) / vue.echelle };
+    return calculerDegrade(points, zoneVue, PAS_DEGRADE / vue.echelle);
+  }, [degrade, donnees, contoursDep.length, vue, largeur]);
+
   /** Stations de la zone, avec leur position sur la carte. */
   const dansZone = useMemo(
     () => (donnees?.stations ?? []).filter((s) => selection.has(s.dep) && s.maxi != null).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })),
@@ -209,12 +242,26 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       enFrance ? { x: largeur - 28 - largeurLogo, y: 21, w: largeurLogo, h: hauteurLogo + 1 } : { x: 29, y: HAUTEUR_CARTE - 21 - hauteurLogo - 1, w: 29 + Math.max(205, hauteurLogo) - 29, h: hauteurLogo + 1 },
       enFrance ? { x: 28, y: 6, w: largeurTitre, h: 67 } : { x: largeur - 28 - largeurTitre, y: 6, w: largeurTitre, h: 67 },
       { x: enFrance ? 28 : 29, y: HAUTEUR_CARTE - 36, w: 300, h: 36 },
+      ...(degrade ? [{ x: legendeX, y: legendeY, w: LEGENDE.w, h: LEGENDE.h } as Rect] : []),
     ];
     const elements = ordre.map((c, i) => {
       const { demi, haut } = dimensions(c);
       return { code: c.s.id, x: c.x, y: c.y, gauche: demi, droite: demi, haut: haut / 2, bas: haut / 2, priorite: i < fortes.length ? 0 : 1 };
     });
-    const places = placerSansChevauchement(elements, obstacles, { largeur, hauteur: HAUTEUR_CARTE }, (enDepartement ? 4 : 2.4) * em);
+    // Jamais de picto en mer : un marqueur décalé pour éviter un voisin doit rester sur la terre (le picto est à gauche de la température).
+    // Seule exception, une rafale à signaler laissée à la place de sa station (elle est sur la terre, même au bord de l'eau).
+    const decalagePicto = (enFrance ? 1.2 : 1.5) * em * (tailleIcones / 100);
+    const versLePicto = new Map(ordre.map((c) => [c.s.id, ciel(c) ? decalagePicto * 0.47 : 0]));
+    // « Bien sur terre » : le centre du picto et quatre points autour (la largeur d'un chiffre) y sont, à une exception près. Une station
+    // sur un îlot (Ouessant, Batz) ou au bout d'un cap n'y est pas : son marqueur serait seul au milieu de l'eau.
+    const bienSurTerre = (x: number, y: number) => [[0, 0], [-11, 0], [11, 0], [0, -9], [0, 9]].filter(([dx, dy]) => surTerre!(x + dx, y + dy)).length >= 4;
+    const places = placerSansChevauchement(
+      elements,
+      obstacles,
+      { largeur, hauteur: HAUTEUR_CARTE },
+      (enDepartement ? 4 : 2.4) * em,
+      surTerre ? (e, x, y) => (e.priorite === 0 && x === e.x && y === e.y) || bienSurTerre(x - (versLePicto.get(e.code) ?? 0), y) : undefined
+    );
     const retenus = ordre.filter((c) => places.has(c.s.id)).slice(0, Math.max(nombre, fortes.length));
     const rects = new Map(
       retenus.map((c) => {
@@ -277,7 +324,63 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dansZone, contoursDep.length, densite, tailleIcones, seuilRafales, journee, niveau, enFrance, enDepartement, largeur, em, hauteurLogo, corrections, titre, sousTitre, avecNoms]);
+  }, [dansZone, contoursDep.length, densite, tailleIcones, seuilRafales, journee, niveau, enFrance, enDepartement, largeur, em, hauteurLogo, corrections, titre, sousTitre, avecNoms, surTerre, degrade, legendeX, legendeY]);
+
+  /** Plages de couleurs sur le territoire (une par degré), limites des départements par-dessus. */
+  const calque = champ ? (
+    <>
+      <defs>
+        <clipPath id={idClip}>
+          {departements.filter((c) => selection.has(c.code)).map((c) => (
+            <path key={c.code} d={c.d} />
+          ))}
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${idClip})`} opacity={0.88}>
+        <g transform={`translate(${champ.x0} ${champ.y0})`}>
+          <rect x={-champ.pas} y={-champ.pas} width={champ.largeur + 2 * champ.pas} height={champ.hauteur + 2 * champ.pas} fill={champ.plages.fond} />
+          {champ.plages.plages.map((p) => (
+            <path key={p.seuil} d={p.d} fill={p.couleur} fillRule="evenodd" />
+          ))}
+          {/* Courbes tous les 2 degrés. */}
+          {champ.plages.plages.filter((p) => p.seuil % 2 === 0).map((p) => (
+            <path key={`c${p.seuil}`} d={p.d} fill="none" stroke="#0f172a" strokeOpacity={0.4} strokeWidth={0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          ))}
+        </g>
+      </g>
+      {departements.filter((c) => selection.has(c.code)).map((c) => (
+        <path key={c.code} d={c.d} fill="none" stroke="#ffffff" strokeOpacity={0.55} strokeWidth={0.7} vectorEffect="non-scaling-stroke" />
+      ))}
+    </>
+  ) : null;
+
+  /** Légende : un carreau par degré, repères tous les 2 ou 5 degrés. */
+  const legende = champ ? (
+    (() => {
+      const { bas, haut } = champ;
+      const nombre = haut - bas + 1;
+      const pasRepere = nombre <= 12 ? 2 : 5;
+      const reperes: number[] = [];
+      for (let t = bas; t <= haut + 1; t++) if (t % pasRepere === 0) reperes.push(t);
+      return (
+        <div style={{ position: 'absolute', left: legendeX, top: legendeY, width: LEGENDE.w, height: LEGENDE.h, boxSizing: 'border-box', padding: '5px 12px 0', background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(15,23,42,0.35)', borderRadius: 8, color: '#0f172a', lineHeight: 1.1 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4 }}>Températures relevées (°C)</div>
+          <div style={{ display: 'flex', height: 14, overflow: 'hidden', borderRadius: 3, border: '1px solid rgba(15,23,42,0.4)' }}>
+            {Array.from({ length: nombre }, (_, i) => (
+              <div key={i} style={{ flex: 1, background: couleurTemperature(bas + i + 0.5) }} />
+            ))}
+          </div>
+          <div style={{ position: 'relative', height: 16, fontSize: 13, fontWeight: 800 }}>
+            {reperes.map((t) => (
+              <span key={t} style={{ position: 'absolute', left: `${((t - bas) / nombre) * 100}%`, top: 2, transform: 'translateX(-50%)' }}>
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+      );
+    })()
+  ) : null;
 
   const modifier = (code: string, champ: string, valeur: string) => {
     if (champ !== 'valeur' && champ !== 'mini' && champ !== 'rafale') return;
@@ -392,6 +495,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
             <input type="checkbox" checked={avecNoms} onChange={(e) => setAvecNoms(e.target.checked)} />
             Noms des stations
           </label>
+          <label className="flex items-center gap-1.5 text-sm font-medium">
+            <input type="checkbox" checked={degrade} onChange={(e) => setDegrade(e.target.checked)} />
+            Fond de températures
+          </label>
           {caseNom}
           {texteIA.bouton}
           <TexteSurCarte cible={carteRef} donnees={texteIA.construire} enLigne emplacement={emplacementTexte} />
@@ -436,6 +543,8 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           departements={departements}
           regions={null}
           selection={selection}
+          calqueTerritoire={calque}
+          surcouche={legende}
           marqueurs={marqueurs}
           echelleMarqueurs={echelleMarqueurs}
           echellePictos={tailleIcones / 100}

@@ -128,7 +128,7 @@ export type Plage = {
 
 export type Plages = { fond: string; plages: Plage[] };
 
-const BAS = -1e9;
+export const BAS = -1e9;
 
 /**
  * Plages de couleurs et courbes d'une échéance, en pixels d'une carte équirectangulaire (cadre → largeur × hauteur).
@@ -164,6 +164,17 @@ export function tracerPlages(cellules: Cellule[], variable: Variable, cadre: Cad
     for (let k = 1; k < nx - 1; k++) val[m * nx + k] = cubique(parLigne[a + k], parLigne[b + k], parLigne[c + k], parLigne[d + k], fi - i0);
   }
 
+  return plagesDepuisGrille(val, nx, ny, pas, seuils, couleurs);
+}
+
+/**
+ * Plages de couleurs et courbes d'une grille déjà interpolée : `val` (nx × ny, ligne par ligne) doit être bordée d'une rangée de
+ * valeurs très basses (`BAS`) pour que toutes les zones soient fermées ; le nœud (k, m) est en ((k − 1)·pas, (m − 1)·pas).
+ * `seuils` croissants, `couleurs` : une de plus que les seuils (de la plus basse à la plus haute).
+ */
+export function plagesDepuisGrille(val: Float64Array, nx: number, ny: number, pas: number, seuils: number[], couleurs: string[], tolerance = 0.35): Plages {
+  const X = (k: number) => (k - 1) * pas;
+  const Y = (m: number) => (m - 1) * pas;
   // Arêtes : horizontale (k,m)→(k+1,m) = 2·(m·nx + k) ; verticale (k,m)→(k,m+1) = 2·(m·nx + k) + 1.
   const point = (arete: number, seuil: number): [number, number] => {
     const base = arete >> 1;
@@ -223,7 +234,7 @@ export function tracerPlages(cellules: Cellule[], variable: Variable, cadre: Cad
     const r = (n: number) => Math.round(n * 10) / 10;
     const d = anneaux
       .map((pts) => {
-        const p = simplifier(pts, 0.35);
+        const p = simplifier(pts, tolerance);
         let s = `M${r(p[0])} ${r(p[1])}`;
         for (let n = 2; n < p.length; n += 2) s += `L${r(p[n])} ${r(p[n + 1])}`;
         return `${s}Z`;

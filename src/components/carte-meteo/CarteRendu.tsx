@@ -310,6 +310,10 @@ interface Props {
   densiteFleuves?: DensiteFleuves;
   /** Opacité des cours d'eau (0 à 1). */
   opaciteFleuves?: number;
+  /** Calque SVG posé sur le territoire (coordonnées « monde » de la carte), sous les cours d'eau : ex. fond de températures. */
+  calqueTerritoire?: ReactNode;
+  /** Éléments posés par-dessus la carte, dans son repère en pixels (ex. légende) ; ils sont exportés avec elle. */
+  surcouche?: ReactNode;
   /** Fond relief satellite ; sinon fond bleu uni. */
   afficherRelief?: boolean;
   /** Part du relief qui transparaît à travers la teinte du territoire (0 à 1) quand « Reliefs » est coché. */
@@ -529,6 +533,8 @@ export default function CarteRendu({
   fleuves = null,
   densiteFleuves = 'faible',
   opaciteFleuves = 1,
+  calqueTerritoire = null,
+  surcouche = null,
   afficherRelief = true,
   reliefVisible: reliefVisibleBase = 0.28,
   reliefAccentue = false,
@@ -714,6 +720,7 @@ export default function CarteRendu({
                 )
               )}
             </g>
+            {calqueTerritoire}
             {cellules && (
               <g opacity={afficherRelief && !styleFond ? 1 - reliefVisible : 1}>
                 <defs>
@@ -757,6 +764,7 @@ export default function CarteRendu({
           </g>
         </svg>
         {theme && <DecorTheme theme={theme} largeur={largeur} hauteur={hauteur} />}
+        {surcouche}
         {styleFond && !theme && <DecorStyle style={styleFond} largeur={largeur} hauteur={hauteur} mer={etiquetteMer ? null : merVisible} bandes={!sansBandes} />}
 
         {/* Habillage catalan, carte locale : bandes de la senyera en haut à gauche (la date est à droite). */}
