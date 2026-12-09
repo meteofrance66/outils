@@ -1,0 +1,446 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
+import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement';
+import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
+import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
+import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import { averseNuageGris, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
+import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
+import type { PeriodeObs, PointPicto, ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
+import CarteRendu, { ECHELLE_VENT_REDUIT, HAUTEUR_CARTE, HAUTEUR_VENT, LARGEUR_CARTE, LARGEUR_VENT, SEUIL_VENT_REDUIT, type Marqueur } from './CarteRendu';
+import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_FRANCE, ZONE_UTILE, codesDeLaZone, normaliser, useContours, useFleuves } from './CarteMeteo';
+import { useTexteIA } from './TexteIA';
+import { useNomZone } from './NomZone';
+import TexteSurCarte from './TexteSurCarte';
+
+const NOP = () => {};
+const AUCUN = new Set<string>();
+const JEU = 'alertes-pro' as const;
+const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
+
+const PERIODES: { id: PeriodeObs; libelle: string; heures: string }[] = [
+  { id: 'matin', libelle: 'Matin', heures: '6 h-12 h' },
+  { id: 'apres-midi', libelle: 'Après-midi', heures: '12 h-18 h' },
+  { id: 'journee', libelle: 'Journée', heures: '0 h-24 h' },
+];
+
+/** Nombre de stations affichées selon la zone et la densité : le reste est écarté pour garder une carte lisible. */
+const NOMBRE: Record<'france' | 'region' | 'departement', Record<'leger' | 'moyen' | 'eleve', number>> = {
+  france: { leger: 22, moyen: 38, eleve: 60 },
+  region: { leger: 8, moyen: 14, eleve: 22 },
+  departement: { leger: 5, moyen: 9, eleve: 14 },
+};
+/** Même taille des pictos et des températures que la carte météo à pictos. */
+const K_PICTO_LOCAL = 1.05;
+const K_TEMP_LOCAL = 1.15;
+const ECHELLE_FRANCE = 1.15;
+
+/** « BALAN_AERO » → « Balan Aero ». */
+const nomPropre = (n: string) => n.trim().replace(/[_ ]sapc$/i, '').replace(/_/g, ' ').toLowerCase().replace(/(^|[\s\-'(])(\p{L})/gu, (_, s: string, l: string) => s + l.toUpperCase());
+const pluiePicto = (mm: number | null) => (mm == null ? null : mm > 1 ? mm : 0);
+const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ').replace(/ h 00$/, ' h');
+
+/** Période et jour de départ : la dernière période commencée (l'après-midi dès midi, le matin dès 6 h, sinon la journée d'hier). */
+function departParDefaut(): { jour: 0 | -1; periode: PeriodeObs } {
+  const h = Number(new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }).slice(0, 2));
+  return h >= 13 ? { jour: 0, periode: 'apres-midi' } : h >= 7 ? { jour: 0, periode: 'matin' } : { jour: -1, periode: 'journee' };
+}
+
+interface Candidat {
+  s: PointPicto;
+  x: number;
+  y: number;
+}
+
+/** Stations réparties sur la carte : la plus chaude, la plus froide, puis à chaque fois la plus éloignée de celles déjà choisies. */
+function repartir(candidats: Candidat[], n: number): Candidat[] {
+  if (candidats.length <= n) return candidats;
+  const choisis: Candidat[] = [];
+  const dernierMaxi = (c: Candidat) => c.s.maxi ?? 0;
+  const chaud = candidats.reduce((a, b) => (dernierMaxi(b) > dernierMaxi(a) ? b : a));
+  const froid = candidats.reduce((a, b) => (dernierMaxi(b) < dernierMaxi(a) ? b : a));
+  choisis.push(chaud);
+  if (froid !== chaud) choisis.push(froid);
+  const distance = new Map(candidats.map((c) => [c, Math.min(...choisis.map((d) => Math.hypot(c.x - d.x, c.y - d.y)))]));
+  while (choisis.length < n) {
+    let meilleur: Candidat | null = null;
+    for (const c of candidats) if (!choisis.includes(c) && (!meilleur || distance.get(c)! > distance.get(meilleur)!)) meilleur = c;
+    if (!meilleur) break;
+    choisis.push(meilleur);
+    for (const c of candidats) distance.set(c, Math.min(distance.get(c)!, Math.hypot(c.x - meilleur.x, c.y - meilleur.y)));
+  }
+  return choisis;
+}
+
+interface Props {
+  zone: string;
+  logoId: string;
+  /** Début du nom du fichier exporté. */
+  nomFichier: string;
+}
+
+/**
+ * Observations en pictos : la carte du temps relevé par les stations Météo-France pendant le matin, l'après-midi ou la journée
+ * d'aujourd'hui ou d'hier, présentée comme la carte météo à pictos (picto, température, rafales). Le ciel est déduit de
+ * l'ensoleillement : seules les stations qui le mesurent ont un picto ; la pluie et la neige viennent de leurs relevés.
+ */
+export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
+  const depart = useMemo(departParDefaut, []);
+  const [jour, setJour] = useState<0 | -1>(depart.jour);
+  const [periode, setPeriode] = useState<PeriodeObs>(depart.periode);
+  const [densite, setDensite] = useState<'leger' | 'moyen' | 'eleve'>('moyen');
+  const [tailleIcones, setTailleIcones] = useState(100);
+  const [seuilChoisi, setSeuilChoisi] = useState<number | null>(null);
+  const [avecNoms, setAvecNoms] = useState(false);
+  const [donnees, setDonnees] = useState<ReponsePictos | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [essai, setEssai] = useState(0);
+  /** Valeurs corrigées à la main (clic sur une valeur de la carte). */
+  const [corrections, setCorrections] = useState<Record<string, { valeur?: string; mini?: string; rafale?: string }>>({});
+  const carteRef = useRef<HTMLDivElement>(null);
+  const emplacementTexte = useRef<HTMLDivElement>(null);
+  const colonneRef = useRef<HTMLDivElement>(null);
+  const [facteur, setFacteur] = useState(1);
+  const [enExport, setEnExport] = useState(false);
+  const [erreurExport, setErreurExport] = useState<string | null>(null);
+
+  const enFrance = zone === 'france';
+  const enDepartement = zone.startsWith('dep:');
+  const niveau = enFrance ? 'france' : enDepartement ? 'departement' : 'region';
+  const largeur = enFrance ? LARGEUR_FRANCE : LARGEUR_CARTE;
+  const seuilRafales = seuilChoisi ?? (enDepartement ? 35 : 50);
+  const { prefixe: prefixeZone, caseNom } = useNomZone(zone);
+
+  useEffect(() => {
+    const colonne = colonneRef.current;
+    if (!colonne) return;
+    const observateur = new ResizeObserver(() => setFacteur(colonne.clientWidth / largeur));
+    observateur.observe(colonne);
+    return () => observateur.disconnect();
+  }, [largeur]);
+
+  useEffect(() => {
+    const controleur = new AbortController();
+    setErreur(null);
+    setDonnees(null);
+    setCorrections({});
+    fetch(`/api/carte-meteo/observations-pictos/?jour=${jour}&periode=${periode}`, { signal: controleur.signal })
+      .then(async (r) => {
+        const json = (await r.json().catch(() => null)) as (ReponsePictos & { erreur?: string }) | null;
+        if (!r.ok || !json?.stations) throw new Error(json?.erreur ?? 'Observations momentanément indisponibles.');
+        setDonnees(json);
+      })
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setErreur(e.message);
+      });
+    return () => controleur.abort();
+  }, [jour, periode, essai]);
+
+  const fleuves = useFleuves(true);
+  const contoursDep = useContours(FICHIERS_CONTOURS.departements);
+  const codes = useMemo(() => codesDeLaZone(zone), [zone]);
+  const selection = useMemo(() => new Set(codes), [codes]);
+  const departements = useMemo(() => (enFrance ? contoursDep : contoursDep.filter((c) => selection.has(c.code))), [contoursDep, selection, enFrance]);
+  const vue = useMemo(() => {
+    const boite = unirBoites(contoursDep.filter((c) => selection.has(c.code)).map((c) => c.boite)) ?? BOITE_FRANCE;
+    return enFrance ? ajusterVue(boite, ZONE_FRANCE, 0.01) : ajusterVue(boite, ZONE_UTILE, enDepartement ? 0.03 : 0.06);
+  }, [contoursDep, selection, enFrance, enDepartement]);
+
+  const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
+  const logoUrl = logo?.fichier || null;
+  const hauteurLogo = logoUrl ? (zone === 'dep:66' && logoId.startsWith('pays-catalan') ? 105 : 83) : 0;
+  const largeurLogo = Math.max(205, hauteurLogo);
+  const echelleMarqueurs = enFrance ? ECHELLE_FRANCE : Math.min(enDepartement ? 1.15 : 1.2, Math.max(0.7, vue.echelle * 1.4));
+  const tailleVent = enFrance ? 115 : 160;
+  const em = 22 * echelleMarqueurs;
+  const journee = periode === 'journee';
+
+  const infosPeriode = PERIODES.find((p) => p.id === periode)!;
+  const dateLongue = donnees ? jourLong(donnees.jour) : '';
+  const titre = `OBSERVATIONS · ${dateLongue.toUpperCase()}`.trim();
+  const libellePeriode = `${infosPeriode.libelle.toUpperCase()} (${infosPeriode.heures.toUpperCase()})${donnees && !donnees.complete ? ` · JUSQU'À ${heureParis(donnees.jusqua).toUpperCase()}` : ''}`;
+  const sousTitre = `${prefixeZone}${libellePeriode}`;
+
+  /** Stations de la zone, avec leur position sur la carte. */
+  const dansZone = useMemo(
+    () => (donnees?.stations ?? []).filter((s) => selection.has(s.dep) && s.maxi != null).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })),
+    [donnees, selection, vue]
+  );
+
+  /** Marqueurs placés sans chevauchement, puis pastilles de rafale collées à leur picto. */
+  const marqueurs: Marqueur[] = useMemo(() => {
+    if (dansZone.length === 0 || contoursDep.length === 0) return [];
+    const kPicto = (enFrance ? 1 : K_PICTO_LOCAL) * (tailleIcones / 100);
+    const kTemp = enFrance ? 1 : K_TEMP_LOCAL;
+    const dimensions = (c: Candidat) => {
+      const mini = journee && c.s.mini != null;
+      const largeurLigne = 2.35 * kPicto + (mini ? 2.55 : enFrance ? 1.85 : 2.25) * kTemp;
+      const hautLigne = Math.max(mini ? 3.4 * kTemp : 2.6 * kPicto, 2.3 * kPicto);
+      const nomLarge = avecNoms ? nomPropre(c.s.nom).length * 0.32 * em : 0;
+      return { demi: (Math.max(largeurLigne * em, nomLarge) + 4) / 2, haut: hautLigne * em + (avecNoms ? 0.9 * em : 0) };
+    };
+    const nombre = NOMBRE[niveau][densite];
+    // Rafales à signaler : toujours affichées (les plus fortes d'abord), puis les stations les mieux réparties.
+    const fortes = dansZone.filter((c) => (c.s.raf ?? 0) >= seuilRafales).sort((a, b) => (b.s.raf ?? 0) - (a.s.raf ?? 0)).slice(0, Math.max(3, Math.round(nombre / 3)));
+    const reste = repartir(dansZone.filter((c) => !fortes.includes(c)), Math.max(0, nombre - fortes.length) + Math.ceil(nombre * 0.4));
+    const ordre = [...fortes, ...reste];
+    const largeurTitre = Math.min(largeur - 60, Math.max(titre.length * 16.5, sousTitre.length * 12) + 30);
+    const obstacles: Rect[] = [
+      enFrance ? { x: largeur - 28 - largeurLogo, y: 21, w: largeurLogo, h: hauteurLogo + 1 } : { x: 29, y: HAUTEUR_CARTE - 21 - hauteurLogo - 1, w: 29 + Math.max(205, hauteurLogo) - 29, h: hauteurLogo + 1 },
+      enFrance ? { x: 28, y: 6, w: largeurTitre, h: 67 } : { x: largeur - 28 - largeurTitre, y: 6, w: largeurTitre, h: 67 },
+      { x: enFrance ? 28 : 29, y: HAUTEUR_CARTE - 36, w: 300, h: 36 },
+    ];
+    const elements = ordre.map((c, i) => {
+      const { demi, haut } = dimensions(c);
+      return { code: c.s.id, x: c.x, y: c.y, gauche: demi, droite: demi, haut: haut / 2, bas: haut / 2, priorite: i < fortes.length ? 0 : 1 };
+    });
+    const places = placerSansChevauchement(elements, obstacles, { largeur, hauteur: HAUTEUR_CARTE }, (enDepartement ? 4 : 2.4) * em);
+    const retenus = ordre.filter((c) => places.has(c.s.id)).slice(0, Math.max(nombre, fortes.length));
+    const rects = new Map(
+      retenus.map((c) => {
+        const p = places.get(c.s.id)!;
+        const e = elements.find((x) => x.code === c.s.id)!;
+        return [c.s.id, { x: p.x - e.gauche, y: p.y - e.haut, w: e.gauche + e.droite, h: e.haut + e.bas } as Rect];
+      })
+    );
+    // Pastilles de rafale : dessous, dessus, puis à droite ou à gauche du picto, sans toucher un autre marqueur ni une autre pastille.
+    const occupes: Rect[] = [...obstacles, ...rects.values()];
+    const pastilles: Rect[] = [];
+    const touche = (r: Rect, o: Rect, marge: number) => r.x < o.x + o.w + marge && r.x + r.w + marge > o.x && r.y < o.y + o.h + marge && r.y + r.h + marge > o.y;
+    const vent = new Map<string, { dx: number; dy: number; reduit: boolean }>();
+    for (const c of [...retenus].filter((r) => (r.s.raf ?? 0) >= seuilRafales).sort((a, b) => (b.s.raf ?? 0) - (a.s.raf ?? 0))) {
+      const reduit = (c.s.raf ?? 0) < SEUIL_VENT_REDUIT;
+      const k = (reduit ? ECHELLE_VENT_REDUIT : 1) * em * (tailleVent / 100);
+      const w = LARGEUR_VENT.pastille * k;
+      const h = HAUTEUR_VENT.pastille * k;
+      const p = places.get(c.s.id)!;
+      const propre = rects.get(c.s.id)!;
+      const autres = occupes.filter((o) => o !== propre);
+      const essais: [number, number][] = [
+        [0, propre.h / 2 + h / 2 + 2],
+        [0, -(propre.h / 2 + h / 2 + 2)],
+        [propre.w / 2 + w / 2 + 2, 0],
+        [-(propre.w / 2 + w / 2 + 2), 0],
+      ];
+      const choix = essais.find(([dx, dy]) => {
+        const r = { x: p.x + dx - w / 2, y: p.y + dy - h / 2, w, h };
+        return r.x >= 2 && r.y >= 2 && r.x + r.w <= largeur - 2 && r.y + r.h <= HAUTEUR_CARTE - 2 && !autres.some((o) => touche(r, o, 4)) && !pastilles.some((o) => touche(r, o, 0.7 * em));
+      });
+      if (!choix) continue;
+      const rect = { x: p.x + choix[0] - w / 2, y: p.y + choix[1] - h / 2, w, h };
+      occupes.push(rect);
+      pastilles.push(rect);
+      vent.set(c.s.id, { dx: Math.round(choix[0]), dy: Math.round(choix[1]), reduit });
+    }
+    return retenus.map((c): Marqueur => {
+      const p = places.get(c.s.id)!;
+      const v = vent.get(c.s.id);
+      const nuages = c.s.nuages ?? 90;
+      const picto = averseNuageGris(pictoDepuisPrevision({ code: null, nuages, pluie: pluiePicto(c.s.pluie), temperature: c.s.maxi, voile: false }, JEU), JEU);
+      const corr = corrections[c.s.id];
+      return {
+        code: c.s.id,
+        x: p.x,
+        y: p.y,
+        nom: nomPropre(c.s.nom),
+        picto,
+        valeur: corr?.valeur ?? String(Math.round(c.s.maxi!)),
+        mini: journee && c.s.mini != null ? (corr?.mini ?? String(Math.round(c.s.mini))) : null,
+        rafale: v ? c.s.raf : null,
+        rafaleTexte: corr?.rafale,
+        vent: v ? { dx: v.dx, dy: v.dy } : undefined,
+        ventReduit: v?.reduit,
+        direction: null,
+        ton: null,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dansZone, contoursDep.length, densite, tailleIcones, seuilRafales, journee, niveau, enFrance, enDepartement, largeur, em, hauteurLogo, corrections, titre, sousTitre, avecNoms]);
+
+  const modifier = (code: string, champ: string, valeur: string) => {
+    if (champ !== 'valeur' && champ !== 'mini' && champ !== 'rafale') return;
+    if (valeur !== '' && !/^-?\d{0,3}$/.test(valeur)) return;
+    setCorrections((c) => ({ ...c, [code]: { ...c[code], [champ]: valeur } }));
+  };
+
+  const nomZone = enFrance ? 'France métropolitaine' : enDepartement ? `${DEPARTEMENTS_FR[zone.slice(4)]} (${zone.slice(4)})` : zone.startsWith('gz:') ? grandeZone(zone.slice(3))?.nom ?? zone.slice(3) : zone.slice(4);
+
+  const texteIA = useTexteIA(
+    () => {
+      if (dansZone.length === 0) return null;
+      const rubrique = (nom: string, unite: string, valeurs: { lieu: string; departement: string; valeur: number }[], sens: RubriqueTexte['sens'] = 'plus hautes'): RubriqueTexte[] =>
+        valeurs.length ? [{ nom, unite, sens, classement: valeurs.slice(0, 8), stats: statsDe(valeurs.map((v) => v.valeur)) }] : [];
+      const lieux = dansZone.map((c) => ({ ...c.s, nom: nomPropre(c.s.nom) }));
+      const parMaxi = lieux.filter((s) => s.maxi != null).sort((a, b) => b.maxi! - a.maxi!).map((s) => ({ lieu: s.nom, departement: s.dep, valeur: s.maxi! }));
+      const parMini = lieux.filter((s) => s.mini != null).sort((a, b) => a.mini! - b.mini!).map((s) => ({ lieu: s.nom, departement: s.dep, valeur: s.mini! }));
+      const rafales = lieux.filter((s) => (s.raf ?? 0) >= seuilRafales).sort((a, b) => b.raf! - a.raf!).map((s) => ({ lieu: s.nom, departement: s.dep, valeur: s.raf! }));
+      const pluies = lieux.filter((s) => (s.pluie ?? 0) > 1).sort((a, b) => b.pluie! - a.pluie!).map((s) => ({ lieu: s.nom, departement: s.dep, valeur: Math.round(s.pluie!) }));
+      return {
+        type: 'Observations des stations Météo-France : temps relevé',
+        titre,
+        periode: libellePeriode,
+        zone: nomZone,
+        source: 'Relevés horaires des stations Météo-France ; le ciel est déduit de l’ensoleillement',
+        rubriques: [
+          ...rubrique('Températures maximales relevées', '°C', parMaxi),
+          ...(journee ? rubrique('Températures minimales relevées', '°C', parMini, 'plus basses') : []),
+          ...rubrique('Rafales maximales', 'km/h', rafales),
+          ...rubrique('Pluie cumulée', 'mm', pluies),
+        ],
+      };
+    },
+    { x: 0, largeur: 0 },
+    true
+  );
+
+  async function exporter() {
+    if (!carteRef.current) return;
+    setErreurExport(null);
+    setEnExport(true);
+    try {
+      await exporterEnJpg(carteRef.current, `${normaliser(nomFichier).replace(/ /g, '-')}-${donnees?.jour ?? 'jour'}-${periode}`, largeur, HAUTEUR_CARTE);
+    } catch (e) {
+      console.error('Export de la carte des observations en pictos', e);
+      setErreurExport("L'export a échoué (fond de carte injoignable ?). Réessayez dans un instant.");
+    } finally {
+      setEnExport(false);
+    }
+  }
+
+  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+
+  return (
+    <div className="min-w-0" ref={colonneRef}>
+      <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-2 rounded-xl border border-border bg-surface p-3">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Jour">
+          {([[0, 'Aujourd’hui'], [-1, 'Hier']] as const).map(([j, libelle]) => (
+            <button key={j} type="button" aria-pressed={jour === j} onClick={() => setJour(j)} className={bouton(jour === j)}>
+              {libelle}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Période">
+          {PERIODES.map((p) => (
+            <button key={p.id} type="button" aria-pressed={periode === p.id} onClick={() => setPeriode(p.id)} className={bouton(periode === p.id)}>
+              {p.libelle} <span className="font-normal opacity-80">({p.heures})</span>
+            </button>
+          ))}
+        </div>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Densité</span>
+          <select value={densite} onChange={(e) => setDensite(e.target.value as typeof densite)} className={selectBarre}>
+            <option value="leger">Léger</option>
+            <option value="moyen">Moyen</option>
+            <option value="eleve">Élevé</option>
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Taille des pictos</span>
+          <select value={tailleIcones} onChange={(e) => setTailleIcones(Number(e.target.value))} className={selectBarre}>
+            {[70, 85, 100, 125, 150].map((n) => (
+              <option key={n} value={n}>
+                {n} %
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Rafales à partir de</span>
+          <select value={seuilRafales} onChange={(e) => setSeuilChoisi(Number(e.target.value))} className={selectBarre}>
+            {[30, 35, 40, 50, 60, 70, 80, 100].map((v) => (
+              <option key={v} value={v}>
+                {v} km/h
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex flex-wrap items-center gap-2 pb-0.5">
+          <label className="flex items-center gap-1.5 text-sm font-medium">
+            <input type="checkbox" checked={avecNoms} onChange={(e) => setAvecNoms(e.target.checked)} />
+            Noms des stations
+          </label>
+          {caseNom}
+          {texteIA.bouton}
+          <TexteSurCarte cible={carteRef} donnees={texteIA.construire} enLigne emplacement={emplacementTexte} />
+          <button type="button" onClick={exporter} disabled={enExport || marqueurs.length === 0} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+            {enExport ? 'Export…' : 'Exporter en JPG'}
+          </button>
+        </div>
+      </div>
+      <div ref={emplacementTexte} />
+      {erreurExport && (
+        <p role="alert" className="mb-2 text-sm text-danger">
+          {erreurExport}
+        </p>
+      )}
+
+      {erreur ? (
+        <p role="alert" className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 text-danger">
+          {erreur}
+          <button type="button" onClick={() => setEssai((n) => n + 1)} className="rounded-lg border border-border px-3 py-1 text-sm text-text">
+            Réessayer
+          </button>
+        </p>
+      ) : !donnees ? (
+        <p className="text-sm text-muted">Chargement des observations…</p>
+      ) : donnees.stations.length === 0 ? (
+        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+          Pas encore de relevé pour cette période : {infosPeriode.libelle.toLowerCase()} {donnees.jour === '' ? '' : `du ${jourLong(donnees.jour)}`}. Choisissez une période déjà commencée.
+        </p>
+      ) : dansZone.length === 0 ? (
+        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Aucune station avec un ciel mesuré dans cette zone pour cette période.</p>
+      ) : (
+        <CarteRendu
+          carteRef={carteRef}
+          facteur={facteur}
+          largeur={largeur}
+          fleuves={fleuves}
+          densiteFleuves={enDepartement ? 'moyen' : 'faible'}
+          afficherRelief
+          reliefVisible={0.28}
+          sansBandes={!enDepartement}
+          vue={vue}
+          departements={departements}
+          regions={null}
+          selection={selection}
+          marqueurs={marqueurs}
+          echelleMarqueurs={echelleMarqueurs}
+          echellePictos={tailleIcones / 100}
+          afficherNoms={avecNoms}
+          titre={titre}
+          sousTitre={sousTitre}
+          logoUrl={logoUrl}
+          logoFondBlanc={logo?.fondBlanc !== false}
+          hauteurLogo={hauteurLogo || undefined}
+          pied="alertes-meteo.com"
+          titreGauche={enFrance ? 28 : undefined}
+          piedGauche={enFrance}
+          titreADroite={!enFrance}
+          logoEnBas={!enFrance}
+          etiquetteMer
+          logoDroite={enFrance ? largeur - 28 : null}
+          carteLocale={!enFrance}
+          pictosEmoji={false}
+          styleVent="pastille"
+          echelleVent={tailleVent / 100}
+          moyennes={[]}
+          paletteOuvertePour={null}
+          pictosSelectionnes={AUCUN}
+          onBasculerPalette={NOP}
+          onModifier={modifier}
+        />
+      )}
+      {donnees && donnees.stations.length > 0 && (
+        <p className="mt-2 text-xs text-muted">
+          Valeurs relevées par les stations Météo-France (température la plus haute{journee ? ' et la plus basse' : ''} de la période, rafale maximale). Le ciel est déduit de
+          l&apos;ensoleillement : seules les stations qui le mesurent ont un picto ; la pluie et la neige viennent de leurs relevés (plus d&apos;1 mm). Cliquez sur une valeur pour la corriger.
+        </p>
+      )}
+      {texteIA.panneau}
+    </div>
+  );
+}

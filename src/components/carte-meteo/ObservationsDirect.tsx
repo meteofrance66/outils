@@ -5,6 +5,7 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { GROUPE_OBS, GROUPE_PLUIE_DIRECT, RUBRIQUES_OBS, THEMES_BILAN } from '@/lib/carte-meteo/cartes-info';
 import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
 import CarteInfo, { type PoliceValeurs, type PointInfo } from './CarteInfo';
+import CarteObsPictos from './CarteObsPictos';
 import { SEUIL_RETARD_MIN, useBilans } from './useBilans';
 import ChoixZone, { useZone } from './ChoixZone';
 import ImportMeteoCiel, { useComplements } from './ImportMeteoCiel';
@@ -298,6 +299,7 @@ export default function ObservationsDirect() {
             theme={theme}
             listeReleves
             valeurMin={theme.unite === 'mm' ? seuilMm : theme.unite === 'km/h' ? seuilRafales : undefined}
+            surAfficherTout={() => (theme.unite === 'mm' ? setSeuilMm(0) : setSeuilRafales(0))}
             reperes={reperes}
             policeValeurs={policeV}
             tailleNoms={tailleNoms}
@@ -322,6 +324,11 @@ export default function ObservationsDirect() {
           />
         </div>
       )}
+
+      <section id="carte-pictos" className="mx-auto mt-12 max-w-5xl scroll-mt-4">
+        <h2 className="mb-3 text-2xl font-extrabold">Le temps relevé en pictos (matin, après-midi, journée)</h2>
+        <CarteObsPictos zone={zone.zone} logoId={logoId} nomFichier={`observations-pictos-${zone.nomFichier}`} />
+      </section>
 
       {bilans && pluie && (
         <section id="carte-pluie" className="mx-auto mt-12 max-w-5xl scroll-mt-4">
@@ -351,6 +358,7 @@ export default function ObservationsDirect() {
             theme={pluie}
             listeReleves={pluie.pluie?.vue === 'releve'}
             valeurMin={pluie.unite === 'mm' ? seuilMm : undefined}
+            surAfficherTout={() => setSeuilMm(0)}
             reperes={reperes}
             policeValeurs={policeV}
             tailleNoms={tailleNoms}

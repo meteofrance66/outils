@@ -173,6 +173,8 @@ interface Props {
   decalagesValeurs?: Record<string, [number, number]>;
   /** Seules les valeurs d'au moins ce niveau sont affichées (ex. pluie à partir de 10 mm) ; absent = toutes. */
   valeurMin?: number;
+  /** Si le seuil masque toutes les stations : bouton « Afficher toutes les valeurs » (la page remet son seuil à zéro). */
+  surAfficherTout?: () => void;
   /** Style de fond de cette carte (sinon celui de la page). */
   styleFond?: StyleFond | null;
   /** Sans les bandes de la senyera en coin. */
@@ -271,7 +273,7 @@ function titreEnMinuscules(titre: string): string {
 /** Valeur d'une pastille dans son champ de saisie : nombre arrondi comme à l'affichage, virgule décimale, sans unité. */
 const saisieDe = (theme: ThemeInfo, v: number) => (theme.decimales ? v.toFixed(theme.decimales) : String(Math.round(v))).replace('.', ',').replace(/,0+$/, '');
 
-export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
+export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, surAfficherTout, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
   const affichage = useContext(AffichageContexte);
   const fleuves = useFleuves(affichage?.fleuves !== 'aucun');
   const contoursReg = useContours(zonageFin || affichage?.contours === 'regions' ? FICHIERS_CONTOURS.regions : null);
@@ -890,13 +892,33 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   }
 
   if (dansZone.length === 0) {
+    // Des relevés existent, mais tous sous le seuil d'affichage (« à partir de 10 mm » un jour sec) : on le dit, plutôt que « pas de donnée ».
+    const sousSeuil = seuil ? pointsCorriges.filter((p) => selection.has(p.dep) && Number.isFinite(p.valeur) && valeurPlausible(theme, p.valeur) && !p.neige) : [];
+    const maxi = sousSeuil.length ? Math.max(...sousSeuil.map((p) => p.valeur)) : null;
+    const toutSousSeuil = maxi != null && maxi < seuil;
     return (
       <div className="min-w-0" ref={colonneRef}>
         <p className="mb-2 text-base font-bold">{theme.court}</p>
-        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
-          Pas de donnée pour cette carte sur la zone et la période choisies (par exemple les minimales d&apos;aujourd&apos;hui, déjà passées au moment du
-          calcul du modèle, ou une donnée que ce modèle ne fournit pas).
-        </p>
+        <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+          {toutSousSeuil ? (
+            <>
+              <p>
+                Aucune station n&apos;a relevé {seuil.toLocaleString('fr-FR')} {theme.unite} ou plus sur la zone choisie (maximum : {maxi.toLocaleString('fr-FR', { maximumFractionDigits: theme.decimales ?? 1 })} {theme.unite}). Les relevés
+                existent : baissez le seuil « afficher à partir de » pour les voir.
+              </p>
+              {surAfficherTout && (
+                <button type="button" onClick={surAfficherTout} className="mt-3 rounded-lg border border-border bg-bg px-3 py-1.5 font-semibold text-text">
+                  Afficher toutes les valeurs
+                </button>
+              )}
+            </>
+          ) : (
+            <p>
+              Pas de donnée pour cette carte sur la zone et la période choisies (par exemple les minimales d&apos;aujourd&apos;hui, déjà passées au moment du
+              calcul du modèle, ou une donnée que ce modèle ne fournit pas).
+            </p>
+          )}
+        </div>
       </div>
     );
   }
