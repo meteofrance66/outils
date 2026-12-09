@@ -2,6 +2,7 @@ import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
+import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
 
 /**
  * Affiche des températures observées : pour chaque station Météo-France, la température du moment, ou la plus haute / la plus basse
@@ -38,11 +39,18 @@ export interface ReponseTemperature {
   jusqua: string;
   complete: boolean;
   stations: ReleveTemperature[];
+  /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
+  ecartees: MesureEcartee[];
 }
 
 const arrondi = (v: number) => Math.round(v * 10) / 10;
 /** Valeurs hors de ce que la France a connu : capteur défaillant, écartée. */
 const plausible = (t: number) => t > -45 && t < 56;
+/** Les stations sans la mesure aberrante (capteur défaillant), et celles qui ont été exclues. */
+const nettoyer = (stations: ReleveTemperature[]) => {
+  const { gardees, ecartees } = retirerAberrantes(stations);
+  return { stations: gardees, ecartees };
+};
 
 export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, SixObs[]>, mode: ModeTemperature, jourDemande: 0 | -1): ReponseTemperature | null {
   let dernier = 0;
@@ -59,7 +67,7 @@ export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, Six
       if (!actuelle || !plausible(actuelle.t)) continue;
       stations.push({ ...base(s), v: arrondi(actuelle.t), h: new Date(actuelle.instant).toISOString(), exacte: true });
     }
-    return { majA: snap.updatedAt, mode, jour: jourParis(dernier), debut: '', jusqua: new Date(dernier).toISOString(), complete: false, stations };
+    return { majA: snap.updatedAt, mode, jour: jourParis(dernier), debut: '', jusqua: new Date(dernier).toISOString(), complete: false, ...nettoyer(stations) };
   }
 
   const aujourdhui = jourParis(dernier);
@@ -96,5 +104,5 @@ export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, Six
     if (meilleur == null) continue;
     stations.push({ ...base(s), v: arrondi(meilleur), h: new Date(quand).toISOString(), exacte });
   }
-  return { majA: snap.updatedAt, mode, jour, debut: new Date(debut).toISOString(), jusqua: new Date(fin).toISOString(), complete: dernier >= finJour, stations };
+  return { majA: snap.updatedAt, mode, jour, debut: new Date(debut).toISOString(), jusqua: new Date(fin).toISOString(), complete: dernier >= finJour, ...nettoyer(stations) };
 }

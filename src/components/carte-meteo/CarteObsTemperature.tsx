@@ -1,27 +1,84 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ajusterVue, versEcran, versMonde, type Vue } from '@/lib/carte-meteo/projection-france';
+import { flushSync } from 'react-dom';
+import { ajusterVue, versEcran, versMonde, type Vue, type Zone } from '@/lib/carte-meteo/projection-france';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
 import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
-import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, couleurAffiche, rvbTemperature, tableCouleurs, texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
+import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs, texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
+import { compterMots, heureDe, heureParis, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
+import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
 import type { ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { BOITE_FRANCE, FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 
-/** Taille logique de l'affiche (format 4:5, exportée en 1,5 ×). */
-const L = 800;
-const H = 1000;
-/** Cadre de la carte : sous les pastilles d'en-tête, au-dessus de la légende. */
-const CARTE = { gauche: 0, haut: 172, droite: L, bas: 704 };
 const FOND = '#0b152e';
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
+type IdFormat = '4x5' | '16x9' | '9x16' | 'print';
+
+/**
+ * Mise en page d'un format : taille logique de l'affiche (exportée à la taille réelle du réseau), zone où la France est ajustée,
+ * cadre où se placent les bulles et les noms de villes, bloc de texte du haut (titre, sous-titre, pastilles) et pied (légende, source).
+ * Le titre est toujours en haut ; en 16:9 le texte occupe la colonne de gauche et la carte la droite.
+ */
+interface Mise {
+  id: IdFormat;
+  libelle: string;
+  reseau: string;
+  ratio: string;
+  L: number;
+  H: number;
+  france: Zone;
+  cadre: Zone;
+  texte: { x: number; y: number; w: number; titre: number; interligne: number; sous: number };
+  pied: { x: number; w: number; bas: number; legende: number };
+  /** Taille de la vignette du sélecteur. */
+  vignette: [number, number];
+}
+
+const MISES: Mise[] = [
+  {
+    id: '4x5', libelle: '4:5', reseau: 'Facebook / Instagram', ratio: '4:5', L: 800, H: 1000,
+    france: { gauche: 0, haut: 318, droite: 800, bas: 850 }, cadre: { gauche: 0, haut: 312, droite: 800, bas: 856 },
+    texte: { x: 48, y: 30, w: 704, titre: 46, interligne: 54, sous: 20 }, pied: { x: 48, w: 704, bas: 20, legende: 560 }, vignette: [26, 32],
+  },
+  {
+    id: '16x9', libelle: '16:9', reseau: 'Presse en ligne', ratio: '16:9', L: 1280, H: 720,
+    france: { gauche: 570, haut: 24, droite: 1200, bas: 696 }, cadre: { gauche: 484, haut: 10, droite: 1276, bas: 710 },
+    texte: { x: 48, y: 44, w: 426, titre: 46, interligne: 54, sous: 21 }, pied: { x: 48, w: 426, bas: 36, legende: 390 }, vignette: [44, 25],
+  },
+  {
+    id: '9x16', libelle: '9:16', reseau: 'Stories / TikTok', ratio: '9:16', L: 720, H: 1280,
+    france: { gauche: 0, haut: 384, droite: 720, bas: 1030 }, cadre: { gauche: 0, haut: 378, droite: 720, bas: 1040 },
+    texte: { x: 48, y: 90, w: 624, titre: 44, interligne: 52, sous: 22 }, pied: { x: 48, w: 624, bas: 116, legende: 520 }, vignette: [22, 39],
+  },
+  {
+    id: 'print', libelle: 'Presse imprimée', reseau: 'Presse imprimée', ratio: '4:5', L: 800, H: 1000,
+    france: { gauche: 0, haut: 318, droite: 800, bas: 850 }, cadre: { gauche: 0, haut: 312, droite: 800, bas: 856 },
+    texte: { x: 48, y: 30, w: 704, titre: 46, interligne: 54, sous: 20 }, pied: { x: 48, w: 704, bas: 20, legende: 560 }, vignette: [26, 32],
+  },
+];
+/** Taille exportée des formats numériques (pixels). */
+const SORTIES: Record<'4x5' | '16x9' | '9x16', [number, number]> = { '4x5': [1080, 1350], '16x9': [1920, 1080], '9x16': [1080, 1920] };
+const DPI_IMPRESSION = 300;
+
+/** Taille exportée : pixels, rapport à la taille logique et résolution (imprimé : 300 dpi à la largeur choisie). */
+function tailleSortie(m: Mise, largeurCm: number): { largeur: number; hauteur: number; ratio: number; dpi?: number } {
+  if (m.id === 'print') {
+    const largeur = Math.round((Math.max(5, largeurCm) / 2.54) * DPI_IMPRESSION);
+    const ratio = largeur / m.L;
+    return { largeur, hauteur: Math.round(m.H * ratio), ratio, dpi: DPI_IMPRESSION };
+  }
+  const [largeur, hauteur] = SORTIES[m.id];
+  return { largeur, hauteur, ratio: largeur / m.L };
+}
+
 const MODES: { id: ModeTemperature; libelle: string; legende: string }[] = [
-  { id: 'direct', libelle: 'En direct', legende: 'TEMPÉRATURE' },
+  { id: 'direct', libelle: 'En direct', legende: 'TEMPÉRATURE INSTANTANÉE' },
   { id: 'maxi', libelle: 'Maximale du jour', legende: 'TEMPÉRATURE MAXIMALE' },
   { id: 'mini', libelle: 'Minimale du jour', legende: 'TEMPÉRATURE MINIMALE' },
 ];
@@ -36,27 +93,14 @@ const VILLES: [string, number, number][] = [
 /** Villes dont la station est mise en bulle (en plus des extrêmes), quand elle est assez loin des extrêmes ; motif du nom de leur station de référence. */
 const VILLES_BULLE: [string, RegExp][] = [['Paris', /montsouris/i], ['Lyon', /bron/i]];
 
-/** Valeur à la française, avec le vrai signe moins. */
-const nombre = (v: number) => (Math.abs(v) < 0.05 ? '0,0' : v.toFixed(1).replace('.', ',').replace('-', '−'));
-/** « Les Arcs » → « aux Arcs », « Le Luc » → « au Luc », sinon « à … ». */
-const aLieu = (nom: string) => (/^les /i.test(nom) ? `aux ${nom.slice(4)}` : /^le /i.test(nom) ? `au ${nom.slice(3)}` : `à ${nom}`);
-
-const partiesParis = (iso: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return { h: Number(p.hour), m: Number(p.minute) };
-};
-const heure = (iso: string) => {
-  const { h, m } = partiesParis(iso);
-  return `${h} h ${String(m).padStart(2, '0')}`;
-};
 const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).toUpperCase();
 const jourCourt = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
 /** Moment d'un extrême : l'heure exacte, ou l'heure complète qui le contient (« 0 h–1 h »). */
 function momentExtreme(r: ReleveTemperature): string {
   if (!r.h) return '';
-  if (r.exacte) return heure(r.h);
-  const fin = partiesParis(r.h).h;
-  const debut = partiesParis(new Date(Date.parse(r.h) - 3600_000).toISOString()).h;
+  if (r.exacte) return heureParis(r.h);
+  const fin = heureDe(r.h);
+  const debut = heureDe(new Date(Date.parse(r.h) - 3600_000).toISOString());
   return `${debut} h–${fin === 0 ? 24 : fin} h`;
 }
 
@@ -103,6 +147,17 @@ interface BulleChoisie extends Bulle {
   ancre: Position;
 }
 
+/** Un segment (trait d'une bulle à sa station) traverse-t-il ce rectangle (marge de 3 px) ? */
+function segmentTouche(r: Rect, a: Position, b: Position): boolean {
+  const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+  for (let i = 0; i <= n; i++) {
+    const x = a.x + ((b.x - a.x) * i) / n;
+    const y = a.y + ((b.y - a.y) * i) / n;
+    if (x >= r.x - 3 && x <= r.x + r.w + 3 && y >= r.y - 3 && y <= r.y + r.h + 3) return true;
+  }
+  return false;
+}
+
 /** Longueur (pixels) du trait qui passe sur le territoire : un trait qui traverse la France est moins lisible. */
 function longueurSurTerre(surTerre: (x: number, y: number) => boolean, a: Position, b: Position): number {
   const longueur = Math.hypot(b.x - a.x, b.y - a.y);
@@ -118,7 +173,7 @@ function longueurSurTerre(surTerre: (x: number, y: number) => boolean, a: Positi
 }
 
 /** Position de chaque bulle (pastille + nom) : près de sa station, du côté du large, sans toucher une autre bulle, le territoire ni un trait trop long sur la terre. */
-function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, interdits: Rect[]): BulleChoisie[] {
+function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone): BulleChoisie[] {
   const placees: BulleChoisie[] = [];
   for (const b of bulles) {
     const hNom = b.deuxLignes ? NOM_H_DEUX : NOM_H;
@@ -126,7 +181,10 @@ function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => bool
     const dehors = Math.atan2(b.pos.y - centre.y, b.pos.x - centre.x);
     let choix: BulleChoisie | null = null;
     let meilleurScore = Infinity;
-    for (const rayon of [60, 82, 108, 136, 168, 205, 245]) {
+    // D'abord sans toucher le territoire ; à défaut de place, une bulle peut en recouvrir un peu plutôt que d'être abandonnée.
+    for (const tolerance of [0.025, 0.14]) {
+    if (choix) break;
+    for (const rayon of [60, 82, 108, 136, 168, 205, 245, 290, 340]) {
       for (let i = 0; i < 32; i++) {
         const angle = (i * Math.PI * 2) / 32 - Math.PI;
         const cx = b.pos.x + rayon * Math.cos(angle);
@@ -149,75 +207,51 @@ function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => bool
           const x1 = Math.min(bulle.x, etiquette.x);
           const x2 = Math.max(bulle.x + bulle.w, etiquette.x + etiquette.w);
           const rect = { x: x1, y: haut, w: x2 - x1, h: hEnsemble };
-          if (rect.x < 8 || rect.x + rect.w > L - 8 || rect.y < CARTE.haut + 2 || rect.y + rect.h > CARTE.bas - 2) return;
-          if (interdits.some((o) => seTouchent(rect, o, 4)) || placees.some((o) => seTouchent(rect, o.rect, 10))) return;
-        // Part de la bulle sur le territoire (marge de 5 px) : un peu est toléré, pas davantage.
-        let sur = 0;
-        let total = 0;
-        let ligneSurTerre = 0;
-        if (surTerre) {
-          for (let u = 0; u <= 8; u++)
-            for (let v = 0; v <= 4; v++) {
-              total++;
-              if (surTerre(rect.x - 5 + ((rect.w + 10) * u) / 8, rect.y - 5 + ((rect.h + 10) * v) / 4)) sur++;
-            }
-          ligneSurTerre = longueurSurTerre(surTerre, ancre, b.pos);
-        }
-        const partTerre = total ? sur / total : 0;
-        if (partTerre > 0.025) return;
-        const ecart = Math.abs(Math.atan2(Math.sin(angle - dehors), Math.cos(angle - dehors)));
-        const score = rayon * 0.7 + ecart * 38 + ligneSurTerre * 1.1 + rang * 6;
-        if (score < meilleurScore) {
-          meilleurScore = score;
-          choix = { ...b, centre: { x: cx, y: cy }, bulle, etiquette, rect, ancre };
-        }
+          if (rect.x < cadre.gauche + 8 || rect.x + rect.w > cadre.droite - 8 || rect.y < cadre.haut + 2 || rect.y + rect.h > cadre.bas - 2) return;
+          if (placees.some((o) => seTouchent(rect, o.rect, 10))) return;
+          // Un trait ne traverse jamais une autre bulle (ni son nom).
+          if (placees.some((o) => segmentTouche(rect, o.ancre, o.pos) || segmentTouche(o.rect, ancre, b.pos))) return;
+          // Part de la bulle sur le territoire (marge de 5 px) : un peu est toléré, pas davantage.
+          let sur = 0;
+          let total = 0;
+          let ligneSurTerre = 0;
+          if (surTerre) {
+            for (let u = 0; u <= 8; u++)
+              for (let v = 0; v <= 4; v++) {
+                total++;
+                if (surTerre(rect.x - 5 + ((rect.w + 10) * u) / 8, rect.y - 5 + ((rect.h + 10) * v) / 4)) sur++;
+              }
+            ligneSurTerre = longueurSurTerre(surTerre, ancre, b.pos);
+          }
+          const partTerre = total ? sur / total : 0;
+          if (partTerre > tolerance) return;
+          const ecart = Math.abs(Math.atan2(Math.sin(angle - dehors), Math.cos(angle - dehors)));
+          const score = rayon * 0.7 + ecart * 38 + ligneSurTerre * 1.1 + rang * 6;
+          if (score < meilleurScore) {
+            meilleurScore = score;
+            choix = { ...b, centre: { x: cx, y: cy }, bulle, etiquette, rect, ancre };
+          }
         });
       }
+    }
     }
     if (choix) placees.push(choix);
   }
   return placees;
 }
 
-/** Zone du pays où se trouvent ces stations : « dans le Nord-Est »… */
-function zoneDe(stations: ReleveTemperature[]): string {
-  const lat = stations.reduce((s, r) => s + r.lat, 0) / stations.length;
-  const lon = stations.reduce((s, r) => s + r.lon, 0) / stations.length;
-  const ns = lat > 48 ? 'Nord' : lat < 45 ? 'Sud' : '';
-  const eo = lon > 4.2 ? 'Est' : lon < 0.2 ? 'Ouest' : '';
-  return `dans le ${ns && eo ? `${ns}-${eo}` : ns || eo || 'Centre'}`;
-}
-
-/** Titre et sous-titre proposés d'après les relevés (modifiables à la main). Les crochets entourent le passage surligné. */
-function texteAutomatique(mode: ModeTemperature, jour: 0 | -1, stations: ReleveTemperature[], altMax: number): { titre: string; sous: string } {
-  const base = stations.filter((s) => (s.alt ?? 0) <= altMax);
-  if (base.length < 5) return { titre: '', sous: '' };
-  const trie = [...base].sort((a, b) => a.v - b.v);
-  const froid = trie[0];
-  const chaud = trie[trie.length - 1];
-  const f = { ...froid, nom: nomPropre(froid.nom) };
-  const c = { ...chaud, nom: nomPropre(chaud.nom) };
-  if (mode === 'direct') {
-    const ecart = Math.floor(chaud.v - froid.v);
-    return { titre: `Plus de [${ecart} °C]
-d'écart au même moment`, sous: `${nombre(f.v)} °C ${aLieu(f.nom)}, ${nombre(c.v)} °C ${aLieu(c.nom)}` };
-  }
-  if (mode === 'maxi') {
-    const gel = trie.filter((s) => s.v < 0);
-    if (gel.length >= 3) {
-      const noms = gel.slice(0, 2).map((s) => nomPropre(s.nom));
-      return { titre: `${jour === 0 ? 'Toujours' : 'Resté'} [sous 0 °C]
-${zoneDe(gel)}`, sous: `${noms.join(' et ')} : ${gel.length} stations sans dégel` };
-    }
-    return { titre: `Jusqu'à [${nombre(c.v)} °C]
-${aLieu(c.nom)}`, sous: `Le plus froid : ${nombre(f.v)} °C ${aLieu(f.nom)}` };
-  }
-  const gel = trie.filter((s) => s.v <= 0);
-  return {
-    titre: `Jusqu'à [${nombre(f.v)} °C]
-${aLieu(f.nom)}`,
-    sous: `${gel.length} station${gel.length > 1 ? 's' : ''} à 0 °C ou moins · le plus doux : ${nombre(c.v)} °C ${aLieu(c.nom)}`,
-  };
+/** Valeur du champ interpolé en un point (coordonnées du monde), ou nul hors de la grille. */
+function valeurChamp(champ: ChampTemperature, wx: number, wy: number): number | null {
+  const { val, nx, ny, x0, y0, pas } = champ;
+  const fm = (wy - y0) / pas + 1;
+  const m0 = Math.floor(fm);
+  const fk = (wx - x0) / pas + 1;
+  const k0 = Math.floor(fk);
+  if (m0 < 1 || m0 > ny - 3 || k0 < 1 || k0 > nx - 3) return null;
+  const tx = fk - k0;
+  const ty = fm - m0;
+  const i = m0 * nx + k0;
+  return (val[i] * (1 - tx) + val[i + 1] * tx) * (1 - ty) + (val[i + nx] * (1 - tx) + val[i + nx + 1] * tx) * ty;
 }
 
 /** Champ interpolé → image (PNG en data:) de la zone `rect` (pixels de l'affiche), un pixel de l'image valant 1/`echelle` pixel. */
@@ -273,6 +307,25 @@ function Flocon({ couleur, taille }: { couleur: string; taille: number }) {
   );
 }
 
+const hexVersRvb = (hex: string): [number, number, number] => {
+  const h = hex.replace('#', '');
+  const v = h.length === 3 ? [...h].map((c) => c + c).join('') : h;
+  return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+};
+
+/** Mesures de la mise en page réelle (pixels de l'affiche), pour le contrôle qualité. */
+interface Mesures {
+  entete: Rect;
+  pied: Rect;
+  titreLignes: number;
+  titreDeborde: boolean;
+  sousDeborde: boolean;
+  piedDeborde: boolean;
+  logoHauteur: number;
+}
+
+const rectDe = (el: HTMLElement): Rect => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
+
 interface Props {
   logoId: string;
   /** Début du nom du fichier exporté. */
@@ -280,11 +333,14 @@ interface Props {
 }
 
 /**
- * Affiche des températures observées (format 4:5 pour les réseaux sociaux) : la France colorée par les relevés des stations Météo-France
- * interpolés, des bulles aux stations les plus froides et les plus chaudes (hors montagne) et aux grandes villes, la légende, puis un titre
- * à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
+ * Affiche des températures observées pour les réseaux sociaux, la presse en ligne, les stories et la presse imprimée : la France colorée
+ * par les relevés des stations Météo-France interpolés, des bulles aux stations les plus froides et les plus chaudes et aux grandes villes,
+ * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
+ * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
 export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
+  const [formatId, setFormatId] = useState<IdFormat>('4x5');
+  const [largeurCm, setLargeurCm] = useState(15);
   const [mode, setMode] = useState<ModeTemperature>('direct');
   const [jour, setJour] = useState<0 | -1>(0);
   const [donnees, setDonnees] = useState<ReponseTemperature | null>(null);
@@ -294,25 +350,42 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   const [avecVilles, setAvecVilles] = useState(true);
   const [sansMontagne, setSansMontagne] = useState(true);
   const [surlignage, setSurlignage] = useState<'auto' | 'bleu' | 'jaune'>('auto');
+  const [style, setStyle] = useState<'auto' | StyleTitre>('auto');
   // Textes modifiés à la main ; nuls = texte proposé d'après les relevés.
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
   const [sousSaisi, setSousSaisi] = useState<string | null>(null);
-  const [pied, setPied] = useState('Stations Météo-France, températures interpolées · stations de plus de 1000 m écartées');
-  const [facteur, setFacteur] = useState(1);
+  const [piedSaisi, setPiedSaisi] = useState<string | null>(null);
+  const [largeurColonne, setLargeurColonne] = useState(800);
   const [enExport, setEnExport] = useState(false);
   const [erreurExport, setErreurExport] = useState<string | null>(null);
+  const [mesures, setMesures] = useState<Mesures | null>(null);
+  const [maintenant, setMaintenant] = useState(() => Date.now());
   const colonneRef = useRef<HTMLDivElement>(null);
   const carteRef = useRef<HTMLDivElement>(null);
+  const enteteRef = useRef<HTMLDivElement>(null);
+  const piedRef = useRef<HTMLDivElement>(null);
+  const titreRef = useRef<HTMLDivElement>(null);
+  const sousRef = useRef<HTMLDivElement>(null);
+  const sourceRef = useRef<HTMLDivElement>(null);
+  const logoRef = useRef<HTMLDivElement>(null);
   const idClip = useId().replace(/:/g, '');
-  const idFond = useId().replace(/:/g, '');
   const altMax = sansMontagne ? 1000 : 5000;
+  const mise = MISES.find((m) => m.id === formatId)!;
+  const { L, H } = mise;
+  const facteur = Math.min(1.25, largeurColonne / L, 1250 / H);
 
   useEffect(() => {
     const colonne = colonneRef.current;
     if (!colonne) return;
-    const observateur = new ResizeObserver(() => setFacteur(Math.min(1.25, colonne.clientWidth / L)));
+    const observateur = new ResizeObserver(() => setLargeurColonne(colonne.clientWidth));
     observateur.observe(colonne);
     return () => observateur.disconnect();
+  }, []);
+
+  // L'âge des relevés se recalcule chaque minute (contrôle qualité).
+  useEffect(() => {
+    const id = setInterval(() => setMaintenant(Date.now()), 60_000);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -350,7 +423,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
-  const vue = useMemo(() => ajusterVue(BOITE_FRANCE, CARTE, 0.02), []);
+  const vue = useMemo(() => ajusterVue(BOITE_FRANCE, mise.france, 0.02), [mise]);
   const transformation = `translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`;
 
   /** Une position de l'affiche est-elle sur le territoire (départements) ? */
@@ -378,7 +451,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const b = versEcran({ x: zone.x1, y: zone.y1 }, vue);
     const rect = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
     const url = rasteriser(grille, vue, rect, 1.25, tableCouleurs());
-    return url ? { url, rect } : null;
+    return url ? { url, rect, grille } : null;
   }, [donnees, vue, altMax]);
 
   const stationsEcran = useMemo(() => (donnees?.stations ?? []).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })), [donnees, vue]);
@@ -391,7 +464,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const choisies: Bulle[] = [];
     const loin = (c: { x: number; y: number }, ecart: number) => choisies.every((b) => Math.hypot(b.pos.x - c.x, b.pos.y - c.y) >= ecart);
     const ajouter = (c: { s: ReleveTemperature; x: number; y: number }, role: Bulle['role']) => {
-      const nom = nomPropre(c.s.nom);
+      const nom = typographieFr(nomPropre(c.s.nom));
       const moment = donnees.mode === 'direct' ? '' : momentExtreme(c.s);
       const texteNom = moment ? `${nom} · ${moment}` : nom;
       const deuxLignes = !!moment && texteNom.length > 28;
@@ -399,7 +472,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
       const w = 30 + largeurValeur(valeur) * 1.0 + 28 + (c.s.v <= 0 ? 26 : 0);
       choisies.push({ id: c.s.id, releve: c.s, pos: { x: c.x, y: c.y }, role, nom, moment, deuxLignes, w, lw: (deuxLignes ? Math.max(nom.length, moment.length) : texteNom.length) * 6.7 + 6 });
     };
-    const extremes = (ordre: (a: typeof base[number], b: typeof base[number]) => number, role: Bulle['role']) => {
+    const extremes = (ordre: (a: (typeof base)[number], b: (typeof base)[number]) => number, role: Bulle['role']) => {
       let n = 0;
       for (const c of [...base].sort(ordre)) {
         if (n >= nbExtremes) break;
@@ -421,18 +494,18 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     return choisies;
   }, [donnees, stationsEcran, altMax, nbExtremes, vue]);
 
-  const interdits: Rect[] = useMemo(() => [{ x: 0, y: 0, w: L, h: CARTE.haut }, { x: 0, y: CARTE.bas, w: L, h: H - CARTE.bas }], []);
   const placees = useMemo(() => {
     const centre = versEcran({ x: (BOITE_FRANCE.minX + BOITE_FRANCE.maxX) / 2, y: (BOITE_FRANCE.minY + BOITE_FRANCE.maxY) / 2 }, vue);
     // Le centre de gravité de la France métropolitaine est plus au nord-ouest que le centre de sa boîte (Corse comprise).
-    return placerBulles(bulles, surTerre, { x: centre.x - 18, y: centre.y - 24 }, interdits);
-  }, [bulles, surTerre, vue, interdits]);
+    return placerBulles(bulles, surTerre, { x: centre.x - 18, y: centre.y - 24 }, mise.cadre);
+  }, [bulles, surTerre, vue, mise]);
 
   /** Villes étiquetées (point + nom), loin des bulles et sans se chevaucher. */
   const etiquettes = useMemo(() => {
     if (!avecVilles || !surTerre) return [];
-    const obstacles = [...interdits, ...placees.map((b) => b.rect)];
+    const obstacles = placees.map((b) => b.rect);
     const points = placees.map((b) => b.pos);
+    const traits = placees.map((b) => [b.ancre, b.pos] as [Position, Position]);
     const posees: { nom: string; pos: Position; rect: Rect; gauche: boolean }[] = [];
     for (const [nom, lat, lon] of VILLES) {
       if (posees.length >= 8) break;
@@ -441,45 +514,168 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
       const w = nom.length * 8.8 + 6;
       for (const gauche of [false, true]) {
         const rect = { x: gauche ? pos.x - 8 - w : pos.x + 8, y: pos.y - 10, w, h: 20 };
-        if (rect.x < 6 || rect.x + rect.w > L - 6) continue;
-        if (obstacles.some((o) => seTouchent(rect, o, 3)) || posees.some((o) => seTouchent(rect, o.rect, 4))) continue;
+        if (rect.x < mise.cadre.gauche + 6 || rect.x + rect.w > mise.cadre.droite - 6 || rect.y < mise.cadre.haut || rect.y + rect.h > mise.cadre.bas) continue;
+        if (obstacles.some((o) => seTouchent(rect, o, 3)) || posees.some((o) => seTouchent(rect, o.rect, 4)) || traits.some(([a, b]) => segmentTouche(rect, a, b))) continue;
         posees.push({ nom, pos, rect, gauche });
         break;
       }
     }
     return posees;
-  }, [avecVilles, surTerre, placees, vue, interdits]);
+  }, [avecVilles, surTerre, placees, vue, mise]);
 
-  const auto = useMemo(() => (donnees ? texteAutomatique(donnees.mode, jour, donnees.stations, altMax) : { titre: '', sous: '' }), [donnees, jour, altMax]);
-  const titre = titreSaisi ?? auto.titre;
-  const sousTitre = sousSaisi ?? auto.sous;
-  const couleurSurlignage = surlignage === 'auto' ? (/sous 0|[-−]\d|gel/i.test(titre.match(/\[([^\]]*)\]/)?.[1] ?? '') ? 'bleu' : 'jaune') : surlignage;
+  /** Trois formulations du titre d'après les relevés, et celle retenue. */
+  const propositions = useMemo(
+    () => (donnees ? propositionsTitres({ mode: donnees.mode, jour, stations: donnees.stations, altMax, complete: donnees.complete, jusqua: donnees.jusqua }) : null),
+    [donnees, jour, altMax]
+  );
+  const styleEffectif: StyleTitre = style === 'auto' ? (propositions?.choix ?? 'presse') : style;
+  const proposition = propositions?.[styleEffectif] ?? { titre: '', sous: '' };
+  const titreBrut = titreSaisi ?? proposition.titre;
+  const sousBrut = sousSaisi ?? proposition.sous;
 
   const infoMode = MODES.find((m) => m.id === mode)!;
   const jusqua = donnees?.jusqua ?? '';
   const jourEntier = !!donnees && donnees.mode !== 'direct' && donnees.complete;
-  const pastille = !donnees ? ['', ''] : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), heure(jusqua)];
+  const enCours = !!donnees && donnees.mode !== 'direct' && !donnees.complete && jour === 0;
+  const pastille = !donnees ? ['', ''] : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
   const sousLegende = !donnees
     ? ''
     : mode === 'direct'
-      ? `°C, relevé de ${heure(jusqua)}`
-      : jourEntier
+      ? `°C, relevé de ${heureParis(jusqua)}`
+      : jourEntier || jour === -1
         ? `°C, journée du ${jourCourt(donnees.debut)}`
-        : `°C, de 0 h 00 à ${heure(jusqua)} (journée en cours)`;
+        : `°C, de 0 h 00 à ${heureParis(jusqua)} · données provisoires`;
+  const piedAuto = `Source : Météo-France, stations d’observation. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
+  const pied = piedSaisi ?? piedAuto;
+
+  // Textes affichés : typographie française corrigée automatiquement (apostrophes, espaces insécables, signe moins), première lettre en capitale.
+  const capitale = (s: string) => s.replace(/^(\[?)(\p{Ll})/u, (_, a: string, b: string) => a + b.toUpperCase());
+  const titre = capitale(typographieFr(titreBrut).replace(/\.$/, ''));
+  const sousTitre = capitale(typographieFr(sousBrut));
+  const piedAffiche = typographieFr(pied);
+  const legendeAffichee = typographieFr(sousLegende);
+
+  const couleurSurlignage = (() => {
+    if (surlignage !== 'auto') return surlignage;
+    const contenu = titre.match(/\[([^\]]*)\]/)?.[1] ?? '';
+    return /[−-]\d/.test(contenu) || /\bgel\b|sous\s+\[?0\b/i.test(titre) ? 'bleu' : 'jaune';
+  })();
 
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = logo?.fichier || null;
+  const T = mise.texte;
+
+  // Mesures de la mise en page réelle pour le contrôle qualité.
+  useEffect(() => {
+    if (!donnees || !enteteRef.current || !piedRef.current || !titreRef.current) return;
+    const m: Mesures = {
+      entete: rectDe(enteteRef.current),
+      pied: rectDe(piedRef.current),
+      titreLignes: Math.round(titreRef.current.offsetHeight / T.interligne),
+      titreDeborde: titreRef.current.scrollWidth > titreRef.current.clientWidth + 1,
+      sousDeborde: !!sousRef.current && sousRef.current.scrollWidth > sousRef.current.clientWidth + 1,
+      piedDeborde: !!sourceRef.current && sourceRef.current.scrollWidth > sourceRef.current.clientWidth + 1,
+      logoHauteur: logoRef.current?.offsetHeight ?? 0,
+    };
+    setMesures((p) => (p && JSON.stringify(p) === JSON.stringify(m) ? p : m));
+  }, [donnees, titre, sousTitre, piedAffiche, legendeAffichee, mise, logoUrl, T.interligne, placees]);
+
+  /** Contrôle qualité : vérifications automatiques, note sur 100, blocages. */
+  const controle = useMemo(() => {
+    if (!donnees) return null;
+    const v: Verification[] = [
+      ...verifierDonnees({ mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, nStations: donnees.stations.length, maintenant, ecartees: donnees.ecartees }),
+      ...verifierTextes({ titre: titreBrut, sous: sousBrut, pied, legende: sousLegende, stations: donnees.stations, altMax, mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, saisiAMain: titreSaisi != null || sousSaisi != null }),
+    ];
+    // Cartographie.
+    v.push(proportion('carto', 'Toutes les bulles prévues sont placées', 6, placees.length, bulles.length, placees.length < bulles.length ? `${bulles.length - placees.length} bulle(s) sans place libre` : undefined));
+    const rects = [...placees.map((b) => b.rect), ...etiquettes.map((e) => e.rect)];
+    let chevauchements = 0;
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) if (seTouchent(rects[i], rects[j])) chevauchements++;
+    v.push({ categorie: 'carto', libelle: 'Aucun texte ne se chevauche', points: 5, obtenus: chevauchements === 0 ? 5 : 0, detail: chevauchements ? `${chevauchements} chevauchement(s)` : undefined });
+    const ecarts: number[] = [];
+    if (champ) {
+      for (const b of placees) {
+        const w = versMonde(b.releve.lat, b.releve.lon);
+        const x = valeurChamp(champ.grille, w.x, w.y);
+        if (x != null) ecarts.push(Math.abs(x - b.releve.v));
+      }
+    }
+    const ecartMoyen = ecarts.length ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : 0;
+    const ecartMax = ecarts.length ? Math.max(...ecarts) : 0;
+    const virgule = (x: number) => x.toFixed(1).replace('.', ',');
+    v.push({ categorie: 'carto', libelle: 'Couleurs cohérentes avec les valeurs', points: 4, obtenus: ecartMoyen <= 2.5 ? 4 : ecartMoyen <= 4 ? 2 : 0, detail: `écart moyen de ${virgule(ecartMoyen)} °C (maximal ${virgule(ecartMax)} °C) entre le fond coloré, lissé, et les stations en bulle` });
+    v.push({ categorie: 'carto', libelle: 'Villes de référence', points: 3, obtenus: !avecVilles ? 3 : etiquettes.length >= 5 ? 3 : etiquettes.length >= 3 ? 1.5 : 0, detail: avecVilles ? `${etiquettes.length} ville(s) étiquetée(s)` : 'noms des villes désactivés' });
+    v.push({ categorie: 'carto', libelle: 'Frontières départementales lisibles', points: 2, obtenus: contoursDep.length > 0 ? 2 : 0 });
+    // Graphique.
+    const cadre: Rect = { x: mise.cadre.gauche, y: mise.cadre.haut, w: mise.cadre.droite - mise.cadre.gauche, h: mise.cadre.bas - mise.cadre.haut };
+    const mauvais: string[] = [];
+    if (mesures) {
+      if (seTouchent(mesures.entete, cadre)) mauvais.push('le texte du haut déborde sur la carte');
+      if (seTouchent(mesures.pied, cadre)) mauvais.push('la légende ou la source déborde sur la carte');
+      if (seTouchent(mesures.entete, mesures.pied)) mauvais.push('le texte du haut touche la légende');
+    }
+    v.push({ categorie: 'graphique', libelle: 'Hiérarchie : titre, carte, légende, source sans chevauchement', points: 8, obtenus: mauvais.length ? 0 : 8, detail: mauvais.join(' ; ') || undefined });
+    let pire = 21;
+    for (const b of placees) pire = Math.min(pire, contraste(hexVersRvb(texteSurRvb(rvbTemperature(b.releve.v))), rvbTemperature(b.releve.v)));
+    pire = Math.min(pire, contraste(hexVersRvb('#0f2347'), hexVersRvb(couleurSurlignage === 'bleu' ? '#a4d6f9' : '#ffd23f')));
+    v.push({ categorie: 'graphique', libelle: 'Contraste des textes', points: 4, obtenus: pire >= 4.5 ? 4 : pire >= 3 ? 2 : 0, detail: `contraste minimal ${pire.toFixed(1).replace('.', ',')}:1` });
+    v.push({ categorie: 'graphique', libelle: 'Marque visible', points: 3, obtenus: mesures && mesures.logoHauteur >= 24 ? 3 : 0 });
+    const coupe = !!mesures && (mesures.titreDeborde || mesures.sousDeborde || mesures.piedDeborde);
+    v.push({ categorie: 'graphique', libelle: 'Aucun texte coupé', points: 5, obtenus: coupe ? 0 : 5, detail: coupe ? 'un texte dépasse de sa zone' : undefined });
+    // Lisibilité sur smartphone : le petit côté de l'affiche affiché sur 390 px.
+    const echelle = 390 / Math.min(L, H);
+    v.push({ categorie: 'mobile', libelle: 'Titre lisible (≥ 16 px à l’écran)', points: 3, obtenus: T.titre * echelle >= 16 ? 3 : 0, detail: `${Math.round(T.titre * echelle)} px` });
+    v.push({ categorie: 'mobile', libelle: 'Valeurs des bulles lisibles (≥ 11 px)', points: 3, obtenus: 26 * echelle >= 11 ? 3 : 0, detail: `${Math.round(26 * echelle)} px` });
+    v.push({ categorie: 'mobile', libelle: 'Petits textes lisibles (≥ 6,5 px)', points: 2, obtenus: 13.5 * echelle >= 6.5 ? 2 : 0, detail: `${(13.5 * echelle).toFixed(1).replace('.', ',')} px` });
+    v.push({ categorie: 'mobile', libelle: 'Informations secondaires limitées', points: 3, obtenus: placees.length + etiquettes.length <= 14 ? 3 : 0, detail: `${placees.length} bulle(s), ${etiquettes.length} ville(s)` });
+    const mots = compterMots(titre);
+    const lignes = mesures?.titreLignes ?? 2;
+    v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (≤ 12 mots, ≤ 3 lignes)', points: 4, obtenus: mots <= 12 && lignes <= 3 ? 4 : mots <= 12 || lignes <= 3 ? 2 : 0, detail: `${mots} mots, ${lignes} ligne(s)` });
+    return noter(v);
+  }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre]);
+  const bloque = (controle?.bloquants.length ?? 0) > 0;
+
+  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}`;
+
+  async function exporterUn(m: Mise) {
+    if (!carteRef.current) return;
+    const taille = tailleSortie(m, largeurCm);
+    await exporterEnJpg(carteRef.current, nomExport(m), m.L, m.H, FOND, taille.ratio, taille.dpi);
+  }
 
   async function exporter() {
-    if (!carteRef.current) return;
+    if (!carteRef.current || bloque) return;
     setErreurExport(null);
     setEnExport(true);
     try {
-      await exporterEnJpg(carteRef.current, `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}`, L, H, FOND);
+      await exporterUn(mise);
     } catch (e) {
       console.error("Export de l'affiche des températures", e);
       setErreurExport("L'export a échoué. Réessayez dans un instant.");
     } finally {
+      setEnExport(false);
+    }
+  }
+
+  /** Les trois formats numériques, l'un après l'autre (le navigateur peut demander d'autoriser plusieurs téléchargements). */
+  async function exporterTous() {
+    if (bloque) return;
+    setErreurExport(null);
+    setEnExport(true);
+    const initial = formatId;
+    try {
+      for (const m of MISES.filter((x) => x.id !== 'print')) {
+        flushSync(() => setFormatId(m.id));
+        await new Promise((r) => setTimeout(r, 900));
+        await exporterUn(m);
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    } catch (e) {
+      console.error("Export des trois formats de l'affiche", e);
+      setErreurExport("L'export a échoué. Réessayez dans un instant.");
+    } finally {
+      flushSync(() => setFormatId(initial));
       setEnExport(false);
     }
   }
@@ -493,19 +689,50 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     margin: '0 2px',
     borderRadius: 14,
     lineHeight: 1.12,
+    whiteSpace: 'nowrap',
     background: couleurSurlignage === 'bleu' ? '#a4d6f9' : '#ffd23f',
     color: '#0f2347',
-    border: '2px solid rgba(255,255,255,0.55)',
-    boxDecorationBreak: 'clone',
   };
   const morceauxTitre = titre.split(/(\[[^\]]*\])/).filter((m) => m !== '');
 
   const visible = (a: { minX: number; minY: number; maxX: number; maxY: number }) =>
     a.maxX * vue.echelle + vue.tx >= -20 && a.minX * vue.echelle + vue.tx <= L + 20 && a.maxY * vue.echelle + vue.ty >= -20 && a.minY * vue.echelle + vue.ty <= H + 20;
 
+  const tailleChoisie = tailleSortie(mise, largeurCm);
+  const libelleTaille = (m: Mise) => {
+    const t = tailleSortie(m, largeurCm);
+    return m.id === 'print' ? `${largeurCm} cm de large · ${t.largeur} × ${t.hauteur} px, ${DPI_IMPRESSION} dpi` : `${t.largeur} × ${t.hauteur} px`;
+  };
+
   return (
     <div className="min-w-0" ref={colonneRef}>
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
+        <div className="flex w-full flex-wrap gap-2" role="group" aria-label="Format">
+          {MISES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={formatId === m.id}
+              onClick={() => setFormatId(m.id)}
+              className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${formatId === m.id ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
+            >
+              <span aria-hidden style={{ width: m.vignette[0], height: m.vignette[1] }} className="shrink-0 rounded-[3px] bg-[#1b2a4d]" />
+              <span className="text-[13px] leading-tight">
+                <b>{m.id === 'print' ? 'Presse imprimée' : m.ratio}</b>
+                {m.id !== 'print' && ` · ${m.reseau}`}
+                <br />
+                <span className="text-muted">{libelleTaille(m)}</span>
+              </span>
+            </button>
+          ))}
+          {formatId === 'print' && (
+            <label className="flex items-center gap-2 text-sm font-medium">
+              Largeur d’impression
+              <input type="number" min={5} max={60} step={0.5} value={largeurCm} onChange={(e) => setLargeurCm(Number(e.target.value) || 15)} className="w-20 rounded-lg border border-border bg-surface p-1.5 text-sm" />
+              cm
+            </label>
+          )}
+        </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Carte">
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { setMode(m.id); if (m.id === 'direct') setJour(0); }} className={bouton(mode === m.id)}>
@@ -533,6 +760,25 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
           </select>
         </label>
         <label className="text-sm font-medium">
+          <span className="mb-1 block">Style du titre</span>
+          <select
+            value={style}
+            onChange={(e) => {
+              setStyle(e.target.value as typeof style);
+              setTitreSaisi(null);
+              setSousSaisi(null);
+            }}
+            className={selectBarre}
+          >
+            <option value="auto">Automatique{propositions ? ` : ${STYLES_TITRE.find((s) => s.id === propositions.choix)?.libelle.split(' (')[0].toLowerCase()}` : ''}</option>
+            {STYLES_TITRE.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium">
           <span className="mb-1 block">Surlignage du titre</span>
           <select value={surlignage} onChange={(e) => setSurlignage(e.target.value as typeof surlignage)} className={selectBarre}>
             <option value="auto">Automatique</option>
@@ -549,29 +795,40 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
             <input type="checkbox" checked={sansMontagne} onChange={(e) => setSansMontagne(e.target.checked)} />
             Sans stations au-dessus de 1000 m
           </label>
-          <button type="button" onClick={exporter} disabled={enExport || !donnees} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
-            {enExport ? 'Export…' : 'Exporter en JPG'}
+          <button type="button" onClick={exporter} disabled={enExport || !donnees || bloque} title={bloque ? 'Publication bloquée : voir le contrôle qualité' : undefined} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+            {enExport ? 'Export…' : `Exporter en JPG (${tailleChoisie.largeur} × ${tailleChoisie.hauteur})`}
           </button>
+          {formatId !== 'print' && (
+            <button type="button" onClick={exporterTous} disabled={enExport || !donnees || bloque} title={bloque ? 'Publication bloquée : voir le contrôle qualité' : 'Télécharge les formats 4:5, 16:9 et 9:16'} className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
+              Exporter les 3 formats
+            </button>
+          )}
         </div>
         <div className="grid w-full gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium">
             <span className="mb-1 block">
               Titre <span className="font-normal text-muted">(crochets : passage surligné)</span>
             </span>
-            <textarea rows={2} value={titre} onChange={(e) => setTitreSaisi(e.target.value)} className={champTexte} />
+            <textarea rows={2} lang="fr" spellCheck value={titreSaisi ?? proposition.titre} onChange={(e) => setTitreSaisi(e.target.value)} className={champTexte} />
           </label>
           <div className="grid gap-3">
             <label className="text-sm font-medium">
               <span className="mb-1 block">Sous-titre</span>
-              <input value={sousTitre} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
+              <input lang="fr" spellCheck value={sousSaisi ?? proposition.sous} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
             </label>
             <label className="text-sm font-medium">
-              <span className="mb-1 block">Source</span>
-              <input value={pied} onChange={(e) => setPied(e.target.value)} className={champTexte} />
+              <span className="mb-1 block">Source et mentions techniques</span>
+              <input lang="fr" spellCheck value={pied} onChange={(e) => setPiedSaisi(e.target.value)} className={champTexte} />
             </label>
           </div>
-          {(titreSaisi != null || sousSaisi != null) && (
-            <button type="button" onClick={() => { setTitreSaisi(null); setSousSaisi(null); }} className="w-fit rounded-lg border border-border px-3 py-1 text-sm">
+          {propositions && (
+            <p className="text-xs text-muted sm:col-span-2">
+              Titre {style === 'auto' ? 'choisi automatiquement' : 'demandé'} : {STYLES_TITRE.find((s) => s.id === styleEffectif)?.libelle.split(' (')[0].toLowerCase()}
+              {style === 'auto' ? ` (${propositions.raison})` : ''}.
+            </p>
+          )}
+          {(titreSaisi != null || sousSaisi != null || piedSaisi != null) && (
+            <button type="button" onClick={() => { setTitreSaisi(null); setSousSaisi(null); setPiedSaisi(null); }} className="w-fit rounded-lg border border-border px-3 py-1 text-sm">
               Revenir au texte proposé
             </button>
           )}
@@ -599,18 +856,13 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
           <div ref={carteRef} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: FOND, fontFamily: POLICE, color: '#fff' }}>
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', left: 0, top: 0 }}>
               <defs>
-                <linearGradient id={idFond} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#101e3d" />
-                  <stop offset="0.55" stopColor="#0b152e" />
-                  <stop offset="1" stopColor="#0a1228" />
-                </linearGradient>
                 <clipPath id={idClip}>
                   {contoursDep.map((c) => (
                     <path key={c.code} d={c.d} transform={transformation} />
                   ))}
                 </clipPath>
               </defs>
-              <rect width={L} height={H} fill={`url(#${idFond})`} />
+              <rect width={L} height={H} fill={FOND} />
               <g transform={transformation}>
                 {terres.anneaux.filter(visible).map((a, i) => (
                   <path key={i} d={a.d} fill="#1b2a4d" />
@@ -654,35 +906,45 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
               ))}
             </svg>
 
-            {/* En-tête : logo, date et heure, puces. */}
-            <div style={{ position: 'absolute', left: 78, top: 56, height: 50, display: 'flex', alignItems: 'center' }}>
-              {logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={logoUrl} alt="" style={{ height: 50, width: 'auto', borderRadius: 8, background: logo?.fondBlanc !== false ? '#fff' : undefined, padding: logo?.fondBlanc !== false ? 3 : 0, boxSizing: 'border-box' }} />
-              ) : (
-                <span style={{ fontSize: 30, fontWeight: 900, letterSpacing: '-0.02em', textShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>
-                  <span style={{ color: '#e00020' }}>A</span>lertes-meteo.com
-                </span>
-              )}
-            </div>
-            <div style={{ position: 'absolute', left: logoUrl ? 78 + 50 * (logo?.id.startsWith('pays-catalan') ? 1 : 2.33) + 22 : 370, top: 62, height: 40, display: 'flex', alignItems: 'center', gap: 13, padding: '0 22px', borderRadius: 20, background: '#fff', color: '#172145', fontSize: 21, fontWeight: 800, letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
-              <span>{pastille[0]}</span>
-              <span style={{ width: 1.5, height: 22, background: '#b9c2d8' }} />
-              <span>{pastille[1]}</span>
-            </div>
-            <div style={{ position: 'absolute', left: 78, top: 126, display: 'flex', gap: 8 }}>
-              {[
-                { texte: 'TEMPÉRATURES', icone: <path d="M8 3a2.2 2.2 0 0 1 4.4 0v7.2a4 4 0 1 1-4.4 0z" fill="none" stroke="#fff" strokeWidth={1.7} strokeLinejoin="round" transform="translate(-0.2 0)" /> },
-                { texte: 'FRANCE', icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinejoin="round" /> },
-                { texte: 'OBSERVÉ', icone: <circle cx={10} cy={10} r={4.4} fill="#e8eefc" /> },
-              ].map((c) => (
-                <div key={c.texte} style={{ height: 36, display: 'flex', alignItems: 'center', gap: 7, padding: '0 17px 0 12px', borderRadius: 18, border: '1.5px solid rgba(255,255,255,0.28)', background: 'rgba(14,26,56,0.78)', fontSize: 15.5, fontWeight: 800, letterSpacing: '0.03em' }}>
-                  <svg viewBox="0 0 20 20" width={19} height={19} aria-hidden>
-                    {c.icone}
-                  </svg>
-                  {c.texte}
+            {/* Haut : marque et date, titre, sous-titre, nature des données. */}
+            <div ref={enteteRef} style={{ position: 'absolute', left: T.x, top: T.y, width: T.w, display: 'flex', flexDirection: 'column' }}>
+              <div style={{ height: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+                <div ref={logoRef} style={{ height: 36, display: 'flex', alignItems: 'center', flex: 'none' }}>
+                  {logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={logoUrl} alt="" style={{ height: 36, width: 'auto', borderRadius: 6, background: logo?.fondBlanc !== false ? '#fff' : undefined, padding: logo?.fondBlanc !== false ? 2 : 0, boxSizing: 'border-box' }} />
+                  ) : (
+                    <span style={{ fontSize: T.w < 500 ? 21 : 24, fontWeight: 900, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+                      <span style={{ color: '#e00020' }}>A</span>lertes-meteo.com
+                    </span>
+                  )}
                 </div>
-              ))}
+                <div style={{ height: 36, display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderRadius: 18, background: '#fff', color: '#172145', fontSize: T.w < 500 ? 17 : 18, flex: 'none', fontWeight: 800, letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
+                  <span>{pastille[0]}</span>
+                  <span style={{ width: 1.5, height: 20, background: '#b9c2d8' }} />
+                  <span>{pastille[1]}</span>
+                </div>
+              </div>
+              <div ref={titreRef} style={{ marginTop: 18, fontSize: T.titre, fontWeight: 800, lineHeight: `${T.interligne}px`, letterSpacing: '-0.015em', whiteSpace: 'pre-wrap' }}>
+                {morceauxTitre.map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
+              </div>
+              <div ref={sousRef} style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: '#c3cee5' }}>
+                {sousTitre}
+              </div>
+              <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
+                {[
+                  { texte: 'TEMPÉRATURES', icone: <path d="M8 3a2.2 2.2 0 0 1 4.4 0v7.2a4 4 0 1 1-4.4 0z" fill="none" stroke="#fff" strokeWidth={1.7} strokeLinejoin="round" transform="translate(-0.2 0)" /> },
+                  { texte: 'FRANCE', icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinejoin="round" /> },
+                  { texte: 'OBSERVÉ', icone: <circle cx={10} cy={10} r={4.4} fill="#e8eefc" /> },
+                ].map((c) => (
+                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: '1.5px solid rgba(255,255,255,0.28)', background: 'rgba(14,26,56,0.78)', fontSize: 14, fontWeight: 800, letterSpacing: '0.03em' }}>
+                    <svg viewBox="0 0 20 20" width={17} height={17} aria-hidden>
+                      {c.icone}
+                    </svg>
+                    {c.texte}
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* Bulles de température. */}
@@ -690,7 +952,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
               const rvb = rvbTemperature(b.releve.v);
               const encre = texteSurRvb(rvb);
               const valeur = nombre(b.releve.v);
-                            return (
+              return (
                 <div key={b.id}>
                   <div
                     style={{
@@ -706,8 +968,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                       gap: 6,
                       borderRadius: BULLE_H / 2,
                       background: `rgb(${rvb.join(',')})`,
-                      border: '2.5px solid rgba(255,255,255,0.88)',
-                      boxShadow: '0 3px 14px rgba(0,0,0,0.38)',
+                      border: '2.5px solid rgba(255,255,255,0.9)',
                       color: encre,
                       whiteSpace: 'nowrap',
                     }}
@@ -726,7 +987,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                       fontSize: 13.5,
                       fontWeight: 700,
                       whiteSpace: 'nowrap',
-                      textShadow: '0 1px 4px rgba(0,0,0,0.75)',
+                      textShadow: '0 1px 3px rgba(0,0,0,0.7)',
                     }}
                   >
                     <span>
@@ -738,32 +999,81 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
               );
             })}
 
-            {/* Légende : dégradé des températures. */}
-            <div style={{ position: 'absolute', left: 78, top: 710, width: 600, whiteSpace: 'nowrap', fontSize: 14, lineHeight: 1 }}>
-              <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15 }}>{infoMode.legende}</span>
-              <span style={{ marginLeft: 10, fontWeight: 500, color: '#c3cee5' }}>{sousLegende}</span>
-            </div>
-            <div style={{ position: 'absolute', left: 78, top: 731, width: 538, height: 13, borderRadius: 7, background: DEGRADE_LEGENDE, boxShadow: '0 0 0 1px rgba(255,255,255,0.18)' }} />
-            {REPERES.map((r) => (
-              <div key={r.t} style={{ position: 'absolute', left: 78 + r.pos * 538 - 30, top: 750, width: 60, textAlign: 'center', fontSize: 15.5, fontWeight: 800, color: '#dfe8f8' }}>
-                {r.t < 0 ? `−${-r.t}` : r.t}
+            {/* Pied : légende des températures, puis source. */}
+            <div ref={piedRef} style={{ position: 'absolute', left: mise.pied.x, bottom: mise.pied.bas, width: mise.pied.w, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ width: mise.pied.legende }}>
+                <div style={{ fontSize: 14, lineHeight: 1.25 }}>
+                  <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15 }}>{infoMode.legende}</span>
+                  <span style={{ marginLeft: 10, fontWeight: 500, color: '#c3cee5' }}>{legendeAffichee}</span>
+                </div>
+                <div style={{ marginTop: 7, height: 13, borderRadius: 7, background: DEGRADE_LEGENDE, boxShadow: '0 0 0 1px rgba(255,255,255,0.18)' }} />
+                <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
+                  {REPERES.map((r) => (
+                    <div key={r.t} style={{ position: 'absolute', left: r.pos * mise.pied.legende - 30, top: 0, width: 60, textAlign: 'center', fontSize: 15.5, fontWeight: 800, color: '#dfe8f8', lineHeight: '21px' }}>
+                      {r.t < 0 ? `−${-r.t}` : r.t}
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-
-            {/* Titre. */}
-            <div style={{ position: 'absolute', left: 78, top: 784, width: 650, fontSize: 46, fontWeight: 800, lineHeight: '58px', letterSpacing: '-0.015em', whiteSpace: 'pre-wrap', textShadow: '0 2px 10px rgba(0,0,0,0.35)' }}>
-              {morceauxTitre.map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
+              <div ref={sourceRef} style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3, color: '#8fa0c2' }}>
+                {piedAffiche}
+              </div>
             </div>
-            <div style={{ position: 'absolute', left: 78, top: 910, width: 650, fontSize: 20.5, fontWeight: 500, color: '#c3cee5', whiteSpace: 'nowrap' }}>{sousTitre}</div>
-            <div style={{ position: 'absolute', left: 78, top: 950, width: 660, fontSize: 15, fontWeight: 500, color: '#8394b6', whiteSpace: 'nowrap' }}>{pied}</div>
           </div>
         </div>
       )}
+
+      {donnees && controle && (
+        <section className="mt-3 rounded-xl border border-border bg-surface p-3 text-sm" aria-label="Contrôle qualité">
+          <div className="flex flex-wrap items-center gap-3">
+            <strong>Contrôle qualité</strong>
+            <span className="rounded-full px-3 py-0.5 font-bold text-white" style={{ background: bloque ? '#dc2626' : controle.note >= NOTE_OBJECTIF ? '#15803d' : '#b45309' }}>
+              {controle.note} / 100
+            </span>
+            <span className="text-muted">
+              {bloque ? 'publication bloquée' : controle.note >= NOTE_OBJECTIF ? `objectif de ${NOTE_OBJECTIF} atteint` : `sous l’objectif de ${NOTE_OBJECTIF}`}
+            </span>
+          </div>
+          {bloque && (
+            <ul className="mt-2 list-disc pl-5 font-semibold text-danger">
+              {controle.bloquants.map((b) => (
+                <li key={b}>{b}</li>
+              ))}
+            </ul>
+          )}
+          <details className="mt-2">
+            <summary className="cursor-pointer text-muted">Détail des vérifications</summary>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              {CATEGORIES.map((c) => {
+                const total = controle.parCategorie.find((p) => p.id === c.id)!;
+                return (
+                  <div key={c.id}>
+                    <div className="font-semibold">
+                      {c.libelle} : {Math.round(total.obtenus * 10) / 10} / {c.points}
+                    </div>
+                    <ul className="mt-1 space-y-0.5 text-[13px]">
+                      {controle.verifications
+                        .filter((v) => v.categorie === c.id)
+                        .map((v) => (
+                          <li key={v.libelle} className={v.obtenus >= v.points ? 'text-muted' : 'text-danger'}>
+                            {v.obtenus >= v.points ? '✓' : v.obtenus > 0 ? '≈' : '✗'} {v.libelle} ({Math.round(v.obtenus * 10) / 10}/{v.points}){v.detail ? ` : ${v.detail}` : ''}
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        </section>
+      )}
       {donnees && (
         <p className="mt-2 text-xs text-muted">
-          Format 4:5 (1200 × 1500 px à l&apos;export). Les couleurs viennent des relevés des stations Météo-France interpolés ; les bulles marquent les stations les plus
-          froides et les plus chaudes{sansMontagne ? ' (stations de plus de 1000 m écartées, aussi du fond de couleurs)' : ''}. {mode !== 'direct' && 'Pour les extrêmes, l’heure est celle de l’heure complète qui contient l’extrême, ou l’heure exacte si elle est récente. '}
-          Titre et sous-titre sont proposés d&apos;après les relevés : modifiez-les librement.
+          Format {mise.id === 'print' ? `presse imprimée (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à l’export)`}. Les couleurs viennent des relevés des stations
+          Météo-France interpolés ; les bulles marquent les stations les plus froides et les plus chaudes
+          {sansMontagne ? ' (stations de plus de 1000 m écartées, aussi du fond de couleurs)' : ''}.{' '}
+          {mode !== 'direct' && 'Pour les extrêmes, l’heure est celle de l’heure complète qui contient l’extrême, ou l’heure exacte si elle est récente. '}
+          Le titre est proposé en trois formulations d’après les relevés (presse, réseaux sociaux, institutionnel) : la plus pertinente est retenue, et tout reste modifiable.
         </p>
       )}
     </div>

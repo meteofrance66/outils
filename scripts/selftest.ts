@@ -8,6 +8,10 @@ import marignane from './fixtures/normales-13054001.json';
 import { regrouperMorceaux } from '../src/lib/carte-meteo/fronts';
 import { sousPlafondAltitude } from '../src/lib/carte-meteo/stations-bilan';
 import { pluiesMaximales, pointDepuisSerie } from '../src/lib/carte-meteo/previsions-modeles';
+import { compterMots, propositionsTitres, typographieFr } from '../src/lib/carte-meteo/affiche-textes';
+import { noter, verifierDonnees, verifierTextes } from '../src/lib/carte-meteo/affiche-controle';
+import { mesuresAberrantes } from '../src/lib/carte-meteo/valeurs-aberrantes';
+import { nomPropre } from '../src/lib/carte-meteo/noms-stations';
 
 let fail = 0;
 const eq = (name: string, cond: boolean, info = '') => { if (!cond) { fail++; console.error('✗', name, info); } else console.log('✓', name); };
@@ -258,4 +262,52 @@ console.log('Paris 21/12/2026 :', s2.metrics.map((m: any) => m.value).join(' | '
 eq('Paris 21 juin : lever 05 h 4x / coucher 21 h 5x', /^05 h 4/.test(s1.metrics[0].value) && /^21 h 5/.test(s1.metrics[2].value), s1.metrics.map((m: any) => m.value).join());
 eq('Paris 21 juin : durée = 16 h 11', /^16 h 11/.test(s1.headline.value), s1.headline.value);
 eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics[0].value) && /^16 h 5/.test(s2.metrics[2].value), s2.metrics.map((m: any) => m.value).join());
+
+// Affiche des températures : typographie, titres proposés, contrôle qualité.
+{
+  const NB = String.fromCharCode(160);
+  eq('typographie : apostrophe courbe et espace insécable avant °C', typographieFr("Jusqu'à 18 °C à l'Aigle") === `Jusqu’à 18${NB}°C à l’Aigle`, typographieFr("Jusqu'à 18 °C à l'Aigle"));
+  eq('typographie : vrai signe moins et heures', typographieFr('-2,7 °C à 15 h 42') === `−2,7${NB}°C à 15${NB}h${NB}42`, typographieFr('-2,7 °C à 15 h 42'));
+  eq('typographie : crochets conservés', typographieFr('Plus de [18 °C] d\'écart') === `Plus de [18${NB}°C] d’écart`);
+  eq('mots du titre : « Plus de [18 °C] d’écart » = 4', compterMots('Plus de [18 °C] d’écart') === 4, String(compterMots('Plus de [18 °C] d’écart')));
+  const mk = (id: string, nom: string, dep: string, v: number, alt = 100) => ({ id, nom, dep, lat: 46, lon: 2, alt, v, h: '2026-12-09T14:00:00.000Z', exacte: false });
+  const stations = [
+    mk('1', 'CHICHILIANNE', '38', -2.7, 984), mk('2', 'SERVOZ', '74', -1.3), mk('3', 'ALISTRO', '2B', 16.1), mk('4', 'CANNES', '06', 15.2),
+    mk('5', 'LE MANS', '72', 9.4), mk('6', 'LES ARCS', '83', 12.3), mk('7', 'MONT BLANC', '74', -12.4, 3000),
+  ];
+  const jusqua = '2026-12-09T14:42:00.000Z';
+  const p = propositionsTitres({ mode: 'direct', jour: 0, stations, altMax: 1000, complete: false, jusqua })!;
+  eq('titre direct : écart de plus de 18 °C (sommet à 3 000 m écarté)', p.presse.titre.includes('Plus de [18 °C]'), p.presse.titre);
+  eq('titre direct : département du lieu en sous-titre', p.presse.sous.includes('Chichilianne (Isère)') && p.presse.sous.includes('Alistro (Haute-Corse)'), p.presse.sous);
+  eq('titre direct : écart fort = formulation dynamique', p.choix === 'reseaux', p.choix);
+  eq('titres : de 5 à 12 mots', [p.presse, p.reseaux, p.institutionnel].every((x) => compterMots(x.titre) >= 5 && compterMots(x.titre) <= 12), [p.presse, p.reseaux, p.institutionnel].map((x) => compterMots(x.titre)).join());
+  const pm = propositionsTitres({ mode: 'maxi', jour: 0, stations, altMax: 1000, complete: false, jusqua })!;
+  eq('titre maxi sans gel : lieu avec contraction (« aux Arcs » possible, ici à Alistro/Cannes)', pm.presse.titre.startsWith('Jusqu’à [16,1') && pm.presse.titre.includes('à Alistro'), pm.presse.titre);
+  const ctrl = (titre: string, sous = 'Extrêmes : −2,7 °C à Chichilianne (Isère)') => verifierTextes({ titre, sous, pied: 'Source : Météo-France ; couleurs interpolées', legende: '', stations, altMax: 1000, mode: 'direct', jour: 0, complete: false, jusqua, saisiAMain: false });
+  eq('contrôle : texte proposé accepté', noter(ctrl(p.presse.titre, p.presse.sous)).bloquants.length === 0, JSON.stringify(noter(ctrl(p.presse.titre, p.presse.sous)).bloquants));
+  eq('contrôle : valeur inventée bloquée', noter(ctrl('Jusqu’à [25 °C] à Cannes')).bloquants.length === 1);
+  eq('contrôle : « record » bloqué', noter(ctrl('Record de [16,1 °C] à Alistro ce soir')).bloquants.length >= 1);
+  eq('contrôle : nombre de stations faux bloqué', noter(ctrl('[9 stations] sous 0 °C ce soir en France')).bloquants.length === 1);
+  const donnees = (jusquaIso: string, n = 1500) => noter(verifierDonnees({ mode: 'direct', jour: 0, complete: false, jusqua: jusquaIso, debut: '2026-12-09T00:00:00.000Z', nStations: n, maintenant: Date.parse('2026-12-09T14:50:00.000Z') }));
+  eq('données : relevés de 8 min acceptés', donnees(jusqua).bloquants.length === 0);
+  eq('données : relevés de plus de 3 h bloqués', donnees('2026-12-09T10:00:00.000Z').bloquants.length === 1);
+  eq('données : moins de 50 stations bloqué', donnees(jusqua, 20).bloquants.length === 1);
+
+
+  eq('noms de stations : « PTE DU RAZ » → Pointe du Raz', nomPropre('PTE DU RAZ') === 'Pointe du Raz', nomPropre('PTE DU RAZ'));
+  eq('noms de stations : « LA MURE- RADOME » → La Mure-Radôme', nomPropre('LA MURE- RADOME') === 'La Mure-Radôme', nomPropre('LA MURE- RADOME'));
+  eq('noms de stations : « BALAN_AERO » → Balan Aéro', nomPropre('BALAN_AERO') === 'Balan Aéro', nomPropre('BALAN_AERO'));
+  eq('noms de stations : « ST-MARTIN-DE-LA-PORTE » inchangé', nomPropre('ST-MARTIN-DE-LA-PORTE') === 'Saint-Martin-de-la-Porte', nomPropre('ST-MARTIN-DE-LA-PORTE'));
+  // Mesures aberrantes : un capteur à 42,5 °C au milieu de stations à 5 °C est écarté ; un vrai froid de vallée et une station isolée, non.
+  {
+    const grille = Array.from({ length: 36 }, (_, i) => ({ lat: 44 + (i % 6) * 0.1, lon: 1 + Math.floor(i / 6) * 0.1, alt: 200, v: 5 + (i % 3) * 0.4 }));
+    const avec = [...grille, { lat: 44.25, lon: 1.25, alt: 235, v: 42.5 }];
+    const a = mesuresAberrantes(avec);
+    eq('valeurs aberrantes : 42,5 °C entre des stations à 5 °C écarté', a.size === 1 && a.has(avec.length - 1), JSON.stringify([...a]));
+    eq('valeurs aberrantes : aucune sur des relevés cohérents', mesuresAberrantes(grille).size === 0);
+    const vallee = [...grille, { lat: 44.25, lon: 1.25, alt: 150, v: -3 }];
+    eq('valeurs aberrantes : froid de vallée de 8 °C conservé', mesuresAberrantes(vallee).size === 0, JSON.stringify([...mesuresAberrantes(vallee)]));
+    eq('valeurs aberrantes : station isolée jamais écartée', mesuresAberrantes([{ lat: 42, lon: 9, alt: 10, v: 30 }, ...grille]).size === 0);
+  }
+}
 process.exit(fail ? 1 : 0);

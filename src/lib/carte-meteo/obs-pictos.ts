@@ -1,6 +1,7 @@
 import 'server-only';
 import type { HourlyObs, ObsSnapshot, SixObs } from '@/lib/obs/types';
 import { depStation } from './stations-bilan';
+import { mesuresAberrantes } from './valeurs-aberrantes';
 
 /**
  * Carte des observations en pictos : pour chaque station Météo-France, le temps relevé pendant une période (matin, après-midi, journée)
@@ -121,6 +122,16 @@ export function valeursPeriode(obs: HourlyObs[], rafH: Record<string, number> | 
 }
 
 /** Stations retenues : celles qui ont une température et soit un ciel (insolation), soit de la pluie à signaler. */
+/** Efface les températures aberrantes (capteur défaillant : valeur très éloignée de celle des stations voisines) ; la station n'est alors plus affichée. */
+function sansAberrantes(stations: PointPicto[]): PointPicto[] {
+  for (const champ of ['maxi', 'mini'] as const) {
+    const avecValeur = stations.filter((s) => s[champ] != null);
+    const a = mesuresAberrantes(avecValeur.map((s) => ({ lat: s.lat, lon: s.lon, alt: s.alt, v: s[champ] as number })));
+    for (const i of a.keys()) avecValeur[i][champ] = null;
+  }
+  return stations;
+}
+
 export function pictosObservations(snap: ObsSnapshot, jourDemande: 0 | -1, periode: Exclude<PeriodeObs, 'direct'>): ReponsePictos | null {
   let dernier = 0;
   for (const liste of Object.values(snap.obs)) dernier = Math.max(dernier, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
@@ -140,7 +151,7 @@ export function pictosObservations(snap: ObsSnapshot, jourDemande: 0 | -1, perio
       stations.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, ...v });
     }
   }
-  return { majA: snap.updatedAt, jour, periode, jusqua: new Date(fin > debut ? fin : debut).toISOString(), complete: dernier >= finPeriode, stations };
+  return { majA: snap.updatedAt, jour, periode, jusqua: new Date(fin > debut ? fin : debut).toISOString(), complete: dernier >= finPeriode, stations: sansAberrantes(stations) };
 }
 
 /** En direct : au-delà de ce délai (ms) avant le relevé le plus récent, la valeur d'une station est jugée périmée. */
@@ -206,5 +217,5 @@ export function pictosDirect(snap: ObsSnapshot, six: Record<string, SixObs[]>): 
     const periode = valeursPeriode(horaires, snap.rafH?.[s.id], s.lat, s.lon, dernierHoraire - FENETRE_CIEL_PLUIE, dernierHoraire);
     stations.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, maxi: arrondi(t), mini: null, raf: raf == null ? null : Math.round(raf), dir: raf == null ? null : dir, pluie: periode.pluie, nuages: periode.nuages });
   }
-  return { majA: snap.updatedAt, jour: jourParis(dernier), periode: 'direct', jusqua: new Date(dernier).toISOString(), complete: false, stations };
+  return { majA: snap.updatedAt, jour: jourParis(dernier), periode: 'direct', jusqua: new Date(dernier).toISOString(), complete: false, stations: sansAberrantes(stations) };
 }
