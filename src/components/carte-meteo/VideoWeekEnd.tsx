@@ -616,9 +616,15 @@ interface Contexte {
 function dureeContenu(c: Contexte): number {
   if (c.genre === 'alerte' && c.alerte) return DUREE_ALERTE_DEBUT + (c.alerte.carte ? DUREE_ALERTE_CARTE : 0) + c.alerte.types.length * DUREE_ALERTE_TYPE + DUREE_ALERTE_FIN;
   if (c.genre === 'cartes' && c.champs) return c.champs.duree;
-  if (c.genre === 'tendance' && c.tendance12) return dureeCartesTendance(c.tendance12.jours.length) + (c.tendance12.semaines ? DUREE_SEMAINES : 0);
-  return dureeTotale(c.villes.length, !!c.hook, !!c.tendance, !!c.carte, c.semaine.jours.length) + allongementTendance(c);
+  const ecrans =
+    c.genre === 'tendance' && c.tendance12
+      ? dureeCartesTendance(c.tendance12.jours.length) + (c.tendance12.semaines ? DUREE_SEMAINES : 0)
+      : dureeTotale(c.villes.length, !!c.hook, !!c.tendance, !!c.carte, c.semaine.jours.length) + allongementTendance(c);
+  // Avec une voix, l'écran « Abonnez-vous ! » n'arrive qu'une fois le texte dit en entier (derniers sous-titres compris) : le dernier écran reste affiché jusque-là.
+  return Math.max(ecrans, c.voixDuree ? c.voixDuree + FIN_APRES_VOIX : 0);
 }
+/** Temps (s) laissé aux derniers sous-titres après la fin de la voix, avant l'écran final. */
+const FIN_APRES_VOIX = 1.2;
 /** Durée totale : le contenu, puis l'écran « Abonnez-vous ! » si l'option est cochée (dans l'alerte, il est déjà dans la dernière scène). */
 const dureeVideo = (c: Contexte): number => {
   const total = dureeContenu(c) + (c.abonne && c.genre !== 'alerte' ? DUREE_ABONNE : 0);
@@ -1720,7 +1726,11 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
   const annonces = annoncesPlacees(c);
   const finTexte = annonces.length ? Math.max(annonces[0].debut - ANNONCE_DECALAGE, c.voixDuree ?? 0) : dureeVideo(c);
   if (c.soustitres && c.soustitres.length > 0 && t < finTexte) dessinerSousTitres(ctx, t, finTexte, c.soustitres, c.voixDuree, c.voixDebut, c.soustitresFiges, c.niveauIcones);
-  for (const a of annonces) dessinerSousTitres(ctx, t, dureeVideo(c), a.mots, a.debut + a.duree, a.debut, c.soustitresFiges, c.niveauIcones);
+  annonces.forEach((a, i) => {
+    // Une annonce disparaît dès que la suivante commence : jamais deux sous-titres l'un sur l'autre.
+    if (annonces[i + 1] && t >= annonces[i + 1].debut) return;
+    dessinerSousTitres(ctx, t, dureeVideo(c), a.mots, a.debut + a.duree, a.debut, c.soustitresFiges, c.niveauIcones);
+  });
 }
 
 /**
