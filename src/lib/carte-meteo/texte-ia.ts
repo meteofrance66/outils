@@ -3,7 +3,8 @@
  * l'accompagne. Seuls ces champs (bornés) sont transmis au modèle : pas de texte libre de l'utilisateur.
  */
 
-export type FormatTexte = 'court' | 'long' | 'tiktok';
+/** `narration` : texte parlé d'une vidéo (lu à voix haute), sans parenthèse, ni terres ni mer. */
+export type FormatTexte = 'court' | 'long' | 'tiktok' | 'narration';
 
 export interface RubriqueTexte {
   /** Phénomène (« Températures maximales », « Rafales »…). */
@@ -61,7 +62,7 @@ export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
   });
   if (rubriques.length === 0) return null;
   return {
-    format: d.format === 'long' || d.format === 'tiktok' ? d.format : 'court',
+    format: d.format === 'long' || d.format === 'tiktok' || d.format === 'narration' ? d.format : 'court',
     carte: {
       type: texte(c.type, 200),
       titre: texte(c.titre, 120),
@@ -94,6 +95,28 @@ export function sansDecimales(texte: string): string {
     const arrondi = Math.round(valeur);
     return `${arrondi === 0 && valeur > 0 && (unite === 'mm' || unite === 'cm') ? 1 : arrondi}${espace}${unite}`;
   });
+}
+
+/**
+ * Filet de sécurité d'un texte parlé : jamais de parenthèse ni de crochet. Un numéro de département entre parenthèses disparaît,
+ * toute autre précision est fondue dans la phrase entre deux virgules (« Perpignan (ciel dégagé) » devient « Perpignan, ciel dégagé »).
+ */
+export function sansParentheses(texte: string): string {
+  return texte
+    .replace(/\s*[([]\s*\d{1,3}[AB]?\s*[)\]]/g, '')
+    .replace(/\s*[([]([^()[\]]*)[)\]]/g, ', $1,')
+    .replace(/[()[\]]/g, '')
+    .replace(/,(\s*,)+/g, ',')
+    .replace(/\s+,/g, ',')
+    .replace(/,\s*([.!?…])/g, '$1')
+    .replace(/,\s*$/gm, '')
+    .replace(/[ 	]{2,}/g, ' ')
+    .trim();
+}
+
+/** Texte de narration tel qu'il est proposé : nettoyé comme les autres textes, puis sans parenthèse. */
+export function nettoyerNarration(texte: string): string {
+  return sansParentheses(nettoyerTexte(texte));
 }
 
 /** Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met) et sans virgule décimale. */

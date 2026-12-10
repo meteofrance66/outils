@@ -2824,12 +2824,13 @@ export default function VideoWeekEnd({
   const [tikTokErreur, setTikTokErreur] = useState<string | null>(null);
   const [tikTokCopie, setTikTokCopie] = useState(false);
 
-  async function donneesTexte(): Promise<CarteTexte | null> {
+  /** `narration` : données du texte parlé de la vidéo, sans secteur (terres, côte) et sans parenthèse. */
+  async function donneesTexte(narration = false): Promise<CarteTexte | null> {
     if (!semaine || villes.length === 0) return null;
     // Secteur de chaque ville (côte, terres, reliefs) ; sans le tracé de la côte, on ne distingue plus que les reliefs.
     const cote = await chargerCote().catch(() => null);
     const secteur = (v: string) => {
-      if (france) return null;
+      if (france || narration) return null;
       const x = listeVilles?.dep === dep ? [...listeVilles.villes, ...listeVilles.reliefs].find((w) => w.nom === v) : undefined;
       return x ? secteurDe(x.lat, x.lon, x.altitude, cote) : null;
     };
@@ -2844,7 +2845,7 @@ export default function VideoWeekEnd({
         const val = j ? valeur(j) : null;
         const c = avecCiel && j ? ciel(j.picto) : null;
         const precisions = [c?.toLowerCase(), secteur(v)].filter(Boolean).join(', ');
-        return val == null ? [] : [{ lieu: precisions ? `${v} (${precisions})` : v, departement: france ? undefined : dep, valeur: val }];
+        return val == null ? [] : [{ lieu: precisions ? (narration ? `${v}, ${precisions}` : `${v} (${precisions})`) : v, departement: france ? undefined : dep, valeur: val }];
       });
     const rubriques: RubriqueTexte[] = [];
     const ajouter = (nom: string, unite: string, sens: RubriqueTexte['sens'], classement: RubriqueTexte['classement']) => {
@@ -2854,11 +2855,11 @@ export default function VideoWeekEnd({
     jours.forEach((iso, d) => ajouter(`Températures maximales, ${nomJour(iso)}`, '°C', 'plus hautes', lignes(d, (j) => j.maxi, true)));
     const nomCourt = (iso: string) => NOMS_JOURS[jourDeSemaine(iso)];
     ajouter(apresMidiNuit ? `Minimales de la nuit de ${nomCourt(jours[0])} à ${nomCourt(ajouterJours(jours[0], 1))}` : `Températures minimales, ${nomJour(jours[0])}`, '°C', 'plus basses', lignes(0, (j) => j.mini));
-    ajouter(apresMidiNuit ? 'Rafales maximales (après-midi et nuit)' : 'Rafales maximales', 'km/h', 'plus hautes', villes.flatMap((v) => {
+    ajouter(apresMidiNuit ? (narration ? 'Rafales maximales, après-midi et nuit' : 'Rafales maximales (après-midi et nuit)') : 'Rafales maximales', 'km/h', 'plus hautes', villes.flatMap((v) => {
       const val = Math.max(...jours.map((_, d) => semaine.villes[v]?.[d]?.rafale ?? -1));
       return val < 0 ? [] : [{ lieu: secteur(v) ? `${v} (${secteur(v)})` : v, departement: france ? undefined : dep, valeur: val }];
     }));
-    ajouter(apresMidiNuit ? 'Cumul de pluie de 14 h à 6 h (mm)' : 'Cumul de pluie (mm)', 'mm', 'plus hautes', villes.flatMap((v) => {
+    ajouter(apresMidiNuit ? (narration ? 'Cumul de pluie de 14 h à 6 h' : 'Cumul de pluie de 14 h à 6 h (mm)') : narration ? 'Cumul de pluie' : 'Cumul de pluie (mm)', 'mm', 'plus hautes', villes.flatMap((v) => {
       // Comme avant : sous 0,5 mm, la pluie compte pour zéro dans la légende du post.
       const val = Math.max(...jours.map((_, d) => (semaine.villes[v]?.[d]?.pluie == null ? -1 : pluieRetenue(semaine.villes[v][d].pluie))));
       return val < 0 ? [] : [{ lieu: secteur(v) ? `${v} (${secteur(v)})` : v, departement: france ? undefined : dep, valeur: val }];
@@ -2874,10 +2875,10 @@ export default function VideoWeekEnd({
         }));
     }
     return {
-      type: "Prévision (légende d'une vidéo météo)",
+      type: narration ? "Prévision, pour la narration d'une vidéo météo" : "Prévision (légende d'une vidéo météo)",
       titre: `Vidéo météo ${nomDepartement}`,
       periode: jours.map(nomJour).join(' et '),
-      zone: france ? nomDepartement : `${nomDepartement} (${dep})`,
+      zone: france || narration ? nomDepartement : `${nomDepartement} (${dep})`,
       source: MODELES.find((m) => m.id === modele)?.libelle ?? String(modele),
       rubriques: rubriques.slice(0, 6),
     };
@@ -2885,14 +2886,15 @@ export default function VideoWeekEnd({
 
   async function genererTexte() {
     setTexteEnCours(true);
-    const carte = await donneesTexte();
+    // Texte parlé : narration de la vidéo, sans parenthèse, ni terres ni mer.
+    const carte = await donneesTexte(true);
     if (!carte) {
       setTexteEnCours(false);
       return;
     }
     setTexteErreur(null);
     try {
-      const r = await fetch('/api/carte-meteo/texte/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: 'court', carte }) });
+      const r = await fetch('/api/carte-meteo/texte/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: 'narration', carte }) });
       const json = (await r.json().catch(() => null)) as { texte?: string; erreur?: string } | null;
       if (!r.ok || !json?.texte) throw new Error(json?.erreur ?? 'Service IA momentanément indisponible.');
       setTexteIA(json.texte);

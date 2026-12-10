@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { lireDemandeTexte, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
+import { lireDemandeTexte, nettoyerNarration, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
 import { cleDe, ErreurIA, fournisseurIA, texteAutreFournisseur } from '@/lib/carte-meteo/ia-fournisseurs';
 
 export const dynamic = 'force-dynamic';
@@ -27,9 +27,32 @@ Mardi et mercredi restent gris mais doux, avant le retour de la pluie jeudi. »
 Ce qui fait ce style : une première phrase qui donne le temps du jour (ciel, vent, rafales) puis les températures par secteur (terres, côte, reliefs) quand les données le permettent ; une seconde phrase courte sur la tendance des jours suivants. Quand les données contiennent plusieurs jours, termine par cette tendance ; sinon n'en invente pas.
 Secteurs : le nom d'un lieu peut être suivi, entre parenthèses, de son secteur (« côte », « terres » ou « reliefs »), parfois précédé du ciel. Regroupe alors les températures par secteur (« de 17 à 22°C dans les terres, environ 21°C sur la côte, 11 à 16°C sur les reliefs ») en donnant l'écart entre la plus basse et la plus haute valeur du secteur, ou une valeur unique s'il n'y a qu'une ville. N'écris un secteur que s'il apparaît dans les données, et ne cite pas les villes si le secteur suffit.`;
 
+/**
+ * Texte parlé d'une vidéo météo : lu à voix haute pendant que défilent les cartes. Règles propres à ce texte (jamais de parenthèse,
+ * ni terres ni mer, style oral) : il n'utilise donc pas les consignes du texte d'accompagnement ci-dessus.
+ */
+const SYSTEME_NARRATION = `Tu es le rédacteur météo du site alertes-meteo.com. Tu écris la NARRATION d'une vidéo météo : un texte parlé, lu à voix haute par une voix pendant que les cartes défilent à l'écran. Ce n'est pas une légende de publication : c'est de l'oral.
+
+Règles absolues :
+- Aucune parenthèse, jamais, ni crochet : si une précision est utile, mets-la dans la phrase, avec des mots.
+- Ne parle jamais des terres, de la mer, de la côte, du littoral ni de l'intérieur. Ne décris pas la géographie et n'oppose pas des secteurs : cite simplement les villes données. Un nom de lieu qui contient « mer » ou « côte » reste écrit tel quel, c'est tout.
+- N'utilise que les chiffres et les lieux fournis : n'invente aucune valeur, aucun lieu, aucune cause ni aucune tendance qui ne découle pas des données.
+- Aucune virgule décimale dans les nombres : arrondis toujours à l'entier le plus proche. Sous 1 mm de pluie, n'écris jamais la valeur : dis « moins d'un millimètre ».
+- N'écris jamais « demain » ni « après-demain » : dis le nom du jour (« lundi », « mardi »…).
+- Texte brut : pas de titre, pas de liste, pas de tiret en début de ligne, pas de markdown, pas de hashtag, aucun emoji. Pas de deux-points ni de point-virgule : la voix les lit mal.
+
+Style attendu, celui d'un présentateur à l'antenne : dynamique, fluide, vivant.
+- Parle pour l'oreille : phrases courtes à moyennes, une idée par phrase, avec du rythme et des enchaînements naturels (« Et pour la nuit… », « Et pour le vent… », « Pour finir… »). Pas de phrase à rallonge, pas de jargon.
+- Accroche dès la première phrase avec ce qui marque le jour : le temps, la chaleur, le froid, la pluie ou le vent.
+- Adresse-toi au public, de temps en temps, avec « vous », sans en abuser.
+- Écris les unités en toutes lettres, comme on les dit : « 21 degrés », « 65 kilomètres par heure », « 8 millimètres ». Jamais de symbole ni d'abréviation (°C, km/h, mm, %).
+- Construction : le temps du jour et ce qui marque, les températures maximales avec les villes les plus chaudes et les moins chaudes, la nuit ou le froid quand les données le donnent, la pluie et le vent, puis la tendance des jours suivants quand les données la donnent. Termine par une courte phrase qui donne envie de suivre la météo, sans dire « abonnez-vous ».
+- Longueur : 100 à 150 mots, soit environ 50 secondes à voix haute.`;
+
 const FORMATS = {
   court: "Format réseaux sociaux : 5 à 7 phrases, 110 à 160 mots, dans le style de l'exemple, sans emoji. Développe : le temps général, puis les valeurs les plus hautes et les plus basses avec leurs lieux, les contrastes entre secteurs (nord/sud, côte/terres/reliefs) quand les données le permettent, et ce qu'il faut en retenir. Pas de hashtag.",
   long: 'Format article : 3 à 4 paragraphes, 300 à 420 mots, sans emoji ni hashtag. Détaille les valeurs et leurs lieux, compare les secteurs, situe les chiffres (extrêmes, moyenne) et termine par ce qu’il faut retenir.',
+  narration: 'Rédige la narration de la vidéo à partir des données ci-dessous, en respectant tes règles : aucune parenthèse, ni terres ni mer, style oral.',
   tiktok: "Format légende TikTok : 2 à 3 phrases courtes et percutantes, 30 à 50 mots, sans emoji : le temps du jour et les valeurs qui frappent, avec leurs lieux. Puis, sur une dernière ligne séparée, 4 à 6 hashtags en minuscules, sans accent ni espace, dont #meteo et celui de la zone.",
 } as const;
 
@@ -63,11 +86,14 @@ export async function POST(req: Request) {
   if (!demande) return NextResponse.json({ erreur: 'Demande invalide.' }, { status: 400 });
 
   compteur.n++;
+  const narration = demande.format === 'narration';
+  const systeme = narration ? SYSTEME_NARRATION : SYSTEME;
+  const nettoyer = narration ? nettoyerNarration : nettoyerTexte;
   const invite = `${FORMATS[demande.format]}\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
   // Autre fournisseur que Claude (IA_FOURNISSEUR = openai, mistral ou gemini).
   if (fournisseur !== 'anthropic') {
     try {
-      return NextResponse.json({ texte: nettoyerTexte(await texteAutreFournisseur(fournisseur, SYSTEME, invite)) });
+      return NextResponse.json({ texte: nettoyer(await texteAutreFournisseur(fournisseur, systeme, invite)) });
     } catch (erreur) {
       if (erreur instanceof ErreurIA) return NextResponse.json({ erreur: erreur.message }, { status: erreur.statut });
       console.error('Texte IA', erreur);
@@ -84,7 +110,7 @@ export async function POST(req: Request) {
       // En cas de refus d'un classifieur de sécurité, la demande est rejouée sur le modèle de repli recommandé.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: SYSTEME,
+      system: systeme,
       messages: [
         {
           role: 'user',
@@ -100,7 +126,7 @@ export async function POST(req: Request) {
       .join('\n')
       .trim();
     if (!texte) return NextResponse.json({ erreur: 'Réponse vide. Réessayez.' }, { status: 502 });
-    return NextResponse.json({ texte: nettoyerTexte(texte) });
+    return NextResponse.json({ texte: nettoyer(texte) });
   } catch (erreur) {
     if (erreur instanceof Anthropic.RateLimitError) {
       return NextResponse.json({ erreur: 'Service IA saturé. Réessayez dans un instant.' }, { status: 429 });

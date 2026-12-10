@@ -13,6 +13,7 @@ import { noter, verifierDonnees, verifierTextes } from '../src/lib/carte-meteo/a
 import { mesuresAberrantes } from '../src/lib/carte-meteo/valeurs-aberrantes';
 import { nomPropre } from '../src/lib/carte-meteo/noms-stations';
 import { libelleTaille, largeurImpressionValide, suffixeFichier, tailleCanevas, tailleExport } from '../src/lib/carte-meteo/formats-export';
+import { lireDemandeTexte, nettoyerNarration, sansParentheses } from '../src/lib/carte-meteo/texte-ia';
 
 let fail = 0;
 const eq = (name: string, cond: boolean, info = '') => { if (!cond) { fail++; console.error('✗', name, info); } else console.log('✓', name); };
@@ -309,6 +310,14 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
     const vallee = [...grille, { lat: 44.25, lon: 1.25, alt: 150, v: -3 }];
     eq('valeurs aberrantes : froid de vallée de 8 °C conservé', mesuresAberrantes(vallee).size === 0, JSON.stringify([...mesuresAberrantes(vallee)]));
     eq('valeurs aberrantes : station isolée jamais écartée', mesuresAberrantes([{ lat: 42, lon: 9, alt: 10, v: 30 }, ...grille]).size === 0);
+  }
+  // Narration de la vidéo : jamais de parenthèse, le texte reste une phrase propre.
+  {
+    eq('narration : numéro de département retiré', sansParentheses('Dans les Pyrénées-Orientales (66), il fait doux.') === 'Dans les Pyrénées-Orientales, il fait doux.', sansParentheses('Dans les Pyrénées-Orientales (66), il fait doux.'));
+    eq('narration : précision fondue dans la phrase', sansParentheses('Perpignan (ciel dégagé) monte à 21 degrés.') === 'Perpignan, ciel dégagé, monte à 21 degrés.', sansParentheses('Perpignan (ciel dégagé) monte à 21 degrés.'));
+    eq('narration : précision en fin de phrase', sansParentheses('Un beau soleil à Perpignan (ciel dégagé).') === 'Un beau soleil à Perpignan, ciel dégagé.', sansParentheses('Un beau soleil à Perpignan (ciel dégagé).'));
+    eq('narration : aucune parenthèse ni crochet restant', !/[()[\]]/.test(nettoyerNarration('A (b (c)) d [e] 😀 f (12).')), nettoyerNarration('A (b (c)) d [e] 😀 f (12).'));
+    eq('narration : format accepté par la demande', lireDemandeTexte({ format: 'narration', carte: { rubriques: [{ nom: 'Rafales', unite: 'km/h', sens: 'plus hautes', classement: [{ lieu: 'Perpignan', valeur: 70 }] }] } })?.format === 'narration');
   }
   // Formats d'export communs : tailles exactes, presse imprimée à 300 dpi.
   {
