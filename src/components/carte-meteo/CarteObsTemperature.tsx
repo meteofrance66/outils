@@ -14,8 +14,11 @@ import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tab
 import { compterMots, heureDe, heureParis, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
 import type { ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
-import { BOITE_FRANCE, FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
+import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
+import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
+import ChoixZone, { useZone } from './ChoixZone';
+import { useZoneAffiche } from './useZoneAffiche';
 
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -125,7 +128,7 @@ function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => bool
     let choix: BulleChoisie | null = null;
     let meilleurScore = Infinity;
     // D'abord sans toucher le territoire ; à défaut de place, une bulle peut en recouvrir un peu plutôt que d'être abandonnée.
-    for (const tolerance of [0.025, 0.14]) {
+    for (const tolerance of [0.025, 0.14, 1]) {
     if (choix) break;
     for (const rayon of [60, 82, 108, 136, 168, 205, 245, 290, 340]) {
       for (let i = 0; i < 32; i++) {
@@ -282,6 +285,7 @@ interface Props {
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
 export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
+  const zoneEtat = useZone('obs-affiche-zone');
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [largeurCm, setLargeurCm] = useState(15);
   const [mode, setMode] = useState<ModeTemperature>('direct');
@@ -371,27 +375,35 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
-  const vue = useMemo(() => ajusterVue(BOITE_FRANCE, mise.france, 0.02), [mise]);
+  const { niveau, selection, boite, nomZone, dansZone, lieu } = useZoneAffiche(zoneEtat, contoursDep);
+  const vue = useMemo(() => ajusterVue(boite, mise.france, niveau === 'france' ? 0.02 : 0.05), [boite, niveau, mise]);
   const transformation = `translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`;
+  /** Départements de la zone : le territoire coloré par les relevés (les autres restent en fond neutre). */
+  const contoursZone = useMemo(() => (niveau === 'france' ? contoursDep : contoursDep.filter((c) => selection.has(c.code))), [contoursDep, selection, niveau]);
+  // Textes proposés de nouveau quand la zone change.
+  useEffect(() => {
+    setTitreSaisi(null);
+    setSousSaisi(null);
+  }, [zoneEtat.zone]);
 
   /** Une position de l'affiche est-elle sur le territoire (départements) ? */
   const surTerre = useMemo(() => {
-    if (typeof document === 'undefined' || contoursDep.length === 0) return null;
+    if (typeof document === 'undefined' || contoursZone.length === 0) return null;
     const ctx = document.createElement('canvas').getContext('2d');
     if (!ctx) return null;
-    const chemins = contoursDep.map((c) => ({ boite: c.boite, chemin: new Path2D(c.d) }));
+    const chemins = contoursZone.map((c) => ({ boite: c.boite, chemin: new Path2D(c.d) }));
     return (x: number, y: number) => {
       const mx = (x - vue.tx) / vue.echelle;
       const my = (y - vue.ty) / vue.echelle;
       return chemins.some((c) => mx >= c.boite.minX && mx <= c.boite.maxX && my >= c.boite.minY && my <= c.boite.maxY && ctx.isPointInPath(c.chemin, mx, my));
     };
-  }, [contoursDep, vue]);
+  }, [contoursZone, vue]);
 
   /** Image du champ de températures : les relevés de toutes les stations, interpolés, colorés pixel par pixel. */
   const champ = useMemo(() => {
     if (!donnees || typeof document === 'undefined') return null;
-    const marge = 0.03 * (BOITE_FRANCE.maxX - BOITE_FRANCE.minX);
-    const zone = { x0: BOITE_FRANCE.minX - marge, y0: BOITE_FRANCE.minY - marge, x1: BOITE_FRANCE.maxX + marge, y1: BOITE_FRANCE.maxY + marge };
+    const marge = 0.03 * Math.max(boite.maxX - boite.minX, boite.maxY - boite.minY);
+    const zone = { x0: boite.minX - marge, y0: boite.minY - marge, x1: boite.maxX + marge, y1: boite.maxY + marge };
     const points = donnees.stations.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.v }));
     const grille = calculerChamp(points, zone, 3 / vue.echelle);
     if (!grille) return null;
@@ -400,9 +412,11 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const rect = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
     const url = rasteriser(grille, vue, rect, 1.25, tableCouleurs());
     return url ? { url, rect, grille } : null;
-  }, [donnees, vue, altMax]);
+  }, [donnees, vue, altMax, boite]);
 
-  const stationsEcran = useMemo(() => (donnees?.stations ?? []).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })), [donnees, vue]);
+  /** Stations de la zone (toutes celles du pays quand c'est la France entière). */
+  const stationsZone = useMemo(() => (donnees && dansZone ? donnees.stations.filter((s) => dansZone(s.lat, s.lon)) : []), [donnees, dansZone]);
+  const stationsEcran = useMemo(() => stationsZone.map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })), [stationsZone, vue]);
 
   /** Bulles : stations les plus froides et les plus chaudes (hors montagne), puis Paris et Lyon. */
   const bulles = useMemo(() => {
@@ -443,10 +457,13 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   }, [donnees, stationsEcran, altMax, nbExtremes, vue]);
 
   const placees = useMemo(() => {
-    const centre = versEcran({ x: (BOITE_FRANCE.minX + BOITE_FRANCE.maxX) / 2, y: (BOITE_FRANCE.minY + BOITE_FRANCE.maxY) / 2 }, vue);
+    const centre = versEcran({ x: (boite.minX + boite.maxX) / 2, y: (boite.minY + boite.maxY) / 2 }, vue);
     // Le centre de gravité de la France métropolitaine est plus au nord-ouest que le centre de sa boîte (Corse comprise).
-    return placerBulles(bulles, surTerre, { x: centre.x - 18, y: centre.y - 24 }, mise.cadre);
-  }, [bulles, surTerre, vue, mise]);
+    return placerBulles(bulles, surTerre, niveau === 'france' ? { x: centre.x - 18, y: centre.y - 24 } : centre, mise.cadre);
+  }, [bulles, surTerre, vue, mise, boite, niveau]);
+
+  /** Villes à étiqueter : les grandes villes de France, ou celles de la région ou du département. */
+  const villesDeLaZone: [string, number, number][] = useMemo(() => (niveau === 'france' ? VILLES : VILLES_REPERES.filter((v) => selection.has(v[3])).map((v) => [v[0], v[1], v[2]] as [string, number, number])), [niveau, selection]);
 
   /** Villes étiquetées (point + nom), loin des bulles et sans se chevaucher. */
   const etiquettes = useMemo(() => {
@@ -455,10 +472,15 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const points = placees.map((b) => b.pos);
     const traits = placees.map((b) => [b.ancre, b.pos] as [Position, Position]);
     const posees: { nom: string; pos: Position; rect: Rect; gauche: boolean }[] = [];
-    for (const [nom, lat, lon] of VILLES) {
-      if (posees.length >= 8) break;
+    const maxVilles = niveau === 'departement' ? 5 : 8;
+    // Sur une carte locale, peu de villes : elles peuvent être plus près des stations en bulle.
+    const ecartPoint = niveau === 'france' ? 46 : niveau === 'region' ? 36 : 26;
+    for (const [nom, lat, lon] of villesDeLaZone) {
+      if (posees.length >= maxVilles) break;
       const pos = versEcran(versMonde(lat, lon), vue);
-      if (!surTerre(pos.x, pos.y) || points.some((p) => Math.hypot(p.x - pos.x, p.y - pos.y) < 46)) continue;
+      // Une station en bulle porte déjà ce nom : pas de second repère pour la même ville.
+      if (placees.some((b) => normaliser(b.nom) === normaliser(nom))) continue;
+      if (!surTerre(pos.x, pos.y) || points.some((p) => Math.hypot(p.x - pos.x, p.y - pos.y) < ecartPoint)) continue;
       const w = nom.length * 8.8 + 6;
       for (const gauche of [false, true]) {
         const rect = { x: gauche ? pos.x - 8 - w : pos.x + 8, y: pos.y - 10, w, h: 20 };
@@ -469,12 +491,12 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
       }
     }
     return posees;
-  }, [avecVilles, surTerre, placees, vue, mise]);
+  }, [avecVilles, surTerre, placees, vue, mise, villesDeLaZone, niveau]);
 
   /** Trois formulations du titre d'après les relevés, et celle retenue. */
   const propositions = useMemo(
-    () => (donnees ? propositionsTitres({ mode: donnees.mode, jour, stations: donnees.stations, altMax, complete: donnees.complete, jusqua: donnees.jusqua }) : null),
-    [donnees, jour, altMax]
+    () => (donnees ? propositionsTitres({ mode: donnees.mode, jour, stations: stationsZone, altMax, complete: donnees.complete, jusqua: donnees.jusqua, lieu, sansDepartement: niveau === 'departement' }) : null),
+    [donnees, jour, altMax, stationsZone, lieu, niveau]
   );
   const styleEffectif: StyleTitre = style === 'auto' ? (propositions?.choix ?? 'presse') : style;
   const proposition = propositions?.[styleEffectif] ?? { titre: '', sous: '' };
@@ -533,7 +555,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     if (!donnees) return null;
     const v: Verification[] = [
       ...verifierDonnees({ mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, nStations: donnees.stations.length, maintenant, ecartees: donnees.ecartees }),
-      ...verifierTextes({ titre: titreBrut, sous: sousBrut, pied, legende: sousLegende, stations: donnees.stations, altMax, mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, saisiAMain: titreSaisi != null || sousSaisi != null }),
+      ...verifierTextes({ titre: titreBrut, sous: sousBrut, pied, legende: sousLegende, stations: stationsZone, altMax, mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, saisiAMain: titreSaisi != null || sousSaisi != null }),
     ];
     // Cartographie.
     v.push(proportion('carto', 'Toutes les bulles prévues sont placées', 6, placees.length, bulles.length, placees.length < bulles.length ? `${bulles.length - placees.length} bulle(s) sans place libre` : undefined));
@@ -553,7 +575,8 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const ecartMax = ecarts.length ? Math.max(...ecarts) : 0;
     const virgule = (x: number) => x.toFixed(1).replace('.', ',');
     v.push({ categorie: 'carto', libelle: 'Couleurs cohérentes avec les valeurs', points: 4, obtenus: ecartMoyen <= 2.5 ? 4 : ecartMoyen <= 4 ? 2 : 0, detail: `écart moyen de ${virgule(ecartMoyen)} °C (maximal ${virgule(ecartMax)} °C) entre le fond coloré, lissé, et les stations en bulle` });
-    v.push({ categorie: 'carto', libelle: 'Villes de référence', points: 3, obtenus: !avecVilles ? 3 : etiquettes.length >= 5 ? 3 : etiquettes.length >= 3 ? 1.5 : 0, detail: avecVilles ? `${etiquettes.length} ville(s) étiquetée(s)` : 'noms des villes désactivés' });
+    const villesAttendues = Math.min(niveau === 'france' ? 5 : niveau === 'region' ? 3 : 1, villesDeLaZone.length);
+    v.push({ categorie: 'carto', libelle: 'Villes de référence', points: 3, obtenus: !avecVilles || villesAttendues === 0 ? 3 : etiquettes.length >= villesAttendues ? 3 : etiquettes.length >= Math.ceil(villesAttendues / 2) ? 1.5 : 0, detail: avecVilles ? `${etiquettes.length} ville(s) étiquetée(s)` : 'noms des villes désactivés' });
     v.push({ categorie: 'carto', libelle: 'Frontières départementales lisibles', points: 2, obtenus: contoursDep.length > 0 ? 2 : 0 });
     // Graphique.
     const cadre: Rect = { x: mise.cadre.gauche, y: mise.cadre.haut, w: mise.cadre.droite - mise.cadre.gauche, h: mise.cadre.bas - mise.cadre.haut };
@@ -583,10 +606,10 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const lignes = mesures?.titreLignes ?? 2;
     v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (≤ 12 mots, ≤ 3 lignes)', points: 4, obtenus: mots <= 12 && lignes <= 3 ? 4 : mots <= 12 || lignes <= 3 ? 2 : 0, detail: `${mots} mots, ${lignes} ligne(s)` });
     return noter(v);
-  }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab]);
+  }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
-  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}`;
+  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
 
   async function exporterUn(m: Mise) {
     if (!carteRef.current) return;
@@ -654,6 +677,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     <div className="min-w-0" ref={colonneRef}>
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
         <ChoixFormatExport className="w-full" format={formatId} onFormat={(id) => setFormatId(id as IdFormat)} largeurCm={largeurCm} onLargeurCm={setLargeurCm} note={false} />
+        <ChoixZone etat={zoneEtat} />
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Carte">
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { setMode(m.id); if (m.id === 'direct') setJour(0); }} className={bouton(mode === m.id)}>
@@ -778,15 +802,19 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
         </p>
       ) : !donnees ? (
         <p className="text-sm text-muted">Chargement des observations…</p>
-      ) : donnees.stations.length < 5 ? (
-        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Pas assez de relevés pour dessiner la carte.</p>
+      ) : !dansZone ? (
+        <p className="text-sm text-muted">Chargement de la zone…</p>
+      ) : donnees.stations.length < 5 || stationsZone.length < 5 ? (
+        <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+          {donnees.stations.length < 5 ? 'Pas assez de relevés pour dessiner la carte.' : `Seulement ${stationsZone.length} station${stationsZone.length > 1 ? 's' : ''} dans cette zone : il en faut au moins 5. Choisissez une zone plus grande.`}
+        </p>
       ) : (
         <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto' }}>
           <div ref={carteRef} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: hab.mer, fontFamily: POLICE, color: hab.titre }}>
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', left: 0, top: 0 }}>
               <defs>
                 <clipPath id={idClip}>
-                  {contoursDep.map((c) => (
+                  {contoursZone.map((c) => (
                     <path key={c.code} d={c.d} transform={transformation} />
                   ))}
                 </clipPath>
@@ -800,10 +828,18 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                   <path key={i} d={a.d} fill="none" stroke={hab.frontieres} strokeWidth={hab.contourFrance ? 1.2 : 0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                 ))}
               </g>
-              {/* Contour de la France : trait sous le champ coloré, dont seule la moitié extérieure reste visible (les limites entre départements sont recouvertes). */}
-              {hab.contourFrance && (
+              {/* Autour d'une région ou d'un département : le reste de la France, sans les relevés. */}
+              {niveau !== 'france' && (
                 <g transform={transformation}>
                   {contoursDep.map((c) => (
+                    <path key={c.code} d={c.d} fill={hab.france} stroke={hab.frontieres} strokeWidth={0.6} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  ))}
+                </g>
+              )}
+              {/* Contour de la zone : trait sous le champ coloré, dont seule la moitié extérieure reste visible (les limites entre départements sont recouvertes). */}
+              {hab.contourFrance && (
+                <g transform={transformation}>
+                  {contoursZone.map((c) => (
                     <path key={c.code} d={c.d} fill="none" stroke={hab.contourFrance!} strokeWidth={3.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                   ))}
                 </g>
@@ -868,13 +904,13 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
               <div ref={sousRef} style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: hab.secondaire }}>
                 {sousTitre}
               </div>
-              <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
+              <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {[
                   { texte: 'TEMPÉRATURES', icone: <path d="M8 3a2.2 2.2 0 0 1 4.4 0v7.2a4 4 0 1 1-4.4 0z" fill="none" stroke={hab.puce.texte} strokeWidth={1.7} strokeLinejoin="round" transform="translate(-0.2 0)" /> },
-                  { texte: 'FRANCE', icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke={hab.puce.texte} strokeWidth={1.6} strokeLinejoin="round" /> },
+                  { texte: nomZone.toUpperCase(), icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke={hab.puce.texte} strokeWidth={1.6} strokeLinejoin="round" /> },
                   { texte: 'OBSERVÉ', icone: <circle cx={10} cy={10} r={4.4} fill={hab.puce.texte} /> },
                 ].map((c) => (
-                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: `1.5px solid ${hab.puce.bord}`, background: hab.puce.fond, color: hab.puce.texte, fontSize: 14, fontWeight: 800, letterSpacing: '0.03em' }}>
+                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: `1.5px solid ${hab.puce.bord}`, background: hab.puce.fond, color: hab.puce.texte, fontSize: 14, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
                     <svg viewBox="0 0 20 20" width={17} height={17} aria-hidden>
                       {c.icone}
                     </svg>

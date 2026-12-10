@@ -212,9 +212,9 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   const sousTitre = `${prefixeZone}${libellePeriode}`;
 
   const idClip = useId().replace(/:/g, '');
-  // France : en bas à gauche, sur l'océan (la Corse et la Méditerranée sont à droite). Cartes locales : en haut à gauche (titre à droite, logo en bas).
+  // En bas à gauche : sur l'océan pour la France (la Corse et la Méditerranée sont à droite) ; sur une carte locale, au-dessus du logo s'il y en a un (il est en bas à gauche).
   const legendeX = enFrance ? 28 : 29;
-  const legendeY = enFrance ? HAUTEUR_CARTE - LEGENDE.bas - LEGENDE.h : 24;
+  const legendeY = enFrance || !logoUrl ? HAUTEUR_CARTE - LEGENDE.bas - LEGENDE.h : HAUTEUR_CARTE - 21 - hauteurLogo - 1 - 12 - LEGENDE.h;
 
   /** Une position de la carte (pixels) est-elle sur le territoire affiché ? Nul tant que les contours ne sont pas chargés. */
   const surTerre = useMemo(() => {

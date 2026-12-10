@@ -76,6 +76,10 @@ export interface EntreeTitres {
   complete: boolean;
   /** Dernier relevé pris en compte. */
   jusqua: string;
+  /** Où : « en France » (par défaut), « dans le Grand Est », « sur le Gard »… */
+  lieu?: string;
+  /** Carte d'un seul département : inutile de répéter son nom après chaque station. */
+  sansDepartement?: boolean;
 }
 
 /** Faits tirés des relevés, communs aux titres, au contrôle de cohérence et aux tests. */
@@ -98,17 +102,19 @@ export function faitsTemperature(stations: ReleveTemperature[], altMax: number):
 }
 
 /** « Chichilianne (Isère) » : la commune de la station et son département. */
-const lieuDep = (r: ReleveTemperature) => {
+const lieuDepAvec = (r: ReleveTemperature, avecDep: boolean) => {
   const dep = DEPARTEMENTS_FR[r.dep];
-  return dep ? `${nomPropre(r.nom)} (${dep})` : nomPropre(r.nom);
+  return dep && avecDep ? `${nomPropre(r.nom)} (${dep})` : nomPropre(r.nom);
 };
-const aLieuDep = (r: ReleveTemperature) => aLieu(lieuDep(r));
 const t = (v: number) => `${nombre(v)}${NBSP}°C`;
 
 /** Trois formulations du titre et du sous-titre, et celle qui convient le mieux aux relevés. Les crochets entourent le passage surligné. */
 export function propositionsTitres(e: EntreeTitres): Propositions | null {
   const f = faitsTemperature(e.stations, e.altMax);
   if (!f) return null;
+  const lieu = e.lieu ?? 'en France';
+  const lieuDep = (r: ReleveTemperature) => lieuDepAvec(r, !e.sansDepartement);
+  const aLieuDep = (r: ReleveTemperature) => aLieu(lieuDep(r));
   const { froid, chaud, ecart, sousZero, zeroOuMoins } = f;
   const enCours = e.jour === 0 && !e.complete;
   const heure = heureParis(e.jusqua);
@@ -129,11 +135,11 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
       sous: `${t(froid.v)} ${aLieuDep(froid)} et ${t(chaud.v)} ${aLieuDep(chaud)}, relevés de ${heure}`,
     };
     reseaux = {
-      titre: `Plus de [${ecartEntier} °C] d’écart en France`,
+      titre: `Plus de [${ecartEntier} °C] d’écart ${lieu}`,
       sous: `Le plus froid : ${t(froid.v)} ${aLieuDep(froid)} · le plus doux : ${t(chaud.v)} ${aLieuDep(chaud)}`,
     };
     institutionnel = {
-      titre: `Températures observées en France à [${heure}]`,
+      titre: `Températures observées ${lieu} à [${heure}]`,
       sous: `Extrêmes : ${t(froid.v)} ${aLieuDep(froid)}, ${t(chaud.v)} ${aLieuDep(chaud)}`,
     };
     choix = ecart >= 15 ? 'reseaux' : 'presse';
@@ -181,7 +187,7 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
 
   // Un titre de plus de 12 mots (noms de stations longs) est raccourci : sans les noms de lieux.
   if (compterMots(presse.titre) > 12) {
-    presse = { ...presse, titre: presse.titre.replace(/ entre .+$/, ' sur la France') };
+    presse = { ...presse, titre: presse.titre.replace(/ entre .+$/, ` ${lieu}`) };
   }
   return { presse, reseaux, institutionnel, choix, raison };
 }

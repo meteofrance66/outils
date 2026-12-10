@@ -2,14 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
+import { ajusterVue, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { capturerCanevas, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { DPI_IMPRESSION, tailleExport } from '@/lib/carte-meteo/formats-export';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage } from '@/lib/carte-meteo/affiche-style';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
-import { surZone } from '@/lib/carte-meteo/texte-voix';
 import { typographieFr, heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
@@ -26,7 +23,8 @@ import {
   type AnalyseRadar,
   type IndexRadar,
 } from '@/lib/carte-meteo/radar';
-import { BOITE_FRANCE, FICHIERS_CONTOURS, codesDeLaZone, normaliser, useContours } from './CarteMeteo';
+import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
+import { useZoneAffiche } from './useZoneAffiche';
 import { useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { ChoixFormatExport } from './FormatExport';
@@ -41,16 +39,6 @@ const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone:
 function encreSur(couleur: string, sombre: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(couleur.slice(i, i + 2), 16));
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.5 ? sombre : '#ffffff';
-}
-
-/** « en Occitanie », « dans les Hauts-de-France », « sur les Pyrénées-Orientales »… */
-function dansLaZone(niveau: 'france' | 'region' | 'departement', nom: string): string {
-  if (niveau === 'france') return 'en France';
-  if (niveau === 'departement') return surZone(nom);
-  if (nom === 'Hauts-de-France' || nom === 'Pays de la Loire') return `dans les ${nom}`;
-  if (nom === 'Grand Est') return 'dans le Grand Est';
-  if (/^(Nord|Sud|Moitié|Quart)/i.test(nom)) return `sur le ${nom.toLowerCase()}`;
-  return `en ${nom}`;
 }
 
 interface Etiquette {
@@ -77,7 +65,7 @@ interface Props {
  */
 export default function CarteRadar({ logoId, nomFichier }: Props) {
   const zoneEtat = useZone('obs-radar-zone');
-  const { zone, niveau, region, departement } = zoneEtat;
+  const { niveau } = zoneEtat;
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [largeurCm, setLargeurCm] = useState(15);
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
@@ -147,32 +135,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
-  const codes = useMemo(() => codesDeLaZone(zone), [zone]);
-  const selection = useMemo(() => new Set(codes), [codes]);
-  const vue = useMemo(() => {
-    const boite = niveau === 'france' ? BOITE_FRANCE : (unirBoites(contoursDep.filter((c) => selection.has(c.code)).map((c) => c.boite)) ?? BOITE_FRANCE);
-    return ajusterVue(boite, mise.france, niveau === 'france' ? 0.02 : 0.05);
-  }, [contoursDep, selection, niveau, mise]);
+  const { selection, boite, nomZone, dansZone, lieu } = useZoneAffiche(zoneEtat, contoursDep);
+  const vue = useMemo(() => ajusterVue(boite, mise.france, niveau === 'france' ? 0.02 : 0.05), [boite, niveau, mise]);
   const transformation = `translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`;
-
-  const nomZone = useMemo(() => {
-    if (niveau === 'france') return 'France';
-    if (niveau === 'departement') return DEPARTEMENTS_FR[departement] ?? departement;
-    return region.startsWith('gz:') ? (grandeZone(region.slice(3))?.nom ?? region) : region;
-  }, [niveau, departement, region]);
-
-  /** La zone contient-elle ce point (latitude, longitude) ? Test sur les contours des départements de la zone. */
-  const dansZone = useMemo(() => {
-    if (niveau === 'france') return () => true;
-    if (typeof document === 'undefined' || contoursDep.length === 0) return null;
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return null;
-    const chemins = contoursDep.filter((c) => selection.has(c.code)).map((c) => ({ boite: c.boite, chemin: new Path2D(c.d) }));
-    return (lat: number, lon: number) => {
-      const m = versMonde(lat, lon);
-      return chemins.some((c) => m.x >= c.boite.minX && m.x <= c.boite.maxX && m.y >= c.boite.minY && m.y <= c.boite.maxY && ctx.isPointInPath(c.chemin, m.x, m.y));
-    };
-  }, [contoursDep, selection, niveau]);
 
   const image = index?.frames[numero] ?? null;
   const pixels = images[numero] ?? null;
@@ -228,7 +193,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         if (!villeMax || km < villeMax.km) villeMax = { nom, km };
       }
     }
-    return textesRadar({ zone: dansLaZone(niveau, nomZone), niveau, analyse, legende: index.legend, nature: image.kind, echeanceMin: image.lead_minutes, villeMax });
+    return textesRadar({ zone: lieu, niveau, analyse, legende: index.legend, nature: image.kind, echeanceMin: image.lead_minutes, villeMax });
   }, [index, image, analyse, niveau, nomZone]);
   const titre = typographieFr(titreSaisi ?? textes.titre);
   const sousTitre = typographieFr(sousSaisi ?? textes.sous);
