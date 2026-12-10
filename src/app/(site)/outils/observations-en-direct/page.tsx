@@ -20,6 +20,9 @@ export default function PageObservationsDirect() {
         <Link href="/outils/releves-en-direct/" className="inline-block rounded-lg border border-border px-4 py-2 text-sm font-semibold">
           Le super tableau de tous les relevés
         </Link>
+        <Link href="/outils/actu/" className="inline-block rounded-lg border border-border px-4 py-2 text-sm font-semibold">
+          Actu : affiche des températures et radar
+        </Link>
         <Link href="/classements/" className="inline-block rounded-lg border border-border px-4 py-2 text-sm font-semibold">
           Classements des stations
         </Link>

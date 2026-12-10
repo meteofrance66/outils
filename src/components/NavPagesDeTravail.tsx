@@ -71,6 +71,11 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
     ],
   },
   {
+    titre: 'Actu',
+    rouge: true,
+    pages: [{ href: '/outils/actu/', libelle: '📱 Actu : affiche des températures et radar' }],
+  },
+  {
     titre: 'Observations et relevés',
     pages: [
       { href: '/outils/observations-en-direct/', libelle: 'Observations en direct' },

@@ -128,6 +128,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/actu/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">📱</span>
+            <span>
+              <strong className="block leading-snug">Actu : affiche des températures et radar</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Visuels prêts pour les réseaux : températures observées et radar de la pluie (image, vidéo MP4, GIF), par France, région ou département, en 4:5, 16:9, 9:16 et presse imprimée.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/observations-en-direct/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">📡</span>
             <span>

@@ -13,6 +13,7 @@ import { surZone } from '@/lib/carte-meteo/texte-voix';
 import { typographieFr, heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
+import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
 import {
   analyserRadar,
   chargerImageRadar,
@@ -263,15 +264,17 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     }
   }
 
-  /** Vidéo MP4 : toutes les images du radar (observées puis extrapolées), en fondu enchaîné. */
-  async function exporterVideo() {
+  /** Animation (MP4 ou GIF) : toutes les images du radar, observées puis extrapolées. */
+  async function exporterAnimation(type: 'mp4' | 'gif') {
     if (!carteRef.current || !index) return;
     setErreurExport(null);
     setLecture(false);
     const initial = numero;
     const idFormatVideo = mise.id === 'print' ? '4x5' : mise.id;
     const t = tailleExport(idFormatVideo);
-    const ratio = t.largeur / L;
+    const tg = tailleGif(t.largeur, t.hauteur);
+    const largeurSortie = type === 'gif' ? tg.largeur : t.largeur;
+    const ratio = largeurSortie / L;
     const prises: ImageVideo[] = [];
     try {
       for (let i = 0; i < index.frames.length; i++) {
@@ -280,13 +283,20 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         flushSync(() => setNumero(i));
         await new Promise((r) => setTimeout(r, 450));
         const c = await capturerCanevas(carteRef.current, L, H, ratio, hab.mer);
-        prises.push({ canevas: c, duree: i === index.frames.length - 1 ? 2.4 : 1.4 });
+        const derniere = i === index.frames.length - 1;
+        prises.push({ canevas: c, duree: type === 'gif' ? (derniere ? 2.2 : 0.9) : derniere ? 2.4 : 1.4 });
       }
-      const blob = await encoderMp4(prises, t.largeur, t.hauteur, { progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
-      telechargerBlob(blob, `${nomExport}-${instant.slice(0, 10)}-${idFormatVideo}.mp4`);
+      const nom = `${nomExport}-${instant.slice(0, 10)}-${idFormatVideo}`;
+      if (type === 'gif') {
+        const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
+        telechargerBlob(blob, `${nom}.gif`);
+      } else {
+        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
+        telechargerBlob(blob, `${nom}.mp4`);
+      }
     } catch (e) {
-      console.error('Vidéo du radar', e);
-      setErreurExport(e instanceof Error && e.message ? e.message : 'La vidéo a échoué. Réessayez dans un instant.');
+      console.error('Animation du radar', e);
+      setErreurExport(e instanceof Error && e.message ? e.message : "L'animation a échoué. Réessayez dans un instant.");
     } finally {
       flushSync(() => setNumero(initial));
       setEtat(null);
@@ -319,8 +329,11 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
           <button type="button" onClick={exporterJpg} disabled={!!etat || !pixels} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {etat ?? `Exporter l’image en JPG (${sortie.largeur} × ${sortie.hauteur})`}
           </button>
-          <button type="button" onClick={exporterVideo} disabled={!!etat || !pixels} title="Toutes les images du radar : observées, puis extrapolées à une heure" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
+          <button type="button" onClick={() => exporterAnimation('mp4')} disabled={!!etat || !pixels} title="Toutes les images du radar : observées, puis extrapolées à une heure" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
             🎬 Vidéo MP4 du radar
+          </button>
+          <button type="button" onClick={() => exporterAnimation('gif')} disabled={!!etat || !pixels} title="Même animation en GIF, en boucle (grand côté de 960 px)" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
+            🖼 GIF animé du radar
           </button>
         </div>
         <div className="grid w-full gap-3 sm:grid-cols-2">
@@ -510,7 +523,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       )}
       {index && (
         <p className="mt-2 text-xs text-muted">
-          Format {mise.id === 'print' ? `presse imprimée (${sortie.largeur} × ${sortie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${sortie.largeur} × ${sortie.hauteur} px à l’export)`}. Radar : mosaïque nationale de Météo-France, une image toutes les 5 minutes ; les images « extrapolation » sont un calcul d’Alertes-Météo à partir du mouvement des pluies, pas une prévision officielle. La vidéo est faite des {index.frames.length} images, en fondu enchaîné (format 4:5 pour la presse imprimée).
+          Format {mise.id === 'print' ? `presse imprimée (${sortie.largeur} × ${sortie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${sortie.largeur} × ${sortie.hauteur} px à l’export)`}. Radar : mosaïque nationale de Météo-France, une image toutes les 5 minutes ; les images « extrapolation » sont un calcul d’Alertes-Météo à partir du mouvement des pluies, pas une prévision officielle. La vidéo et le GIF sont faits des {index.frames.length} images (vidéo en fondu enchaîné ; GIF en boucle, grand côté de 960 px ; format 4:5 pour la presse imprimée).
         </p>
       )}
     </div>

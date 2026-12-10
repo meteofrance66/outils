@@ -6,8 +6,6 @@ import { GROUPE_OBS, GROUPE_PLUIE_DIRECT, RUBRIQUES_OBS, THEMES_BILAN } from '@/
 import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
 import CarteInfo, { type PoliceValeurs, type PointInfo } from './CarteInfo';
 import CarteObsPictos from './CarteObsPictos';
-import CarteObsTemperature from './CarteObsTemperature';
-import CarteRadar from './CarteRadar';
 import { SEUIL_RETARD_MIN, useBilans } from './useBilans';
 import ChoixZone, { useZone } from './ChoixZone';
 import ImportMeteoCiel, { useComplements } from './ImportMeteoCiel';
@@ -67,10 +65,6 @@ export default function ObservationsDirect() {
   const retardMin = bilans?.majA ? Math.max(0, Math.round((maintenant - Date.parse(bilans.majA)) / 60_000)) : 0;
   /** Onglet « Pictos » du menu : la carte du temps relevé, à la place des cartes de valeurs. */
   const [pictos, setPictos] = useState(false);
-  /** Onglet « Affiche » : l'affiche des températures observées (format 4:5 pour les réseaux sociaux). */
-  const [affiche, setAffiche] = useState(false);
-  /** Onglet « Radar » : la pluie du radar sur la France, une région ou un département (image et vidéo). */
-  const [radar, setRadar] = useState(false);
   const [taille, setTaille] = useState(150);
   const [logoId, setLogoId] = useState('aucun');
   const [echelleTop, setEchelleTop] = useState(0);
@@ -120,8 +114,7 @@ export default function ObservationsDirect() {
   return (
     <div>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-4">
-        {/* L'onglet Radar a son propre choix de zone. */}
-        {!radar && <ChoixZone etat={zone} />}
+        <ChoixZone etat={zone} />
         <label className="text-sm font-medium">
           <span className="mb-1 block">Grosseur de la police des valeurs</span>
           <select value={taille} onChange={(e) => setTaille(Number(e.target.value))} className={selectBarre} title="Petite : plus de stations sur la carte ; grande : plus lisible">
@@ -259,9 +252,9 @@ export default function ObservationsDirect() {
         <div id="carte-observations" className="mx-auto mt-6 max-w-5xl">
           {/* Menu à deux niveaux : la rubrique (onglets), puis les mesures de cette rubrique. */}
           <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-8">
+            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-6">
               {RUBRIQUES_OBS.map((rubrique) => {
-                const active = !pictos && !affiche && !radar && theme.obs?.rubrique === rubrique;
+                const active = !pictos && theme.obs?.rubrique === rubrique;
                 return (
                   <button
                     key={rubrique}
@@ -270,8 +263,6 @@ export default function ObservationsDirect() {
                     aria-selected={active}
                     onClick={() => {
                       setPictos(false);
-                      setAffiche(false);
-                      setRadar(false);
                       setThemeId(THEMES_OBS.find((t) => t.obs?.rubrique === rubrique)?.id ?? themeId);
                     }}
                     className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${
@@ -290,8 +281,6 @@ export default function ObservationsDirect() {
                 aria-selected={pictos}
                 onClick={() => {
                   setPictos(true);
-                  setAffiche(false);
-                  setRadar(false);
                 }}
                 className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${pictos ? 'bg-[#38bdf8] text-[#06324a] shadow' : 'bg-bg text-muted hover:text-text'}`}
               >
@@ -299,38 +288,8 @@ export default function ObservationsDirect() {
                 Pictos
                 <span className="ml-1.5 text-xs font-semibold opacity-70">3</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={affiche}
-                onClick={() => {
-                  setAffiche(true);
-                  setPictos(false);
-                  setRadar(false);
-                }}
-                className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${affiche ? 'bg-[#fbbf24] text-[#3b2a00] shadow' : 'bg-bg text-muted hover:text-text'}`}
-              >
-                <span aria-hidden="true" className="mb-0.5 block text-2xl leading-none">📱</span>
-                Affiche
-                <span className="ml-1.5 text-xs font-semibold opacity-70">3</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={radar}
-                onClick={() => {
-                  setRadar(true);
-                  setAffiche(false);
-                  setPictos(false);
-                }}
-                className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${radar ? 'bg-[#34d399] text-[#053b2a] shadow' : 'bg-bg text-muted hover:text-text'}`}
-              >
-                <span aria-hidden="true" className="mb-0.5 block text-2xl leading-none">📡</span>
-                Radar
-                <span className="ml-1.5 text-xs font-semibold opacity-70">2</span>
-              </button>
             </div>
-            {!pictos && !affiche && !radar && (
+            {!pictos && (
               <div role="group" aria-label="Mesure" className="mt-3 flex flex-wrap justify-center gap-1.5">
                 {THEMES_OBS.filter((t) => t.obs?.rubrique === theme.obs?.rubrique).map((t) => (
                   <button
@@ -348,18 +307,14 @@ export default function ObservationsDirect() {
                 ))}
               </div>
             )}
-            {!pictos && !affiche && !radar && carteMinimales && (
+            {!pictos && carteMinimales && (
               <label className="mx-auto mt-3 flex w-fit cursor-pointer items-center gap-2 rounded-full border-2 border-[#3b82f6] px-4 py-2 text-sm font-bold">
                 <input type="checkbox" checked={geleesSeules} onChange={(e) => setGeleesSeules(e.target.checked)} />
                 🧊 Gelées seulement (0° ou moins)
               </label>
             )}
           </div>
-          {radar ? (
-            <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
-          ) : affiche ? (
-            <CarteObsTemperature logoId={logoId} nomFichier="affiche-temperatures" />
-          ) : pictos ? (
+          {pictos ? (
             <CarteObsPictos zone={zone.zone} logoId={logoId} nomFichier={`observations-pictos-${zone.nomFichier}`} />
           ) : (
             <CarteInfo
