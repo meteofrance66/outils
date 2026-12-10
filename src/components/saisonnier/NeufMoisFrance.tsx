@@ -201,7 +201,8 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
       </div>
         {formatExport.selecteur}
       <TexteSurCarte cible={planche} donnees={donneesTexte} />
-      <div ref={planche} className="rounded-xl bg-[#0b2a4a] p-3">
+      {formatExport.apercu(
+<div ref={planche} className="rounded-xl bg-[#0b2a4a] p-3">
         <div className="mb-3 flex items-center justify-center gap-4">
           {logo?.fichier ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -219,6 +220,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
         </div>
         <LegendeClasses variable={variable} />
       </div>
+)}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-bold">Tableau France : {pas === 'hebdo' ? '8 semaines' : '9 mois'}</h3>
         <button type="button" disabled={exportEnCours} onClick={() => exporter(tableau.current, 'tableau')} className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-semibold hover:border-primary disabled:opacity-50">
@@ -226,7 +228,8 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
         </button>
       </div>
       <TexteSurCarte cible={tableau} donnees={donneesTexte} />
-      <div ref={tableau} className="overflow-x-auto rounded-xl bg-white p-3 text-zinc-900">
+      {formatExport.apercu(
+<div ref={tableau} className="overflow-x-auto rounded-xl bg-white p-3 text-zinc-900">
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-[#0b2a4a] text-white">
@@ -253,6 +256,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
         </table>
         <p className="mt-2 text-xs text-zinc-500">Écarts moyens sur la France métropolitaine, modèle CFSv2 (NOAA), run du {run} · www.alertes-meteo.com</p>
       </div>
+)}
       <p className="text-xs text-muted">
         Écart à la normale du modèle CFSv2 (NOAA, mailles d&apos;environ 1°), à lire comme une tendance et non comme une prévision jour par jour. Pour l&apos;Occitanie, le détail par semaine et le tableau :{' '}
         <a href="/outils/previsions-saisonnieres/" className="underline">

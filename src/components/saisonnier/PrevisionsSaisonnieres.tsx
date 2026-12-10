@@ -145,7 +145,8 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
         </div>
         {formatExport.selecteur}
         <TexteSurCarte cible={planche} donnees={donneesTexte} />
-        <div ref={planche} className="rounded-xl bg-[#0b2a4a] p-3">
+        {formatExport.apercu(
+<div ref={planche} className="rounded-xl bg-[#0b2a4a] p-3">
           <p className="mb-3 text-center font-bold text-white">
             {variable === 't' ? 'ÉCART DE TEMPÉRATURE À LA NORMALE' : 'ÉCART DE PLUIE À LA NORMALE'} — {pas === 'hebdo' ? '8 PROCHAINES SEMAINES' : '9 PROCHAINS MOIS'}
             <span className="block text-xs font-normal opacity-80">Modèle CFSv2 (NOAA), run du {run} · www.alertes-meteo.com</span>
@@ -155,6 +156,7 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
           </div>
           <LegendeClasses variable={variable} />
         </div>
+)}
       </section>
 
       <section className="flex flex-col gap-2">
@@ -165,7 +167,8 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
           </button>
         </div>
         <TexteSurCarte cible={tableau} donnees={donneesTexte} />
-        <div ref={tableau} className="overflow-x-auto rounded-xl bg-white p-3 text-zinc-900">
+        {formatExport.apercu(
+<div ref={tableau} className="overflow-x-auto rounded-xl bg-white p-3 text-zinc-900">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[#0b2a4a] text-white">
@@ -190,6 +193,7 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
           </table>
           <p className="mt-2 text-xs text-zinc-500">Écarts à la normale du modèle CFSv2 (NOAA), run du {run} · www.alertes-meteo.com</p>
         </div>
+)}
       </section>
     </div>
   );

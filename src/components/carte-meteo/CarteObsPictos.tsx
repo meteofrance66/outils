@@ -564,7 +564,8 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
       ) : dansZone.length === 0 ? (
         <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">{direct ? 'Aucune station de cette zone n’a de relevé récent.' : 'Aucune station avec un ciel mesuré dans cette zone pour cette période.'}</p>
       ) : (
-        <CarteRendu
+        formatExport.apercu(
+<CarteRendu
           carteRef={carteRef}
           facteur={facteur}
           largeur={largeur}
@@ -606,6 +607,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           onBasculerPalette={NOP}
           onModifier={modifier}
         />
+)
       )}
       {donnees && donnees.stations.length > 0 && (
         <p className="mt-2 text-xs text-muted">

@@ -379,7 +379,8 @@ export default function TabVal({ aujourdhui }: { aujourdhui: string }) {
             {lignes.length === 0 && (
               <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Colle ta liste de valeurs à gauche (une par ligne) : le tableau apparaît ici.</p>
             )}
-            <div style={{ height: hauteur * facteur, display: lignes.length ? undefined : 'none' }}>
+            {formatExport.apercu(
+<div style={{ height: hauteur * facteur, display: lignes.length ? undefined : 'none' }}>
               <div
                 ref={planchRef}
                 // Inter « texte » (taille optique par défaut) en typographie Facebook : lettres plus ouvertes que la coupe « titrage », mieux lues quand l'image est réduite.
@@ -434,6 +435,7 @@ export default function TabVal({ aujourdhui }: { aujourdhui: string }) {
                 </div>
               </div>
             </div>
+)}
           </div>
         </div>
       </div>

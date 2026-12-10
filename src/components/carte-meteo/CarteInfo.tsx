@@ -299,11 +299,13 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     const sx = e.clientX;
     const sy = e.clientY;
     let deplace = false;
+    // Dans l'aperçu d'un format, la carte est réduite une seconde fois : les déplacements à la souris en tiennent compte.
+    const echelleApercu = Number(el.closest<HTMLElement>('[data-echelle-apercu]')?.dataset.echelleApercu ?? 1) || 1;
     el.setPointerCapture(e.pointerId);
     const bouge = (m: PointerEvent) => {
       if (!deplace && Math.hypot(m.clientX - sx, m.clientY - sy) < 4) return;
       deplace = true;
-      onMove?.(code, x0 + (m.clientX - sx) / facteur, y0 + (m.clientY - sy) / facteur);
+      onMove?.(code, x0 + (m.clientX - sx) / (facteur * echelleApercu), y0 + (m.clientY - sy) / (facteur * echelleApercu));
     };
     const fin = () => {
       el.removeEventListener('pointermove', bouge);
@@ -980,7 +982,8 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           </div>
         </div>
       )}
-      <CarteRendu
+      {formatExport.apercu(
+<CarteRendu
         carteRef={carteRef}
         facteur={facteur}
         largeur={largeur}
@@ -1242,6 +1245,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           )}
         </div>}
       </CarteRendu>
+)}
       {texteIA.panneau}
     </div>
   );

@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, type CSSProperties, type PointerEvent as PointerEventReact } from 'react';
+import { useContext, useRef, type CSSProperties, type PointerEvent as PointerEventReact } from 'react';
+import { EchelleApercu } from './FormatExport';
 
 /**
  * Textes et icônes posés à la main sur la carte météo (clic sur la carte), déplaçables à la souris, inclus dans l'export JPG.
@@ -168,6 +169,7 @@ interface PropsCalque {
 /** Calque des textes et icônes, posé par-dessus la carte (enfant de CarteRendu, donc inclus dans l'export). */
 export function CalqueAnnotations({ annotations, facteur, selection, enExport, onSelectionner, onDeplacer, onSupprimer }: PropsCalque) {
   const glisser = useRef<{ id: number; sx: number; sy: number; x0: number; y0: number } | null>(null);
+  const echelleApercu = useContext(EchelleApercu);
 
   const debut = (e: PointerEventReact<HTMLDivElement>, a: Annotation) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -179,7 +181,7 @@ export function CalqueAnnotations({ annotations, facteur, selection, enExport, o
   const pendant = (e: PointerEventReact<HTMLDivElement>) => {
     const g = glisser.current;
     if (!g) return;
-    onDeplacer(g.id, Math.round(g.x0 + (e.clientX - g.sx) / facteur), Math.round(g.y0 + (e.clientY - g.sy) / facteur));
+    onDeplacer(g.id, Math.round(g.x0 + (e.clientX - g.sx) / (facteur * echelleApercu)), Math.round(g.y0 + (e.clientY - g.sy) / (facteur * echelleApercu)));
   };
   const fin = () => {
     glisser.current = null;

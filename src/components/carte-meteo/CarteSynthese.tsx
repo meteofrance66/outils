@@ -189,7 +189,8 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
           {erreurExport}
         </p>
       )}
-      <CarteRendu
+      {formatExport.apercu(
+<CarteRendu
         carteRef={carteRef}
         facteur={facteur}
         largeur={largeur}
@@ -265,6 +266,7 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
           </div>
         ))}
       </CarteRendu>
+)}
       {texteIA.panneau}
     </div>
   );

@@ -405,7 +405,8 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
 
       <div ref={colonneRef} className="mt-4 min-w-0">
         {lignesTriees.length === 0 && <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Aucune station avec cette mesure dans cette zone.</p>}
-        <div style={{ height: hauteur * facteur, display: lignesTriees.length ? undefined : 'none' }}>
+        {formatExport.apercu(
+<div style={{ height: hauteur * facteur, display: lignesTriees.length ? undefined : 'none' }}>
           <div
             ref={planchRef}
             style={{
@@ -485,6 +486,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
             </div>
           </div>
         </div>
+)}
       </div>
 
       {classement && (

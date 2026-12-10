@@ -1929,7 +1929,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
         )}
         {barreTaillePictos}
         <div className="relative">
-          <div className={chargement ? 'opacity-60 transition-opacity' : 'transition-opacity'}>{rendu}</div>
+          <div className={chargement ? 'opacity-60 transition-opacity' : 'transition-opacity'}>{formatExport.apercu(rendu)}</div>
           {chargement && <p className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-surface px-3 py-1.5 text-sm shadow">Chargement…</p>}
         </div>
       </div>
@@ -2399,7 +2399,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
           )}
           {barreTaillePictos}
           <div className={chargement ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-            {rendu}
+            {formatExport.apercu(rendu)}
           </div>
           {chargement && <p className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-surface px-4 py-2 text-sm shadow">Chargement des prévisions…</p>}
         </div>

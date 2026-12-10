@@ -207,7 +207,8 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
           <TexteSurCarte cible={planche} donnees={donneesTexte} />
         </div>
         <div className="mt-3 overflow-x-auto">
-          <div ref={planche} style={{ width: 4 * L + 5 * 10 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
+          {formatExport.apercu(
+<div ref={planche} style={{ width: 4 * L + 5 * 10 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
             <div className="mb-[10px] flex items-center justify-center gap-4 text-white">
               {logo?.fichier ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -281,6 +282,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
               {modele === 'auto' ? 'Modèles indiqués pour chaque jour' : `Modèle ${MODELES.find((m) => m.id === modele)!.libelle}`} · www.alertes-meteo.com
             </p>
           </div>
+)}
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
@@ -303,7 +305,8 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
           <TexteSurCarte cible={graphique} donnees={donneesTexte} />
         </div>
         <div className="mt-3 overflow-x-auto">
-          <div ref={graphique} style={{ width: 4 * L + 5 * 10 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
+          {formatExport.apercu(
+<div ref={graphique} style={{ width: 4 * L + 5 * 10 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
             <p className="mb-2 text-center text-2xl font-extrabold text-white">
               {commune ? `VENT À ${communes.find(([c]) => c === commune)?.[1].toUpperCase() ?? ''}` : 'TRAMONTANE SUR LES PYRÉNÉES-ORIENTALES'}
               <span className="block text-sm font-semibold opacity-85">Rafale maximale par jour (km/h), 7 prochains jours</span>
@@ -330,6 +333,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
             </div>
             <p className="mt-2 text-center text-xs text-white">{modele === 'auto' ? 'Modèles indiqués pour chaque jour' : `Modèle ${MODELES.find((m) => m.id === modele)!.libelle}`} · www.alertes-meteo.com</p>
           </div>
+)}
         </div>
         </>
       )}

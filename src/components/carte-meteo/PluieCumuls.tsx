@@ -165,7 +165,8 @@ function Bloc({ titre, sousTitre, nom, donnees, children }: { titre: string; sou
       </button>
       <TexteSurCarte cible={ref} donnees={donnees} />
       <div className="overflow-x-auto">
-        <div ref={ref} style={{ width: L + 20 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
+        {formatExport.apercu(
+<div ref={ref} style={{ width: L + 20 }} className="bg-[#0b2a4a] p-[10px] text-zinc-900">
           <p className="mb-2 text-center text-xl font-extrabold text-white">
             {titre}
             <span className="block text-sm font-semibold opacity-85">{sousTitre}</span>
@@ -173,6 +174,7 @@ function Bloc({ titre, sousTitre, nom, donnees, children }: { titre: string; sou
           <div className="rounded-lg bg-white">{children}</div>
           <p className="mt-2 text-center text-xs text-white">Relevés Météo-France, normales 1991-2020 · www.alertes-meteo.com</p>
         </div>
+)}
       </div>
     </div>
   );

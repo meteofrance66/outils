@@ -309,7 +309,8 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
       </div>
       {formatExport.selecteur}
       <TexteSurCarte cible={planche} donnees={donneesTexte} />
-      <div ref={cadre} className="relative w-full overflow-hidden rounded-xl bg-[#0b2a4a]" style={{ aspectRatio: `${L} / ${H}` }}>
+      {formatExport.apercu(
+<div ref={cadre} className="relative w-full overflow-hidden rounded-xl bg-[#0b2a4a]" style={{ aspectRatio: `${L} / ${H}` }}>
         <div
           ref={planche}
           className="absolute left-0 top-0"
@@ -416,6 +417,7 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
           ) : null}
         </div>
       </div>
+)}
       <p className="text-xs text-muted">
         Écart à la normale moyen sur la zone : pluie en % de la normale, température en °C. Les barres de chaque rangée sont à la même échelle ; l’échelle change d’un graphique à l’autre.
         {periode.mois && source.id !== 'cfsv2'

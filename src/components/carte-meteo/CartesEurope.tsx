@@ -596,7 +596,8 @@ export function CarteEurope({
           {erreur}
         </p>
       )}
-      <div className="cmap-cadre" style={{ height: cadre.hauteur * facteur, width: cadre.largeur * facteur, margin: '0 auto' }}>
+      {formatExport.apercu(
+<div className="cmap-cadre" style={{ height: cadre.hauteur * facteur, width: cadre.largeur * facteur, margin: '0 auto' }}>
  <div
           ref={(n) => {
             carteRef.current = n;
@@ -851,6 +852,7 @@ export function CarteEurope({
           )}
         </div>
       </div>
+)}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 'use client';
 
 import { estThemeDessine, themeCarte } from '@/lib/carte-meteo/themes-carte';
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
 import type { Vue } from '@/lib/carte-meteo/projection-france';
 import { MATRICE_RELIEF, TAILLE_TUILE_VIDE, coucheParDefaut, tuileParente, tuilesVisibles, type Couche, type Tuile } from '@/lib/carte-meteo/tuiles';
 import { PICTOS_DEFAUT_IMAGES, estPictoImage, cheminPictoImage, type PictoMeteo } from '@/lib/carte-meteo/pictos';
 import { ChoixPicto, FenetrePicto } from './ChoixPicto';
+import { EchelleApercu } from './FormatExport';
 import DecorThemeIllustration from './DecorThemeIllustration';
 import { BandesCoin, DecorMer, DecorStyle, FondStyleSvg, positionMer, useTerres } from './FondStyle';
 import { STYLES_FOND, type StyleFond } from '@/lib/carte-meteo/styles-fond';
@@ -657,6 +658,8 @@ export default function CarteRendu({
 
   // Pastilles de vent déplaçables à la souris (ou au doigt) : le déplacement ne commence qu'au-delà de 3 px, un simple clic garde
   // son rôle (saisir la valeur, changer la direction). Positions en pixels de la carte (le cadre est mis à l'échelle par `facteur`).
+  // Dans l'aperçu d'un format, la carte est réduite une seconde fois : les déplacements à la souris en tiennent compte.
+  const echelleApercu = useContext(EchelleApercu);
   const glisser = useRef<{ sx: number; sy: number; x0: number; y0: number; bouge: boolean; champ: HTMLInputElement | null; deplacer: (x: number, y: number) => void } | null>(null);
   const vientDeGlisser = useRef(false);
   const debutGlisser = (e: PointerEventReact<HTMLDivElement>, x0: number, y0: number, deplacer?: (x: number, y: number) => void) => {
@@ -669,8 +672,8 @@ export default function CarteRendu({
   const pendantGlisser = (e: PointerEventReact<HTMLDivElement>) => {
     const g = glisser.current;
     if (!g) return;
-    const dx = (e.clientX - g.sx) / facteur;
-    const dy = (e.clientY - g.sy) / facteur;
+    const dx = (e.clientX - g.sx) / (facteur * echelleApercu);
+    const dy = (e.clientY - g.sy) / (facteur * echelleApercu);
     if (!g.bouge && Math.hypot(dx, dy) < 3) return;
     if (!g.bouge) (document.activeElement as HTMLElement | null)?.blur?.(); // on déplace : on quitte la saisie du nombre
     g.bouge = true;
@@ -704,8 +707,8 @@ export default function CarteRendu({
   const pendantGlisserPicto = (e: PointerEventReact<HTMLDivElement>) => {
     const g = glisserPicto.current;
     if (!g || !onDeplacerPicto) return;
-    const dx = (e.clientX - g.sx) / facteur;
-    const dy = (e.clientY - g.sy) / facteur;
+    const dx = (e.clientX - g.sx) / (facteur * echelleApercu);
+    const dy = (e.clientY - g.sy) / (facteur * echelleApercu);
     if (!g.bouge) {
       if (Math.hypot(dx, dy) < 3) return;
       g.bouge = true;
@@ -729,7 +732,7 @@ export default function CarteRendu({
         onClick={(e) => {
           if (!onClicCarte || (e.target as HTMLElement).closest('.cmap-marqueur, .cmap-palette, .cmap-vent-ajoute')) return;
           const cadre = e.currentTarget.getBoundingClientRect();
-          onClicCarte((e.clientX - cadre.left) / facteur, (e.clientY - cadre.top) / facteur);
+          onClicCarte((e.clientX - cadre.left) / (facteur * echelleApercu), (e.clientY - cadre.top) / (facteur * echelleApercu));
         }}
       >
         <svg className="cmap-svg" viewBox={`0 0 ${largeur} ${hauteur}`} width={largeur} height={hauteur}>
