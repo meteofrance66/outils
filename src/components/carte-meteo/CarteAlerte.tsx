@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
+import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
+import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleCanevas, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
+import { ChoixFormatExport } from './FormatExport';
 
 /**
  * Cartes d'alerte pour les réseaux sociaux (TikTok, Facebook, Instagram) : fond dégradé, nom du département, gros texte, drapeau catalan,
@@ -15,13 +18,11 @@ const NOM_PAGE = 'www.alertes-meteo.com';
 
 const POLICE = "Roboto, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
 
+/** Formats propres à cette carte, en plus des quatre formats communs (4:5, 16:9, 9:16, presse imprimée). */
 const FORMATS = [
-  { id: 'facebook', libelle: 'Facebook (paysage, comme les modèles)', l: 1305, h: 1096 },
-  { id: 'facebook45', libelle: 'Facebook, Instagram (4:5)', l: 1080, h: 1350 },
-  { id: 'tiktok', libelle: 'TikTok, Reels, Shorts (9:16)', l: 1080, h: 1920 },
-  { id: 'carre', libelle: 'Carré (1:1)', l: 1080, h: 1080 },
-] as const;
-type FormatId = (typeof FORMATS)[number]['id'];
+  { id: 'facebook', titre: 'Paysage Facebook', detail: '1305 × 1096 px, comme les modèles', l: 1305, h: 1096, vignette: [34, 28] as [number, number] },
+  { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px', l: 1080, h: 1080, vignette: [30, 30] as [number, number] },
+];
 
 type Fond = 'orange' | 'jaune' | 'rouge';
 interface Theme {
@@ -210,7 +211,8 @@ function dessiner(ctx: CanvasRenderingContext2D, W: number, H: number, c: Carte)
 
   // Drapeau.
   const avecDrapeau = c.drapeau;
-  if (avecDrapeau) drapeauCatalan(ctx, W / 2, H * 0.7, Math.min(W * 0.21, H * 0.3));
+  // Format très large (16:9) : drapeau plus petit, pour que son ombre ne passe pas sur le nom de la page.
+  if (avecDrapeau) drapeauCatalan(ctx, W / 2, H * 0.7, Math.min(W * 0.21, H * 0.3, W / H > 1.6 ? H * 0.22 : Infinity));
 
   // Contenu : blocs de texte centrés, réduits ensemble jusqu'à tenir dans la zone.
   const blocs = blocsDe(c, th);
@@ -342,9 +344,12 @@ export default function CarteAlerte() {
     periode: "Aujourd'hui de 14h à 22h",
     precision: '',
   });
-  const [formatId, setFormatId] = useState<FormatId>('facebook');
+  const [formatId, setFormatId] = useState<string>('facebook');
+  const [largeurCm, setLargeurCm] = useState(LARGEUR_IMPRESSION_DEFAUT_CM);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const format = FORMATS.find((f) => f.id === formatId)!;
+  const propre = FORMATS.find((f) => f.id === formatId);
+  const dessin = propre ? { l: propre.l, h: propre.h, echelle: 1, dpi: undefined as number | undefined } : tailleCanevas(formatId as IdFormatExport, largeurCm);
+  const format = { id: propre ? propre.id : suffixeFichier(formatId as IdFormatExport, largeurCm), l: dessin.l, h: dessin.h };
   const regler = (p: Partial<Carte>) => setC((x) => ({ ...x, ...p }));
 
   const [codeDep, setCodeDep] = useState('66');
@@ -376,28 +381,18 @@ export default function CarteAlerte() {
     const ctx = cv?.getContext('2d');
     if (ctx) dessiner(ctx, format.l, format.h, c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cle, format]);
+  }, [cle, format.l, format.h]);
 
-  function exporter(type: 'png' | 'jpg') {
+  async function exporter(type: 'png' | 'jpg') {
     const cv = document.createElement('canvas');
-    cv.width = format.l;
-    cv.height = format.h;
+    cv.width = Math.round(format.l * dessin.echelle);
+    cv.height = Math.round(format.h * dessin.echelle);
     const ctx = cv.getContext('2d');
     if (!ctx) return;
+    // Presse imprimée : le dessin est refait à l'échelle voulue (texte et formes nets), pas agrandi après coup.
+    ctx.scale(dessin.echelle, dessin.echelle);
     dessiner(ctx, format.l, format.h, c);
-    cv.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `carte-alerte-${c.modele}-${codeDep}-${format.id}.${type}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      },
-      type === 'png' ? 'image/png' : 'image/jpeg',
-      0.95
-    );
+    await exporterCanevas(cv, `carte-alerte-${c.modele}-${codeDep}-${format.id}`, type, dessin.dpi);
   }
 
   const largeurMax = format.h > format.l * 1.2 ? '24rem' : '40rem';
@@ -527,16 +522,10 @@ export default function CarteAlerte() {
           <input type="checkbox" checked={c.drapeau} onChange={(e) => regler({ drapeau: e.target.checked })} />
           Drapeau catalan
         </label>
-        <label className="text-sm font-medium">
+        <div className="text-sm font-medium">
           <span className={legende}>📐 Format</span>
-          <select value={formatId} onChange={(e) => setFormatId(e.target.value as FormatId)} className={champ}>
-            {FORMATS.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.libelle}
-              </option>
-            ))}
-          </select>
-        </label>
+          <ChoixFormatExport compact format={formatId} onFormat={setFormatId} largeurCm={largeurCm} onLargeurCm={setLargeurCm} supplementaires={FORMATS.map((f) => ({ id: f.id, titre: f.titre, detail: f.detail, vignette: f.vignette }))} note={false} />
+        </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => exporter('png')} className="flex-1 rounded-lg border border-red-600 bg-red-600 px-3 py-2.5 text-sm font-semibold text-white">
             ⬇️ Image PNG
@@ -546,7 +535,7 @@ export default function CarteAlerte() {
           </button>
         </div>
         <p className="text-xs text-muted">
-          Image de {format.l} × {format.h} pixels, prête à publier.
+          Image de {Math.round(format.l * dessin.echelle)} × {Math.round(format.h * dessin.echelle)} pixels{dessin.dpi ? `, ${dessin.dpi} dpi` : ''}, prête à publier.
         </p>
       </div>
       <div className="flex flex-col items-center">

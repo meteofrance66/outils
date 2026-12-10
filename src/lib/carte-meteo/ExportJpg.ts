@@ -1,4 +1,4 @@
-import { toJpeg } from 'html-to-image';
+import { toCanvas, toJpeg } from 'html-to-image';
 
 /** Pixel transparent, pour les tuiles absentes. */
 const VIDE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -75,16 +75,172 @@ export async function exporterEnJpg(noeud: HTMLElement, nomFichier: string, larg
     document.documentElement.classList.remove('cmap-export-en-cours');
     remettre();
   }
-  // Téléchargement par un objet Blob (et non un gros lien « data: ») : le navigateur garde le nom du fichier et son extension .jpg
-  // (avec un lien data:, Edge enregistrait parfois un fichier « <identifiant>.tmp »).
-  // (décodage à la main : fetch(data:) serait refusé par la politique de sécurité du site, connect-src.)
-  const octets = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+  telecharger(Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0)), nomFichier, dpi);
+}
+
+/** Téléchargement d'un JPG par un objet Blob (et non un gros lien « data: ») : le navigateur garde le nom du fichier et son extension .jpg
+ *  (avec un lien data:, Edge enregistrait parfois un fichier « <identifiant>.tmp »). */
+function telecharger(octets: Uint8Array, nomFichier: string, dpi?: number): void {
   if (dpi) fixerResolution(octets, dpi);
-  const blob = new Blob([octets], { type: 'image/jpeg' });
+  const blob = new Blob([octets as BlobPart], { type: 'image/jpeg' });
   const adresse = URL.createObjectURL(blob);
   const lien = document.createElement('a');
   lien.href = adresse;
   lien.download = nomFichier.endsWith('.jpg') ? nomFichier : `${nomFichier}.jpg`;
+  lien.style.display = 'none';
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(adresse), 60_000);
+}
+
+/** Couleur de fond d'un élément (la sienne, ou celle d'un parent) ; `defaut` si rien d'opaque. */
+function fondDe(noeud: HTMLElement, defaut: string): string {
+  for (let n: HTMLElement | null = noeud; n; n = n.parentElement) {
+    const c = getComputedStyle(n).backgroundColor;
+    const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(c);
+    if (m && (m[4] === undefined || Number(m[4]) > 0.98)) return `rgb(${m[1]}, ${m[2]}, ${m[3]})`;
+  }
+  return defaut;
+}
+
+/** Couleur d'un bord de l'image si elle y est uniforme (cinq points échantillonnés à 3 px du bord), sinon null. */
+function couleurDeBord(image: HTMLCanvasElement, bord: 'haut' | 'bas' | 'gauche' | 'droite'): string | null {
+  const ctx = image.getContext('2d');
+  if (!ctx || image.width < 12 || image.height < 12) return null;
+  const points = [0.15, 0.3, 0.5, 0.7, 0.85].map((t) => {
+    const x = bord === 'gauche' ? 3 : bord === 'droite' ? image.width - 4 : Math.round(t * image.width);
+    const y = bord === 'haut' ? 3 : bord === 'bas' ? image.height - 4 : Math.round(t * image.height);
+    return ctx.getImageData(x, y, 1, 1).data;
+  });
+  const canal = (i: number) => points.map((p) => p[i]);
+  const ecart = Math.max(...[0, 1, 2].map((i) => Math.max(...canal(i)) - Math.min(...canal(i))));
+  if (ecart > 20 || points.some((p) => p[3] < 250)) return null;
+  const moyenne = [0, 1, 2].map((i) => Math.round(canal(i).reduce((a, b) => a + b, 0) / points.length));
+  return `rgb(${moyenne.join(', ')})`;
+}
+
+export interface SortieJpg {
+  /** Taille de l'image exportée, en pixels. */
+  largeur: number;
+  hauteur: number;
+  /** Résolution inscrite dans le fichier (presse imprimée). */
+  dpi?: number;
+}
+
+/**
+ * Exporte l'image dans un cadre de taille exacte (`sortie`), quelle que soit la proportion de l'image : si elle diffère de celle du cadre,
+ * l'image est mise à l'échelle sans déformation ni rognage (toutes les données restent visibles) et centrée sur un fond uni de sa couleur,
+ * avec une marge. L'image est dessinée directement à la taille finale (pas d'agrandissement après coup, donc pas de flou).
+ */
+export async function exporterAuFormat(noeud: HTMLElement, nomFichier: string, largeur: number, hauteur: number, sortie: SortieJpg, fond?: string): Promise<void> {
+  const couleur = fond ?? fondDe(noeud, '#0b2a4a');
+  const memeProportion = Math.abs(largeur / hauteur - sortie.largeur / sortie.hauteur) < 0.02;
+  const marge = memeProportion ? 0 : Math.round(Math.min(sortie.largeur, sortie.hauteur) * 0.04);
+  const echelle = Math.min((sortie.largeur - 2 * marge) / largeur, (sortie.hauteur - 2 * marge) / hauteur);
+  const lw = Math.round(largeur * echelle);
+  const lh = Math.round(hauteur * echelle);
+
+  document.documentElement.classList.add('cmap-export-en-cours');
+  const remettre = await integrerTuiles(noeud);
+  let image: HTMLCanvasElement;
+  try {
+    image = await Promise.race([
+      toCanvas(noeud, {
+        pixelRatio: echelle,
+        width: largeur,
+        height: hauteur,
+        backgroundColor: couleur,
+        filter: (n) => !(n instanceof Element && n.classList.contains('cmap-sans-export')),
+        style: { transform: 'none', transformOrigin: 'top left' },
+      }),
+      new Promise<never>((_, rejeter) => setTimeout(() => rejeter(new Error("Délai dépassé pendant l'export")), 60_000)),
+    ]);
+  } finally {
+    document.documentElement.classList.remove('cmap-export-en-cours');
+    remettre();
+  }
+
+  const cadre = document.createElement('canvas');
+  cadre.width = sortie.largeur;
+  cadre.height = sortie.hauteur;
+  const ctx = cadre.getContext('2d');
+  if (!ctx) throw new Error("Le navigateur ne sait pas fabriquer l'image");
+  ctx.fillStyle = couleur;
+  ctx.fillRect(0, 0, cadre.width, cadre.height);
+  const x0 = Math.round((sortie.largeur - lw) / 2);
+  const y0 = Math.round((sortie.hauteur - lh) / 2);
+  // Marges : si le bord de l'image est d'une seule couleur (planche à fond uni ou dégradé), la marge la prolonge, sans couture ; sinon, fond uni.
+  const bandes: [string, number, number, number, number][] = [
+    ['haut', 0, 0, sortie.largeur, y0],
+    ['bas', 0, y0 + lh, sortie.largeur, sortie.hauteur - y0 - lh],
+    ['gauche', 0, y0, x0, lh],
+    ['droite', x0 + lw, y0, sortie.largeur - x0 - lw, lh],
+  ];
+  for (const [bord, bx, by, bw, bh] of bandes) {
+    const c = bw > 0 && bh > 0 ? couleurDeBord(image, bord as 'haut' | 'bas' | 'gauche' | 'droite') : null;
+    if (!c) continue;
+    ctx.fillStyle = c;
+    ctx.fillRect(bx, by, bw, bh);
+  }
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, x0, y0, lw, lh);
+
+  const blob = await new Promise<Blob | null>((resolve) => cadre.toBlob(resolve, 'image/jpeg', 0.93));
+  if (!blob) throw new Error("L'image n'a pas pu être encodée");
+  telecharger(new Uint8Array(await blob.arrayBuffer()), nomFichier, sortie.dpi);
+}
+
+const TABLE_CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(octets: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const o of octets) c = TABLE_CRC[(c ^ o) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Résolution (points par pouce) d'un PNG : bloc « pHYs » inséré après l'en-tête IHDR (33 premiers octets). */
+function pngAvecResolution(octets: Uint8Array, dpi: number): Uint8Array<ArrayBuffer> {
+  const png = octets[0] === 0x89 && octets[1] === 0x50 && octets[2] === 0x4e && octets[3] === 0x47;
+  if (!png) return new Uint8Array(octets);
+  const parMetre = Math.round(dpi / 0.0254);
+  const bloc = new Uint8Array(21);
+  const vue = new DataView(bloc.buffer);
+  vue.setUint32(0, 9);
+  bloc.set([0x70, 0x48, 0x59, 0x73], 4); // « pHYs »
+  vue.setUint32(8, parMetre);
+  vue.setUint32(12, parMetre);
+  bloc[16] = 1; // unité : le mètre
+  vue.setUint32(17, crc32(bloc.subarray(4, 17)));
+  const sortie = new Uint8Array(octets.length + bloc.length);
+  sortie.set(octets.subarray(0, 33), 0);
+  sortie.set(bloc, 33);
+  sortie.set(octets.subarray(33), 33 + bloc.length);
+  return sortie;
+}
+
+/** Télécharge un canevas déjà dessiné (images tracées directement, sans passer par une capture de la page), en PNG ou en JPG. */
+export async function exporterCanevas(canevas: HTMLCanvasElement, nomFichier: string, type: 'png' | 'jpg' = 'jpg', dpi?: number): Promise<void> {
+  const blob = await new Promise<Blob | null>((resolve) => canevas.toBlob(resolve, type === 'png' ? 'image/png' : 'image/jpeg', type === 'png' ? undefined : 0.95));
+  if (!blob) throw new Error("L'image n'a pas pu être encodée");
+  let octets = new Uint8Array(await blob.arrayBuffer());
+  if (type === 'jpg') {
+    telecharger(octets, nomFichier, dpi);
+    return;
+  }
+  if (dpi) octets = pngAvecResolution(octets, dpi);
+  const adresse = URL.createObjectURL(new Blob([octets as BlobPart], { type: 'image/png' }));
+  const lien = document.createElement('a');
+  lien.href = adresse;
+  lien.download = nomFichier.endsWith('.png') ? nomFichier : `${nomFichier}.png`;
   lien.style.display = 'none';
   document.body.appendChild(lien);
   lien.click();

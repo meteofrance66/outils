@@ -5,7 +5,7 @@ import { statsDe } from '@/lib/carte-meteo/texte-ia';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { nuitTerminee, palierDe, texteInfo, THEMES_BILAN, titreCarte, type ThemeBilan } from '@/lib/carte-meteo/cartes-info';
 import { COLONNES, uniteEntete } from '@/lib/carte-meteo/colonnes-releves';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { attendreInter, avecTypo, LARGEUR_CAPITALES_INTER, STYLES_TABLEAU, type StyleTableau, type TypoTableau } from '@/lib/carte-meteo/styles-tableau';
@@ -157,13 +157,15 @@ export default function TabVal({ aujourdhui }: { aujourdhui: string }) {
   const uniteListe = lecture.unite === '°' ? '°C' : lecture.unite;
   const uniteIncoherente = !!uniteTheme && !!uniteListe && uniteTheme !== uniteListe;
 
+  const formatExport = useFormatExport('4x5');
+
   async function exporter() {
     if (!planchRef.current) return;
     setErreurExport(null);
     setEnExport(true);
     try {
       if (st.typo) await attendreInter();
-      await exporterEnJpg(planchRef.current, `tab-val-${modele.id === 'autre' ? autreId : modele.id}-${st.id}-${normaliser(lieu).replace(/ /g, '-')}-${aujourdhui}${typo === 'facebook' ? '-facebook' : ''}`, LARGEUR, hauteur, st.fond.startsWith('#') ? st.fond : undefined);
+      await formatExport.exporter(planchRef.current, `tab-val-${modele.id === 'autre' ? autreId : modele.id}-${st.id}-${normaliser(lieu).replace(/ /g, '-')}-${aujourdhui}${typo === 'facebook' ? '-facebook' : ''}`, LARGEUR, hauteur, st.fond.startsWith('#') ? st.fond : undefined);
     } catch (e) {
       console.error('Export du tableau Tab Val en JPG', e);
       setErreurExport("L'export a échoué. Réessayez dans un instant.");
@@ -324,6 +326,7 @@ export default function TabVal({ aujourdhui }: { aujourdhui: string }) {
           <button type="button" onClick={exporter} disabled={enExport || lignes.length === 0 || !theme} className="btn-primary rounded-lg px-4 py-3 font-semibold disabled:opacity-60">
             {enExport ? 'Export en cours…' : '🖼️ Exporter en JPG'}
           </button>
+          {formatExport.selecteur}
           {erreurExport && (
             <p role="alert" className="text-sm text-danger">
               {erreurExport}

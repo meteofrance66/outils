@@ -16,7 +16,7 @@ import ChoixThemeCarte, { useThemePage } from './ChoixThemeCarte';
 import { themeCarte } from '@/lib/carte-meteo/themes-carte';
 import EtatRunModele from './EtatRunModele';
 import { THEMES_CARTE, averseNuageGris, estPictoImage, estPictoNeige, pictoDepuisPrevision, type JeuPictos, type PictoMeteo } from '@/lib/carte-meteo/pictos';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { CalqueAnnotations, PanneauAnnotations, type Annotation, type ReglagesAnnotation } from './Annotations';
 import { DEPARTEMENTS_MER_A_L_EST, ORDRE_STYLES_FOND, STYLES_FOND, estStyleFond, type StyleFond } from '@/lib/carte-meteo/styles-fond';
 import { CREDITS_COUCHES, LIBELLES_COUCHES, coucheParDefaut, type Couche } from '@/lib/carte-meteo/tuiles';
@@ -1711,6 +1711,8 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     if (fichier) setLogoPersonnalise(URL.createObjectURL(fichier));
   }
 
+  const formatExport = useFormatExport('16x9', { compact: true });
+
   async function exporter() {
     if (!carteRef.current) return;
     setPaletteOuvertePour(null);
@@ -1723,7 +1725,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
         requestAnimationFrame(() => requestAnimationFrame(() => (clearTimeout(secours), r(null))));
       });
       const nom = `carte-meteo-${normaliser(nomZone).replace(/ /g, '-')}-${dateISO}-${periode}${dureeEff > 1 ? `-tendance-${dureeEff}-jours` : ''}`;
-      await exporterEnJpg(carteRef.current, nom, largeurCarte, HAUTEUR_CARTE);
+      await formatExport.exporter(carteRef.current, nom, largeurCarte, HAUTEUR_CARTE);
     } catch (e) {
       console.error('Export de la carte', e);
       setErreurExport("L'export a échoué (fond de carte injoignable ?). Réessayez dans un instant.");
@@ -1913,6 +1915,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
             {enExport ? 'Export…' : 'Exporter en JPG'}
           </button>
         </div>
+        <div className="mb-2">{formatExport.selecteur}</div>
         <TexteSurCarte cible={carteRef} donnees={donneesTexte} />
         {erreurExport && (
           <p role="alert" className="mb-2 text-sm text-danger">
@@ -1947,6 +1950,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
           >
             {enExport ? 'Export en cours…' : 'Exporter en JPG'}
           </button>
+          {formatExport.selecteur}
           {erreurExport && (
             <p role="alert" className="text-sm text-danger">
               {erreurExport}

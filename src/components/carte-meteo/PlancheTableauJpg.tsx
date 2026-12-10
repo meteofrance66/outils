@@ -6,7 +6,7 @@ import { GRANDES_ZONES, grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { REGIONS_FR, REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
 import { palierDe, texteInfo, type ReponseBilans } from '@/lib/carte-meteo/cartes-info';
 import { COLONNES, uniteEntete, type Ligne } from '@/lib/carte-meteo/colonnes-releves';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { attendreInter, avecTypo, LARGEUR_CAPITALES_INTER, STYLES_TABLEAU, TYPOS_TABLEAU, type StyleTableau, type TypoTableau } from '@/lib/carte-meteo/styles-tableau';
 import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
@@ -168,13 +168,15 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
   const largeurTitre = LARGEUR - 2 * marge - 52 - (logo?.fichier ? 230 : 0);
   const tailleTitre = Math.max(22, Math.min(38, Math.floor(largeurTitre / (Math.max(titre.length, 1) * (st.typo ? LARGEUR_CAPITALES_INTER : st.policeTitre.startsWith('Impact') ? 0.5 : 0.62)))));
 
+  const formatExport = useFormatExport('4x5');
+
   async function exporter() {
     if (!planchRef.current) return;
     setErreurExport(null);
     setEnExport(true);
     try {
       if (st.typo) await attendreInter();
-      await exporterEnJpg(planchRef.current, `tableau-${modeleId}-${st.id}-${normaliser(nomZone).replace(/ /g, '-')}-${new Date().toISOString().slice(0, 10)}${st.typo ? '-facebook' : ''}`, LARGEUR, hauteur, st.fond.startsWith('#') ? st.fond : undefined);
+      await formatExport.exporter(planchRef.current, `tableau-${modeleId}-${st.id}-${normaliser(nomZone).replace(/ /g, '-')}-${new Date().toISOString().slice(0, 10)}${st.typo ? '-facebook' : ''}`, LARGEUR, hauteur, st.fond.startsWith('#') ? st.fond : undefined);
     } catch (e) {
       console.error('Export du tableau en JPG', e);
       setErreurExport("L'export a échoué. Réessayez dans un instant.");
@@ -365,6 +367,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
         </button>
       </div>
 
+      {formatExport.selecteur}
       <div className="mt-3">
         <TexteSurCarte cible={planchRef} donnees={donneesTexte} />
       </div>

@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom';
 import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement';
 import { ordreRepartition } from '@/lib/carte-meteo/echantillonnage';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import type { Couche } from '@/lib/carte-meteo/tuiles';
@@ -872,6 +872,8 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enZones, zonesTemp, vue, largeur, logoUrl, hauteurLogo, affichage?.dateElaboration, cleTexte, rectTitreZones.w, rectTitreZones.h, enFrance, theme, zonesTemperature, picto, pluiePro, contoursDep]);
 
+  const formatExport = useFormatExport('16x9');
+
   async function exporter() {
     if (!carteRef.current) return;
     setErreurExport(null);
@@ -881,7 +883,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     setEnExport(true);
     try {
       if (pluiePro) await Promise.all([500, 600, 700, 800].map((poids) => document.fonts.load(`${poids} 24px "Montserrat Meteo"`)));
-      await exporterEnJpg(carteRef.current, `${prefixeFichier}-${normaliser(theme.court).replace(/ /g, '-')}`, largeur, hauteurCarte);
+      await formatExport.exporter(carteRef.current, `${prefixeFichier}-${normaliser(theme.court).replace(/ /g, '-')}`, largeur, hauteurCarte);
     } catch (e) {
       console.error('Export de la carte info', e);
       setErreurExport("L'export a échoué (fond de carte injoignable ?). Réessayez dans un instant.");
@@ -944,6 +946,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           </button>
         </div>
       </div>
+      {formatExport.selecteur}
       <div ref={emplacementTexte} />
       {erreurExport && (
         <p role="alert" className="mb-2 text-sm text-danger">

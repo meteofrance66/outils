@@ -72,6 +72,8 @@ interface Props {
   onSelection: (id: string | null) => void;
   /** Rappel des filtres actifs, écrit sur l'image exportée (ex. « Froid · Occitanie »). */
   sousTitre: string;
+  /** Dimensions imposées (format d'export choisi) ; sans elle, 1280 × 720, ou 720 × 720 sur petit écran. */
+  taille?: { largeur: number; hauteur: number };
 }
 
 function Marqueur({ e, x, y, r, choisie, prevision }: { e: Evenement; x: number; y: number; r: number; choisie: boolean; prevision: boolean }) {
@@ -111,26 +113,29 @@ function Marqueur({ e, x, y, r, choisie, prevision }: { e: Evenement; x: number;
  * Carte 1280 × 720 (le format des autres cartes du site) : contours des départements, une marque par station, titre, compteurs
  * et légende. Les couleurs sont des attributs SVG (et non des classes CSS) pour que l'export JPG les garde.
  */
-const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ evenements, jour, contours, zone, afficherValeurs, selection, onSelection, sousTitre }, ref) {
+const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ evenements, jour, contours, zone, afficherValeurs, selection, onSelection, sousTitre, taille }, ref) {
   const cadre = useRef<HTMLDivElement>(null);
   const [echelle, setEchelle] = useState(1);
-  const [compact, setCompact] = useState(false);
-  const largeur = compact ? LARGEUR_COMPACTE : LARGEUR;
-  const zoneCarte = compact ? ZONE_COMPACTE : ZONE_LARGE;
+  const [compactEcran, setCompactEcran] = useState(false);
+  // Taille imposée : mise en page serrée (comme le carré) dès que le cadre est étroit.
+  const compact = taille ? taille.largeur < 900 : compactEcran;
+  const largeur = taille ? taille.largeur : compact ? LARGEUR_COMPACTE : LARGEUR;
+  const hauteur = taille ? taille.hauteur : HAUTEUR;
+  const zoneCarte = compact ? { ...ZONE_COMPACTE, droite: largeur - 24, bas: hauteur - 84 } : { ...ZONE_LARGE, droite: largeur, bas: hauteur };
 
   useEffect(() => {
     const el = cadre.current;
     if (!el) return;
     const mesurer = () => {
       const c = el.clientWidth < SEUIL_COMPACT;
-      setCompact(c);
-      setEchelle(Math.min(1, el.clientWidth / (c ? LARGEUR_COMPACTE : LARGEUR)));
+      setCompactEcran(c);
+      setEchelle(Math.min(1, el.clientWidth / (taille ? taille.largeur : c ? LARGEUR_COMPACTE : LARGEUR)));
     };
     mesurer();
     const obs = new ResizeObserver(mesurer);
     obs.observe(el);
     return () => obs.disconnect();
-  }, []);
+  }, [taille?.largeur]);
 
   const boite = useMemo(() => boiteDeZone(zone, contours), [zone, contours]);
   const enFrance = !zone.region && !zone.dep;
@@ -149,7 +154,7 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
     const base = Math.max(3.4, Math.min(6.2, 5.6 - Math.log10(Math.max(1, evenements.length)) * 0.9));
     return [...evenements]
       .map((e) => ({ e, ...versEcran(versMonde(e.lat, e.lon), vue) }))
-      .filter((p) => p.x > -20 && p.x < largeur + 20 && p.y > -20 && p.y < HAUTEUR + 20)
+      .filter((p) => p.x > -20 && p.x < largeur + 20 && p.y > -20 && p.y < hauteur + 20)
       .sort((a, b) => RANG_CATEGORIE[categorie(a.e)] - RANG_CATEGORIE[categorie(b.e)])
       .map((p) => ({ ...p, r: base * k }));
   }, [evenements, vue, k, largeur]);
@@ -173,7 +178,7 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
   const tailleTexte = 11 * Math.min(1.5, k);
 
   return (
-    <div ref={cadre} style={{ width: '100%', height: HAUTEUR * echelle }}>
+    <div ref={cadre} style={{ width: '100%', height: hauteur * echelle }}>
       <div
         ref={ref}
         role="img"
@@ -181,7 +186,7 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
         style={{
           position: 'relative',
           width: largeur,
-          height: HAUTEUR,
+          height: hauteur,
           overflow: 'hidden',
           background: '#cfdcea',
           borderRadius: 8,
@@ -190,8 +195,8 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
           fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif",
         }}
       >
-        <svg width={largeur} height={HAUTEUR} viewBox={`0 0 ${largeur} ${HAUTEUR}`} style={{ position: 'absolute', left: 0, top: 0 }} onClick={() => onSelection(null)}>
-          <rect width={largeur} height={HAUTEUR} fill="#cfdcea" />
+        <svg width={largeur} height={hauteur} viewBox={`0 0 ${largeur} ${hauteur}`} style={{ position: 'absolute', left: 0, top: 0 }} onClick={() => onSelection(null)}>
+          <rect width={largeur} height={hauteur} fill="#cfdcea" />
           <g transform={`translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`}>
             {contours.map((c) => {
               const dedans = !codesZone || codesZone.has(c.code);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { chargerContours, type Contour } from '@/lib/records-temperature/contours';
 import {
   ajouterJours,
@@ -322,12 +322,13 @@ export default function RecordsTemperature({ initial, dispo }: Props) {
     setToutVoir(false);
   };
 
+  const formatExport = useFormatExport('16x9');
   const exporter = async () => {
     if (!noeud.current || !jourAffiche) return;
     setMessage('Export en cours…');
     try {
       // Dimensions logiques de la carte (1280 × 720, ou 720 × 720 sur petit écran), indépendantes de la réduction d'affichage.
-      await exporterEnJpg(noeud.current, `records-${enMenaces ? 'menaces' : 'temperature'}-${jourAffiche.date}${filtres.famille !== 'all' ? `-${filtres.famille}` : ''}`, noeud.current.offsetWidth, noeud.current.offsetHeight);
+      await formatExport.exporter(noeud.current, `records-${enMenaces ? 'menaces' : 'temperature'}-${jourAffiche.date}${filtres.famille !== 'all' ? `-${filtres.famille}` : ''}`, noeud.current.offsetWidth, noeud.current.offsetHeight);
       setMessage(null);
     } catch {
       setMessage('L’export a échoué : réessayez dans un instant.');
@@ -591,10 +592,11 @@ export default function RecordsTemperature({ initial, dispo }: Props) {
             )}
           </div>
         ) : (
-          <CarteRecords ref={noeud} evenements={visibles} jour={jourAffiche} contours={contours} zone={zone} afficherValeurs={valeurs} selection={selection} onSelection={setSelection} sousTitre={sousTitre} />
+          <CarteRecords ref={noeud} taille={formatExport.cadre} evenements={visibles} jour={jourAffiche} contours={contours} zone={zone} afficherValeurs={valeurs} selection={selection} onSelection={setSelection} sousTitre={sousTitre} />
         )}
       </div>
 
+      {formatExport.selecteur}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" className="btn btn-primary !min-h-[40px]" disabled={!jourAffiche || contours.length === 0} onClick={exporter}>
           Exporter la carte en JPG

@@ -4,6 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde, type Vue, type Zone } from '@/lib/carte-meteo/projection-france';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { DPI_IMPRESSION, tailleExport } from '@/lib/carte-meteo/formats-export';
+import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
 import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
@@ -62,19 +64,10 @@ const MISES: Mise[] = [
     texte: { x: 48, y: 30, w: 704, titre: 46, interligne: 54, sous: 20 }, pied: { x: 48, w: 704, bas: 20, legende: 560 }, vignette: [26, 32],
   },
 ];
-/** Taille exportée des formats numériques (pixels). */
-const SORTIES: Record<'4x5' | '16x9' | '9x16', [number, number]> = { '4x5': [1080, 1350], '16x9': [1920, 1080], '9x16': [1080, 1920] };
-const DPI_IMPRESSION = 300;
-
 /** Taille exportée : pixels, rapport à la taille logique et résolution (imprimé : 300 dpi à la largeur choisie). */
 function tailleSortie(m: Mise, largeurCm: number): { largeur: number; hauteur: number; ratio: number; dpi?: number } {
-  if (m.id === 'print') {
-    const largeur = Math.round((Math.max(5, largeurCm) / 2.54) * DPI_IMPRESSION);
-    const ratio = largeur / m.L;
-    return { largeur, hauteur: Math.round(m.H * ratio), ratio, dpi: DPI_IMPRESSION };
-  }
-  const [largeur, hauteur] = SORTIES[m.id];
-  return { largeur, hauteur, ratio: largeur / m.L };
+  const t = tailleExport(m.id, largeurCm);
+  return { largeur: t.largeur, hauteur: t.hauteur, ratio: t.largeur / m.L, dpi: t.dpi };
 }
 
 const MODES: { id: ModeTemperature; libelle: string; legende: string }[] = [
@@ -699,40 +692,11 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     a.maxX * vue.echelle + vue.tx >= -20 && a.minX * vue.echelle + vue.tx <= L + 20 && a.maxY * vue.echelle + vue.ty >= -20 && a.minY * vue.echelle + vue.ty <= H + 20;
 
   const tailleChoisie = tailleSortie(mise, largeurCm);
-  const libelleTaille = (m: Mise) => {
-    const t = tailleSortie(m, largeurCm);
-    return m.id === 'print' ? `${largeurCm} cm de large · ${t.largeur} × ${t.hauteur} px, ${DPI_IMPRESSION} dpi` : `${t.largeur} × ${t.hauteur} px`;
-  };
 
   return (
     <div className="min-w-0" ref={colonneRef}>
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
-        <div className="flex w-full flex-wrap gap-2" role="group" aria-label="Format">
-          {MISES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              aria-pressed={formatId === m.id}
-              onClick={() => setFormatId(m.id)}
-              className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${formatId === m.id ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
-            >
-              <span aria-hidden style={{ width: m.vignette[0], height: m.vignette[1] }} className="shrink-0 rounded-[3px] bg-[#1b2a4d]" />
-              <span className="text-[13px] leading-tight">
-                <b>{m.id === 'print' ? 'Presse imprimée' : m.ratio}</b>
-                {m.id !== 'print' && ` · ${m.reseau}`}
-                <br />
-                <span className="text-muted">{libelleTaille(m)}</span>
-              </span>
-            </button>
-          ))}
-          {formatId === 'print' && (
-            <label className="flex items-center gap-2 text-sm font-medium">
-              Largeur d’impression
-              <input type="number" min={5} max={60} step={0.5} value={largeurCm} onChange={(e) => setLargeurCm(Number(e.target.value) || 15)} className="w-20 rounded-lg border border-border bg-surface p-1.5 text-sm" />
-              cm
-            </label>
-          )}
-        </div>
+        <ChoixFormatExport className="w-full" format={formatId} onFormat={(id) => setFormatId(id as IdFormat)} largeurCm={largeurCm} onLargeurCm={setLargeurCm} note={false} />
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Carte">
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { setMode(m.id); if (m.id === 'direct') setJour(0); }} className={bouton(mode === m.id)}>

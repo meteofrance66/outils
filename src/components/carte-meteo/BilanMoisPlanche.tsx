@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleExport, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
+import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { ReponseBilans } from '@/lib/carte-meteo/cartes-info';
 import type { ReponseHistorique } from '@/app/api/carte-meteo/bilan-historique/route';
@@ -19,6 +21,12 @@ const FORMATS = {
   tiktok: { libelle: '📱 TikTok 9:16', l: 1080, h: 1920, vertical: true, ligne: 170 },
 } as const;
 type FormatPlanche = keyof typeof FORMATS;
+/** Mise en page de chacun des formats communs (4:5, 16:9, 9:16, presse imprimée) ; « paysage » et « carré » restent proposés à part. */
+const MISE_DU_FORMAT: Record<IdFormatExport, FormatPlanche> = { '4x5': 'facebook', '16x9': 'youtube', '9x16': 'tiktok', print: 'facebook' };
+const FORMATS_PROPRES = [
+  { id: 'paysage', titre: 'Paysage', detail: '1600 × 860 px, exporté ×1,5', vignette: [40, 22] as [number, number] },
+  { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px, exporté ×1,5', vignette: [30, 30] as [number, number] },
+];
 const ECART_LIGNES = 24;
 /** Hauteur d'une ligne de la table des records des 12 mois. */
 const HAUTEUR_TABLE = 36;
@@ -123,7 +131,9 @@ export default function BilanMoisPlanche({ zone = '66' }: { zone?: '66' | 'franc
   }, [france]);
   const [type, setType] = useState<Affichage>('tous');
   const [logoId, setLogoId] = useState('alertesmeteo');
-  const [format, setFormat] = useState<FormatPlanche>('paysage');
+  const [formatId, setFormatId] = useState<string>('16x9');
+  const [largeurCm, setLargeurCm] = useState(LARGEUR_IMPRESSION_DEFAUT_CM);
+  const format: FormatPlanche = formatId === 'paysage' || formatId === 'carre' ? formatId : MISE_DU_FORMAT[formatId as IdFormatExport];
   const { l: LARGEUR, h: HAUTEUR, vertical, ligne: HAUTEUR_LIGNE } = FORMATS[format];
   const [facteur, setFacteur] = useState(1);
   const [enExport, setEnExport] = useState(false);
@@ -368,9 +378,11 @@ export default function BilanMoisPlanche({ zone = '66' }: { zone?: '66' | 'franc
 
   const exporter = async () => {
     if (!planche.current) return;
+    const standard = formatId !== 'paysage' && formatId !== 'carre';
+    const taille = tailleExport(standard ? (formatId as IdFormatExport) : '16x9', largeurCm);
     setEnExport(true);
     try {
-      await exporterEnJpg(planche.current, `bilan-${type === 'annee' ? 'records-12-mois' : type === 'records' ? 'records-du-mois' : type === 'tous' ? 'complet' : type === 'temp' ? 'temperatures' : type === 'pluie' ? 'pluviometrie' : 'ensoleillement'}-${moisAffiche}-${france ? 'france' : 'pyrenees-orientales'}${format === 'paysage' ? '' : `-${format}`}`, LARGEUR, HAUTEUR);
+      await exporterEnJpg(planche.current, `bilan-${type === 'annee' ? 'records-12-mois' : type === 'records' ? 'records-du-mois' : type === 'tous' ? 'complet' : type === 'temp' ? 'temperatures' : type === 'pluie' ? 'pluviometrie' : 'ensoleillement'}-${moisAffiche}-${france ? 'france' : 'pyrenees-orientales'}-${standard ? suffixeFichier(formatId as IdFormatExport, largeurCm) : formatId}`, LARGEUR, HAUTEUR, '#0b2a4a', standard ? taille.largeur / LARGEUR : 1.5, standard ? taille.dpi : undefined);
     } catch (e) {
       console.error('Export du bilan en JPG', e);
       setErreur("L'export a échoué. Réessayez dans un instant.");
@@ -385,22 +397,13 @@ export default function BilanMoisPlanche({ zone = '66' }: { zone?: '66' | 'franc
   return (
     <>
       <div className="mt-6 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-4">
+        <ChoixFormatExport className="w-full" format={formatId} onFormat={setFormatId} largeurCm={largeurCm} onLargeurCm={setLargeurCm} supplementaires={FORMATS_PROPRES} />
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Bilan</legend>
           <div className="flex flex-wrap gap-2">
             {([['tous', '📊 Les trois'], ['records', '🏆 Records du mois'], ['annee', '📅 Records des 12 mois'], ['temp', '🌡️ Températures'], ['pluie', '🌧️ Pluviométrie'], ['soleil', '☀️ Ensoleillement']] as [Affichage, string][]).filter(([id]) => !france || (id !== 'records' && id !== 'annee')).map(([id, l]) => (
               <button key={id} type="button" aria-pressed={type === id} className={bouton(type === id)} onClick={() => setType(id)}>
                 {l}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend className="mb-1 text-sm font-medium">Format</legend>
-          <div className="flex flex-wrap gap-2">
-            {(Object.keys(FORMATS) as FormatPlanche[]).map((id) => (
-              <button key={id} type="button" aria-pressed={format === id} className={bouton(format === id)} onClick={() => setFormat(id)}>
-                {FORMATS[id].libelle}
               </button>
             ))}
           </div>

@@ -7,16 +7,15 @@ import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr
 import { chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { REPERES_66, useGeoChamps } from './useGeoChamps';
+import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
+import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleCanevas, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
+import { ChoixFormatExport } from './FormatExport';
 
-/** Formats de l'image (pixels) : réseaux sociaux. */
+/** Formats propres à cette planche, en plus des quatre formats communs (4:5, 16:9, 9:16, presse imprimée). */
 const FORMATS = [
-  { id: 'tiktok', libelle: 'TikTok, Reels, Shorts (9:16) · 1080 × 1920', l: 1080, h: 1920 },
-  { id: 'facebook', libelle: 'Facebook, Instagram, LinkedIn (4:5) · 1080 × 1350', l: 1080, h: 1350 },
-  { id: 'carre', libelle: 'LinkedIn, Instagram, Facebook (carré 1:1) · 1200 × 1200', l: 1200, h: 1200 },
-  { id: 'pinterest', libelle: 'Pinterest (2:3) · 1000 × 1500', l: 1000, h: 1500 },
-  { id: 'paysage', libelle: 'LinkedIn, X, YouTube (paysage 16:9) · 1920 × 1080', l: 1920, h: 1080 },
-] as const;
-type FormatId = (typeof FORMATS)[number]['id'];
+  { id: 'carre', titre: 'Carré 1:1', detail: '1200 × 1200 px', l: 1200, h: 1200, vignette: [30, 30] as [number, number] },
+  { id: 'pinterest', titre: 'Pinterest 2:3', detail: '1000 × 1500 px', l: 1000, h: 1500, vignette: [24, 36] as [number, number] },
+];
 
 type ModeleJour = 'arome' | 'harmonie' | 'cep';
 const NOMS_MODELES: Record<ModeleJour, string> = { arome: 'AROME', harmonie: 'Harmonie', cep: 'CEP' };
@@ -45,7 +44,8 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
   const [theme, setTheme] = useState<ThemeChamp>('resume');
   const [duree, setDuree] = useState<2 | 4>(4);
   const [depart, setDepart] = useState(0);
-  const [formatId, setFormatId] = useState<FormatId>('facebook');
+  const [formatId, setFormatId] = useState<string>('4x5');
+  const [largeurCm, setLargeurCm] = useState(LARGEUR_IMPRESSION_DEFAUT_CM);
   /** Zone : « FR », « dep:66 » ou « reg:Bretagne ». Fixée par `departement` (page d'un département), sinon au choix. */
   const [zoneId, setZoneId] = useState(departement ? `dep:${departement}` : 'FR');
   const [titre1, setTitre1] = useState('');
@@ -54,7 +54,9 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
   const [lus, setLus] = useState<Record<string, Record<string, JourLu>>>({});
   const [chargement, setChargement] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const format = FORMATS.find((f) => f.id === formatId)!;
+  const propre = FORMATS.find((f) => f.id === formatId);
+  const dessin = propre ? { l: propre.l, h: propre.h, echelle: 1, dpi: undefined as number | undefined } : tailleCanevas(formatId as IdFormatExport, largeurCm);
+  const format = { id: propre ? propre.id : suffixeFichier(formatId as IdFormatExport, largeurCm), l: dessin.l, h: dessin.h };
   // Codes des départements de la zone : null pour la France, un seul pour un département, plusieurs pour une région.
   const codes = useMemo(() => (zoneId === 'FR' ? null : zoneId.startsWith('dep:') ? [zoneId.slice(4)] : departementsDeLaRegion(zoneId.slice(4))), [zoneId]);
   const zoneApi = codes === null ? null : codes.length === 1 ? codes[0] : codes;
@@ -117,22 +119,19 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
     c.height = format.h;
     dessinerPlancheChamps({ ctx, largeur: format.l, hauteur: format.h, theme, jours: joursPlanche, titre, geo, source: sourceTexte, veille });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geo, format, theme, joursPlanche, veille, titre[0], titre[1], sourceTexte]);
+  }, [geo, format.l, format.h, theme, joursPlanche, veille, titre[0], titre[1], sourceTexte]);
 
-  const exporter = () =>
-    canvasRef.current?.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `carte-${nomZone.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')}-${theme}-${isos[0]}-${duree}-jours-${format.id}.jpg`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      },
-      'image/jpeg',
-      0.93
-    );
+  const exporter = async () => {
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(format.l * dessin.echelle);
+    cv.height = Math.round(format.h * dessin.echelle);
+    const ctx = cv.getContext('2d');
+    if (!ctx || !geo) return;
+    // Presse imprimée : le dessin est refait à l'échelle voulue (texte et formes nets), pas agrandi après coup.
+    ctx.scale(dessin.echelle, dessin.echelle);
+    dessinerPlancheChamps({ ctx, largeur: format.l, hauteur: format.h, theme, jours: joursPlanche, titre, geo, source: sourceTexte, veille });
+    await exporterCanevas(cv, `carte-${nomZone.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}-${theme}-${isos[0]}-${duree}-jours-${format.id}`, 'jpg', dessin.dpi);
+  };
 
   return (
     <section id="planche-champs" className="scroll-mt-20">
@@ -205,16 +204,10 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
               Modèle de chaque carte : {isos.map((iso, k) => `${NOMS_MODELES[(connus[iso]?.modele ?? modelesDuJour(departEff + k)[0]) as ModeleJour]}`).join(', ')}.
             </span>
           </label>
-          <label className="text-sm font-medium">
+          <div className="text-sm font-medium">
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Format de l’image</span>
-            <select value={formatId} onChange={(e) => setFormatId(e.target.value as FormatId)} className="w-full rounded-lg border border-border bg-surface p-1.5 text-sm">
-              {FORMATS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.libelle}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ChoixFormatExport compact format={formatId} onFormat={setFormatId} largeurCm={largeurCm} onLargeurCm={setLargeurCm} supplementaires={FORMATS.map((f) => ({ id: f.id, titre: f.titre, detail: f.detail, vignette: f.vignette }))} note={false} />
+          </div>
           <label className="text-sm font-medium">
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Titre (bandeau rouge)</span>
             <input value={titre1} onChange={(e) => setTitre1(e.target.value)} placeholder={auto[0]} className="mb-2 w-full rounded-lg border border-border bg-surface p-1.5 text-sm" />

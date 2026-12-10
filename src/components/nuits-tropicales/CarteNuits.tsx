@@ -10,6 +10,7 @@ import { POLICE, type Dimensions } from './Cadre';
 const FRANCE_NO = versMonde(51.1, -4.8);
 const FRANCE_SE = versMonde(41.3, 9.6);
 const BOITE_FRANCE: Boite = { minX: FRANCE_NO.x, minY: FRANCE_NO.y, maxX: FRANCE_SE.x, maxY: FRANCE_SE.y };
+/** Zone de la carte en mise en page serrée : sous le titre, au-dessus de la légende (84 px) ; 636 pour le carré de 720 px. */
 const ZONE_COMPACTE = { gauche: 0, haut: 112, droite: 720, bas: 636 };
 const NOMBRE_ETIQUETTES = 24;
 
@@ -33,7 +34,7 @@ interface Props {
 /** Une marque par station : couleur selon la tranche de nuits tropicales, taille croissante avec leur nombre. */
 export default function CarteNuits({ dim, lignes, contours, zone, afficherValeurs, selection, onSelection }: Props) {
   const { largeur, hauteur, compact } = dim;
-  const zoneCarte = useMemo(() => (compact ? ZONE_COMPACTE : { gauche: 0, haut: 0, droite: largeur, bas: hauteur }), [compact, largeur, hauteur]);
+  const zoneCarte = useMemo(() => (compact ? { ...ZONE_COMPACTE, droite: largeur - 24, bas: hauteur - 84 } : { gauche: 0, haut: 0, droite: largeur, bas: hauteur }), [compact, largeur, hauteur]);
   const boite = useMemo(() => boiteDeZone(zone, contours), [zone, contours]);
   const enFrance = !zone.region && !zone.dep;
   const vue = useMemo(() => ajusterVue(boite, zoneCarte, enFrance ? 0.02 : 0.07), [boite, enFrance, zoneCarte]);

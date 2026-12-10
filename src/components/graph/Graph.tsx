@@ -3,7 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Cadre, { POLICE, type Chiffre } from '@/components/nuits-tropicales/Cadre';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import TraceFormeAnnees, { FORMES_ANNEES, type FormeAnnees } from '@/components/graph/FormesAnnees';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
@@ -696,11 +696,12 @@ export default function Graph() {
     return t && t.rubriques.length ? t : null;
   }, { x: 14, largeur: etroit ? 692 : 1252 });
 
+  const formatExport = useFormatExport('16x9');
   const exporter = async () => {
     if (!noeud.current) return;
     setMessage('Export en cours…');
     try {
-      await exporterEnJpg(noeud.current, `graph-${zone.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${type}${estAnnees(type) && forme !== 'barres' ? `-${forme}` : ''}`, noeud.current.offsetWidth, noeud.current.offsetHeight);
+      await formatExport.exporter(noeud.current, `graph-${zone.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${type}${estAnnees(type) && forme !== 'barres' ? `-${forme}` : ''}`, noeud.current.offsetWidth, noeud.current.offsetHeight);
       setMessage(null);
     } catch {
       setMessage('L’export a échoué : réessayez dans un instant.');
@@ -772,6 +773,7 @@ export default function Graph() {
         )}
         <button type="button" onClick={exporter} className="btn-primary rounded-lg px-4 py-2 text-sm font-semibold">⬇ Exporter en JPG</button>
       </div>
+      {formatExport.selecteur}
       <p className="mt-2 text-xs text-muted">{TYPES.find((t) => t.id === type)?.aide}</p>
       {message && <p className="mt-2 text-sm" role="status">{message}</p>}
 
@@ -784,7 +786,7 @@ export default function Graph() {
             </div>
             <div ref={emplacementTexte} />
             {ia.panneau}
-            <Cadre ref={noeud} surtitre={analyseAnnees.surtitre} titre={analyseAnnees.titre} sousTitre={analyseAnnees.sousTitre} chiffres={analyseAnnees.chiffres} pied={analyseAnnees.pied} description={`${analyseAnnees.titre} : ${analyseAnnees.barres.map((b) => `${b.a} ${fr(b.v, analyseAnnees.decimales)} ${analyseAnnees.unite}`).join(', ')}`}>
+            <Cadre ref={noeud} taille={formatExport.cadre} surtitre={analyseAnnees.surtitre} titre={analyseAnnees.titre} sousTitre={analyseAnnees.sousTitre} chiffres={analyseAnnees.chiffres} pied={analyseAnnees.pied} description={`${analyseAnnees.titre} : ${analyseAnnees.barres.map((b) => `${b.a} ${fr(b.v, analyseAnnees.decimales)} ${analyseAnnees.unite}`).join(', ')}`}>
               {(d) => (
                 <>
                   <svg width={d.largeur} height={d.hauteur} viewBox={`0 0 ${d.largeur} ${d.hauteur}`} style={{ position: 'absolute', left: 0, top: 0 }}>
@@ -821,6 +823,7 @@ export default function Graph() {
           <div ref={emplacementTexte} />
           {ia.panneau}
           <Cadre
+            taille={formatExport.cadre}
             ref={noeud}
             surtitre={analyse.surtitre}
             titre={analyse.titre}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { couleur, fmtP, fmtT, type Variable } from '@/lib/saisonnier/couleurs';
 import { CADRE, HAUTEUR_CARTE, LARGEUR_CARTE, projeter, type Echeance, type Saisonnier } from '@/lib/saisonnier/cfsv2';
 import { couleurClasse, libelleSeuil, lireMasque, placerEtiquettes, tracerPlages, type Masque } from '@/lib/saisonnier/isolignes';
@@ -111,11 +111,12 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
   };
   const run = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+  const formatExport = useFormatExport('4x5');
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;
     setExportEnCours(true);
     try {
-      await exporterEnJpg(noeud, `${nom}-${donnees.init}`, noeud.scrollWidth, noeud.scrollHeight);
+      await formatExport.exporter(noeud, `${nom}-${donnees.init}`, noeud.scrollWidth, noeud.scrollHeight);
     } finally {
       setExportEnCours(false);
     }
@@ -142,6 +143,7 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
             {exportEnCours ? 'Export…' : 'Exporter la planche en JPG'}
           </button>
         </div>
+        {formatExport.selecteur}
         <TexteSurCarte cible={planche} donnees={donneesTexte} />
         <div ref={planche} className="rounded-xl bg-[#0b2a4a] p-3">
           <p className="mb-3 text-center font-bold text-white">

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ajusterVue, unirBoites, versEcran, versMonde, type Zone } from '@/lib/carte-meteo/projection-france';
 import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { palierDe, texteInfo, valeurPlausible, type ThemeInfo } from '@/lib/carte-meteo/cartes-info';
 import CarteRendu, { HAUTEUR_CARTE, LARGEUR_CARTE } from './CarteRendu';
@@ -153,12 +153,14 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classes, vue, contoursDep.length, logoUrl, hauteurLogo, cleTexte]);
 
+  const formatExport = useFormatExport('16x9');
+
   async function exporter() {
     if (!carteRef.current) return;
     setErreurExport(null);
     setEnExport(true);
     try {
-      await exporterEnJpg(carteRef.current, normaliser(nomFichier).replace(/ /g, '-'), largeur, HAUTEUR_CARTE);
+      await formatExport.exporter(carteRef.current, normaliser(nomFichier).replace(/ /g, '-'), largeur, HAUTEUR_CARTE);
     } catch (e) {
       console.error('Export de la synthèse', e);
       setErreurExport("L'export a échoué (fond de carte injoignable ?). Réessayez dans un instant.");
@@ -180,6 +182,7 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
           </button>
         </div>
       </div>
+      {formatExport.selecteur}
       <div ref={emplacementTexte} />
       {erreurExport && (
         <p role="alert" className="mb-2 text-sm text-danger">

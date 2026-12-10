@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { placerSansChevauchement } from '@/lib/carte-meteo/placement';
 import { ajusterVue, versEcran, versMonde, type Vue } from '@/lib/carte-meteo/projection-france';
 import { CHEF_LIEU_PAR_DEPARTEMENT } from '@/lib/carte-meteo/chefs-lieux';
@@ -147,17 +147,19 @@ function parMois(d: Releves, s: Station) {
 function Bloc({ titre, sousTitre, nom, donnees, children }: { titre: string; sousTitre: string; nom: string; donnees: () => CarteTexte | null; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [enExport, setEnExport] = useState(false);
+  const formatExport = useFormatExport('16x9');
   const exporter = async () => {
     if (!ref.current) return;
     setEnExport(true);
     try {
-      await exporterEnJpg(ref.current, nom, ref.current.scrollWidth, ref.current.scrollHeight);
+      await formatExport.exporter(ref.current, nom, ref.current.scrollWidth, ref.current.scrollHeight);
     } finally {
       setEnExport(false);
     }
   };
   return (
     <div className="mt-4">
+      {formatExport.selecteur}
       <button type="button" onClick={exporter} disabled={enExport} className="mb-2 rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
         {enExport ? 'Export…' : 'Exporter en JPG'}
       </button>

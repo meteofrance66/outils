@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { placerSansChevauchement } from '@/lib/carte-meteo/placement';
 import { ajusterVue, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
@@ -138,11 +138,13 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
     return { type: 'Prévision de vent', titre: 'Tramontane sur les Pyrénées-Orientales', periode: '7 prochains jours', zone: commune ? communes.find(([c]) => c === commune)?.[1] ?? '' : 'Pyrénées-Orientales', source: modele === 'auto' ? 'AROME, Harmonie, WRF, ARPEGE, CEP selon l’échéance' : modele.toUpperCase(), rubriques: [{ nom: 'Rafales maximales par jour', unite: 'km/h', sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
   };
 
+  const formatExport = useFormatExport('4x5');
+
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;
     setEnExport(true);
     try {
-      await exporterEnJpg(noeud, `${nom}-${departement}-${aujourdhui}`, noeud.scrollWidth, noeud.scrollHeight);
+      await formatExport.exporter(noeud, `${nom}-${departement}-${aujourdhui}`, noeud.scrollWidth, noeud.scrollHeight);
     } finally {
       setEnExport(false);
     }
@@ -188,6 +190,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
           {enExport ? 'Export…' : 'Exporter la planche en JPG'}
         </button>
       </div>
+      {formatExport.selecteur}
 
       {erreur ? (
         <p role="alert" className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-surface p-4 text-danger">

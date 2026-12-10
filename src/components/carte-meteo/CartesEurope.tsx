@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import AnimationEurope from './AnimationEurope';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import {
@@ -560,11 +560,13 @@ export function CarteEurope({
   const logoUrl = logo?.fichier || null;
   const heure = heureParis(echeance.valide);
 
+  const formatExport = useFormatExport('16x9');
+
   async function exporter() {
     if (!carteRef.current) return;
     setEnExport(true);
     try {
-      await exporterEnJpg(carteRef.current, `carte-europe-isobares-${modele}-${echeance.valide.slice(0, 10)}-${heure}`, cadre.largeur, cadre.hauteur);
+      await formatExport.exporter(carteRef.current, `carte-europe-isobares-${modele}-${echeance.valide.slice(0, 10)}-${heure}`, cadre.largeur, cadre.hauteur);
     } catch (e) {
       console.error('Export de la carte Europe', e);
       setErreur("L'export a échoué. Réessayez dans un instant.");
@@ -585,6 +587,7 @@ export function CarteEurope({
           {enExport ? 'Export…' : 'Exporter en JPG'}
         </button>
       </div>
+      {formatExport.selecteur}
       <TexteSurCarte cible={carteRef} donnees={donneesTexte} />
       </>
       )}

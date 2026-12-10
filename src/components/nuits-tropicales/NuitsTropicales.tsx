@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { chargerContours, type Contour } from '@/lib/records-temperature/contours';
 import { DEPARTEMENTS, departementsDeRegion, nomDepartement, REGIONS } from '@/lib/records-temperature/zones';
 import {
@@ -198,11 +198,12 @@ export default function NuitsTropicales({ donnees }: Props) {
     setSelection(null);
   };
 
+  const formatExport = useFormatExport('16x9');
   const exporter = async (nom: string) => {
     if (!noeud.current) return;
     setMessage('Export en cours…');
     try {
-      await exporterEnJpg(noeud.current, nom, noeud.current.offsetWidth, noeud.current.offsetHeight);
+      await formatExport.exporter(noeud.current, nom, noeud.current.offsetWidth, noeud.current.offsetHeight);
       setMessage(null);
     } catch {
       setMessage('L’export a échoué : réessayez dans un instant.');
@@ -220,6 +221,8 @@ export default function NuitsTropicales({ donnees }: Props) {
   };
 
   const boutons = (nomFichier: string, desactive = false, avecTexte = false) => (
+    <>
+    {formatExport.selecteur}
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <button type="button" className="btn btn-primary !min-h-[40px]" disabled={desactive} onClick={() => exporter(nomFichier)}>
         Exporter l’image en JPG
@@ -236,6 +239,7 @@ export default function NuitsTropicales({ donnees }: Props) {
         <TexteSurCarte cible={noeud} donnees={avecTexte ? donneesTexte : undefined} />
       </div>
     </div>
+    </>
   );
 
   const ref = indicateur.reference;
@@ -336,6 +340,7 @@ export default function NuitsTropicales({ donnees }: Props) {
               </div>
             ) : (
               <Cadre
+                taille={formatExport.cadre}
                 ref={noeud}
                 surtitre="NUITS TROPICALES"
                 titre={enCours ? `Depuis le 1er janvier ${annee}` : `Année ${annee}`}
@@ -458,6 +463,7 @@ export default function NuitsTropicales({ donnees }: Props) {
         <>
           <div className="mt-4">
             <Cadre
+              taille={formatExport.cadre}
               ref={noeud}
               surtitre="NUITS TROPICALES ET CLIMAT"
               titre={`Depuis ${indicateur.panel.depuis}`}
@@ -554,6 +560,7 @@ export default function NuitsTropicales({ donnees }: Props) {
             <>
               <div className="mt-4">
                 <Cadre
+                  taille={formatExport.cadre}
                   ref={noeud}
                   surtitre="NUITS TROPICALES PAR ANNÉE"
                   titre={`${nomStation(stationChoisie.nom)} (${stationChoisie.dep})`}

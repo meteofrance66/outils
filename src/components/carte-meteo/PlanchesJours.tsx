@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ordreRepartition } from '@/lib/carte-meteo/echantillonnage';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleExport, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
+import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { PALIERS_TEMPERATURE, palierDe } from '@/lib/carte-meteo/cartes-info';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
@@ -52,6 +54,13 @@ const FORMATS_PLANCHE = {
   tiktok: { libelle: '📱 TikTok / Reels / Stories 9:16 (1080 × 1920)', l: 1080, h: 1920, ech: 1.9 },
 } as const;
 type FormatPlanche = keyof typeof FORMATS_PLANCHE;
+/** Mise en page de chacun des formats communs (4:5, 16:9, 9:16, presse imprimée) ; « paysage » (hauteur automatique) et « carré » restent proposés à part. */
+const MISE_DU_FORMAT: Record<IdFormatExport, FormatPlanche> = { '4x5': 'facebook', '16x9': 'youtube', '9x16': 'tiktok', print: 'facebook' };
+const FORMAT_COMMUN_DE: Partial<Record<FormatPlanche, IdFormatExport>> = { facebook: '4x5', youtube: '16x9', tiktok: '9x16' };
+const FORMATS_PROPRES = [
+  { id: 'paysage', titre: 'Paysage', detail: '1600 px de large, hauteur selon les cartes', vignette: [40, 22] as [number, number] },
+  { id: 'carre', titre: 'Carré 1:1', detail: '1080 × 1080 px, exporté ×1,5', vignette: [30, 30] as [number, number] },
+];
 const MARGE = 24;
 const ECART = 14;
 const HAUTEUR_TITRE = 120;
@@ -113,7 +122,10 @@ interface Props {
 export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, zoneInitiale = 'france', fondCarteMeteo = false, departInitial = 1, logoInitial = 'alertesmeteo', styleInitial, modelesChoix, formatInitial = 'paysage', durees = DUREES_TENDANCES, periodeInitiale = 'journee', lienVers, typoInitiale = 'standard' }: Props) {
   const [jeuAlertes, setJeuAlertes] = useJeuAlertes();
   const [modeleId, setModeleId] = useState<string>(modele.id);
-  const [formatChoisi, setFormatChoisi] = useState<FormatPlanche>(formatInitial);
+  const [formatId, setFormatId] = useState<string>(FORMAT_COMMUN_DE[formatInitial] ?? formatInitial);
+  const [largeurCm, setLargeurCm] = useState(LARGEUR_IMPRESSION_DEFAUT_CM);
+  const formatCommun = formatId !== 'paysage' && formatId !== 'carre';
+  const formatChoisi: FormatPlanche = formatCommun ? MISE_DU_FORMAT[formatId as IdFormatExport] : (formatId as FormatPlanche);
   const format = FORMATS_PLANCHE[formatChoisi];
   /** Typographie « Facebook » : Inter partout (titres, températures, mentions), pensée pour la lecture sur smartphone. */
   const [typo, setTypo] = useState<TypoPlanche>(typoInitiale);
@@ -559,7 +571,8 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
     if (!noeud) return;
     setEnExport(true);
     try {
-      await exporterEnJpg(noeud, `tableau-${weekEnd ? 'week-end' : `${duree}-jours`}-${normaliser(nomZone).replace(/ /g, '-')}-${aujourdhui}-${modeleActif.id}`, LARGEUR_TABLEAU_JPG, noeud.scrollHeight);
+      const choix: IdFormatExport = formatCommun ? (formatId as IdFormatExport) : '16x9';
+      await exporterAuFormat(noeud, `tableau-${weekEnd ? 'week-end' : `${duree}-jours`}-${normaliser(nomZone).replace(/ /g, '-')}-${aujourdhui}-${modeleActif.id}-${suffixeFichier(choix, largeurCm)}`, LARGEUR_TABLEAU_JPG, noeud.scrollHeight, tailleExport(choix, largeurCm));
     } catch (e) {
       console.error('Export du tableau en JPG', e);
       setErreur("L'export a échoué. Réessayez dans un instant.");
@@ -570,6 +583,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
 
   async function exporter() {
     if (!planchRef.current) return;
+    const taille = tailleExport(formatCommun ? (formatId as IdFormatExport) : '16x9', largeurCm);
     setEnExport(true);
     try {
       if (typoModerne) {
@@ -581,7 +595,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
         if (polices.some((liste) => liste.length === 0)) throw new Error('Polices de la carte indisponibles');
       }
       if (fb) await attendreInter();
-      await exporterEnJpg(planchRef.current, `${weekEnd ? 'week-end' : `tendance-${duree}-jours${depart ? `-des-j${depart}` : ''}`}-${normaliser(nomZone).replace(/ /g, '-')}-${aujourdhui}-${modeleActif.id}${formatChoisi === 'paysage' ? '' : `-${formatChoisi}`}${fb ? '-inter' : ''}`, LARGEUR, hauteur);
+      await exporterEnJpg(planchRef.current, `${weekEnd ? 'week-end' : `tendance-${duree}-jours${depart ? `-des-j${depart}` : ''}`}-${normaliser(nomZone).replace(/ /g, '-')}-${aujourdhui}-${modeleActif.id}-${formatCommun ? suffixeFichier(formatId as IdFormatExport, largeurCm) : formatId}${fb ? '-inter' : ''}`, LARGEUR, hauteur, undefined, formatCommun ? taille.largeur / LARGEUR : 1.5, formatCommun ? taille.dpi : undefined);
     } catch (e) {
       console.error('Export de la planche en JPG', e);
       setErreur("L'export a échoué. Réessayez dans un instant.");
@@ -629,20 +643,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
           {modeleActif.libelle} (60 h) : la carte de J+{ECHEANCE_MAX[modeleActif.id as ModeleMeteo]} n&apos;est couverte que jusqu&apos;à la fin du modèle (le samedi vers 14 h pour le passage de 01 h UTC).
         </p>
       )}
-      <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Format de l'image">
-        <span className="text-sm font-semibold">Format :</span>
-        {(Object.keys(FORMATS_PLANCHE) as FormatPlanche[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={id === formatChoisi}
-            onClick={() => setFormatChoisi(id)}
-            className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${id === formatChoisi ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}
-          >
-            {FORMATS_PLANCHE[id].libelle}
-          </button>
-        ))}
-      </div>
+      <ChoixFormatExport className="mt-4" format={formatId} onFormat={setFormatId} largeurCm={largeurCm} onLargeurCm={setLargeurCm} supplementaires={FORMATS_PROPRES} />
       <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Typographie">
         <span className="text-sm font-semibold">Typographie :</span>
         {TYPOS_PLANCHE.map((t) => (

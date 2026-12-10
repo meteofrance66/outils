@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { couleur, fmtP, fmtT, type Variable } from '@/lib/saisonnier/couleurs';
 import { CADRE_FR, HAUTEUR_FR, LARGEUR_FR, projeterFrance, type EcheanceFrance, type SaisonnierFrance } from '@/lib/saisonnier/france';
@@ -132,11 +132,12 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
   };
   const run = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+  const formatExport = useFormatExport('4x5');
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;
     setExportEnCours(true);
     try {
-      await exporterEnJpg(noeud, `${nom}-${pas === 'hebdo' ? '8-semaines' : '9-mois'}-france-${donnees.init}`, noeud.scrollWidth, noeud.scrollHeight);
+      await formatExport.exporter(noeud, `${nom}-${pas === 'hebdo' ? '8-semaines' : '9-mois'}-france-${donnees.init}`, noeud.scrollWidth, noeud.scrollHeight);
     } finally {
       setExportEnCours(false);
     }
@@ -198,6 +199,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
           {exportEnCours ? 'Export…' : 'Exporter la planche en JPG'}
         </button>
       </div>
+        {formatExport.selecteur}
       <TexteSurCarte cible={planche} donnees={donneesTexte} />
       <div ref={planche} className="rounded-xl bg-[#0b2a4a] p-3">
         <div className="mb-3 flex items-center justify-center gap-4">

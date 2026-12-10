@@ -3,7 +3,7 @@
 import TexteSurCarte from '../carte-meteo/TexteSurCarte';
 import { statsDe, type CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 
 /** Une colonne du graphique : un mois (mois = AAAA-MM) ou une semaine (debut / fin = AAAA-MM-JJ). */
@@ -250,11 +250,12 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
     return rubriques.length ? { type: 'Prévisions saisonnières, écart à la normale', titre: 'Écarts à la normale', periode: sousTitre, zone: zone.nom, source: pied, rubriques } : null;
   };
 
+  const formatExport = useFormatExport('16x9');
   const exporter = async () => {
     if (!planche.current) return;
     setExportEnCours(true);
     try {
-      await exporterEnJpg(planche.current, `ecarts-normale-${zone.id}-${periode.id === '3m' ? `3-mois-${source.id}` : `${periode.n}-semaines`}-${init}`, L, H);
+      await formatExport.exporter(planche.current, `ecarts-normale-${zone.id}-${periode.id === '3m' ? `3-mois-${source.id}` : `${periode.n}-semaines`}-${init}`, L, H);
     } finally {
       setExportEnCours(false);
     }
@@ -303,9 +304,10 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
           onClick={exporter}
           className="ml-auto rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-semibold hover:border-primary disabled:opacity-50"
         >
-          {exportEnCours ? 'Export…' : 'Exporter en JPG (1920 × 1080)'}
+          {exportEnCours ? 'Export…' : 'Exporter en JPG'}
         </button>
       </div>
+      {formatExport.selecteur}
       <TexteSurCarte cible={planche} donnees={donneesTexte} />
       <div ref={cadre} className="relative w-full overflow-hidden rounded-xl bg-[#0b2a4a]" style={{ aspectRatio: `${L} / ${H}` }}>
         <div

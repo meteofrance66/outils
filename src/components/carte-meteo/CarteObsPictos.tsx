@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
@@ -449,12 +449,14 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     true
   );
 
+  const formatExport = useFormatExport('16x9');
+
   async function exporter() {
     if (!carteRef.current) return;
     setErreurExport(null);
     setEnExport(true);
     try {
-      await exporterEnJpg(carteRef.current, `${normaliser(nomFichier).replace(/ /g, '-')}-${donnees?.jour ?? 'jour'}-${periode}`, largeur, HAUTEUR_CARTE);
+      await formatExport.exporter(carteRef.current, `${normaliser(nomFichier).replace(/ /g, '-')}-${donnees?.jour ?? 'jour'}-${periode}`, largeur, HAUTEUR_CARTE);
     } catch (e) {
       console.error('Export de la carte des observations en pictos', e);
       setErreurExport("L'export a échoué (fond de carte injoignable ?). Réessayez dans un instant.");
@@ -538,6 +540,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           </button>
         </div>
       </div>
+      {formatExport.selecteur}
       <div ref={emplacementTexte} />
       {erreurExport && (
         <p role="alert" className="mb-2 text-sm text-danger">

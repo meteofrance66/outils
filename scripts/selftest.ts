@@ -12,6 +12,7 @@ import { compterMots, propositionsTitres, typographieFr } from '../src/lib/carte
 import { noter, verifierDonnees, verifierTextes } from '../src/lib/carte-meteo/affiche-controle';
 import { mesuresAberrantes } from '../src/lib/carte-meteo/valeurs-aberrantes';
 import { nomPropre } from '../src/lib/carte-meteo/noms-stations';
+import { libelleTaille, largeurImpressionValide, suffixeFichier, tailleCanevas, tailleExport } from '../src/lib/carte-meteo/formats-export';
 
 let fail = 0;
 const eq = (name: string, cond: boolean, info = '') => { if (!cond) { fail++; console.error('✗', name, info); } else console.log('✓', name); };
@@ -308,6 +309,21 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
     const vallee = [...grille, { lat: 44.25, lon: 1.25, alt: 150, v: -3 }];
     eq('valeurs aberrantes : froid de vallée de 8 °C conservé', mesuresAberrantes(vallee).size === 0, JSON.stringify([...mesuresAberrantes(vallee)]));
     eq('valeurs aberrantes : station isolée jamais écartée', mesuresAberrantes([{ lat: 42, lon: 9, alt: 10, v: 30 }, ...grille]).size === 0);
+  }
+  // Formats d'export communs : tailles exactes, presse imprimée à 300 dpi.
+  {
+    const t = (id: Parameters<typeof tailleExport>[0]) => tailleExport(id);
+    eq('formats : 4:5 = 1080 × 1350', t('4x5').largeur === 1080 && t('4x5').hauteur === 1350 && !t('4x5').dpi);
+    eq('formats : 16:9 = 1920 × 1080', t('16x9').largeur === 1920 && t('16x9').hauteur === 1080);
+    eq('formats : 9:16 = 1080 × 1920', t('9x16').largeur === 1080 && t('9x16').hauteur === 1920);
+    eq('formats : presse imprimée 15 cm = 1772 × 2215 à 300 dpi', t('print').largeur === 1772 && t('print').hauteur === 2215 && t('print').dpi === 300, JSON.stringify(t('print')));
+    eq('formats : presse imprimée 21 cm = 2480 px de large', tailleExport('print', 21).largeur === 2480, String(tailleExport('print', 21).largeur));
+    eq('formats : largeur d’impression bornée (1 cm → 5 cm, 500 cm → 40 cm)', largeurImpressionValide(1) === 5 && largeurImpressionValide(500) === 40 && largeurImpressionValide(NaN) === 15);
+    eq('formats : libellé de la presse imprimée', libelleTaille('print', 15.5) === '15,5 cm de large · 1831 × 2289 px, 300 dpi', libelleTaille('print', 15.5));
+    eq('formats : suffixe de fichier', suffixeFichier('9x16') === '9x16' && suffixeFichier('print', 15.5) === 'presse-15,5cm');
+    const c = tailleCanevas('print', 15);
+    eq('formats : canevas de la presse imprimée = dessin 1080 × 1350 agrandi de ×1,64', c.l === 1080 && c.h === 1350 && Math.abs(c.echelle - 1772 / 1080) < 1e-9 && c.dpi === 300);
+    eq('formats : canevas numérique à l’échelle 1', tailleCanevas('16x9').l === 1920 && tailleCanevas('16x9').echelle === 1);
   }
 }
 process.exit(fail ? 1 : 0);
