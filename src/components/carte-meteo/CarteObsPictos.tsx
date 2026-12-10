@@ -7,7 +7,7 @@ import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
-import { averseNuageGris, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
+import { averseNuageGris, estPictoNeige, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
 import { calculerDegrade, couleurTemperature } from '@/lib/carte-meteo/degrade-temperature';
@@ -19,8 +19,6 @@ import { useTexteIA } from './TexteIA';
 import { useNomZone } from './NomZone';
 import TexteSurCarte from './TexteSurCarte';
 
-const NOP = () => {};
-const AUCUN = new Set<string>();
 const JEU = 'alertes-pro' as const;
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
@@ -99,6 +97,22 @@ function repartir(candidats: Candidat[], n: number): Candidat[] {
   return choisis;
 }
 
+/** Retouches faites à la main sur la carte, par code de station : positions, icônes choisies, rafales, marqueurs retirés. */
+interface Retouches {
+  positions: Record<string, { x: number; y: number }>;
+  /** Pastille de rafale : décalage par rapport à son picto. */
+  vents: Record<string, { dx: number; dy: number }>;
+  pictos: Record<string, string>;
+  /** D'où vient le vent (degrés), choisi sur la rose des vents. */
+  directions: Record<string, number>;
+  altitudes: Record<string, string>;
+  retires: string[];
+  rafalesRetirees: string[];
+}
+const SANS_RETOUCHE: Retouches = { positions: {}, vents: {}, pictos: {}, directions: {}, altitudes: {}, retires: [], rafalesRetirees: [] };
+const nombreRetouches = (r: Retouches) =>
+  Object.keys(r.positions).length + Object.keys(r.vents).length + Object.keys(r.pictos).length + Object.keys(r.directions).length + Object.keys(r.altitudes).length + r.retires.length + r.rafalesRetirees.length;
+
 interface Props {
   zone: string;
   logoId: string;
@@ -125,6 +139,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   const [essai, setEssai] = useState(0);
   /** Valeurs corrigées à la main (clic sur une valeur de la carte). */
   const [corrections, setCorrections] = useState<Record<string, { valeur?: string; mini?: string; rafale?: string }>>({});
+  /** Pictos déplacés, icônes changées, marqueurs ou rafales retirés (à la souris, sur la carte). */
+  const [retouches, setRetouches] = useState<Retouches>(SANS_RETOUCHE);
+  const [paletteOuvertePour, setPaletteOuvertePour] = useState<string | null>(null);
+  const [pictosSelectionnes, setPictosSelectionnes] = useState<Set<string>>(new Set());
   const carteRef = useRef<HTMLDivElement>(null);
   const emplacementTexte = useRef<HTMLDivElement>(null);
   const colonneRef = useRef<HTMLDivElement>(null);
@@ -149,11 +167,21 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     return () => observateur.disconnect();
   }, [largeur]);
 
+  // Autre zone ou autre cadre : les positions déplacées à la main (pixels de la carte) ne valent plus.
+  useEffect(() => {
+    setRetouches(SANS_RETOUCHE);
+    setPaletteOuvertePour(null);
+    setPictosSelectionnes(new Set());
+  }, [zone, largeur]);
+
   useEffect(() => {
     const controleur = new AbortController();
     setErreur(null);
     setDonnees(null);
     setCorrections({});
+    setRetouches(SANS_RETOUCHE);
+    setPaletteOuvertePour(null);
+    setPictosSelectionnes(new Set());
     fetch(`/api/carte-meteo/observations-pictos/?jour=${jour}&periode=${periode}`, { signal: controleur.signal })
       .then(async (r) => {
         const json = (await r.json().catch(() => null)) as (ReponsePictos & { erreur?: string }) | null;
@@ -170,7 +198,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
 
   // Le direct se renouvelle tout seul (relevés toutes les 6 minutes), sauf si des valeurs ont été corrigées à la main.
   const corrige = useRef(false);
-  corrige.current = Object.keys(corrections).length > 0;
+  corrige.current = Object.keys(corrections).length > 0 || nombreRetouches(retouches) > 0;
   useEffect(() => {
     if (periode !== 'direct') return;
     const id = setInterval(() => {
@@ -415,10 +443,74 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     })()
   ) : null;
 
-  const modifier = (code: string, champ: string, valeur: string) => {
+  /** Marqueurs tels qu'affichés : placement automatique, puis retouches faites à la main (sans nouveau calcul du placement). */
+  const marqueursAffiches: Marqueur[] = useMemo(
+    () =>
+      marqueurs
+        .filter((m) => !retouches.retires.includes(m.code))
+        .map((m) => {
+          const choisi = retouches.pictos[m.code] as Marqueur['picto'] | undefined;
+          const picto = choisi ?? m.picto;
+          const neige = !!picto && estPictoNeige(picto);
+          const direction = retouches.directions[m.code];
+          const sansRafale = retouches.rafalesRetirees.includes(m.code);
+          return {
+            ...m,
+            ...retouches.positions[m.code],
+            picto,
+            thermometre: m.thermometre && !choisi,
+            neige,
+            altitude: neige ? retouches.altitudes[m.code] : undefined,
+            ...(m.vent && retouches.vents[m.code] ? { vent: retouches.vents[m.code] } : {}),
+            ...(direction != null ? { direction: angleFleche(direction) } : {}),
+            ...(sansRafale ? { rafale: null, vent: undefined } : {}),
+          };
+        }),
+    [marqueurs, retouches]
+  );
+
+  const modifier = (code: string, champ: string, valeur: string, partout = false) => {
+    if (champ === 'direction') {
+      setRetouches((r) => ({ ...r, directions: { ...r.directions, [code]: Number(valeur) } }));
+      return;
+    }
+    if (champ === 'altitude') {
+      setRetouches((r) => ({ ...r, altitudes: { ...r.altitudes, [code]: valeur } }));
+      return;
+    }
+    if (champ === 'picto') {
+      // Un seul picto, ceux de la sélection (Ctrl/Maj + clic), ou toute la carte.
+      const vises = partout ? marqueursAffiches.map((m) => m.code) : pictosSelectionnes.size > 0 ? [...new Set([...pictosSelectionnes, code])] : [code];
+      setRetouches((r) => ({ ...r, pictos: { ...r.pictos, ...Object.fromEntries(vises.map((c) => [c, valeur])) } }));
+      setPaletteOuvertePour(null);
+      setPictosSelectionnes(new Set());
+      return;
+    }
     if (champ !== 'valeur' && champ !== 'mini' && champ !== 'rafale') return;
     if (valeur !== '' && !/^-?\d{0,3}$/.test(valeur)) return;
     setCorrections((c) => ({ ...c, [code]: { ...c[code], [champ]: valeur } }));
+  };
+
+  /** Clic sur un picto : sa palette d'icônes ; avec Ctrl ou Maj, il rejoint (ou quitte) la sélection à modifier ensemble. */
+  const basculerPalette = (code: string, multiple: boolean) => {
+    if (multiple) {
+      const suivante = new Set(pictosSelectionnes);
+      if (suivante.has(code)) suivante.delete(code);
+      else suivante.add(code);
+      setPictosSelectionnes(suivante);
+      setPaletteOuvertePour(suivante.has(code) ? code : null);
+    } else {
+      if (!pictosSelectionnes.has(code)) setPictosSelectionnes(new Set());
+      setPaletteOuvertePour((c) => (c === code ? null : code));
+    }
+  };
+
+  const nbRetouches = nombreRetouches(retouches) + Object.keys(corrections).length;
+  const toutRetablir = () => {
+    setRetouches(SANS_RETOUCHE);
+    setCorrections({});
+    setPaletteOuvertePour(null);
+    setPictosSelectionnes(new Set());
   };
 
   const nomZone = enFrance ? 'France métropolitaine' : enDepartement ? `${DEPARTEMENTS_FR[zone.slice(4)]} (${zone.slice(4)})` : zone.startsWith('gz:') ? grandeZone(zone.slice(3))?.nom ?? zone.slice(3) : zone.slice(4);
@@ -453,9 +545,15 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
 
   async function exporter() {
     if (!carteRef.current) return;
+    setPaletteOuvertePour(null);
     setErreurExport(null);
     setEnExport(true);
     try {
+      // Laisse React retirer la palette et les poignées ; requestAnimationFrame ne se déclenche pas dans un onglet masqué : délai de secours.
+      await new Promise((r) => {
+        const secours = setTimeout(r, 250);
+        requestAnimationFrame(() => requestAnimationFrame(() => (clearTimeout(secours), r(null))));
+      });
       await formatExport.exporter(carteRef.current, `${normaliser(nomFichier).replace(/ /g, '-')}-${donnees?.jour ?? 'jour'}-${periode}`, largeur, HAUTEUR_CARTE);
     } catch (e) {
       console.error('Export de la carte des observations en pictos', e);
@@ -535,7 +633,12 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           {caseNom}
           {texteIA.bouton}
           <TexteSurCarte cible={carteRef} donnees={texteIA.construire} enLigne emplacement={emplacementTexte} />
-          <button type="button" onClick={exporter} disabled={enExport || marqueurs.length === 0} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+          {nbRetouches > 0 && (
+            <button type="button" onClick={toutRetablir} className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium" title="Remet les pictos à leur place et les valeurs d'origine">
+              Tout remettre comme au départ ({nbRetouches})
+            </button>
+          )}
+          <button type="button" onClick={exporter} disabled={enExport || marqueursAffiches.length === 0} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {enExport ? 'Export…' : 'Exporter en JPG'}
           </button>
         </div>
@@ -580,7 +683,11 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           selection={selection}
           calqueTerritoire={calque}
           surcouche={legende}
-          marqueurs={marqueurs}
+          marqueurs={marqueursAffiches}
+          onDeplacerPicto={enExport ? undefined : (code, x, y) => setRetouches((r) => ({ ...r, positions: { ...r.positions, [code]: { x, y } } }))}
+          onDeplacerRafale={enExport ? undefined : (code, dx, dy) => setRetouches((r) => ({ ...r, vents: { ...r.vents, [code]: { dx, dy } } }))}
+          onSupprimer={enExport ? undefined : (code) => setRetouches((r) => ({ ...r, retires: [...r.retires, code] }))}
+          onSupprimerRafale={enExport ? undefined : (code) => setRetouches((r) => ({ ...r, rafalesRetirees: [...r.rafalesRetirees, code] }))}
           echelleMarqueurs={echelleMarqueurs}
           echellePictos={tailleIcones / 100}
           afficherNoms={avecNoms}
@@ -602,9 +709,9 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           flecheVentGrande
           echelleVent={tailleVent / 100}
           moyennes={[]}
-          paletteOuvertePour={null}
-          pictosSelectionnes={AUCUN}
-          onBasculerPalette={NOP}
+          paletteOuvertePour={enExport ? null : paletteOuvertePour}
+          pictosSelectionnes={enExport ? undefined : pictosSelectionnes}
+          onBasculerPalette={basculerPalette}
           onModifier={modifier}
         />
 )
@@ -614,7 +721,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
           {direct
             ? 'En direct : température et rafales (dernière heure) relevées toutes les 6 minutes par les stations Météo-France ; ciel et pluie d’après les relevés horaires des 3 dernières heures. '
             : `Valeurs relevées par les stations Météo-France (température la plus haute${journee ? ' et la plus basse' : ''} de la période, rafale maximale). `}
-          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto, les autres un thermomètre. Les stations au-dessus de 1000 m ne sont pas affichées. La flèche d&apos;une rafale indique où souffle le vent. Cliquez sur une valeur pour la corriger.
+          Le ciel est déduit de l&apos;ensoleillement : seules les stations qui le mesurent (ou qui ont plu, plus d&apos;1 mm) ont un picto, les autres un thermomètre. Les stations au-dessus de 1000 m ne sont pas affichées. La flèche d&apos;une rafale indique où souffle le vent. Cliquez sur une valeur pour la corriger, sur un picto pour changer son icône ou le retirer, et glissez un picto ou une rafale pour les déplacer.
         </p>
       )}
       {texteIA.panneau}

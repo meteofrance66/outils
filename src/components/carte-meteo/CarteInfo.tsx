@@ -273,7 +273,7 @@ function titreEnMinuscules(titre: string): string {
 /** Valeur d'une pastille dans son champ de saisie : nombre arrondi comme à l'affichage, virgule décimale, sans unité. */
 const saisieDe = (theme: ThemeInfo, v: number) => (theme.decimales ? v.toFixed(theme.decimales) : String(Math.round(v))).replace('.', ',').replace(/,0+$/, '');
 
-export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos, onPictoMove, decalagesValeurs, onValeurMove, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, surAfficherTout, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
+export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos: decalagesPictosPage, onPictoMove: onPictoMovePage, decalagesValeurs: decalagesValeursPage, onValeurMove: onValeurMovePage, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, surAfficherTout, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
   const affichage = useContext(AffichageContexte);
   const fleuves = useFleuves(affichage?.fleuves !== 'aucun');
   const contoursReg = useContours(zonageFin || affichage?.contours === 'regions' ? FICHIERS_CONTOURS.regions : null);
@@ -290,6 +290,15 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     const minuteur = setInterval(lire, 300_000);
     return () => clearInterval(minuteur);
   }, []);
+  // Valeurs et pictos déplaçables à la souris (ou au doigt) sur toutes les cartes : si la page ne gère pas elle-même les décalages,
+  // la carte garde les siens (remis à zéro avec de nouvelles données ou par « Remettre à leur place »).
+  const [valeursDeplacees, setValeursDeplacees] = useState<Record<string, [number, number]>>({});
+  const [pictosDeplaces, setPictosDeplaces] = useState<Record<string, [number, number]>>({});
+  const decalagesValeurs = decalagesValeursPage ?? valeursDeplacees;
+  const decalagesPictos = decalagesPictosPage ?? pictosDeplaces;
+  const onValeurMove = onValeurMovePage ?? ((code: string, dx: number, dy: number) => setValeursDeplacees((d) => ({ ...d, [code]: [dx, dy] })));
+  const onPictoMove = onPictoMovePage ?? ((code: string, dx: number, dy: number) => setPictosDeplaces((d) => ({ ...d, [code]: [dx, dy] })));
+  const nbDeplaces = Object.keys(valeursDeplacees).length + Object.keys(pictosDeplaces).length;
   // Clic = changer le picto ; glisser (plus de 4 px) = le déplacer. Les pixels écran sont ramenés à ceux de la carte (facteur).
   const debutPicto = (e: React.PointerEvent<HTMLElement>, code: string, decalages = decalagesPictos, onMove = onPictoMove, onClic: typeof onPictoClick = onPictoClick) => {
     if (e.button !== 0) return;
@@ -330,6 +339,8 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   useEffect(() => {
     setCorrections({});
     setRetires(new Set());
+    setValeursDeplacees({});
+    setPictosDeplaces({});
   }, [points]);
   // Carte figée rouverte : retouches rétablies une seule fois, à l'ouverture (après la remise à zéro ci-dessus, déclarée avant).
   useEffect(() => {
@@ -383,10 +394,12 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     () => points.filter((p) => !retires.has(p.code)).map((p) => (corrections[p.code] != null ? { ...p, valeur: corrections[p.code] } : p)),
     [points, corrections, retires]
   );
-  const modifiee = Object.keys(corrections).length > 0 || retires.size > 0 || titreSaisi != null || sousTitreSaisi != null || titreTopSaisi != null;
+  const modifiee = Object.keys(corrections).length > 0 || retires.size > 0 || nbDeplaces > 0 || titreSaisi != null || sousTitreSaisi != null || titreTopSaisi != null;
   function retablir() {
     setCorrections({});
     setRetires(new Set());
+    setValeursDeplacees({});
+    setPictosDeplaces({});
     setTitreSaisi(null);
     setSousTitreSaisi(null);
     setTitreTopSaisi(null);
@@ -943,10 +956,23 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           >
             {edition ? 'Terminer' : 'Modifier'}
           </button>
+          {nbDeplaces > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setValeursDeplacees({});
+                setPictosDeplaces({});
+              }}
+              className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium"
+            >
+              Remettre à leur place ({nbDeplaces})
+            </button>
+          )}
           <button type="button" onClick={exporter} disabled={enExport || contoursDep.length === 0} className="rounded-lg border border-red-600 bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
             {enExport ? 'Export…' : 'Exporter en JPG'}
           </button>
         </div>
+        <p className="text-xs text-muted">Glissez une valeur pour la déplacer ; « Modifier » pour corriger ou retirer des valeurs.</p>
       </div>
       {formatExport.selecteur}
       <div ref={emplacementTexte} />
@@ -1067,12 +1093,12 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           return (
             <div key={p.code} className="cinfo-point" style={{ left: x, top: y - 0.725 * taille - (fichierPicto ? TAILLE_PICTO * taille : 0), fontSize: taille, ['--pv-fam' as string]: FAMILLES_VALEURS[policeV].fam, ['--pv-poids' as string]: FAMILLES_VALEURS[policeV].poids, ['--nom-t' as string]: echNoms } as CSSProperties} title={`${p.nom} : ${texteInfo(theme, p.valeur)} ${uniteDe(p)}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {fichierPicto && <img src={fichierPicto} alt="" draggable={false} crossOrigin="anonymous" onPointerDown={onPictoClick || onPictoMove ? (e) => debutPicto(e, p.code) : undefined} title={onPictoClick ? 'Cliquer pour changer le picto, glisser pour le déplacer' : undefined} style={{ cursor: onPictoMove ? 'grab' : onPictoClick ? 'pointer' : undefined, touchAction: 'none', transform: decalagesPictos?.[p.code] ? `translate(${decalagesPictos[p.code][0]}px, ${decalagesPictos[p.code][1]}px)` : undefined, width: `${TAILLE_PICTO}em`, height: `${TAILLE_PICTO}em`, marginBottom: '-0.15em', filter: 'drop-shadow(0 0.04em 0.12em rgba(0,0,0,0.55))' }} />}
+              {fichierPicto && <img src={fichierPicto} alt="" draggable={false} crossOrigin="anonymous" onPointerDown={(e) => debutPicto(e, p.code)} title={onPictoClick ? 'Cliquer pour changer le picto, glisser pour le déplacer' : undefined} style={{ cursor: 'grab', touchAction: 'none', transform: decalagesPictos?.[p.code] ? `translate(${decalagesPictos[p.code][0]}px, ${decalagesPictos[p.code][1]}px)` : undefined, width: `${TAILLE_PICTO}em`, height: `${TAILLE_PICTO}em`, marginBottom: '-0.15em', filter: 'drop-shadow(0 0.04em 0.12em rgba(0,0,0,0.55))' }} />}
               <div
                 className="cinfo-bulle"
-                onPointerDown={onValeurMove && !edition ? (e) => debutPicto(e, p.code, decalagesValeurs, onValeurMove, undefined) : undefined}
-                title={onValeurMove && !edition ? 'Glisser pour déplacer la valeur' : undefined}
-                style={{ background: codesRouges.has(p.code) ? '#e5191e' : palier.couleurMot ? '#ffffff' : palier.fond, color: codesRouges.has(p.code) ? '#ffffff' : palier.couleurMot ?? palier.texte, fontWeight: palier.couleurMot ? 800 : undefined, cursor: onValeurMove && !edition ? 'grab' : undefined, touchAction: onValeurMove && !edition ? 'none' : undefined, transform: decalagesValeurs?.[p.code] ? `translate(${decalagesValeurs[p.code][0]}px, ${decalagesValeurs[p.code][1]}px)` : undefined }}
+                onPointerDown={!edition ? (e) => debutPicto(e, p.code, decalagesValeurs, onValeurMove, undefined) : undefined}
+                title={!edition ? 'Glisser pour déplacer la valeur' : undefined}
+                style={{ background: codesRouges.has(p.code) ? '#e5191e' : palier.couleurMot ? '#ffffff' : palier.fond, color: codesRouges.has(p.code) ? '#ffffff' : palier.couleurMot ?? palier.texte, fontWeight: palier.couleurMot ? 800 : undefined, cursor: !edition ? 'grab' : undefined, touchAction: !edition ? 'none' : undefined, transform: decalagesValeurs?.[p.code] ? `translate(${decalagesValeurs[p.code][0]}px, ${decalagesValeurs[p.code][1]}px)` : undefined }}
               >
                 {avecFleche(p) && (
                   <svg viewBox="-12 -12 24 24" aria-hidden>
