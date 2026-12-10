@@ -9,6 +9,7 @@ import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage, type 
 import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
+import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs, texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
 import { compterMots, heureDe, heureParis, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
@@ -387,17 +388,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   }, [zoneEtat.zone]);
 
   /** Une position de l'affiche est-elle sur le territoire (départements) ? */
-  const surTerre = useMemo(() => {
-    if (typeof document === 'undefined' || contoursZone.length === 0) return null;
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return null;
-    const chemins = contoursZone.map((c) => ({ boite: c.boite, chemin: new Path2D(c.d) }));
-    return (x: number, y: number) => {
-      const mx = (x - vue.tx) / vue.echelle;
-      const my = (y - vue.ty) / vue.echelle;
-      return chemins.some((c) => mx >= c.boite.minX && mx <= c.boite.maxX && my >= c.boite.minY && my <= c.boite.maxY && ctx.isPointInPath(c.chemin, mx, my));
-    };
-  }, [contoursZone, vue]);
+  const surTerre = useMemo(() => masqueTerre(contoursZone.map((c) => c.d), vue, mise.L, mise.H), [contoursZone, vue, mise]);
 
   /** Image du champ de températures : les relevés de toutes les stations, interpolés, colorés pixel par pixel. */
   const champ = useMemo(() => {

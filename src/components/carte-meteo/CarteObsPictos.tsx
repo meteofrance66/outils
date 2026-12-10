@@ -7,6 +7,7 @@ import { useFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { averseNuageGris, estPictoNeige, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
@@ -246,17 +247,9 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
 
   /** Une position de la carte (pixels) est-elle sur le territoire affiché ? Nul tant que les contours ne sont pas chargés. */
   const surTerre = useMemo(() => {
-    if (typeof document === 'undefined' || contoursDep.length === 0) return null;
-    const retenus = contoursDep.filter((c) => selection.has(c.code));
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx || retenus.length === 0) return null;
-    const chemins = retenus.map((c) => ({ boite: c.boite, chemin: new Path2D(c.d) }));
-    return (x: number, y: number) => {
-      const mx = (x - vue.tx) / vue.echelle;
-      const my = (y - vue.ty) / vue.echelle;
-      return chemins.some((c) => mx >= c.boite.minX && mx <= c.boite.maxX && my >= c.boite.minY && my <= c.boite.maxY && ctx.isPointInPath(c.chemin, mx, my));
-    };
-  }, [contoursDep, selection, vue]);
+    if (contoursDep.length === 0) return null;
+    return masqueTerre(contoursDep.filter((c) => selection.has(c.code)).map((c) => c.d), vue, largeur, HAUTEUR_CARTE);
+  }, [contoursDep, selection, vue, largeur]);
 
   /** Fond de températures : relevés de toutes les stations (aussi celles hors de la zone, pour des bords justes) interpolés sur la carte. */
   const champ = useMemo(() => {

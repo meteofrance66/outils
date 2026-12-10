@@ -82,50 +82,87 @@ export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0
   if (points.length < 4) return null;
   const nx = Math.ceil((zone.x1 - zone.x0) / pas) + 4;
   const ny = Math.ceil((zone.y1 - zone.y0) / pas) + 4;
-  // Stations rangées par cases, pour ne chercher les voisines que tout près du nœud.
-  const CASE = pas * 8;
-  const cases = new Map<number, number[]>();
-  const cle = (i: number, j: number) => i * 100_003 + j;
-  points.forEach((p, n) => {
-    const k = cle(Math.floor(p.x / CASE), Math.floor(p.y / CASE));
-    const liste = cases.get(k);
-    if (liste) liste.push(n);
-    else cases.set(k, [n]);
-  });
-  const proches: { d: number; v: number }[] = [];
   const moyenne = points.reduce((s, p) => s + p.v, 0) / points.length;
+  // Coordonnées en tableaux typés : la boucle des nœuds (des dizaines de milliers) n'alloue rien.
+  const px = Float64Array.from(points, (p) => p.x);
+  const py = Float64Array.from(points, (p) => p.y);
+  const pv = Float64Array.from(points, (p) => p.v);
+  // Les nœuds sont groupés en cases de 8 × 8. Les stations candidates ne dépendent que de la case : celles qui peuvent figurer parmi les
+  // VOISINES plus proches d'un de ses nœuds. Si D est la distance du centre de la case à sa VOISINES-ième station, tout nœud de la case a
+  // ses VOISINES plus proches à moins de D + demi-diagonale, donc à moins de D + 2 demi-diagonales du centre : résultat exact, quelle que
+  // soit la densité des stations (zone très agrandie ou non).
+  const CASE = pas * 8;
+  const demiDiagonale = CASE * Math.SQRT1_2;
+  const candidatesParCase = new Map<number, Int32Array>();
+  const dCentre = new Float64Array(VOISINES);
+  const candidatesDe = (ci: number, cj: number): Int32Array => {
+    const k = ci * 100_003 + cj;
+    const connue = candidatesParCase.get(k);
+    if (connue) return connue;
+    const cx = (ci + 0.5) * CASE;
+    const cy = (cj + 0.5) * CASE;
+    let nb = 0;
+    for (let n = 0; n < px.length; n++) {
+      const dx = px[n] - cx;
+      const dy = py[n] - cy;
+      const dd = dx * dx + dy * dy;
+      if (nb === VOISINES && dd >= dCentre[VOISINES - 1]) continue;
+      let i = nb < VOISINES ? nb++ : VOISINES - 1;
+      while (i > 0 && dCentre[i - 1] > dd) {
+        dCentre[i] = dCentre[i - 1];
+        i--;
+      }
+      dCentre[i] = dd;
+    }
+    const rayon = nb < VOISINES ? Infinity : Math.sqrt(dCentre[VOISINES - 1]) + 2 * demiDiagonale;
+    const r2 = rayon * rayon;
+    const liste: number[] = [];
+    for (let n = 0; n < px.length; n++) {
+      const dx = px[n] - cx;
+      const dy = py[n] - cy;
+      if (dx * dx + dy * dy <= r2) liste.push(n);
+    }
+    const resultat = Int32Array.from(liste);
+    candidatesParCase.set(k, resultat);
+    return resultat;
+  };
+  // Les VOISINES plus proches, rangées par distance croissante (carrés des distances) : insertion dans un petit tableau trié.
+  const d2 = new Float64Array(VOISINES);
+  const valeurs = new Float64Array(VOISINES);
   const brut = new Float64Array(nx * ny);
   for (let m = 1; m < ny - 1; m++) {
     const y = zone.y0 + (m - 1) * pas;
+    const cj = Math.floor(y / CASE);
     for (let k = 1; k < nx - 1; k++) {
       const x = zone.x0 + (k - 1) * pas;
-      const ci = Math.floor(x / CASE);
-      const cj = Math.floor(y / CASE);
-      proches.length = 0;
-      // Anneaux de cases de plus en plus larges, jusqu'à avoir assez de voisines (puis un anneau de plus : la plus proche n'est pas forcément dans la case).
-      let encore = 2;
-      for (let r = 0; r < 60 && encore > 0; r++) {
-        for (let i = ci - r; i <= ci + r; i++)
-          for (let j = cj - r; j <= cj + r; j++) {
-            if (r > 0 && i > ci - r && i < ci + r && j > cj - r && j < cj + r) continue;
-            const liste = cases.get(cle(i, j));
-            if (liste) for (const n of liste) proches.push({ d: Math.hypot(points[n].x - x, points[n].y - y), v: points[n].v });
-          }
-        if (proches.length >= VOISINES) encore--;
-      }
-      if (proches.length === 0) {
+      const candidates = candidatesDe(Math.floor(x / CASE), cj);
+      if (candidates.length === 0) {
         brut[m * nx + k] = moyenne;
         continue;
       }
-      proches.sort((a, b) => a.d - b.d);
-      const retenues = proches.slice(0, VOISINES);
-      const dernier = retenues[retenues.length - 1].d;
-      const largeur = Math.max(dernier * 0.9, pas * 3);
+      let nb = 0;
+      for (let c = 0; c < candidates.length; c++) {
+        const n = candidates[c];
+        const dx = px[n] - x;
+        const dy = py[n] - y;
+        const dd = dx * dx + dy * dy;
+        if (nb === VOISINES && dd >= d2[VOISINES - 1]) continue;
+        let i = nb < VOISINES ? nb++ : VOISINES - 1;
+        while (i > 0 && d2[i - 1] > dd) {
+          d2[i] = d2[i - 1];
+          valeurs[i] = valeurs[i - 1];
+          i--;
+        }
+        d2[i] = dd;
+        valeurs[i] = pv[n];
+      }
+      const largeur = Math.max(Math.sqrt(d2[nb - 1]) * 0.9, pas * 3);
+      const l2 = largeur * largeur;
       let somme = 0;
       let poids = 0;
-      for (const s of retenues) {
-        const w = Math.exp(-((s.d / largeur) ** 2)) + 1e-6;
-        somme += w * s.v;
+      for (let i = 0; i < nb; i++) {
+        const w = Math.exp(-(d2[i] / l2)) + 1e-6;
+        somme += w * valeurs[i];
         poids += w;
       }
       brut[m * nx + k] = somme / poids;
