@@ -4,7 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde, type Vue, type Zone } from '@/lib/carte-meteo/projection-france';
 import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
-import { DPI_IMPRESSION, tailleExport } from '@/lib/carte-meteo/formats-export';
+import { DPI_IMPRESSION } from '@/lib/carte-meteo/formats-export';
+import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
 import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
@@ -16,59 +17,8 @@ import type { ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/l
 import { BOITE_FRANCE, FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 
-const FOND = '#0b152e';
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
-
-type IdFormat = '4x5' | '16x9' | '9x16' | 'print';
-
-/**
- * Mise en page d'un format : taille logique de l'affiche (exportée à la taille réelle du réseau), zone où la France est ajustée,
- * cadre où se placent les bulles et les noms de villes, bloc de texte du haut (titre, sous-titre, pastilles) et pied (légende, source).
- * Le titre est toujours en haut ; en 16:9 le texte occupe la colonne de gauche et la carte la droite.
- */
-interface Mise {
-  id: IdFormat;
-  libelle: string;
-  reseau: string;
-  ratio: string;
-  L: number;
-  H: number;
-  france: Zone;
-  cadre: Zone;
-  texte: { x: number; y: number; w: number; titre: number; interligne: number; sous: number };
-  pied: { x: number; w: number; bas: number; legende: number };
-  /** Taille de la vignette du sélecteur. */
-  vignette: [number, number];
-}
-
-const MISES: Mise[] = [
-  {
-    id: '4x5', libelle: '4:5', reseau: 'Facebook / Instagram', ratio: '4:5', L: 800, H: 1000,
-    france: { gauche: 0, haut: 318, droite: 800, bas: 850 }, cadre: { gauche: 0, haut: 312, droite: 800, bas: 856 },
-    texte: { x: 48, y: 30, w: 704, titre: 46, interligne: 54, sous: 20 }, pied: { x: 48, w: 704, bas: 20, legende: 560 }, vignette: [26, 32],
-  },
-  {
-    id: '16x9', libelle: '16:9', reseau: 'Presse en ligne', ratio: '16:9', L: 1280, H: 720,
-    france: { gauche: 570, haut: 24, droite: 1200, bas: 696 }, cadre: { gauche: 484, haut: 10, droite: 1276, bas: 710 },
-    texte: { x: 48, y: 44, w: 426, titre: 46, interligne: 54, sous: 21 }, pied: { x: 48, w: 426, bas: 36, legende: 390 }, vignette: [44, 25],
-  },
-  {
-    id: '9x16', libelle: '9:16', reseau: 'Stories / TikTok', ratio: '9:16', L: 720, H: 1280,
-    france: { gauche: 0, haut: 384, droite: 720, bas: 1030 }, cadre: { gauche: 0, haut: 378, droite: 720, bas: 1040 },
-    texte: { x: 48, y: 90, w: 624, titre: 44, interligne: 52, sous: 22 }, pied: { x: 48, w: 624, bas: 116, legende: 520 }, vignette: [22, 39],
-  },
-  {
-    id: 'print', libelle: 'Presse imprimée', reseau: 'Presse imprimée', ratio: '4:5', L: 800, H: 1000,
-    france: { gauche: 0, haut: 318, droite: 800, bas: 850 }, cadre: { gauche: 0, haut: 312, droite: 800, bas: 856 },
-    texte: { x: 48, y: 30, w: 704, titre: 46, interligne: 54, sous: 20 }, pied: { x: 48, w: 704, bas: 20, legende: 560 }, vignette: [26, 32],
-  },
-];
-/** Taille exportée : pixels, rapport à la taille logique et résolution (imprimé : 300 dpi à la largeur choisie). */
-function tailleSortie(m: Mise, largeurCm: number): { largeur: number; hauteur: number; ratio: number; dpi?: number } {
-  const t = tailleExport(m.id, largeurCm);
-  return { largeur: t.largeur, hauteur: t.hauteur, ratio: t.largeur / m.L, dpi: t.dpi };
-}
 
 const MODES: { id: ModeTemperature; libelle: string; legende: string }[] = [
   { id: 'direct', libelle: 'En direct', legende: 'TEMPÉRATURE INSTANTANÉE' },
@@ -343,6 +293,11 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   const [avecVilles, setAvecVilles] = useState(true);
   const [sansMontagne, setSansMontagne] = useState(true);
   const [surlignage, setSurlignage] = useState<'auto' | 'bleu' | 'jaune'>('auto');
+  // Couleurs de l'affiche : journal par défaut.
+  const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
+  const hab = HABILLAGES[habillageId];
+  /** Texte d'une bulle : blanc sur teinte sombre, encre de l'habillage sur teinte claire. */
+  const encreBulle = (rvb: [number, number, number]) => (texteSurRvb(rvb) === '#ffffff' ? '#ffffff' : hab.encreSurClair);
   const [style, setStyle] = useState<'auto' | StyleTitre>('auto');
   // Textes modifiés à la main ; nuls = texte proposé d'après les relevés.
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
@@ -610,8 +565,10 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     }
     v.push({ categorie: 'graphique', libelle: 'Hiérarchie : titre, carte, légende, source sans chevauchement', points: 8, obtenus: mauvais.length ? 0 : 8, detail: mauvais.join(' ; ') || undefined });
     let pire = 21;
-    for (const b of placees) pire = Math.min(pire, contraste(hexVersRvb(texteSurRvb(rvbTemperature(b.releve.v))), rvbTemperature(b.releve.v)));
-    pire = Math.min(pire, contraste(hexVersRvb('#0f2347'), hexVersRvb(couleurSurlignage === 'bleu' ? '#a4d6f9' : '#ffd23f')));
+    for (const b of placees) pire = Math.min(pire, contraste(hexVersRvb(encreBulle(rvbTemperature(b.releve.v))), rvbTemperature(b.releve.v)));
+    pire = Math.min(pire, contraste(hexVersRvb(hab.surlignage.texte), hexVersRvb(hab.surlignage[couleurSurlignage === 'bleu' ? 'bleu' : 'jaune'])));
+    // Textes sur le fond de carte et dans les encadrés.
+    pire = Math.min(pire, contraste(hexVersRvb(hab.titre), hexVersRvb(hab.mer)), contraste(hexVersRvb(hab.secondaire), hexVersRvb(hab.mer)));
     v.push({ categorie: 'graphique', libelle: 'Contraste des textes', points: 4, obtenus: pire >= 4.5 ? 4 : pire >= 3 ? 2 : 0, detail: `contraste minimal ${pire.toFixed(1).replace('.', ',')}:1` });
     v.push({ categorie: 'graphique', libelle: 'Marque visible', points: 3, obtenus: mesures && mesures.logoHauteur >= 24 ? 3 : 0 });
     const coupe = !!mesures && (mesures.titreDeborde || mesures.sousDeborde || mesures.piedDeborde);
@@ -626,7 +583,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const lignes = mesures?.titreLignes ?? 2;
     v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (≤ 12 mots, ≤ 3 lignes)', points: 4, obtenus: mots <= 12 && lignes <= 3 ? 4 : mots <= 12 || lignes <= 3 ? 2 : 0, detail: `${mots} mots, ${lignes} ligne(s)` });
     return noter(v);
-  }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre]);
+  }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
   const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}`;
@@ -634,7 +591,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   async function exporterUn(m: Mise) {
     if (!carteRef.current) return;
     const taille = tailleSortie(m, largeurCm);
-    await exporterEnJpg(carteRef.current, nomExport(m), m.L, m.H, FOND, taille.ratio, taille.dpi);
+    await exporterEnJpg(carteRef.current, nomExport(m), m.L, m.H, hab.mer, taille.ratio, taille.dpi);
   }
 
   async function exporter() {
@@ -683,8 +640,8 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     borderRadius: 14,
     lineHeight: 1.12,
     whiteSpace: 'nowrap',
-    background: couleurSurlignage === 'bleu' ? '#a4d6f9' : '#ffd23f',
-    color: '#0f2347',
+    background: hab.surlignage[couleurSurlignage === 'bleu' ? 'bleu' : 'jaune'],
+    color: hab.surlignage.texte,
   };
   const morceauxTitre = titre.split(/(\[[^\]]*\])/).filter((m) => m !== '');
 
@@ -740,6 +697,14 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                 {s.libelle}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Couleurs</span>
+          <select value={habillageId} onChange={(e) => setHabillageId(e.target.value as IdHabillage)} className={selectBarre}>
+            <option value="journal">Journal : ivoire et gris (par défaut)</option>
+            <option value="chaud">Chaleureux : sable et brun</option>
+            <option value="marine">Bleu nuit (ancien)</option>
           </select>
         </label>
         <label className="text-sm font-medium">
@@ -817,7 +782,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
         <p className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">Pas assez de relevés pour dessiner la carte.</p>
       ) : (
         <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto' }}>
-          <div ref={carteRef} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: FOND, fontFamily: POLICE, color: '#fff' }}>
+          <div ref={carteRef} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: hab.mer, fontFamily: POLICE, color: hab.titre }}>
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', left: 0, top: 0 }}>
               <defs>
                 <clipPath id={idClip}>
@@ -826,31 +791,39 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                   ))}
                 </clipPath>
               </defs>
-              <rect width={L} height={H} fill={FOND} />
+              <rect width={L} height={H} fill={hab.mer} />
               <g transform={transformation}>
                 {terres.anneaux.filter(visible).map((a, i) => (
-                  <path key={i} d={a.d} fill="#1b2a4d" />
+                  <path key={i} d={a.d} fill={hab.terres} />
                 ))}
                 {terres.frontieres.filter(visible).map((a, i) => (
-                  <path key={i} d={a.d} fill="none" stroke="#344a76" strokeWidth={0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  <path key={i} d={a.d} fill="none" stroke={hab.frontieres} strokeWidth={hab.contourFrance ? 1.2 : 0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                 ))}
               </g>
+              {/* Contour de la France : trait sous le champ coloré, dont seule la moitié extérieure reste visible (les limites entre départements sont recouvertes). */}
+              {hab.contourFrance && (
+                <g transform={transformation}>
+                  {contoursDep.map((c) => (
+                    <path key={c.code} d={c.d} fill="none" stroke={hab.contourFrance!} strokeWidth={3.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  ))}
+                </g>
+              )}
               {champ && <image href={champ.url} x={champ.rect.x} y={champ.rect.y} width={champ.rect.w} height={champ.rect.h} preserveAspectRatio="none" clipPath={`url(#${idClip})`} />}
               <g transform={transformation}>
                 {contoursDep.map((c) => (
-                  <path key={c.code} d={c.d} fill="none" stroke="#ffffff" strokeOpacity={0.3} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+                  <path key={c.code} d={c.d} fill="none" stroke={hab.departements.couleur} strokeOpacity={hab.departements.opacite} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
                 ))}
               </g>
               {/* Traits reliant chaque bulle à sa station. */}
               {placees.map((b) => (
-                <line key={`l${b.id}`} x1={b.ancre.x} y1={b.ancre.y} x2={b.pos.x} y2={b.pos.y} stroke="#ffffff" strokeWidth={1.3} strokeOpacity={0.92} />
+                <line key={`l${b.id}`} x1={b.ancre.x} y1={b.ancre.y} x2={b.pos.x} y2={b.pos.y} stroke={hab.trait.couleur} strokeWidth={1.3} strokeOpacity={hab.trait.opacite} />
               ))}
               {placees.map((b) => (
-                <circle key={`p${b.id}`} cx={b.pos.x} cy={b.pos.y} r={4.6} fill="#ffffff" stroke="#0b152e" strokeWidth={1.6} />
+                <circle key={`p${b.id}`} cx={b.pos.x} cy={b.pos.y} r={4.6} fill={hab.point.fond} stroke={hab.point.bord} strokeWidth={1.6} />
               ))}
               {etiquettes.map((e) => (
                 <g key={e.nom}>
-                  <circle cx={e.pos.x} cy={e.pos.y} r={4.2} fill="#ffffff" stroke="#0b152e" strokeWidth={1.5} />
+                  <circle cx={e.pos.x} cy={e.pos.y} r={4.2} fill={hab.point.fond} stroke={hab.point.bord} strokeWidth={1.5} />
                   <text
                     x={e.gauche ? e.pos.x - 9 : e.pos.x + 9}
                     y={e.pos.y + 5.5}
@@ -858,8 +831,8 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                     fontFamily={POLICE}
                     fontSize={16}
                     fontWeight={800}
-                    fill="#ffffff"
-                    stroke="rgba(8,16,40,0.6)"
+                    fill={hab.ville.fond}
+                    stroke={hab.ville.halo}
                     strokeWidth={3}
                     strokeLinejoin="round"
                     paintOrder="stroke"
@@ -878,30 +851,30 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={logoUrl} alt="" style={{ height: 36, width: 'auto', borderRadius: 6, background: logo?.fondBlanc !== false ? '#fff' : undefined, padding: logo?.fondBlanc !== false ? 2 : 0, boxSizing: 'border-box' }} />
                   ) : (
-                    <span style={{ fontSize: T.w < 500 ? 21 : 24, fontWeight: 900, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: T.w < 500 ? 21 : 24, fontWeight: 900, letterSpacing: '-0.02em', whiteSpace: 'nowrap', color: hab.signature }}>
                       <span style={{ color: '#e00020' }}>A</span>lertes-meteo.com
                     </span>
                   )}
                 </div>
-                <div style={{ height: 36, display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderRadius: 18, background: '#fff', color: '#172145', fontSize: T.w < 500 ? 17 : 18, flex: 'none', fontWeight: 800, letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
+                <div style={{ height: 36, display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderRadius: 18, background: hab.date.fond, color: hab.date.texte, border: habillageId === 'marine' ? undefined : `1.5px solid ${hab.date.trait}`, boxSizing: 'border-box', fontSize: T.w < 500 ? 17 : 18, flex: 'none', fontWeight: 800, letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
                   <span>{pastille[0]}</span>
-                  <span style={{ width: 1.5, height: 20, background: '#b9c2d8' }} />
+                  <span style={{ width: 1.5, height: 20, background: hab.date.trait }} />
                   <span>{pastille[1]}</span>
                 </div>
               </div>
               <div ref={titreRef} style={{ marginTop: 18, fontSize: T.titre, fontWeight: 800, lineHeight: `${T.interligne}px`, letterSpacing: '-0.015em', whiteSpace: 'pre-wrap' }}>
                 {morceauxTitre.map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
               </div>
-              <div ref={sousRef} style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: '#c3cee5' }}>
+              <div ref={sousRef} style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: hab.secondaire }}>
                 {sousTitre}
               </div>
               <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
                 {[
-                  { texte: 'TEMPÉRATURES', icone: <path d="M8 3a2.2 2.2 0 0 1 4.4 0v7.2a4 4 0 1 1-4.4 0z" fill="none" stroke="#fff" strokeWidth={1.7} strokeLinejoin="round" transform="translate(-0.2 0)" /> },
-                  { texte: 'FRANCE', icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke="#fff" strokeWidth={1.6} strokeLinejoin="round" /> },
-                  { texte: 'OBSERVÉ', icone: <circle cx={10} cy={10} r={4.4} fill="#e8eefc" /> },
+                  { texte: 'TEMPÉRATURES', icone: <path d="M8 3a2.2 2.2 0 0 1 4.4 0v7.2a4 4 0 1 1-4.4 0z" fill="none" stroke={hab.puce.texte} strokeWidth={1.7} strokeLinejoin="round" transform="translate(-0.2 0)" /> },
+                  { texte: 'FRANCE', icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke={hab.puce.texte} strokeWidth={1.6} strokeLinejoin="round" /> },
+                  { texte: 'OBSERVÉ', icone: <circle cx={10} cy={10} r={4.4} fill={hab.puce.texte} /> },
                 ].map((c) => (
-                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: '1.5px solid rgba(255,255,255,0.28)', background: 'rgba(14,26,56,0.78)', fontSize: 14, fontWeight: 800, letterSpacing: '0.03em' }}>
+                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: `1.5px solid ${hab.puce.bord}`, background: hab.puce.fond, color: hab.puce.texte, fontSize: 14, fontWeight: 800, letterSpacing: '0.03em' }}>
                     <svg viewBox="0 0 20 20" width={17} height={17} aria-hidden>
                       {c.icone}
                     </svg>
@@ -914,7 +887,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
             {/* Bulles de température. */}
             {placees.map((b) => {
               const rvb = rvbTemperature(b.releve.v);
-              const encre = texteSurRvb(rvb);
+              const encre = encreBulle(rvb);
               const valeur = nombre(b.releve.v);
               return (
                 <div key={b.id}>
@@ -932,7 +905,8 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                       gap: 6,
                       borderRadius: BULLE_H / 2,
                       background: `rgb(${rvb.join(',')})`,
-                      border: '2.5px solid rgba(255,255,255,0.9)',
+                      border: `2.5px solid ${hab.bordBulle}`,
+                      boxShadow: hab.anneauBulle ? `0 0 0 1px ${hab.anneauBulle}` : undefined,
                       color: encre,
                       whiteSpace: 'nowrap',
                     }}
@@ -951,7 +925,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
                       fontSize: 13.5,
                       fontWeight: 700,
                       whiteSpace: 'nowrap',
-                      textShadow: '0 1px 3px rgba(0,0,0,0.7)',
+                      textShadow: hab.ombreNom,
                     }}
                   >
                     <span>
@@ -968,18 +942,18 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
               <div style={{ width: mise.pied.legende }}>
                 <div style={{ fontSize: 14, lineHeight: 1.25 }}>
                   <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15 }}>{infoMode.legende}</span>
-                  <span style={{ marginLeft: 10, fontWeight: 500, color: '#c3cee5' }}>{legendeAffichee}</span>
+                  <span style={{ marginLeft: 10, fontWeight: 500, color: hab.secondaire }}>{legendeAffichee}</span>
                 </div>
-                <div style={{ marginTop: 7, height: 13, borderRadius: 7, background: DEGRADE_LEGENDE, boxShadow: '0 0 0 1px rgba(255,255,255,0.18)' }} />
+                <div style={{ marginTop: 7, height: 13, borderRadius: 7, background: DEGRADE_LEGENDE, boxShadow: `0 0 0 1px ${hab.contourLegende}` }} />
                 <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
                   {REPERES.map((r) => (
-                    <div key={r.t} style={{ position: 'absolute', left: r.pos * mise.pied.legende - 30, top: 0, width: 60, textAlign: 'center', fontSize: 15.5, fontWeight: 800, color: '#dfe8f8', lineHeight: '21px' }}>
+                    <div key={r.t} style={{ position: 'absolute', left: r.pos * mise.pied.legende - 30, top: 0, width: 60, textAlign: 'center', fontSize: 15.5, fontWeight: 800, color: hab.reperes, lineHeight: '21px' }}>
                       {r.t < 0 ? `−${-r.t}` : r.t}
                     </div>
                   ))}
                 </div>
               </div>
-              <div ref={sourceRef} style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3, color: '#8fa0c2' }}>
+              <div ref={sourceRef} style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3, color: hab.source }}>
                 {piedAffiche}
               </div>
             </div>

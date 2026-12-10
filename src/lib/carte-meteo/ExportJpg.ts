@@ -78,6 +78,31 @@ export async function exporterEnJpg(noeud: HTMLElement, nomFichier: string, larg
   telecharger(Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0)), nomFichier, dpi);
 }
 
+/**
+ * Image de la carte sous forme de canevas (pour une vidéo, image par image) : mêmes réglages que l'export JPG. `ratio` : taille du canevas /
+ * taille logique de la carte.
+ */
+export async function capturerCanevas(noeud: HTMLElement, largeur: number, hauteur: number, ratio: number, fond: string): Promise<HTMLCanvasElement> {
+  document.documentElement.classList.add('cmap-export-en-cours');
+  const remettre = await integrerTuiles(noeud);
+  try {
+    return await Promise.race([
+      toCanvas(noeud, {
+        pixelRatio: ratio,
+        width: largeur,
+        height: hauteur,
+        backgroundColor: fond,
+        filter: (n) => !(n instanceof Element && n.classList.contains('cmap-sans-export')),
+        style: { transform: 'none', transformOrigin: 'top left' },
+      }),
+      new Promise<never>((_, rejeter) => setTimeout(() => rejeter(new Error("Délai dépassé pendant la capture d'une image")), 60_000)),
+    ]);
+  } finally {
+    document.documentElement.classList.remove('cmap-export-en-cours');
+    remettre();
+  }
+}
+
 /** Téléchargement d'un JPG par un objet Blob (et non un gros lien « data: ») : le navigateur garde le nom du fichier et son extension .jpg
  *  (avec un lien data:, Edge enregistrait parfois un fichier « <identifiant>.tmp »). */
 function telecharger(octets: Uint8Array, nomFichier: string, dpi?: number): void {

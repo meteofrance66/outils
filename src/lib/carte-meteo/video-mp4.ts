@@ -1,0 +1,81 @@
+import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
+
+/** Une image de la vidéo : ce qu'elle montre et pendant combien de secondes. */
+export interface ImageVideo {
+  canevas: HTMLCanvasElement;
+  duree: number;
+}
+
+export interface OptionsVideo {
+  fps?: number;
+  /** Durée (s) du fondu enchaîné entre deux images. */
+  fondu?: number;
+  debit?: number;
+  /** Avancement, de 0 à 1. */
+  progres?: (part: number) => void;
+}
+
+/**
+ * Vidéo MP4 (H.264, 30 images par seconde constantes) faite d'une suite d'images fixes : chacune reste affichée `duree` secondes, avec un
+ * fondu enchaîné vers la suivante. Les images sont mises à la taille `largeur` × `hauteur` (nombres pairs) sans déformation.
+ */
+export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur: number, options: OptionsVideo = {}): Promise<Blob> {
+  const fps = options.fps ?? 30;
+  const debit = options.debit ?? 8_000_000;
+  if (images.length === 0) throw new Error('Aucune image pour la vidéo.');
+  if (!(await canEncodeVideo('avc', { width: largeur, height: hauteur, bitrate: debit }).catch(() => false))) {
+    throw new Error("Ce navigateur ne sait pas créer de vidéo MP4 (encodage H.264). Essayez avec Chrome ou Edge à jour.");
+  }
+  const sortie = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+  const c = document.createElement('canvas');
+  c.width = largeur;
+  c.height = hauteur;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('Canevas indisponible.');
+  const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 1 });
+  sortie.addVideoTrack(source, { frameRate: fps });
+  await sortie.start();
+
+  const dessiner = (im: HTMLCanvasElement, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(im, 0, 0, largeur, hauteur);
+    ctx.globalAlpha = 1;
+  };
+  const total = images.reduce((s, i) => s + i.duree, 0);
+  const fondu = Math.min(options.fondu ?? 0.35, Math.min(...images.map((i) => i.duree)) / 2);
+  let image = 0;
+  let debutImage = 0;
+  const nb = Math.round(total * fps);
+  for (let n = 0; n < nb; n++) {
+    const t = n / fps;
+    while (image < images.length - 1 && t >= debutImage + images[image].duree) {
+      debutImage += images[image].duree;
+      image++;
+    }
+    const reste = debutImage + images[image].duree - t;
+    dessiner(images[image].canevas, 1);
+    // Fondu vers l'image suivante pendant la fin de celle-ci.
+    if (image < images.length - 1 && reste < fondu) dessiner(images[image + 1].canevas, 1 - reste / fondu);
+    await source.add(t, 1 / fps);
+    if (n % 6 === 0) {
+      options.progres?.(n / nb);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+  source.close();
+  await sortie.finalize();
+  return new Blob([sortie.target.buffer!], { type: 'video/mp4' });
+}
+
+/** Téléchargement d'un fichier (MP4…) par un objet Blob. */
+export function telechargerBlob(blob: Blob, nomFichier: string): void {
+  const url = URL.createObjectURL(blob);
+  const lien = document.createElement('a');
+  lien.href = url;
+  lien.download = nomFichier;
+  lien.style.display = 'none';
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
