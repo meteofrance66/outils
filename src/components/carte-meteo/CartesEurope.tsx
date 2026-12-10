@@ -560,7 +560,7 @@ export function CarteEurope({
   const logoUrl = logo?.fichier || null;
   const heure = heureParis(echeance.valide);
 
-  const formatExport = useFormatExport('16x9');
+  const formatExport = useFormatExport('origine');
 
   async function exporter() {
     if (!carteRef.current) return;

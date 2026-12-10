@@ -132,7 +132,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
   };
   const run = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-  const formatExport = useFormatExport('4x5');
+  const formatExport = useFormatExport('origine');
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;
     setExportEnCours(true);

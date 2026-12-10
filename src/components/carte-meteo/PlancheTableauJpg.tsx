@@ -168,7 +168,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
   const largeurTitre = LARGEUR - 2 * marge - 52 - (logo?.fichier ? 230 : 0);
   const tailleTitre = Math.max(22, Math.min(38, Math.floor(largeurTitre / (Math.max(titre.length, 1) * (st.typo ? LARGEUR_CAPITALES_INTER : st.policeTitre.startsWith('Impact') ? 0.5 : 0.62)))));
 
-  const formatExport = useFormatExport('4x5');
+  const formatExport = useFormatExport('origine');
 
   async function exporter() {
     if (!planchRef.current) return;

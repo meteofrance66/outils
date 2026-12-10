@@ -660,6 +660,8 @@ export default function CarteRendu({
   // son rôle (saisir la valeur, changer la direction). Positions en pixels de la carte (le cadre est mis à l'échelle par `facteur`).
   // Dans l'aperçu d'un format, la carte est réduite une seconde fois : les déplacements à la souris en tiennent compte.
   const echelleApercu = useContext(EchelleApercu);
+  /** Carte de France élargie (16:9) : la France reste centrée, les noms des mers suivent. */
+  const decalMersFrance = Math.max(0, ((largeur ?? 960) - 960) / 2);
   const glisser = useRef<{ sx: number; sy: number; x0: number; y0: number; bouge: boolean; champ: HTMLInputElement | null; deplacer: (x: number, y: number) => void } | null>(null);
   const vientDeGlisser = useRef(false);
   const debutGlisser = (e: PointerEventReact<HTMLDivElement>, x0: number, y0: number, deplacer?: (x: number, y: number) => void) => {
@@ -820,9 +822,9 @@ export default function CarteRendu({
         {/* Habillage catalan, carte locale : bandes de la senyera en haut à gauche (la date est à droite). */}
         {habillage === 'catalan' && logoEnBas && !styleFond && !theme && <BandesCoin largeur={largeur} hauteur={hauteur} />}
 
-        {etiquetteMer && !theme && <DecorMer figee={mersFigees?.med ?? null} onPosition={(p) => onPositionMer?.('med', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('med', p)} key={`med-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? MER_FRANCE.mediterranee : merVisible ?? null} echelle={logoEnBas ? 1 : 0.85} deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
+        {etiquetteMer && !theme && <DecorMer figee={mersFigees?.med ?? null} onPosition={(p) => onPositionMer?.('med', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('med', p)} key={`med-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? { x: MER_FRANCE.mediterranee.x + decalMersFrance, y: MER_FRANCE.mediterranee.y } : merVisible ?? null} echelle={logoEnBas ? 1 : 0.85} deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
         {/* Atlantique figé : affiché à sa place mémorisée même si le cadrage ne montre plus l'océan (comme la Méditerranée). */}
-        {(atlantiqueVisible || moyennesGauche != null || mersFigees?.atl) && etiquetteMer && !theme && <DecorMer figee={mersFigees?.atl ?? null} onPosition={(p) => onPositionMer?.('atl', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('atl', p)} key={`atl-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? MER_FRANCE.atlantique : atlantiqueVisible ? { ...atlantiqueVisible, x: Math.max(75, atlantiqueVisible.x - 90) } : null} atlantique deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
+        {(atlantiqueVisible || moyennesGauche != null || mersFigees?.atl) && etiquetteMer && !theme && <DecorMer figee={mersFigees?.atl ?? null} onPosition={(p) => onPositionMer?.('atl', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('atl', p)} key={`atl-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? { x: MER_FRANCE.atlantique.x + decalMersFrance, y: MER_FRANCE.atlantique.y } : atlantiqueVisible ? { ...atlantiqueVisible, x: Math.max(75, atlantiqueVisible.x - 90) } : null} atlantique deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
 
         {logoUrl && (
           <img

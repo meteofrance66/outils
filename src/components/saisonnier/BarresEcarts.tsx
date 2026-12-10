@@ -250,7 +250,7 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
     return rubriques.length ? { type: 'Prévisions saisonnières, écart à la normale', titre: 'Écarts à la normale', periode: sousTitre, zone: zone.nom, source: pied, rubriques } : null;
   };
 
-  const formatExport = useFormatExport('16x9');
+  const formatExport = useFormatExport('origine');
   const exporter = async () => {
     if (!planche.current) return;
     setExportEnCours(true);

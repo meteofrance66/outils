@@ -157,7 +157,7 @@ export default function TabVal({ aujourdhui }: { aujourdhui: string }) {
   const uniteListe = lecture.unite === '°' ? '°C' : lecture.unite;
   const uniteIncoherente = !!uniteTheme && !!uniteListe && uniteTheme !== uniteListe;
 
-  const formatExport = useFormatExport('4x5');
+  const formatExport = useFormatExport('origine');
 
   async function exporter() {
     if (!planchRef.current) return;

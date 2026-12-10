@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { exporterAuFormat } from '@/lib/carte-meteo/ExportJpg';
+import { exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import {
   FORMATS_EXPORT,
   LARGEUR_IMPRESSION_DEFAUT_CM,
@@ -14,12 +14,17 @@ import {
   type IdFormatExport,
 } from '@/lib/carte-meteo/formats-export';
 
+/** Identifiant du format d'origine : l'image exportée telle qu'elle est affichée (comme avant les formats communs). */
+export const FORMAT_ORIGINE = 'origine';
+
 interface Props {
   /** Format choisi : un des quatre formats communs, ou l'identifiant d'un format supplémentaire. */
   format: string;
   onFormat: (id: string) => void;
   /** Formats propres à l'outil, après les quatre formats communs. */
   supplementaires?: FormatSupplementaire[];
+  /** Propose en premier le format d'origine : l'image telle qu'elle est affichée, sans cadre ni marges. */
+  origine?: boolean;
   largeurCm: number;
   onLargeurCm: (cm: number) => void;
   /** Formats proposés (tous par défaut). */
@@ -35,11 +40,26 @@ interface Props {
  * Choix du format d'export, commun à toutes les images, tableaux et graphiques : 4:5 (Facebook / Instagram), 16:9 (presse en ligne),
  * 9:16 (stories / TikTok) et presse imprimée (300 dpi à la largeur choisie).
  */
-export function ChoixFormatExport({ format, onFormat, supplementaires, largeurCm, onLargeurCm, formats, note, compact = false, className = '' }: Props) {
+export function ChoixFormatExport({ format, onFormat, supplementaires, origine = false, largeurCm, onLargeurCm, formats, note, compact = false, className = '' }: Props) {
   const liste = FORMATS_EXPORT.filter((f) => !formats || formats.includes(f.id));
   return (
     <div className={className}>
       <div className={`flex w-full gap-2 ${compact ? 'flex-col' : 'flex-wrap items-center'}`} role="group" aria-label="Format de l’image">
+        {origine && (
+          <button
+            type="button"
+            aria-pressed={format === FORMAT_ORIGINE}
+            onClick={() => onFormat(FORMAT_ORIGINE)}
+            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${compact ? 'w-full' : ''} ${format === FORMAT_ORIGINE ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
+          >
+            <span aria-hidden style={{ width: 34, height: 26 }} className="shrink-0 rounded-[3px] bg-[#1b2a4d]" />
+            <span className="text-[13px] leading-tight">
+              <b>Format d’origine</b>
+              <br />
+              <span className="text-muted">Tel qu’affiché, sans marges</span>
+            </span>
+          </button>
+        )}
         {liste.map((f) => (
           <button
             key={f.id}
@@ -161,39 +181,52 @@ export function ApercuFormat({ format, children }: { format: string; children: R
 const CADRE_4X5 = { largeur: 720, hauteur: 900 };
 const CADRE_9X16 = { largeur: 720, hauteur: 1280 };
 const NOTE_CADRE = 'Si l’image n’a pas la proportion du format choisi, elle est centrée sur un fond uni, sans déformation ni découpe : toutes les données restent visibles.';
+const NOTE_ORIGINE = 'Format d’origine : l’image est exportée telle qu’elle est affichée, sans cadre ni marges. Les autres formats la centrent sur un fond uni, sans déformation.';
 
 /**
  * Format d'export d'un outil : état, sélecteur prêt à poser dans la page et fonction d'export.
- * `defaut` : format préchoisi (celui que l'outil exportait avant, pour ne rien changer aux habitudes).
+ * `defaut` : format préchoisi. Avec `'origine'`, le sélecteur propose en premier le format d'origine (l'image telle qu'avant les formats
+ * communs) ; c'est le choix par défaut des outils dont l'image n'est pas redessinée pour chaque format.
  */
-export function useFormatExport(defaut: IdFormatExport = '16x9', options?: { formats?: IdFormatExport[]; note?: ReactNode | false; compact?: boolean }) {
-  const [format, setFormat] = useState<IdFormatExport>(defaut);
+export function useFormatExport(defaut: IdFormatExport | typeof FORMAT_ORIGINE = '16x9', options?: { formats?: IdFormatExport[]; note?: ReactNode | false; compact?: boolean }) {
+  const avecOrigine = defaut === FORMAT_ORIGINE;
+  const [choix, setChoix] = useState<IdFormatExport | typeof FORMAT_ORIGINE>(defaut);
   const [largeurCm, setLargeurCm] = useState(LARGEUR_IMPRESSION_DEFAUT_CM);
+  const origine = choix === FORMAT_ORIGINE;
+  // Format numérique de référence (le format d'origine n'en a pas : les outils redessinés n'utilisent jamais l'origine).
+  const format: IdFormatExport = origine ? '16x9' : choix;
   const taille = tailleExport(format, largeurCm);
 
   const selecteur = (
     <ChoixFormatExport
-      format={format}
-      onFormat={(id) => setFormat(id as IdFormatExport)}
+      format={choix}
+      onFormat={(id) => setChoix(id as IdFormatExport | typeof FORMAT_ORIGINE)}
+      origine={avecOrigine}
       largeurCm={largeurCm}
       onLargeurCm={setLargeurCm}
       formats={options?.formats}
-      note={options?.note === false ? undefined : (options?.note ?? NOTE_CADRE)}
+      note={options?.note === false ? undefined : (options?.note ?? (origine ? NOTE_ORIGINE : NOTE_CADRE))}
       compact={options?.compact}
       className={options?.compact ? '' : 'my-3 rounded-xl border border-border bg-surface p-3'}
     />
   );
 
   /** Exporte `noeud` (de taille logique largeur × hauteur) au format choisi. */
-  const exporter = (noeud: HTMLElement, nomFichier: string, largeur: number, hauteur: number, fond?: string, id: IdFormatExport = format) =>
-    exporterAuFormat(noeud, `${nomFichier}-${suffixeFichier(id, largeurCm)}`, largeur, hauteur, tailleExport(id, largeurCm), fond);
+  const exporter = (noeud: HTMLElement, nomFichier: string, largeur: number, hauteur: number, fond?: string, id?: IdFormatExport) => {
+    if (origine && !id) return exporterEnJpg(noeud, nomFichier, largeur, hauteur, fond);
+    const f = id ?? format;
+    return exporterAuFormat(noeud, `${nomFichier}-${suffixeFichier(f, largeurCm)}`, largeur, hauteur, tailleExport(f, largeurCm), fond);
+  };
 
   // Cadre 1280 × 720 (graphiques et cartes dessinés dans le cadre commun) : 16:9 garde la taille habituelle (carré sur petit écran) ; les formats hauts
   // sont dessinés en 720 px de large, à leurs proportions.
   const cadre = format === '16x9' ? undefined : format === '9x16' ? CADRE_9X16 : CADRE_4X5;
 
-  /** Aperçu : met la carte (ou le tableau) dans un cadre de la proportion choisie, comme elle sera exportée. */
-  const apercu = (contenu: ReactNode) => <ApercuFormat format={format}>{contenu}</ApercuFormat>;
+  /** Aperçu : met la carte (ou le tableau) dans un cadre de la proportion choisie, comme elle sera exportée ; sans cadre pour le format d'origine. */
+  const apercu = (contenu: ReactNode) => (origine ? contenu : <ApercuFormat format={format}>{contenu}</ApercuFormat>);
 
-  return { format, setFormat, largeurCm, setLargeurCm, taille, selecteur, exporter, cadre, apercu };
+  /** Format 16:9 choisi : les cartes plus étroites (France en 4:3) s'élargissent à 1280 × 720 pour remplir tout le cadre. */
+  const en16x9 = choix === '16x9';
+
+  return { format, en16x9, setFormat: (id: IdFormatExport) => setChoix(id), largeurCm, setLargeurCm, taille, selecteur, exporter, cadre, apercu };
 }

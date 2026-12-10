@@ -138,7 +138,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
     return { type: 'Prévision de vent', titre: 'Tramontane sur les Pyrénées-Orientales', periode: '7 prochains jours', zone: commune ? communes.find(([c]) => c === commune)?.[1] ?? '' : 'Pyrénées-Orientales', source: modele === 'auto' ? 'AROME, Harmonie, WRF, ARPEGE, CEP selon l’échéance' : modele.toUpperCase(), rubriques: [{ nom: 'Rafales maximales par jour', unite: 'km/h', sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
   };
 
-  const formatExport = useFormatExport('4x5');
+  const formatExport = useFormatExport('origine');
 
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;

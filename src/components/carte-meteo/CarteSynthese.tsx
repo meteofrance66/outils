@@ -153,7 +153,7 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [classes, vue, contoursDep.length, logoUrl, hauteurLogo, cleTexte]);
 
-  const formatExport = useFormatExport('16x9');
+  const formatExport = useFormatExport('origine');
 
   async function exporter() {
     if (!carteRef.current) return;

@@ -157,6 +157,11 @@ const maximumRafales = (n: NombreRafales) => (n === 'aucune' ? 0 : n === 'toutes
 /** France entière (Corse comprise) : quasi pleine hauteur, centrée sur la carte. */
 export const LARGEUR_FRANCE = 960;
 export const ZONE_FRANCE: Zone = { gauche: 0, haut: 72, droite: LARGEUR_FRANCE, bas: HAUTEUR_CARTE - 30 };
+/** Zone de la France sur une carte plus large que 960 px (16:9) : la France reste centrée, le fond de carte s'étend de chaque côté. */
+export function zoneFranceLargeur(largeur: number): Zone {
+  const d = Math.max(0, (largeur - LARGEUR_FRANCE) / 2);
+  return { ...ZONE_FRANCE, gauche: d, droite: LARGEUR_FRANCE + d };
+}
 /** Largeur des pavés « Moyenne » (voir .cmap-moyenne dans globals.css : 162 px + bordures). */
 const LARGEUR_MOYENNES = 128;
 /** Carte de France : les moyennes Nord et Sud sont à droite, décalées de ce nombre de pixels vers la gauche. */
@@ -913,16 +918,19 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     return niveau === 'france' ? contoursReg : contoursReg.filter((c) => normaliser(c.nom) === normaliser(region));
   }, [fond, enDepartement, niveau, contoursReg, region]);
 
+  const formatExport = useFormatExport('origine', { compact: true });
+  /** France : 960 × 720 (4:3) ; en 16:9, carte pleine largeur (1280 × 720) pour remplir tout le cadre. */
+  const largeurFrance = formatExport.en16x9 ? LARGEUR_CARTE : LARGEUR_FRANCE;
   const vue = useMemo(() => {
     const boites = contoursDep
       .filter((c) => selection.has(c.code))
       .map((c) => c.boite);
     const boite = unirBoites(boites) ?? BOITE_FRANCE;
-    if (zone === 'france') return ajusterVue(boite, ZONE_FRANCE, 0.01);
+    if (zone === 'france') return ajusterVue(boite, zoneFranceLargeur(largeurFrance), 0.01);
     // Style de fond sur un département du littoral méditerranéen : bande de mer à droite (la mer apparaît toujours).
     if (zone.startsWith('dep:')) return ajusterVue(boite, styleFond && DEPARTEMENTS_MER_A_L_EST.includes(zone.slice(4)) ? { ...ZONE_DEPARTEMENT, droite: LARGEUR_CARTE - 170 } : ZONE_DEPARTEMENT, 0.02);
     return ajusterVue(boite, ZONE_UTILE);
-  }, [contoursDep, selection, zone, styleFond]);
+  }, [contoursDep, selection, zone, styleFond, largeurFrance]);
   const couche = fondChoisi ?? coucheParDefaut(vue);
 
   const logoDefaut = useMemo(() => logoParDefaut(codes), [codes]);
@@ -935,7 +943,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const largeurLogo = Math.max(205, hauteurLogo);
 
   const enFrance = zone === 'france';
-  const largeurCarte = enFrance ? LARGEUR_FRANCE : LARGEUR_CARTE;
+  const largeurCarte = enFrance ? largeurFrance : LARGEUR_CARTE;
   useEffect(() => {
     const colonne = colonneRef.current;
     if (!colonne) return;
@@ -1071,7 +1079,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     const resultat = new Map<string, { x: number; y: number }>();
     let ligne = 0;
     for (let y = 40; y < HAUTEUR_CARTE - 20; y += dy, ligne++) {
-      for (let x = 30 + (ligne % 2) * (dx / 2); x < LARGEUR_FRANCE - 30; x += dx) {
+      for (let x = 30 + (ligne % 2) * (dx / 2); x < largeurCarte - 30; x += dx) {
         if (!dans(x, y)) continue;
         let meilleur = -1;
         let distance = Infinity;
@@ -1710,8 +1718,6 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     const fichier = e.target.files?.[0];
     if (fichier) setLogoPersonnalise(URL.createObjectURL(fichier));
   }
-
-  const formatExport = useFormatExport('16x9', { compact: true });
 
   async function exporter() {
     if (!carteRef.current) return;

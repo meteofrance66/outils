@@ -15,7 +15,7 @@ import type { StyleFond } from '@/lib/carte-meteo/styles-fond';
 import { angleFleche } from '@/lib/carte-meteo/vent';
 import { PALIERS_NEIGE, palierDe, texteInfo, titreCarte, valeurPlausible, type ThemeInfo } from '@/lib/carte-meteo/cartes-info';
 import CarteRendu, { HAUTEUR_CARTE, LARGEUR_CARTE } from './CarteRendu';
-import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_FRANCE, ZONE_UTILE, codesDeLaZone, normaliser, useContours, useFleuves } from './CarteMeteo';
+import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_UTILE, codesDeLaZone, normaliser, useContours, useFleuves, zoneFranceLargeur } from './CarteMeteo';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { statsDe } from '@/lib/carte-meteo/texte-ia';
 import { useTexteIA } from './TexteIA';
@@ -407,7 +407,9 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   const enFrance = zone === 'france';
   const enDepartement = zone.startsWith('dep:');
   const niveau = enFrance ? 'france' : enDepartement ? 'departement' : 'region';
-  const largeur = enFrance ? LARGEUR_FRANCE : LARGEUR_CARTE;
+  const formatExport = useFormatExport('origine');
+  // France : 960 × 720 (4:3) ; en 16:9, carte pleine largeur (1280 × 720) pour remplir tout le cadre.
+  const largeur = enFrance ? (formatExport.en16x9 ? LARGEUR_CARTE : LARGEUR_FRANCE) : LARGEUR_CARTE;
   // Région en 1:1 : carte carrée (la hauteur devient celle de la largeur).
   const carreActif = carre && !enFrance && !enDepartement;
   const hauteurCarte = carreActif ? LARGEUR_CARTE : HAUTEUR_CARTE;
@@ -438,12 +440,12 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     // Régions et départements : la colonne de gauche reste libre pour le classement et la légende.
     // Zones et fourchettes, France : la colonne de gauche reste libre pour le grand thermomètre, le haut pour le titre.
     if (pluiePro) return ajusterVue(boite, { gauche: 190, haut: 150, droite: largeur - 18, bas: hauteurCarte - 62 }, 0.01);
-    if (enZones && enFrance) return ajusterVue(boite, ZONE_FRANCE_ZONES, 0.01);
+    if (enZones && enFrance) return ajusterVue(boite, { ...ZONE_FRANCE_ZONES, droite: largeur - 12 }, 0.01);
     if (carreActif) {
       const pleine = ajusterVue(boite, ZONE_CARRE_LARGE, 0.06);
       return (boite.maxY - boite.minY) * pleine.echelle <= PART_HAUTEUR_CARRE_LARGE * LARGEUR_CARTE ? pleine : ajusterVue(boite, ZONE_UTILE_CARRE, 0.06);
     }
-    return enFrance ? ajusterVue(boite, ZONE_FRANCE, 0.01) : ajusterVue(boite, ZONE_UTILE, enDepartement ? 0.03 : 0.06);
+    return enFrance ? ajusterVue(boite, zoneFranceLargeur(largeur), 0.01) : ajusterVue(boite, ZONE_UTILE, enDepartement ? 0.03 : 0.06);
   }, [contoursDep, selection, enFrance, enDepartement, enZones, pluiePro, largeur, carreActif]);
 
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
@@ -873,8 +875,6 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     return elements.map((e) => ({ ...e, ...(positions.get(e.code) ?? {}) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enZones, zonesTemp, vue, largeur, logoUrl, hauteurLogo, affichage?.dateElaboration, cleTexte, rectTitreZones.w, rectTitreZones.h, enFrance, theme, zonesTemperature, picto, pluiePro, contoursDep]);
-
-  const formatExport = useFormatExport('16x9');
 
   async function exporter() {
     if (!carteRef.current) return;

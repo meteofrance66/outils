@@ -147,7 +147,7 @@ function parMois(d: Releves, s: Station) {
 function Bloc({ titre, sousTitre, nom, donnees, children }: { titre: string; sousTitre: string; nom: string; donnees: () => CarteTexte | null; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [enExport, setEnExport] = useState(false);
-  const formatExport = useFormatExport('16x9');
+  const formatExport = useFormatExport('origine');
   const exporter = async () => {
     if (!ref.current) return;
     setEnExport(true);

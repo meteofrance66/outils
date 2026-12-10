@@ -14,7 +14,7 @@ import { calculerDegrade, couleurTemperature } from '@/lib/carte-meteo/degrade-t
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import type { PeriodeObs, PointPicto, ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
 import CarteRendu, { ECHELLE_VENT_REDUIT, HAUTEUR_CARTE, HAUTEUR_VENT, LARGEUR_CARTE, LARGEUR_VENT, SEUIL_VENT_REDUIT, type Marqueur } from './CarteRendu';
-import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_FRANCE, ZONE_UTILE, codesDeLaZone, normaliser, useContours, useFleuves } from './CarteMeteo';
+import { BOITE_FRANCE, FICHIERS_CONTOURS, LARGEUR_FRANCE, ZONE_UTILE, codesDeLaZone, normaliser, useContours, useFleuves, zoneFranceLargeur } from './CarteMeteo';
 import { useTexteIA } from './TexteIA';
 import { useNomZone } from './NomZone';
 import TexteSurCarte from './TexteSurCarte';
@@ -135,7 +135,9 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   const enFrance = zone === 'france';
   const enDepartement = zone.startsWith('dep:');
   const niveau = enFrance ? 'france' : enDepartement ? 'departement' : 'region';
-  const largeur = enFrance ? LARGEUR_FRANCE : LARGEUR_CARTE;
+  const formatExport = useFormatExport('origine');
+  // France : 960 × 720 (4:3) ; en 16:9, carte pleine largeur (1280 × 720) pour remplir tout le cadre.
+  const largeur = enFrance ? (formatExport.en16x9 ? LARGEUR_CARTE : LARGEUR_FRANCE) : LARGEUR_CARTE;
   const seuilRafales = seuilChoisi ?? (enDepartement ? 35 : 50);
   const { prefixe: prefixeZone, caseNom } = useNomZone(zone);
 
@@ -188,8 +190,8 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
   const departements = useMemo(() => (enFrance ? contoursDep : contoursDep.filter((c) => selection.has(c.code))), [contoursDep, selection, enFrance]);
   const vue = useMemo(() => {
     const boite = unirBoites(contoursDep.filter((c) => selection.has(c.code)).map((c) => c.boite)) ?? BOITE_FRANCE;
-    return enFrance ? ajusterVue(boite, ZONE_FRANCE, 0.01) : ajusterVue(boite, ZONE_UTILE, enDepartement ? 0.03 : 0.06);
-  }, [contoursDep, selection, enFrance, enDepartement]);
+    return enFrance ? ajusterVue(boite, zoneFranceLargeur(largeur), 0.01) : ajusterVue(boite, ZONE_UTILE, enDepartement ? 0.03 : 0.06);
+  }, [contoursDep, selection, enFrance, enDepartement, largeur]);
 
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = logo?.fichier || null;
@@ -448,8 +450,6 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     { x: 0, largeur: 0 },
     true
   );
-
-  const formatExport = useFormatExport('16x9');
 
   async function exporter() {
     if (!carteRef.current) return;
