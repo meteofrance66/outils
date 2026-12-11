@@ -480,7 +480,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
   /** Fichier image du picto d'un point (surcharge manuelle, jeu choisi, version « sauge ») ; undefined : pas de picto. */
   const sourceImagePicto = (cle: string, p: PointJour): string | undefined => {
     const pictoId = surcharges[cle] ?? pictoDuJour(p);
-    const chemin = pictoId ? cheminPictoImage(selonJeu(pictoId, jeuAlertes)) ?? '' : undefined;
+    const chemin = pictoId ? cheminPictoImage(selonJeu(pictoId, jeuAlertes), !!lpns[cle]) ?? '' : undefined;
     return styleSauge && chemin ? PICTOS_SAUGE[chemin.split('?')[0]] ?? chemin : chemin;
   };
   // Vide transparent sous chaque picto, mesuré : la température se place juste sous le dessin.

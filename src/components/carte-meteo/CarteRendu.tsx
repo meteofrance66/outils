@@ -980,7 +980,7 @@ export default function CarteRendu({
                     <ThermometreCarte valeur={m.valeur} />
                   ) : estPictoImage(m.picto) ? (
                     <img
-                      src={cheminPictoImage(m.picto)}
+                      src={cheminPictoImage(m.picto, !!m.altitude?.trim())}
                       draggable={false}
                       alt=""
                       className={`cmap-picto-image ${pictosEmoji && PICTOS_DEFAUT_IMAGES.some((p) => p.id === m.picto) ? 'cmap-picto-defaut' : ''}`}

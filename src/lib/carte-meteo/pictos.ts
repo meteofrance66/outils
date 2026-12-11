@@ -247,9 +247,11 @@ export function estPictoNeige(picto: string): boolean {
   return false;
 }
 
-export function cheminPictoImage(picto: string): string | undefined {
+/** `altitudeAffichee` : une altitude est déjà écrite sous le picto ; les flocons « 800 », « 1000 »… passent alors au flocon sans nombre, pour ne pas en montrer deux. */
+export function cheminPictoImage(picto: string, altitudeAffichee = false): string | undefined {
   const jeu = picto.startsWith('mc:') ? PICTOS_METEOCONS : picto.startsWith('am:') ? PICTOS_ALERTES : picto.startsWith('ap:') ? PICTOS_ALERTES_PRO : estPictoTheme(picto) ? TOUS_PICTOS_THEMES : PICTOS_IMAGES;
-  return jeu.find((p) => p.id === picto)?.fichier;
+  const fichier = jeu.find((p) => p.id === picto)?.fichier;
+  return altitudeAffichee ? fichier?.replace(/neige-flocon-\d+\.svg/, 'neige-flocon-seul.svg') : fichier;
 }
 
 /** Jeu de pictos appliqué automatiquement à toute la carte : emojis, ou les images fournies (public/pictos). */
