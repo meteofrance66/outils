@@ -1,7 +1,8 @@
 'use client';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { ajusterVue, unirBoites, type Vue } from '@/lib/carte-meteo/projection-france';
+import { ajusterVue, unirBoites } from '@/lib/carte-meteo/projection-france';
+import { MENTION_VUE_AGRANDIE, useZoomCarte } from '@/components/carte-communes/zoom';
 import type { Contour } from '@/lib/records-temperature/contours';
 import { cheminDe, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
 import { COULEURS, COULEUR_ABSENT, RATTACHEMENT_PARTIEL, classeDe, libellesClasses, nombre, pourcent, type ResultatCommune, type Synthese } from '@/lib/eau-qui-manque/restrictions';
@@ -71,7 +72,6 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
   const [zoneCarte, setZoneCarte] = useState<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ l: 0, h: 0 });
   const canvas = useRef<HTMLCanvasElement>(null);
-  const vueRef = useRef<Vue | null>(null);
   useEffect(() => {
     if (!zoneCarte) return;
     const mesurer = () => setDim((a) => (a.l === zoneCarte.offsetWidth && a.h === zoneCarte.offsetHeight ? a : { l: zoneCarte.offsetWidth, h: zoneCarte.offsetHeight }));
@@ -85,19 +85,21 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
   // Légende posée dans le coin vide en bas à gauche de la France (4:5 et origine) ; ailleurs, sous la carte ou dans la colonne.
   const enFrance = p.zone.size > 20000;
   const legendeSurCarte = enFrance && !paysage && !haut;
+  const vueBase = useMemo(() => (boite && dim.l ? ajusterVue(boite, { gauche: 0, haut: 0, droite: dim.l, bas: dim.h }, p.vueDepartement ? 0.04 : 0.01) : null), [boite, dim, p.vueDepartement]);
+  const zoom = useZoomCarte({ zoneCarte, dim, vueBase, cleZone: boite ? `${JSON.stringify(boite)}|${p.vueDepartement}` : '', contoursSimplifies: !p.vueDepartement, encre: ENCRE });
+  const { vueDessin } = zoom;
 
   // Dessin de la carte. Résolution du canvas : 2 pixels par pixel logique, pour l'impression et l'export agrandi.
   useEffect(() => {
     const cv = canvas.current;
-    if (!cv || !dim.l || !boite) return;
+    const vue = vueDessin;
+    if (!cv || !vue) return;
     const R = 2;
     cv.width = Math.round(dim.l * R);
     cv.height = Math.round(dim.h * R);
     const ctx = cv.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    const vue = ajusterVue(boite, { gauche: 0, haut: 0, droite: dim.l, bas: dim.h }, p.vueDepartement ? 0.04 : 0.01);
-    vueRef.current = vue;
     ctx.setTransform(vue.echelle * R, 0, 0, vue.echelle * R, vue.tx * R, vue.ty * R);
     const px = 1 / vue.echelle; // un pixel logique en coordonnées monde
     // Remplissage par classe (un chemin par couleur), puis données absentes et incomplètes.
@@ -152,19 +154,17 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
       ctx.lineWidth = 0.5 * u * px;
       ctx.stroke(toutes);
     }
-  }, [dim, boite, p.communes, p.zone, p.resultats, p.bornes, p.departements, p.signalerPartiel, p.vueDepartement, u]);
+  }, [dim, vueDessin, p.communes, p.zone, p.resultats, p.bornes, p.departements, p.signalerPartiel, p.vueDepartement, u]);
 
   // Sélection : contour noir hors export (calque SVG au-dessus du canvas).
   const choisie = p.selection ? p.communes.find((c) => c.code === p.selection) : null;
-  const vue = vueRef.current;
+  const vue = zoom.vue;
 
-  function clic(e: React.MouseEvent<HTMLCanvasElement>) {
+  function clic(e: React.MouseEvent<Element>) {
     const cv = canvas.current;
-    const v = vueRef.current;
-    if (!cv || !v) return;
-    const b = cv.getBoundingClientRect();
-    const sx = ((e.clientX - b.left) / b.width) * dim.l;
-    const sy = ((e.clientY - b.top) / b.height) * dim.h;
+    const v = vue;
+    if (!cv || !v || !zoom.clicDeSelection(e)) return;
+    const { x: sx, y: sy } = zoom.local(e);
     const wx = (sx - v.tx) / v.echelle;
     const wy = (sy - v.ty) / v.echelle;
     const ctx = cv.getContext('2d')!;
@@ -247,7 +247,10 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
 
   const pied = (
     <div style={{ borderTop: `2px solid ${ENCRE}`, paddingTop: 9 * u, display: 'flex', gap: 18 * u, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-      <div style={{ fontSize: 12.3 * u, lineHeight: 1.35, color: '#3d3d3d' }}>{p.mentions}</div>
+      <div style={{ fontSize: 12.3 * u, lineHeight: 1.35, color: '#3d3d3d' }}>
+        {p.mentions}
+        {zoom.agrandie ? ` ${MENTION_VUE_AGRANDIE}` : ''}
+      </div>
       <span style={{ fontSize: 22 * u, fontWeight: 900, whiteSpace: 'nowrap', color: '#111' }}>
         Alertes<span style={{ color: ROUGE }}>-meteo</span>.com
       </span>
@@ -262,8 +265,9 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
   );
 
   const carte = (
-    <div ref={setZoneCarte} style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-      <canvas ref={canvas} onClick={clic} style={{ position: 'absolute', inset: 0, width: dim.l, height: dim.h, cursor: 'pointer' }} />
+    <div ref={setZoneCarte} {...zoom.propsZone} onClick={clic} style={{ position: 'relative', flex: 1, minHeight: 0, ...zoom.propsZone.style }}>
+      <canvas ref={canvas} style={{ position: 'absolute', left: 0, top: 0, width: dim.l, height: dim.h, ...zoom.styleCanvas }} />
+      {zoom.calques}
       {choisie && vue && (
         <svg className="cmap-sans-export" width={dim.l} height={dim.h} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
           <path
