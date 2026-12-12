@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
 import { dernierReleveSix, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
-import { MODES_TEMPERATURE, temperaturesObservees, type ModeTemperature, type ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
+import { MODES_TEMPERATURE, temperaturesObservees, type JourneeTemperature, type ModeTemperature, type ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
 
 /**
- * GET /api/carte-meteo/observations-temperature/?mode=direct|maxi|mini&jour=0|-1 : température de chaque station Météo-France, du moment
+ * GET /api/carte-meteo/observations-temperature/?mode=direct|maxi|mini&jour=0|-1&journee=0-24|6-6 : température de chaque station Météo-France, du moment
  * (« direct ») ou la plus haute / la plus basse de la journée (aujourd'hui depuis 0 h, ou hier), pour l'affiche des températures observées.
  */
 export async function GET(req: Request) {
@@ -23,15 +23,17 @@ export async function GET(req: Request) {
   const demande = url.searchParams.get('mode');
   const mode: ModeTemperature = MODES_TEMPERATURE.find((m) => m === demande) ?? 'direct';
   const jour = mode !== 'direct' && url.searchParams.get('jour') === '-1' ? -1 : 0;
+  // Maximales : journée de 0 h à 24 h (par défaut) ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France).
+  const journee: JourneeTemperature = mode === 'maxi' && url.searchParams.get('journee') === '6-6' ? '6-6' : '0-24';
 
   try {
     const snap = await getSnapshot();
     // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
-    const nom = `${mode}|${jour}`;
+    const nom = `${mode}|${jour}|${journee}`;
     let cache = caches.get(nom);
     if (cache?.cle !== cle) {
-      const reponse = temperaturesObservees(snap, getSix(), mode, jour);
+      const reponse = temperaturesObservees(snap, getSix(), mode, jour, journee);
       if (!reponse) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
       cache = { cle, reponse };
       caches.set(nom, cache);

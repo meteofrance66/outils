@@ -115,6 +115,8 @@ export interface EntreeTextes {
   jour: 0 | -1;
   complete: boolean;
   jusqua: string;
+  /** Début de la période (ISO) : son heure peut être citée (journée de 6 h UTC à 6 h UTC). */
+  debut?: string;
   saisiAMain: boolean;
 }
 
@@ -151,7 +153,7 @@ export function verifierTextes(e: EntreeTextes): Verification[] {
       coherence.bloque = `Incohérence entre le texte et les relevés : ${inconnues.join(', ')}.`;
     } else {
       const heures = [...texte.matchAll(/(\d{1,2})[\s\u00a0]h[\s\u00a0](\d{2})/g)].map((m) => `${m[1]} h ${m[2]}`);
-      const connues = new Set([heureParis(e.jusqua), '0 h 00']);
+      const connues = new Set([heureParis(e.jusqua), '0 h 00', ...(e.debut ? [heureParis(e.debut)] : [])]);
       const hors = heures.filter((h) => !connues.has(h));
       if (hors.length) {
         coherence.obtenus = 7;

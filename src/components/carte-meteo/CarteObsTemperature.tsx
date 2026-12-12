@@ -14,7 +14,7 @@ import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-
 import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs, texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
 import { compterMots, heureDe, heureParis, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
-import type { ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
+import type { JourneeTemperature, ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
@@ -293,6 +293,9 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   const [largeurCm, setLargeurCm] = useState(15);
   const [mode, setMode] = useState<ModeTemperature>('direct');
   const [jour, setJour] = useState<0 | -1>(0);
+  /** Maximales : journée de 0 h à 24 h ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France). */
+  const [journee, setJournee] = useState<JourneeTemperature>('0-24');
+  const parametreJournee = mode === 'maxi' && journee === '6-6' ? '&journee=6-6' : '';
   const [donnees, setDonnees] = useState<ReponseTemperature | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
@@ -349,7 +352,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     setDonnees(null);
     setTitreSaisi(null);
     setSousSaisi(null);
-    fetch(`/api/carte-meteo/observations-temperature/?mode=${mode}&jour=${jour}`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/observations-temperature/?mode=${mode}&jour=${jour}${parametreJournee}`, { signal: controleur.signal })
       .then(async (r) => {
         const json = (await r.json().catch(() => null)) as (ReponseTemperature & { erreur?: string }) | null;
         // Requête remplacée entre-temps (changement de carte) : sa réponse ne compte plus.
@@ -361,20 +364,20 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
         if (e.name !== 'AbortError' && !controleur.signal.aborted) setErreur(e.message);
       });
     return () => controleur.abort();
-  }, [mode, jour, essai]);
+  }, [mode, jour, parametreJournee, essai]);
 
   // Le direct et la journée en cours se renouvellent tout seuls.
   useEffect(() => {
     if (jour === -1) return;
     const id = setInterval(() => {
       if (document.hidden || titreSaisi != null || sousSaisi != null) return;
-      fetch(`/api/carte-meteo/observations-temperature/?mode=${mode}&jour=0`)
+      fetch(`/api/carte-meteo/observations-temperature/?mode=${mode}&jour=0${parametreJournee}`)
         .then((r) => (r.ok ? (r.json() as Promise<ReponseTemperature>) : null))
         .then((json) => json?.stations && setDonnees(json))
         .catch(() => {});
     }, 5 * 60_000);
     return () => clearInterval(id);
-  }, [mode, jour, titreSaisi, sousSaisi]);
+  }, [mode, jour, parametreJournee, titreSaisi, sousSaisi]);
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
@@ -488,7 +491,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
 
   /** Trois formulations du titre d'après les relevés, et celle retenue. */
   const propositions = useMemo(
-    () => (donnees ? propositionsTitres({ mode: donnees.mode, jour, stations: stationsZone, altMax, complete: donnees.complete, jusqua: donnees.jusqua, lieu, sansDepartement: niveau === 'departement' }) : null),
+    () => (donnees ? propositionsTitres({ mode: donnees.mode, jour, stations: stationsZone, altMax, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, journee: donnees.journee, lieu, sansDepartement: niveau === 'departement' }) : null),
     [donnees, jour, altMax, stationsZone, lieu, niveau]
   );
   const styleEffectif: StyleTitre = style === 'auto' ? (propositions?.choix ?? 'presse') : style;
@@ -501,13 +504,18 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   const jourEntier = !!donnees && donnees.mode !== 'direct' && donnees.complete;
   const enCours = !!donnees && donnees.mode !== 'direct' && !donnees.complete && jour === 0;
   const pastille = !donnees ? ['', ''] : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
+  // Journée de 6 h UTC à 6 h UTC : on écrit les heures de Paris réelles (7 h en hiver, 8 h en été).
+  const sixASix = !!donnees && donnees.journee === '6-6';
+  const heureDebut = sixASix ? heureParis(donnees!.debut) : '0 h 00';
   const sousLegende = !donnees
     ? ''
     : mode === 'direct'
       ? `°C, relevé de ${heureParis(jusqua)}`
       : jourEntier || jour === -1
-        ? `°C, journée du ${jourCourt(donnees.debut)}`
-        : `°C, de 0 h 00 à ${heureParis(jusqua)} · données provisoires`;
+        ? sixASix
+          ? `°C, du ${jourCourt(donnees.debut)} ${heureDebut} au lendemain ${heureDebut}`
+          : `°C, journée du ${jourCourt(donnees.debut)}`
+        : `°C, de ${heureDebut} à ${heureParis(jusqua)} · données provisoires`;
   const piedAuto = `Source : Météo-France, stations d’observation. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
   const pied = piedSaisi ?? piedAuto;
 
@@ -548,7 +556,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     if (!donnees) return null;
     const v: Verification[] = [
       ...verifierDonnees({ mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, nStations: donnees.stations.length, maintenant, ecartees: donnees.ecartees }),
-      ...verifierTextes({ titre: titreBrut, sous: sousBrut, pied, legende: sousLegende, stations: stationsZone, altMax, mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, saisiAMain: titreSaisi != null || sousSaisi != null }),
+      ...verifierTextes({ titre: titreBrut, sous: sousBrut, pied, legende: sousLegende, stations: stationsZone, altMax, mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, saisiAMain: titreSaisi != null || sousSaisi != null }),
     ];
     // Cartographie.
     v.push(proportion('carto', 'Toutes les bulles prévues sont placées', 6, placees.length, bulles.length, placees.length < bulles.length ? `${bulles.length - placees.length} bulle(s) sans place libre` : undefined));
@@ -602,7 +610,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
-  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
+  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${mode}${parametreJournee ? '-6h-6h' : ''}${mode === 'direct' ? '' : jour === 0 ? '' : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
 
   async function exporterUn(m: Mise) {
     if (!carteRef.current) return;
@@ -662,7 +670,14 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     return {
       type: `Observations des stations Météo-France : ${infoMode.legende.toLowerCase()}`,
       titre: titre.replace(/[[\]]/g, ''),
-      periode: mode === 'direct' ? `relevé de ${heureParis(jusqua)}` : jourEntier || jour === -1 ? `journée du ${jourCourt(donnees.debut)}` : `de 0 h à ${heureParis(jusqua)} (données provisoires)`,
+      periode:
+        mode === 'direct'
+          ? `relevé de ${heureParis(jusqua)}`
+          : jourEntier || jour === -1
+            ? sixASix
+              ? `24 heures du ${jourCourt(donnees.debut)} ${heureDebut} au lendemain ${heureDebut} (journée climatologique Météo-France)`
+              : `journée du ${jourCourt(donnees.debut)}`
+            : `de ${heureDebut} à ${heureParis(jusqua)} (données provisoires)`,
       zone: nomZone || 'France',
       source: `Stations Météo-France${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}`,
       rubriques: mode === 'mini' ? [rubrique('plus basses'), rubrique('plus hautes')] : [rubrique('plus hautes'), rubrique('plus basses')],
@@ -705,6 +720,15 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Jour">
             {([[0, 'Aujourd’hui'], [-1, 'Hier']] as const).map(([j, libelle]) => (
               <button key={j} type="button" aria-pressed={jour === j} onClick={() => setJour(j)} className={bouton(jour === j)}>
+                {libelle}
+              </button>
+            ))}
+          </div>
+        )}
+        {mode === 'maxi' && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Journée des maximales">
+            {([['0-24', '0 h → 24 h'], ['6-6', '6 h → 6 h (Météo-France)']] as const).map(([j, libelle]) => (
+              <button key={j} type="button" aria-pressed={journee === j} title={j === '6-6' ? 'Journée climatologique de Météo-France : de 6 h UTC à 6 h UTC le lendemain (7 h à 7 h en hiver, 8 h à 8 h en été, heure de Paris)' : 'De minuit à minuit, heure de Paris'} onClick={() => setJournee(j)} className={bouton(journee === j)}>
                 {libelle}
               </button>
             ))}

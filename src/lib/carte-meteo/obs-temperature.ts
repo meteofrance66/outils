@@ -6,11 +6,16 @@ import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
 
 /**
  * Affiche des températures observées : pour chaque station Météo-France, la température du moment, ou la plus haute / la plus basse
- * de la journée (de 0 h à maintenant, ou la journée d'hier entière). Les relevés horaires donnent l'extrême de chaque heure ; les relevés
+ * de la journée (de 0 h à maintenant, ou la journée d'hier entière ; pour les maximales, aussi de 6 h UTC à 6 h UTC). Les relevés horaires donnent l'extrême de chaque heure ; les relevés
  * de 6 minutes (2 dernières heures) précisent l'heure exacte quand l'extrême est récent.
  */
 export type ModeTemperature = 'direct' | 'maxi' | 'mini';
 export const MODES_TEMPERATURE: ModeTemperature[] = ['direct', 'maxi', 'mini'];
+/**
+ * Journée des extrêmes : civile (0 h à 24 h, heure de Paris) ou climatologique de Météo-France pour les maximales (de 6 h UTC le jour J
+ * à 6 h UTC le lendemain, soit 7 h à 7 h en hiver et 8 h à 8 h en été, heure de Paris).
+ */
+export type JourneeTemperature = '0-24' | '6-6';
 const H = 3600_000;
 
 export interface ReleveTemperature {
@@ -38,6 +43,8 @@ export interface ReponseTemperature {
   /** Fin de la période, ou du dernier relevé si elle n'est pas terminée (ISO). */
   jusqua: string;
   complete: boolean;
+  /** Journée des extrêmes (absente en direct). */
+  journee?: JourneeTemperature;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];
@@ -52,7 +59,7 @@ const nettoyer = (stations: ReleveTemperature[]) => {
   return { stations: gardees, ecartees };
 };
 
-export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, SixObs[]>, mode: ModeTemperature, jourDemande: 0 | -1): ReponseTemperature | null {
+export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, SixObs[]>, mode: ModeTemperature, jourDemande: 0 | -1, journee: JourneeTemperature = '0-24'): ReponseTemperature | null {
   let dernier = 0;
   for (const liste of Object.values(snap.obs)) dernier = Math.max(dernier, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
   for (const liste of Object.values(six)) dernier = Math.max(dernier, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
@@ -70,10 +77,21 @@ export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, Six
     return { majA: snap.updatedAt, mode, jour: jourParis(dernier), debut: '', jusqua: new Date(dernier).toISOString(), complete: false, ...nettoyer(stations) };
   }
 
-  const aujourdhui = jourParis(dernier);
-  const jour = jourDemande === 0 ? aujourdhui : jourParis(instantParis(aujourdhui, 12) - 24 * H);
-  const debut = instantParis(jour, 0);
-  const finJour = instantParis(jourParis(instantParis(jour, 12) + 24 * H), 0);
+  let jour: string;
+  let debut: number;
+  let finJour: number;
+  if (journee === '6-6') {
+    // Journée climatologique : celle qui contient le dernier relevé (commencée à 6 h UTC), ou la précédente. Elle porte la date de son début.
+    const j = new Date(dernier - 6 * H).toISOString().slice(0, 10);
+    debut = Date.parse(`${j}T06:00:00Z`) + jourDemande * 24 * H;
+    finJour = debut + 24 * H;
+    jour = new Date(debut).toISOString().slice(0, 10);
+  } else {
+    const aujourdhui = jourParis(dernier);
+    jour = jourDemande === 0 ? aujourdhui : jourParis(instantParis(aujourdhui, 12) - 24 * H);
+    debut = instantParis(jour, 0);
+    finJour = instantParis(jourParis(instantParis(jour, 12) + 24 * H), 0);
+  }
   const fin = Math.min(finJour, dernier);
   if (fin <= debut) return null;
   const signe = mode === 'maxi' ? 1 : -1;
@@ -104,5 +122,5 @@ export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, Six
     if (meilleur == null) continue;
     stations.push({ ...base(s), v: arrondi(meilleur), h: new Date(quand).toISOString(), exacte });
   }
-  return { majA: snap.updatedAt, mode, jour, debut: new Date(debut).toISOString(), jusqua: new Date(fin).toISOString(), complete: dernier >= finJour, ...nettoyer(stations) };
+  return { majA: snap.updatedAt, mode, jour, debut: new Date(debut).toISOString(), jusqua: new Date(fin).toISOString(), complete: dernier >= finJour, journee, ...nettoyer(stations) };
 }

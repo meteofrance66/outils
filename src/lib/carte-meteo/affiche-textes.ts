@@ -1,6 +1,6 @@
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { nomPropre } from './noms-stations';
-import type { ModeTemperature, ReleveTemperature } from './obs-temperature';
+import type { JourneeTemperature, ModeTemperature, ReleveTemperature } from './obs-temperature';
 
 /** Espace insécable, et espace fine insécable (avant « ; », « ? » et « ! »). */
 export const NBSP = '\u00a0';
@@ -76,6 +76,9 @@ export interface EntreeTitres {
   complete: boolean;
   /** Dernier relevé pris en compte. */
   jusqua: string;
+  /** Début de la période (ISO) et journée des extrêmes : 0 h à 24 h (par défaut) ou 6 h UTC à 6 h UTC (maximales). */
+  debut?: string;
+  journee?: JourneeTemperature;
   /** Où : « en France » (par défaut), « dans le Grand Est », « sur le Gard »… */
   lieu?: string;
   /** Carte d'un seul département : inutile de répéter son nom après chaque station. */
@@ -120,7 +123,10 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
   const heure = heureParis(e.jusqua);
   const quand = e.jour === -1 ? 'hier' : 'aujourd’hui';
   const quandMini = e.jour === -1 ? 'hier' : 'depuis minuit';
-  const periode = enCours ? `de 0 h 00 à ${heure}` : 'sur la journée';
+  // Journée de 6 h UTC à 6 h UTC : heures de Paris réelles (7 h en hiver, 8 h en été).
+  const six = e.journee === '6-6' && !!e.debut;
+  const heureDebut = six ? heureParis(e.debut!) : '0 h 00';
+  const periode = enCours ? `de ${heureDebut} à ${heure}` : six ? `sur 24 h, de ${heureDebut} à ${heureDebut}` : 'sur la journée';
   const ecartEntier = Math.floor(ecart);
 
   let presse: Proposition;
