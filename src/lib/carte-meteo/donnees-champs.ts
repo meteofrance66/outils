@@ -4,13 +4,34 @@
  */
 import { COORDS_DEPARTEMENTS } from './departements-coords';
 import type { PointChampJour } from './planche-champs';
+import { pictoDuJour, versPointJour } from './planches-jours';
 import type { PointCarte } from './previsions-modeles';
 
-const versChamp = (p: PointCarte): PointChampJour | null => {
+export const versChamp = (p: PointCarte): PointChampJour | null => {
   const lat = p.lat ?? COORDS_DEPARTEMENTS[p.code]?.lat;
   const lon = p.lon ?? COORDS_DEPARTEMENTS[p.code]?.lon;
-  return lat == null || lon == null ? null : { code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, tap: p.tempApresMidi, pluie: p.pluieJournee, pluie5: p.pluieDes5h, rafale: p.rafaleJournee };
+  if (lat == null || lon == null) return null;
+  const jour = versPointJour({ ...p, lat, lon })!;
+  return {
+    code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, tap: p.tempApresMidi, pluie: p.pluieJournee, pluie5: p.pluieDes5h, rafale: p.rafaleJournee,
+    picto: pictoDuJour(jour),
+    ...(p.neigeJournee ? { flocon: { lat, lon, neige: p.neigeJournee } } : {}),
+  };
 };
+
+/**
+ * France : les valeurs sont celles des chefs-lieux, en plaine. La neige des hauteurs est lue à part (communes à 1 000 m et plus,
+ * une par département) et rattachée au département ; sans réponse, la carte reste simplement sans ces flocons.
+ */
+export async function avecFlocons(points: PointChampJour[], modele: string, date: string, signal?: AbortSignal): Promise<PointChampJour[]> {
+  const r = await fetch(`/api/carte-meteo/previsions/?modele=${modele}&date=${date}&montagne=1&alt=1000`, { signal }).catch((e: Error) => (e.name === 'AbortError' ? Promise.reject(e) : null));
+  if (!r?.ok) return points;
+  const hautes = new Map(((await r.json()) as { points?: (PointCarte & { dep: string })[] }).points?.map((m) => [m.dep, m]) ?? []);
+  return points.map((p) => {
+    const m = hautes.get(p.code);
+    return m?.neigeJournee && m.lat != null && m.lon != null && m.neigeJournee > (p.flocon?.neige ?? 0) ? { ...p, flocon: { lat: m.lat, lon: m.lon, neige: m.neigeJournee } } : p;
+  });
+}
 
 async function lire(url: string, signal?: AbortSignal): Promise<PointChampJour[]> {
   const r = await fetch(url, { signal });
@@ -23,7 +44,7 @@ export async function chargerJourChamps(modele: string, date: string, dep: strin
   const base = `/api/carte-meteo/previsions/?modele=${modele}&date=${date}`;
   if (!dep) {
     const points = await lire(base, signal);
-    return points.length > 0 ? points : null;
+    return points.length > 0 ? avecFlocons(points, modele, date, signal) : null;
   }
   const zone = Array.isArray(dep) && dep.length > 1 ? `deps=${dep.join(',')}` : `dep=${Array.isArray(dep) ? dep[0] : dep}`;
   const [villes, montagne] = await Promise.all([lire(`${base}&${zone}`, signal), lire(`${base}&${zone}&montagne=1&alt=1000`, signal).catch(() => [] as PointChampJour[])]);

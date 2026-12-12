@@ -15,7 +15,7 @@ import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { surZone } from '@/lib/carte-meteo/texte-voix';
 import { SEUIL_COTE_KM, chargerCote, distanceCoteKm, secteurDe } from '@/lib/carte-meteo/secteurs';
 import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
-import { THEMES_CHAMPS, jourLong as jourLongChamps, titreAuto as titreAutoChamps, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
+import { THEMES_CHAMPS, jourLong as jourLongChamps, prechargerPictos, titreAuto as titreAutoChamps, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { APPARITIONS_CARTES, dureeApparitionParDefaut, dureeMiniChamps, dureeParDefautChamps, preparerVideoChamps, type ApparitionCarte, type VideoChamps } from '@/lib/carte-meteo/video-champs';
 import { REPERES_66, useGeoChamps, type VilleRepere } from './useGeoChamps';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
@@ -2439,7 +2439,10 @@ export default function VideoWeekEnd({
     const controleur = new AbortController();
     setErreur(null);
     chargerJoursChamps('cep', joursChamps, france ? null : dep, controleur.signal)
-      .then((r) => setDonneesChamps({ cle: cleChamps, jours: r }))
+      .then(async (r) => {
+        await prechargerPictos(Object.values(r));
+        setDonneesChamps({ cle: cleChamps, jours: r });
+      })
       .catch((e: Error) => e.name !== 'AbortError' && setErreur(e.message));
     return () => controleur.abort();
   }, [genre, cleChamps, donneesChamps?.cle, joursChamps, dep, france]);

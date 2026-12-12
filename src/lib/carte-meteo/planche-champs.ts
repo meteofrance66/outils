@@ -4,6 +4,7 @@
  * bandeau rouge, échelle de couleurs, cadres violets. Thèmes : maxi, mini, pluie, rafales. Dessin en canvas 2D, sans React.
  */
 import { PALETTES } from './animation-releves';
+import { cheminPictoImage } from './pictos';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
 
 /** `resume` : la pluie en couleurs, les rafales fortes (pastilles) et une flèche de tendance des maxi (hausse ou baisse sur la veille). */
@@ -24,6 +25,10 @@ export interface PointChampJour {
   /** Pluie de 5 h à minuit : remplace `pluie` pour aujourd'hui (J0). */
   pluie5?: number | null;
   rafale: number | null;
+  /** Temps de la journée (icône Alertes Météo « am:… ») : pictos des cartes du résumé sans pluie. */
+  picto?: string;
+  /** Neige du jour sur les hauteurs (commune de montagne du département, ou le point lui-même) : petit flocon du résumé. */
+  flocon?: { lat: number; lon: number; neige: number };
 }
 
 type RGB = [number, number, number];
@@ -820,6 +825,102 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
   };
 }
 
+// ── Thème « Résumé » : pictos des cartes sans pluie et flocons de montagne ───────────────────────────────────────────────
+
+/** Carte « vierge » : moins de cette part des points avec de la pluie. */
+const PART_PLUIE_VIERGE = 0.1;
+/** Neige (cm) à partir de laquelle un flocon est posé. */
+export const SEUIL_FLOCON = 1;
+const FICHIER_FLOCON = '/pictos-alertes/neige-flocon-seul.svg?v=7';
+
+const images = new Map<string, HTMLImageElement>();
+const fichierPicto = (picto: string) => cheminPictoImage(picto.replace(/^am:/, 'ap:'));
+
+/** Charge les images des pictos avant de dessiner (le dessin du canevas est immédiat) ; une image manquante est simplement omise. */
+export async function prechargerPictos(points: (PointChampJour[] | null | undefined)[]): Promise<void> {
+  const fichiers = new Set([FICHIER_FLOCON]);
+  for (const liste of points) for (const p of liste ?? []) {
+    const f = p.picto ? fichierPicto(p.picto) : undefined;
+    if (f) fichiers.add(f);
+  }
+  await Promise.all(
+    [...fichiers].filter((f) => !images.has(f)).map(
+      (f) => new Promise<void>((fin) => {
+        const img = new Image();
+        img.onload = () => {
+          images.set(f, img);
+          fin();
+        };
+        img.onerror = () => fin();
+        img.src = f;
+      })
+    )
+  );
+}
+
+/** Un picto par quart de la zone (NO, NE, SO, SE), seulement quand la carte est presque sans pluie. */
+function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour[], vue: Vue, r: Rect, taille: number, occupes: Rect[]): void {
+  const connus = points.filter((p) => p.picto);
+  if (!connus.length || points.filter((p) => (p.pluie ?? 0) >= THEME_PLUIE.sec!).length >= points.length * PART_PLUIE_VIERGE) return;
+  const milieu = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+  const latMilieu = milieu(connus.map((p) => p.lat));
+  const lonMilieu = milieu(connus.map((p) => p.lon));
+  const cote = 78 * taille;
+  for (const [nord, est] of [[true, false], [true, true], [false, false], [false, true]]) {
+    // La Corse ne tire pas le quart sud-est vers la mer.
+    const quart = connus.filter((p) => (p.lat >= latMilieu) === nord && (p.lon >= lonMilieu) === est && !(p.lon > 8.3 && p.lat < 43.3));
+    if (!quart.length) continue;
+    const comptes = new Map<string, number>();
+    for (const p of quart) comptes.set(p.picto!, (comptes.get(p.picto!) ?? 0) + 1);
+    const picto = [...comptes.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const img = images.get(fichierPicto(picto) ?? '');
+    if (!img) continue;
+    const lat = quart.reduce((s, p) => s + p.lat, 0) / quart.length;
+    const lon = quart.reduce((s, p) => s + p.lon, 0) / quart.length;
+    // Au plus près du centre du quart, sur un point du territoire qui laisse le picto libre.
+    const places = [...quart].sort((a, b) => Math.hypot(a.lat - lat, (a.lon - lon) * 0.7) - Math.hypot(b.lat - lat, (b.lon - lon) * 0.7));
+    for (const p of places) {
+      const e = versEcran(versMonde(p.lat, p.lon), vue);
+      const b = { x: e.x - cote / 2, y: e.y - cote / 2, w: cote, h: cote };
+      if (b.x < r.x + 2 || b.y < r.y + 2 || b.x + b.w > r.x + r.w - 2 || b.y + b.h > r.y + r.h - 2 || occupes.some((o) => seChevauchent(b, o))) continue;
+      ctx.drawImage(img, b.x, b.y, b.w, b.h);
+      occupes.push(b);
+      break;
+    }
+  }
+}
+
+/** Petits flocons là où il neige : un par massif (le point le plus enneigé d'abord). Renvoie leurs cadres et la fonction de dessin. */
+function floconsNeige(points: PointChampJour[], vue: Vue, r: Rect, taille: number, occupes: Rect[]) {
+  const cote = 34 * taille;
+  const neiges = points.flatMap((p) => (p.flocon && p.flocon.neige >= SEUIL_FLOCON ? [p.flocon] : [])).sort((a, b) => b.neige - a.neige);
+  const cadres: Rect[] = [];
+  for (const f of neiges) {
+    const e = versEcran(versMonde(f.lat, f.lon), vue);
+    const b = { x: e.x - cote / 2, y: e.y - cote / 2, w: cote, h: cote };
+    if (b.x < r.x + 2 || b.y < r.y + 2 || b.x + b.w > r.x + r.w - 2 || b.y + b.h > r.y + r.h - 2) continue;
+    if (occupes.some((o) => seChevauchent(b, o)) || cadres.some((o) => seChevauchent(b, o, 22 * taille))) continue;
+    cadres.push(b);
+    if (cadres.length >= 8) break;
+  }
+  return {
+    cadres,
+    dessiner(ctx: CanvasRenderingContext2D) {
+      const img = images.get(FICHIER_FLOCON);
+      for (const b of cadres) {
+        ctx.beginPath();
+        ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(16,44,104,0.92)';
+        ctx.fill();
+        ctx.lineWidth = 2 * taille;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        if (img) ctx.drawImage(img, b.x + b.w * 0.08, b.y + b.h * 0.08, b.w * 0.84, b.h * 0.84);
+      }
+    },
+  };
+}
+
 /** Nom court d'une ville repère. */
 const nomCourt = (nom: string) => nom.replace('Font-Romeu-Odeillo-Via', 'Font-Romeu').replace(/^Saint-/, 'St-').replace(/-sur-Mer$/, '');
 
@@ -925,6 +1026,8 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   // Résumé : pastilles de rafales et encarts du bas, gardés libres d'étiquettes de pluie.
   const resume = idTheme === 'resume' && g ? surcoucheResume(points, vue, r, taille, avant) : null;
   if (resume) interdits.push(...resume.reserver(ctx));
+  const flocons = resume ? floconsNeige(points!, vue, r, taille, interdits) : null;
+  if (flocons) interdits.push(...flocons.cadres);
   if (g) placerEtiquettes(ctx, g, niveaux, theme, r, taille, interdits);
   else {
     ctx.fillStyle = '#ffffff';
@@ -954,6 +1057,9 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   resume?.dessiner(ctx);
+  flocons?.dessiner(ctx);
+  // Carte sans pluie : quelques pictos du temps, à l'écart de tout ce qui est déjà posé.
+  if (resume) pictosCarteVierge(ctx, points!, vue, r, taille, [...interdits]);
   // Jour.
   if (boiteJour) {
     ctx.fillStyle = VIOLET;

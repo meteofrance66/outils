@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
-import { chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
-import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
+import { avecFlocons, chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
+import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, prechargerPictos, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { REPERES_66, useGeoChamps } from './useGeoChamps';
 import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
 import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleCanevas, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
@@ -83,8 +83,11 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
     // Un jour : le premier modèle de sa liste qui a une prévision (le CEP de la France est déjà lu côté serveur).
     const lire = async (iso: string): Promise<JourLu> => {
       for (const m of indice(iso) < 0 ? MODELES_VEILLE : modelesDuJour(indice(iso))) {
-        const points = m === 'cep' && !codes && joursFrance?.[iso] ? joursFrance[iso] : await chargerJourChamps(m, iso, zoneApi, controleur.signal).catch((e: Error) => (e.name === 'AbortError' ? Promise.reject(e) : null));
-        if (points && points.length > 0) return { points, modele: m };
+        const points = m === 'cep' && !codes && joursFrance?.[iso] ? await avecFlocons(joursFrance[iso]!, m, iso, controleur.signal) : await chargerJourChamps(m, iso, zoneApi, controleur.signal).catch((e: Error) => (e.name === 'AbortError' ? Promise.reject(e) : null));
+        if (points && points.length > 0) {
+          await prechargerPictos([points]);
+          return { points, modele: m };
+        }
       }
       return { points: null, modele: null };
     };
