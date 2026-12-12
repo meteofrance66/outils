@@ -20,6 +20,8 @@ import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
+import TexteSurCarte from './TexteSurCarte';
+import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -644,6 +646,29 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     }
   }
 
+  /** Données du texte (« Générer le texte » et « Texte IA ») : les relevés de l'affiche, rien d'autre. */
+  const donneesTexte = (): CarteTexte | null => {
+    if (!donnees) return null;
+    const lieux = stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ lieu: nomPropre(s.nom), departement: s.dep, valeur: Math.round(s.v * 10) / 10 }));
+    if (lieux.length === 0) return null;
+    const nom = mode === 'direct' ? 'Températures relevées' : mode === 'maxi' ? 'Températures maximales relevées' : 'Températures minimales relevées';
+    const rubrique = (sens: RubriqueTexte['sens']): RubriqueTexte => ({
+      nom: `${nom} (${sens === 'plus hautes' ? 'les plus élevées' : 'les plus basses'})`,
+      unite: '°C',
+      sens,
+      classement: [...lieux].sort((a, b) => (sens === 'plus hautes' ? b.valeur - a.valeur : a.valeur - b.valeur)).slice(0, 8),
+      stats: statsDe(lieux.map((l) => l.valeur)),
+    });
+    return {
+      type: `Observations des stations Météo-France : ${infoMode.legende.toLowerCase()}`,
+      titre: titre.replace(/[[\]]/g, ''),
+      periode: mode === 'direct' ? `relevé de ${heureParis(jusqua)}` : jourEntier || jour === -1 ? `journée du ${jourCourt(donnees.debut)}` : `de 0 h à ${heureParis(jusqua)} (données provisoires)`,
+      zone: nomZone || 'France',
+      source: `Stations Météo-France${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}`,
+      rubriques: mode === 'mini' ? [rubrique('plus basses'), rubrique('plus hautes')] : [rubrique('plus hautes'), rubrique('plus basses')],
+    };
+  };
+
   const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
   const champTexte = 'w-full rounded-lg border border-border bg-surface p-1.5 text-sm';
 
@@ -747,6 +772,9 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
               Exporter les 3 formats
             </button>
           )}
+        </div>
+        <div className="w-full">
+          <TexteSurCarte cible={carteRef} donnees={donneesTexte} />
         </div>
         <div className="grid w-full gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium">
