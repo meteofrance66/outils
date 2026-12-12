@@ -205,6 +205,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/dicrim/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">📄</span>
+            <span>
+              <strong className="block leading-snug">Risques majeurs : l’information communale est-elle renseignée ?</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Commune par commune, ce que la base nationale GASPAR enregistre du DICRIM (document d’information communal sur les risques majeurs).
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/graph/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">📈</span>
             <span>
