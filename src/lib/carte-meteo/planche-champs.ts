@@ -858,14 +858,26 @@ export async function prechargerPictos(points: (PointChampJour[] | null | undefi
   );
 }
 
-/** Un picto par quart de la zone (NO, NE, SO, SE), seulement quand la carte est presque sans pluie. */
-function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour[], vue: Vue, r: Rect, taille: number, occupes: Rect[]): void {
-  const connus = points.filter((p) => p.picto);
+/**
+ * Un picto par quart de la zone (NO, NE, SO, SE), seulement quand la carte est presque sans pluie. `occupes` : encadrés à ne jamais
+ * couvrir ; `reperes` : noms des villes, évités si possible (sur une carte basse, celle d'un département, il n'y a souvent pas d'autre place).
+ */
+function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour[], vue: Vue, r: Rect, taille: number, occupes: Rect[], reperes: Rect[], terres: Path2D): void {
+  // Seulement les points sur le territoire coloré (quelques communes de montagne ont la position d'un point de grille voisin, hors de la zone).
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const surLaZone = (p: PointChampJour) => {
+    const m = versMonde(p.lat, p.lon);
+    return ctx.isPointInPath(terres, m.x, m.y);
+  };
+  const connus = points.filter((p) => p.picto && surLaZone(p));
+  ctx.restore();
   if (!connus.length || points.filter((p) => (p.pluie ?? 0) >= THEME_PLUIE.sec!).length >= points.length * PART_PLUIE_VIERGE) return;
   const milieu = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
   const latMilieu = milieu(connus.map((p) => p.lat));
   const lonMilieu = milieu(connus.map((p) => p.lon));
-  const cote = 78 * taille;
+  // Taille du picto : bornée par la hauteur de la carte (les cartes d'un département sont des bandes basses).
+  const coteMax = Math.min(78 * taille, r.h * 0.42);
   for (const [nord, est] of [[true, false], [true, true], [false, false], [false, true]]) {
     // La Corse ne tire pas le quart sud-est vers la mer.
     const quart = connus.filter((p) => (p.lat >= latMilieu) === nord && (p.lon >= lonMilieu) === est && !(p.lon > 8.3 && p.lat < 43.3));
@@ -879,14 +891,23 @@ function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour
     const lon = quart.reduce((s, p) => s + p.lon, 0) / quart.length;
     // Au plus près du centre du quart, sur un point du territoire qui laisse le picto libre.
     const places = [...quart].sort((a, b) => Math.hypot(a.lat - lat, (a.lon - lon) * 0.7) - Math.hypot(b.lat - lat, (b.lon - lon) * 0.7));
-    for (const p of places) {
-      const e = versEcran(versMonde(p.lat, p.lon), vue);
-      const b = { x: e.x - cote / 2, y: e.y - cote / 2, w: cote, h: cote };
-      if (b.x < r.x + 2 || b.y < r.y + 2 || b.x + b.w > r.x + r.w - 2 || b.y + b.h > r.y + r.h - 2 || occupes.some((o) => seChevauchent(b, o))) continue;
-      ctx.drawImage(img, b.x, b.y, b.w, b.h);
-      occupes.push(b);
-      break;
-    }
+    // Essais du plus confortable au plus serré : grand picto hors des noms de villes, puis plus petit, puis sur un nom de ville.
+    const essais: [number, boolean][] = [[1, true], [0.8, true], [0.65, true], [1, false], [0.8, false], [0.65, false]];
+    essais.some(([k, eviterReperes]) => {
+      const cote = coteMax * k;
+      for (const p of places) {
+        const e = versEcran(versMonde(p.lat, p.lon), vue);
+        const b = { x: e.x - cote / 2, y: e.y - cote / 2, w: cote, h: cote };
+        // Le picto peut dépasser un peu du point (bord de la carte) : on le ramène dedans.
+        b.x = Math.min(Math.max(b.x, r.x + 2), r.x + r.w - 2 - cote);
+        b.y = Math.min(Math.max(b.y, r.y + 2), r.y + r.h - 2 - cote);
+        if (occupes.some((o) => seChevauchent(b, o)) || (eviterReperes && reperes.some((o) => seChevauchent(b, o, 0)))) continue;
+        ctx.drawImage(img, b.x, b.y, b.w, b.h);
+        occupes.push(b);
+        return true;
+      }
+      return false;
+    });
   }
 }
 
@@ -1013,6 +1034,7 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   ctx.restore();
   // Villes repères : point blanc et nom, réservés avant les étiquettes.
   const interdits: Rect[] = boiteJour ? [boiteJour] : [];
+  const boitesReperes: Rect[] = [];
   const reperes: { x: number; y: number; nom: string; gauche: boolean }[] = [];
   ctx.font = `bold ${Math.round(18 * taille)}px Arial, sans-serif`;
   for (const v of geo.villes ?? []) {
@@ -1021,7 +1043,9 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
     const l = ctx.measureText(nom).width;
     const gauche = e.x + l + 14 * taille > r.x + r.w - 6;
     reperes.push({ x: e.x, y: e.y, nom, gauche });
-    interdits.push({ x: gauche ? e.x - l - 14 * taille : e.x - 6 * taille, y: e.y - 12 * taille, w: l + 20 * taille, h: 24 * taille });
+    const b = { x: gauche ? e.x - l - 14 * taille : e.x - 6 * taille, y: e.y - 12 * taille, w: l + 20 * taille, h: 24 * taille };
+    interdits.push(b);
+    boitesReperes.push(b);
   }
   // Résumé : pastilles de rafales et encarts du bas, gardés libres d'étiquettes de pluie.
   const resume = idTheme === 'resume' && g ? surcoucheResume(points, vue, r, taille, avant) : null;
@@ -1059,7 +1083,7 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   resume?.dessiner(ctx);
   flocons?.dessiner(ctx);
   // Carte sans pluie : quelques pictos du temps, à l'écart de tout ce qui est déjà posé.
-  if (resume) pictosCarteVierge(ctx, points!, vue, r, taille, [...interdits]);
+  if (resume) pictosCarteVierge(ctx, points!, vue, r, taille, interdits.filter((b) => !boitesReperes.includes(b)), boitesReperes, geo.terres);
   // Jour.
   if (boiteJour) {
     ctx.fillStyle = VIOLET;
