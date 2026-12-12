@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { lireDemandeTexte, nettoyerNarration, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
+import { estPrevision, lireDemandeTexte, nettoyerNarration, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
 import { cleDe, ErreurIA, fournisseurIA, texteAutreFournisseur } from '@/lib/carte-meteo/ia-fournisseurs';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ const SYSTEME = `Tu es le rédacteur météo du site alertes-meteo.com. On te do
 Règles :
 - Français, ton clair et vivant, sans emphase ni sensationnalisme ; vocabulaire de météorologue accessible au grand public.
 - N'utilise que les chiffres et les lieux fournis : n'invente aucune valeur, aucun lieu, aucune cause ni aucune tendance qui ne découle pas des données.
-- Températures : recopie chaque valeur exactement comme dans les données, avec sa décimale quand elle en a une, écrite avec une virgule (18.7 dans les données s'écrit « 18,7°C », jamais « 19°C ») ; ne l'arrondis jamais. Une valeur entière reste entière (« 21°C »).
+- {{TEMPERATURES}}
 - Jamais d'espace entre le nombre et « °C » : « 18,7°C », « 21°C », « de 17 à 22°C ».
 - Pluie, neige et vent : pas de virgule décimale, arrondis à l'entier le plus proche (7,7 mm s'écrit « 8 mm », 12,4 km/h s'écrit « 12 km/h »). Cumuls de pluie (mm) : valeur entière, par exemple « ne dépassant pas les 8 mm à Corsavy ». Sous 1 mm, n'écris jamais la valeur (ni 0,4 ni 0,5 ni 0,7 mm, ni « 0.5 ») : écris « moins d'un mm ». Même règle pour les cumuls de neige en cm.
 - N'écris jamais « demain » ni « après-demain » : désigne toujours le jour par son nom (« lundi », « mardi »…) ou par sa date.
@@ -28,6 +28,10 @@ Style attendu (exemple de ton et de construction, à ne jamais recopier : les li
 Mardi et mercredi restent gris mais doux, avant le retour de la pluie jeudi. »
 Ce qui fait ce style : une première phrase qui donne le temps du jour (ciel, vent, rafales) puis les températures par secteur (terres, côte, reliefs) quand les données le permettent ; une seconde phrase courte sur la tendance des jours suivants. Quand les données contiennent plusieurs jours, termine par cette tendance ; sinon n'en invente pas.
 Secteurs : le nom d'un lieu peut être suivi, entre parenthèses, de son secteur (« côte », « terres » ou « reliefs »), parfois précédé du ciel. Regroupe alors les températures par secteur (« de 17 à 22°C dans les terres, environ 21°C sur la côte, 11 à 16°C sur les reliefs ») en donnant l'écart entre la plus basse et la plus haute valeur du secteur, ou une valeur unique s'il n'y a qu'une ville. N'écris un secteur que s'il apparaît dans les données, et ne cite pas les villes si le secteur suffit.`;
+
+const TEMPERATURES_PREVISION = "Températures (prévision) : valeurs entières, arrondies à l'entier le plus proche (20,5 s'écrit « 21°C »).";
+const TEMPERATURES_OBSERVATION =
+  "Températures (observations) : recopie chaque valeur exactement comme dans les données, avec sa décimale quand elle en a une, écrite avec une virgule (18.7 dans les données s'écrit « 18,7°C », jamais « 19°C ») ; ne l'arrondis jamais. Une valeur entière reste entière (« 21°C »).";
 
 /**
  * Texte parlé d'une vidéo météo : lu à voix haute pendant que défilent les cartes. Règles propres à ce texte (jamais de parenthèse,
@@ -90,8 +94,10 @@ export async function POST(req: Request) {
 
   compteur.n++;
   const narration = demande.format === 'narration';
-  const systeme = narration ? SYSTEME_NARRATION : SYSTEME;
-  const nettoyer = narration ? nettoyerNarration : nettoyerTexte;
+  // Prévisions (et projections) : températures arrondies à l'entier ; observations : valeur exacte de la carte (18,7°C).
+  const prevision = estPrevision(demande.carte.type);
+  const systeme = narration ? SYSTEME_NARRATION : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION);
+  const nettoyer = narration ? nettoyerNarration : (t: string) => nettoyerTexte(t, { arrondirTemperatures: prevision });
   const invite = `${FORMATS[demande.format]}\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
   // Autre fournisseur que Claude (IA_FOURNISSEUR = openai, mistral ou gemini).
   if (fournisseur !== 'anthropic') {

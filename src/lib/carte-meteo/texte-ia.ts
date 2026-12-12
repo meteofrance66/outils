@@ -137,7 +137,18 @@ function sansIcones(texte: string): string {
     .trim();
 }
 
-/** Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met), sans virgule décimale sauf pour les températures, « °C » collé au nombre. */
-export function nettoyerTexte(texte: string): string {
-  return collerDegres(sansDecimales(sansIcones(texte)));
+/**
+ * Carte de prévision (ou projection climatique) : ses températures s'écrivent arrondies à l'entier. Les cartes d'observations
+ * (« Observations… », « Bilan… », relevés) gardent la valeur exacte. Les cartes de prévision se déclarent toutes par « Prévision… ».
+ */
+export function estPrevision(type: string): boolean {
+  return /pr[ée]vision|projection/i.test(type);
+}
+
+/**
+ * Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met), sans virgule décimale (pluie, vent…), « °C » collé
+ * au nombre. Températures : arrondies pour une prévision (`arrondirTemperatures`), valeur exacte pour des observations.
+ */
+export function nettoyerTexte(texte: string, { arrondirTemperatures = false } = {}): string {
+  return collerDegres(sansDecimales(sansIcones(texte), { temperatures: arrondirTemperatures }));
 }

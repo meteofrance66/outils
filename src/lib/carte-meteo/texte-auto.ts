@@ -11,7 +11,8 @@ function avecUnite(v: number, unite: string, ecart = false): string {
   // Unités longues (échelles de niveaux…) : on ne les répète pas derrière chaque valeur.
   const signe = ecart && v > 0 ? '+' : '';
   if (!unite || unite.length > 12) return signe + nombreFr(v);
-  return `${signe}${nombreFr(v)}${unite === '%' ? '' : ' '}${unite}`;
+  // « °C » et « % » collés au nombre (« 18,7°C »).
+  return `${signe}${nombreFr(v)}${unite === '%' || unite.startsWith('°') ? '' : ' '}${unite}`;
 }
 
 const lieu = (l: RubriqueTexte['classement'][number]) => (l.departement ? `${l.lieu} (${l.departement})` : l.lieu);
