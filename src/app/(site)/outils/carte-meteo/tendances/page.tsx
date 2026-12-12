@@ -4,7 +4,7 @@ import PlanchesJours from '@/components/carte-meteo/PlanchesJours';
 import PlanchesTendances from '@/components/carte-meteo/PlanchesTendances';
 import NeufMoisFrance from '@/components/saisonnier/NeufMoisFrance';
 import { chargerFrance } from '@/lib/saisonnier/france';
-import { etiquettesFrance, tracesFrance } from '@/lib/saisonnier/geo-france';
+import { etiquettesFrance, masqueFrance, tracesFrance } from '@/lib/saisonnier/geo-france';
 import { versPointJour, type PointJour } from '@/lib/carte-meteo/planches-jours';
 import { aujourdhuiParis, ajouterJours, DUREES_TENDANCES, estModele, MODELES, type ModeleSource } from '@/lib/carte-meteo/previsions-modeles';
 import { chargerPrevisionsCarteJours, chargerPrevisionsTendances, type PointTendance } from '@/lib/carte-meteo/sources';
@@ -31,7 +31,8 @@ export default async function PageTendances({ searchParams }: { searchParams: Pr
   let periodes: Record<number, PointTendance[] | null> = {};
   let jours: Record<string, PointJour[] | null> = {};
   let erreur = false;
-  const [neufMoisBrut, tracesFr] = await Promise.all([chargerFrance(), tracesFrance().catch(() => [])]);
+  // Masque terre : sans lui, les étiquettes des courbes (écarts en °C) ne sont pas posées sur la carte à 9 mois.
+  const [neufMoisBrut, tracesFr, masqueFr] = await Promise.all([chargerFrance(), tracesFrance().catch(() => []), masqueFrance().catch(() => null)]);
   const neufMois = neufMoisBrut ? await etiquettesFrance(neufMoisBrut).catch(() => neufMoisBrut) : null;
   try {
     const dates = Array.from({ length: 17 }, (_, k) => ajouterJours(aujourdhui, k));
@@ -111,7 +112,7 @@ export default async function PageTendances({ searchParams }: { searchParams: Pr
       </h2>
       <p className="mt-2 max-w-3xl text-muted">Plus chaud ou plus frais, plus sec ou plus humide que la normale, mois par mois, d&apos;après le modèle saisonnier CFSv2 (NOAA).</p>
       {neufMois ? (
-        <NeufMoisFrance donnees={neufMois} traces={tracesFr} />
+        <NeufMoisFrance donnees={neufMois} traces={tracesFr} masque={masqueFr} />
       ) : (
         <p className="mt-4 rounded-lg border border-border bg-surface p-4 text-sm text-muted">
           La tendance à 9 mois pour la France n&apos;est pas disponible pour le moment. Le détail pour l&apos;Occitanie reste consultable dans les{' '}

@@ -646,33 +646,35 @@ export async function chargerPrevisionsCarteJours(
       console.error('Carte météo : département indisponible', modele, dep, r.reason);
       return;
     }
+    // Valeurs qui ne dépendent pas du jour demandé : calculées une fois par département (et non pour chacun des 17 jours).
+    const series = [r.value.chef, ...r.value.villes.map((v) => v.serie)];
+    // Rafale jusqu'à la fin du run : la plus forte de tout le département (toutes ses communes), pas seulement de la ville du point.
+    let plusForte: { valeur: number | null; direction: number | null } | null = null;
+    for (const serie of series) {
+      const x = rafaleJusquaFinDuRun(serie);
+      if (x.valeur != null && (plusForte == null || x.valeur > (plusForte.valeur ?? -1))) plusForte = x;
+    }
+    // Pluie jusqu'à la fin du run : le cumul le plus élevé du département.
+    const cumuls = series.map(pluieJusquaFinDuRun).filter((v): v is number => v != null);
+    // À partir de maintenant, jusqu'à minuit : même principe (rafale et pluie les plus fortes du département).
+    let plusForteMinuit: { valeur: number | null; direction: number | null } | null = null;
+    for (const serie of series) {
+      const x = rafaleJusquaMinuit(serie);
+      if (x.valeur != null && (plusForteMinuit == null || x.valeur > (plusForteMinuit.valeur ?? -1))) plusForteMinuit = x;
+    }
+    const cumulsMinuit = series.map(pluieJusquaMinuit).filter((v): v is number => v != null);
     for (const date of datesISO) {
       const { nom: ville, lat, lon } = r.value.chefCommune;
       const point = { ...pointDepuisSerie(dep, DEPARTEMENTS_FR[dep] ?? dep, r.value.chef, date, finPeriode), ville, lat, lon };
-      // Rafale jusqu'à la fin du run : la plus forte de tout le département (toutes ses communes), pas seulement de la ville du point.
-      let plusForte: { valeur: number | null; direction: number | null } | null = null;
-      for (const serie of [r.value.chef, ...r.value.villes.map((v) => v.serie)]) {
-        const x = rafaleJusquaFinDuRun(serie);
-        if (x.valeur != null && (plusForte == null || x.valeur > (plusForte.valeur ?? -1))) plusForte = x;
-      }
       if (plusForte) {
         point.rafaleRun = plusForte.valeur;
         point.directionRafaleRun = plusForte.direction;
       }
-      // Pluie jusqu'à la fin du run : le cumul le plus élevé du département.
-      const cumuls = [r.value.chef, ...r.value.villes.map((v) => v.serie)].map(pluieJusquaFinDuRun).filter((v): v is number => v != null);
       if (cumuls.length) point.pluieRun = Math.max(...cumuls);
-      // À partir de maintenant, jusqu'à minuit : même principe (rafale et pluie les plus fortes du département).
-      let plusForteMinuit: { valeur: number | null; direction: number | null } | null = null;
-      for (const serie of [r.value.chef, ...r.value.villes.map((v) => v.serie)]) {
-        const x = rafaleJusquaMinuit(serie);
-        if (x.valeur != null && (plusForteMinuit == null || x.valeur > (plusForteMinuit.valeur ?? -1))) plusForteMinuit = x;
-      }
       if (plusForteMinuit) {
         point.rafaleMinuit = plusForteMinuit.valeur;
         point.directionRafaleMinuit = plusForteMinuit.direction;
       }
-      const cumulsMinuit = [r.value.chef, ...r.value.villes.map((v) => v.serie)].map(pluieJusquaMinuit).filter((v): v is number => v != null);
       if (cumulsMinuit.length) point.pluieMinuit = Math.max(...cumulsMinuit);
       // Cartes de pluie de la France : le cumul de la commune la plus arrosée du département, toutes ses communes comptées.
       if (pluieMax && r.value.pluiePoints) Object.assign(point, pluiesMaximales(r.value.pluiePoints, date, finPeriode, Date.now(), altitudePluie));
