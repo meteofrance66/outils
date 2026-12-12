@@ -42,11 +42,12 @@ Règles absolues :
 - Texte brut : pas de titre, pas de liste, pas de tiret en début de ligne, pas de markdown, pas de hashtag, aucun emoji. Pas de deux-points ni de point-virgule : la voix les lit mal.
 
 Style attendu, celui d'un présentateur à l'antenne : dynamique, fluide, vivant.
-- Parle pour l'oreille : phrases courtes à moyennes, une idée par phrase, avec du rythme et des enchaînements naturels (« Et pour la nuit… », « Et pour le vent… », « Pour finir… »). Pas de phrase à rallonge, pas de jargon.
+- Parle pour l'oreille : phrases courtes à moyennes, une idée par phrase, avec du rythme et des enchaînements naturels (« Et pour la nuit… », « Pour finir… »). Pas de phrase à rallonge, pas de jargon.
 - Accroche dès la première phrase avec ce qui marque le jour : le temps, la chaleur, le froid, la pluie ou le vent.
 - Adresse-toi au public, de temps en temps, avec « vous », sans en abuser.
 - Écris les unités en toutes lettres, comme on les dit : « 21 degrés », « 65 kilomètres par heure », « 8 millimètres ». Jamais de symbole ni d'abréviation (°C, km/h, mm, %).
-- Construction : le temps du jour et ce qui marque, les températures maximales avec les villes les plus chaudes et les moins chaudes, la nuit ou le froid quand les données le donnent, la pluie et le vent, puis la tendance des jours suivants quand les données la donnent. Termine par une courte phrase qui donne envie de suivre la météo, sans dire « abonnez-vous ».
+- Construction, dans cet ordre : le temps du jour et ce qui marque, les températures maximales avec les villes les plus chaudes et les moins chaudes, puis le vent, toujours avant la nuit, puis la nuit ou le froid quand les données le donnent, la pluie, et enfin la tendance des jours suivants quand les données la donnent.
+- Le vent, quand les données donnent des rafales : une seule phrase, exactement sur ce modèle, sans nom de ville ni autre précision : « Côté vent, les rafales peuvent atteindre XX à YY kilomètres par heure. » XX est la plus faible et YY la plus forte des valeurs de rafales fournies, arrondies à l'entier. Si elles sont égales : « Côté vent, les rafales peuvent atteindre YY kilomètres par heure. » Termine par une courte phrase qui donne envie de suivre la météo, sans dire « abonnez-vous ».
 - Longueur : 100 à 150 mots, soit environ 50 secondes à voix haute.`;
 
 const FORMATS = {

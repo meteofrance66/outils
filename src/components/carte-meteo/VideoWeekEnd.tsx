@@ -2854,14 +2854,15 @@ export default function VideoWeekEnd({
     const ajouter = (nom: string, unite: string, sens: RubriqueTexte['sens'], classement: RubriqueTexte['classement']) => {
       if (classement.length) rubriques.push({ nom: nom.slice(0, 60), unite, sens, classement });
     };
-    // Priorité : maxi de chaque jour, mini du premier jour, rafales, pluie, puis la tendance (6 rubriques au plus).
+    // Priorité et ordre du texte : maxi de chaque jour, rafales (le vent avant la nuit), mini du premier jour, pluie, puis la
+    // tendance (6 rubriques au plus).
     jours.forEach((iso, d) => ajouter(`Températures maximales, ${nomJour(iso)}`, '°C', 'plus hautes', lignes(d, (j) => j.maxi, true)));
     const nomCourt = (iso: string) => NOMS_JOURS[jourDeSemaine(iso)];
-    ajouter(apresMidiNuit ? `Minimales de la nuit de ${nomCourt(jours[0])} à ${nomCourt(ajouterJours(jours[0], 1))}` : `Températures minimales, ${nomJour(jours[0])}`, '°C', 'plus basses', lignes(0, (j) => j.mini));
     ajouter(apresMidiNuit ? (narration ? 'Rafales maximales, après-midi et nuit' : 'Rafales maximales (après-midi et nuit)') : 'Rafales maximales', 'km/h', 'plus hautes', villes.flatMap((v) => {
       const val = Math.max(...jours.map((_, d) => semaine.villes[v]?.[d]?.rafale ?? -1));
       return val < 0 ? [] : [{ lieu: secteur(v) ? `${v} (${secteur(v)})` : v, departement: france ? undefined : dep, valeur: val }];
     }));
+    ajouter(apresMidiNuit ? `Minimales de la nuit de ${nomCourt(jours[0])} à ${nomCourt(ajouterJours(jours[0], 1))}` : `Températures minimales, ${nomJour(jours[0])}`, '°C', 'plus basses', lignes(0, (j) => j.mini));
     ajouter(apresMidiNuit ? (narration ? 'Cumul de pluie de 14 h à 6 h' : 'Cumul de pluie de 14 h à 6 h (mm)') : narration ? 'Cumul de pluie' : 'Cumul de pluie (mm)', 'mm', 'plus hautes', villes.flatMap((v) => {
       // Comme avant : sous 0,5 mm, la pluie compte pour zéro dans la légende du post.
       const val = Math.max(...jours.map((_, d) => (semaine.villes[v]?.[d]?.pluie == null ? -1 : pluieRetenue(semaine.villes[v][d].pluie))));
