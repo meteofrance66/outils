@@ -49,6 +49,22 @@ export function tracer(p: Path2D | CanvasRenderingContext2D, c: ContourCommune) 
   }
 }
 
+const chemins = new WeakMap<ContourCommune, Path2D>();
+
+/**
+ * Chemin d'une commune, construit une seule fois : le reconstruire point par point à chaque redessin (35 000 communes) figeait la page.
+ * Les chemins par classe s'assemblent ensuite avec addPath, bien plus rapide.
+ */
+export function cheminDe(c: ContourCommune): Path2D {
+  let p = chemins.get(c);
+  if (!p) {
+    p = new Path2D();
+    tracer(p, c);
+    chemins.set(c, p);
+  }
+  return p;
+}
+
 const caches = new Map<string, Promise<ContourCommune[]>>();
 const arretes = new Map<string, FichierContours['arretes']>();
 

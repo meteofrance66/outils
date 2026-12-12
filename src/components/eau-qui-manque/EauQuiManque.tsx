@@ -186,7 +186,7 @@ export default function EauQuiManque() {
 
   const jours = b - a;
   const adaptee = echelle === 'adaptee' || (echelle === 'auto' && jours < 5 * 365);
-  const bornes = adaptee ? classesAdaptees(jours) : CLASSES_FIXES;
+  const bornes = useMemo(() => (adaptee ? classesAdaptees(jours) : CLASSES_FIXES), [adaptee, jours]);
   const partielVisible = signalerPartiel ?? !!(region || dep);
   const seuilInfo = SEUILS.find((s) => s.id === seuil)!;
   const libRes = ressources.length === 3 ? 'toutes ressources, niveau maximal quotidien' : listeFr(RESSOURCES.filter((r) => ressources.includes(r.id)).map((r) => r.court));
@@ -325,6 +325,12 @@ export default function EauQuiManque() {
     };
   }
 
+  // Mémorisée : une nouvelle liste à chaque rendu ferait redessiner toute la carte (à chaque lettre du titre, par exemple).
+  const departementsCarte = useMemo(
+    () => (dep ? departements.filter((d) => d.code === dep) : region ? departements.filter((d) => REGION_PAR_DEPARTEMENT[d.code] === region) : departements),
+    [departements, dep, region],
+  );
+
   // ——— Rendu ———
   if (erreur) return <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">Les données n’ont pas pu être chargées ({erreur}).</p>;
   if (!donnees || !contoursFrance || !synth) return <p className="text-sm text-muted">Chargement des données VigiEau et des contours des communes (quelques secondes)…</p>;
@@ -340,7 +346,6 @@ export default function EauQuiManque() {
   const moins5 = isoDe(jourDe(dernier) - 5 * 365 - 1 + 1);
   const depsRegion = Object.keys(DEPARTEMENTS_FR).filter((c) => c !== '99' && (!region || REGION_PAR_DEPARTEMENT[c] === region) && donnees.debutDepartements[c] !== undefined).sort();
   const contoursCarte = dep && contoursDep ? contoursDep : contoursFrance;
-  const departementsCarte = dep ? departements.filter((d) => d.code === dep) : region ? departements.filter((d) => REGION_PAR_DEPARTEMENT[d.code] === region) : departements;
   const detail = selection ? parCode.get(selection) ?? null : null;
   const ligneDetail = selection ? donnees.communes[selection] : null;
   const enTete = (col: Colonne, libelle: string) => (

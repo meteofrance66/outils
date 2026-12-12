@@ -48,8 +48,18 @@ interface Props {
   onSelection: (code: string | null) => void;
 }
 
+/** Centres déjà calculés : le tracé d'un département ne change pas, et le relire à chaque réglage ralentissait toute la page. */
+const centres = new Map<string, { x: number; y: number } | null>();
+
 /** Centre d'étiquette d'un contour : centre de gravité de son plus grand anneau (les îles et enclaves ne le déplacent pas). */
 function centreContour(d: string): { x: number; y: number } | null {
+  if (centres.has(d)) return centres.get(d)!;
+  const c = calculerCentre(d);
+  centres.set(d, c);
+  return c;
+}
+
+function calculerCentre(d: string): { x: number; y: number } | null {
   let meilleur: { aire: number; x: number; y: number } | null = null;
   for (const anneau of d.split('Z')) {
     const pts = [...anneau.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);

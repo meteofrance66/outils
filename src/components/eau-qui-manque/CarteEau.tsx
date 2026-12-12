@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { ajusterVue, unirBoites, type Vue } from '@/lib/carte-meteo/projection-france';
 import type { Contour } from '@/lib/records-temperature/contours';
-import { tracer, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
+import { cheminDe, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
 import { COULEURS, COULEUR_ABSENT, RATTACHEMENT_PARTIEL, classeDe, libellesClasses, nombre, pourcent, type ResultatCommune, type Synthese } from '@/lib/eau-qui-manque/restrictions';
 
 export const FOND = '#FFFDF8';
@@ -107,18 +107,19 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
     const partiel = new Path2D();
     const horsZone = new Path2D();
     for (const c of p.communes) {
+      const ch = cheminDe(c);
       if (!p.zone.has(c.code)) {
-        tracer(horsZone, c);
+        horsZone.addPath(ch);
         continue;
       }
       const r = p.resultats.get(c.code);
       if (!r || r.jours === null) {
-        tracer(absent, c);
+        absent.addPath(ch);
         continue;
       }
-      tracer(parClasse[classeDe(r.jours, p.bornes)], c);
-      if (r.documentes < r.periode) tracer(incomplet, c);
-      if (p.signalerPartiel && r.drapeaux & RATTACHEMENT_PARTIEL && r.jours > 0) tracer(partiel, c);
+      parClasse[classeDe(r.jours, p.bornes)].addPath(ch);
+      if (r.documentes < r.periode) incomplet.addPath(ch);
+      if (p.signalerPartiel && r.drapeaux & RATTACHEMENT_PARTIEL && r.jours > 0) partiel.addPath(ch);
     }
     ctx.fillStyle = HORS_ZONE;
     ctx.fill(horsZone);
@@ -146,7 +147,7 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
     // Communes en vue département : limites très fines.
     if (p.vueDepartement) {
       const toutes = new Path2D();
-      for (const c of p.communes) if (p.zone.has(c.code)) tracer(toutes, c);
+      for (const c of p.communes) if (p.zone.has(c.code)) toutes.addPath(cheminDe(c));
       ctx.strokeStyle = 'rgba(255,255,255,0.6)';
       ctx.lineWidth = 0.5 * u * px;
       ctx.stroke(toutes);
@@ -172,9 +173,7 @@ const CarteEau = forwardRef<HTMLDivElement, Props>(function CarteEau(p, ref) {
     let trouve: string | null = null;
     for (const c of p.communes) {
       if (!p.zone.has(c.code) || wx < c.boite.minX || wx > c.boite.maxX || wy < c.boite.minY || wy > c.boite.maxY) continue;
-      const ch = new Path2D();
-      tracer(ch, c);
-      if (ctx.isPointInPath(ch, wx, wy, 'evenodd')) {
+      if (ctx.isPointInPath(cheminDe(c), wx, wy, 'evenodd')) {
         trouve = c.code;
         break;
       }
