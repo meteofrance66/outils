@@ -293,8 +293,8 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
   const [largeurCm, setLargeurCm] = useState(15);
   const [mode, setMode] = useState<ModeTemperature>('direct');
   const [jour, setJour] = useState<0 | -1>(0);
-  /** Maximales : journée de 0 h à 24 h ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France). */
-  const [journee, setJournee] = useState<JourneeTemperature>('0-24');
+  /** Maximales : journée de 6 h UTC à 6 h UTC (journée climatologique de Météo-France, par défaut) ou de 0 h à 24 h. */
+  const [journee, setJournee] = useState<JourneeTemperature>('6-6');
   const parametreJournee = mode === 'maxi' && journee === '6-6' ? '&journee=6-6' : '';
   const [donnees, setDonnees] = useState<ReponseTemperature | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -727,7 +727,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
         )}
         {mode === 'maxi' && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Journée des maximales">
-            {([['0-24', '0 h → 24 h'], ['6-6', '6 h → 6 h (Météo-France)']] as const).map(([j, libelle]) => (
+            {([['6-6', '6 h → 6 h (Météo-France)'], ['0-24', '0 h → 24 h']] as const).map(([j, libelle]) => (
               <button key={j} type="button" aria-pressed={journee === j} title={j === '6-6' ? 'Journée climatologique de Météo-France : de 6 h UTC à 6 h UTC le lendemain (7 h à 7 h en hiver, 8 h à 8 h en été, heure de Paris)' : 'De minuit à minuit, heure de Paris'} onClick={() => setJournee(j)} className={bouton(journee === j)}>
                 {libelle}
               </button>
