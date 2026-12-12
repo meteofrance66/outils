@@ -33,6 +33,15 @@ interface Props {
   onSelection: (code: string | null) => void;
 }
 
+/**
+ * Zoom (k) et décalage (fx, fy, en fraction de la largeur et de la hauteur de la carte) appliqués à la vue de base de la zone. En
+ * fractions, le cadrage survit à un changement de taille de la carte (barre de défilement, rotation d'écran, format d'export).
+ */
+type Cadrage = { k: number; fx: number; fy: number };
+const NEUTRE: Cadrage = { k: 1, fx: 0, fy: 0 };
+const ZOOM_MAX = 12;
+const appliquer = (v: Vue, c: Cadrage, l: number, h: number): Vue => ({ ...v, echelle: v.echelle * c.k, tx: v.tx * c.k + c.fx * l, ty: v.ty * c.k + c.fy * h });
+
 function hachures(ctx: CanvasRenderingContext2D, fond: string, trait: string, pas: number, epaisseur: number) {
   const c = document.createElement('canvas');
   c.width = c.height = Math.max(4, Math.round(pas));
@@ -65,7 +74,6 @@ const CarteDicrim = forwardRef<HTMLDivElement, Props>(function CarteDicrim(p, re
   const [zoneCarte, setZoneCarte] = useState<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ l: 0, h: 0 });
   const canvas = useRef<HTMLCanvasElement>(null);
-  const vueRef = useRef<Vue | null>(null);
   useEffect(() => {
     if (!zoneCarte) return;
     const mesurer = () => setDim((a) => (a.l === zoneCarte.offsetWidth && a.h === zoneCarte.offsetHeight ? a : { l: zoneCarte.offsetWidth, h: zoneCarte.offsetHeight }));
@@ -78,18 +86,104 @@ const CarteDicrim = forwardRef<HTMLDivElement, Props>(function CarteDicrim(p, re
   const boite = useMemo(() => unirBoites(p.communes.filter((c) => p.zone.has(c.code)).map((c) => c.boite)), [p.communes, p.zone]);
   const enFrance = p.zone.size > 20000;
   const legendeSurCarte = enFrance && !paysage && !haut;
+  const vueBase = useMemo(() => (boite && dim.l ? ajusterVue(boite, { gauche: 0, haut: 0, droite: dim.l, bas: dim.h }, p.vueDepartement ? 0.04 : 0.01) : null), [boite, dim, p.vueDepartement]);
+
+  // ——— Zoom et déplacement ———
+  // « cadrage » suit le geste en direct (le canvas déjà dessiné est simplement agrandi en CSS) ; « dessine » est le cadrage du
+  // dernier dessin net, refait peu après la fin du geste. L'export reprend la vue affichée.
+  const [cadrage, setCadrage] = useState<Cadrage>(NEUTRE);
+  const [dessine, setDessine] = useState<Cadrage>(NEUTRE);
+  const [aideZoom, setAideZoom] = useState(false);
+  // Nouvelle zone (France, région, département) : retour à la vue d'ensemble. Clé en valeurs : la sélection d'une commune
+  // recrée la boîte à l'identique, ce qui ne doit pas défaire le zoom.
+  const cleZone = boite ? `${JSON.stringify(boite)}|${p.vueDepartement ?? ''}` : '';
+  useEffect(() => {
+    setCadrage(NEUTRE);
+    setDessine(NEUTRE);
+  }, [cleZone]);
+  useEffect(() => {
+    const t = setTimeout(() => setDessine(cadrage), 180);
+    return () => clearTimeout(t);
+  }, [cadrage]);
+  const zoomer = (f: number, sx: number, sy: number) =>
+    setCadrage((c) => {
+      const k = Math.min(ZOOM_MAX, Math.max(1, c.k * f));
+      if (k <= 1.001 || !dim.l) return NEUTRE;
+      const r = k / c.k;
+      const x = c.fx * dim.l;
+      const y = c.fy * dim.h;
+      return { k, fx: (sx - (sx - x) * r) / dim.l, fy: (sy - (sy - y) * r) / dim.h };
+    });
+  /** Position d'un événement en pixels logiques de la carte (l'aperçu est réduit en CSS). */
+  const local = (e: { clientX: number; clientY: number }) => {
+    const b = canvas.current!.parentElement!.getBoundingClientRect();
+    return { x: ((e.clientX - b.left) / b.width) * dim.l, y: ((e.clientY - b.top) / b.height) * dim.h };
+  };
+  const pointeurs = useRef(new Map<number, { x: number; y: number }>());
+  const aBouge = useRef(false);
+  function pointeurBas(e: React.PointerEvent) {
+    if ((e.target as Element).closest('button')) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    pointeurs.current.set(e.pointerId, local(e));
+    if (pointeurs.current.size === 1) aBouge.current = false;
+  }
+  function pointeurDeplace(e: React.PointerEvent) {
+    const avant = pointeurs.current.get(e.pointerId);
+    if (!avant) return;
+    const ici = local(e);
+    if (pointeurs.current.size === 1) {
+      const dx = ici.x - avant.x;
+      const dy = ici.y - avant.y;
+      if (aBouge.current || Math.hypot(dx, dy) > 3) {
+        aBouge.current = true;
+        setCadrage((c) => (c.k > 1 && dim.l ? { ...c, fx: c.fx + dx / dim.l, fy: c.fy + dy / dim.h } : c));
+      } else return; // petit tremblement : on garde le point de départ pour distinguer clic et glissement
+    } else if (pointeurs.current.size === 2) {
+      const autre = [...pointeurs.current].find(([id]) => id !== e.pointerId)![1];
+      const d0 = Math.hypot(avant.x - autre.x, avant.y - autre.y);
+      const d1 = Math.hypot(ici.x - autre.x, ici.y - autre.y);
+      aBouge.current = true;
+      if (d0 > 0) zoomer(d1 / d0, (ici.x + autre.x) / 2, (ici.y + autre.y) / 2);
+    }
+    pointeurs.current.set(e.pointerId, ici);
+  }
+  const pointeurHaut = (e: React.PointerEvent) => pointeurs.current.delete(e.pointerId);
+  // L'écouteur de molette est posé une fois : il passe par cette référence pour toujours appeler la version à jour.
+  const zoomerRef = useRef(zoomer);
+  zoomerRef.current = zoomer;
+  useEffect(() => {
+    const el = zoneCarte;
+    if (!el) return;
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
+    const molette = (e: WheelEvent) => {
+      // Molette seule : la page défile ; Ctrl (ou ⌘, ou pincement du pavé tactile) + molette : zoom.
+      if (!e.ctrlKey && !e.metaKey) {
+        setAideZoom(true);
+        clearTimeout(minuterie);
+        minuterie = setTimeout(() => setAideZoom(false), 1400);
+        return;
+      }
+      e.preventDefault();
+      const b = el.getBoundingClientRect();
+      zoomerRef.current(Math.exp(-e.deltaY * 0.002), ((e.clientX - b.left) / b.width) * el.offsetWidth, ((e.clientY - b.top) / b.height) * el.offsetHeight);
+    };
+    el.addEventListener('wheel', molette, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', molette);
+      clearTimeout(minuterie);
+    };
+  }, [zoneCarte]);
 
   useEffect(() => {
     const cv = canvas.current;
-    if (!cv || !dim.l || !boite) return;
+    if (!cv || !vueBase) return;
     const R = 2;
     cv.width = Math.round(dim.l * R);
     cv.height = Math.round(dim.h * R);
     const ctx = cv.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, cv.width, cv.height);
-    const vue = ajusterVue(boite, { gauche: 0, haut: 0, droite: dim.l, bas: dim.h }, p.vueDepartement ? 0.04 : 0.01);
-    vueRef.current = vue;
+    const vue = appliquer(vueBase, dessine, dim.l, dim.h);
     ctx.setTransform(vue.echelle * R, 0, 0, vue.echelle * R, vue.tx * R, vue.ty * R);
     const px = 1 / vue.echelle;
     const parCategorie = new Map<IdCategorie, Path2D>(CATEGORIES.map((c) => [c.id, new Path2D()]));
@@ -129,18 +223,24 @@ const CarteDicrim = forwardRef<HTMLDivElement, Props>(function CarteDicrim(p, re
     ctx.lineJoin = 'round';
     ctx.lineWidth = (p.vueDepartement ? 1.6 : 0.75) * u * px;
     for (const d of p.departements) ctx.stroke(new Path2D(d.d));
-  }, [dim, boite, p.communes, p.zone, p.resultats, p.departements, p.visibles, p.vueDepartement, u]);
+  }, [dim, vueBase, dessine, p.communes, p.zone, p.resultats, p.departements, p.visibles, p.vueDepartement, u]);
 
   const choisie = p.selection ? p.communes.find((c) => c.code === p.selection) : null;
-  const vue = vueRef.current;
+  const vue = vueBase ? appliquer(vueBase, cadrage, dim.l, dim.h) : null;
+  // Agrandissement CSS provisoire du dernier dessin, le temps qu'il soit refait au cadrage courant.
+  const kr = cadrage.k / dessine.k;
+  const transformeCanvas = `translate(${(cadrage.fx - kr * dessine.fx) * dim.l}px, ${(cadrage.fy - kr * dessine.fy) * dim.h}px) scale(${kr})`;
 
-  function clic(e: React.MouseEvent<HTMLCanvasElement>) {
+  function clic(e: React.MouseEvent<Element>) {
     const cv = canvas.current;
-    const v = vueRef.current;
-    if (!cv || !v) return;
-    const b = cv.getBoundingClientRect();
-    const sx = ((e.clientX - b.left) / b.width) * dim.l;
-    const sy = ((e.clientY - b.top) / b.height) * dim.h;
+    const v = vue;
+    // e.detail > 1 : second clic d'un double-clic (qui sert à zoomer).
+    if (!cv || !v || e.detail > 1 || (e.target as Element).closest('button')) return;
+    if (aBouge.current) {
+      aBouge.current = false;
+      return; // fin d'un glissement, pas un clic
+    }
+    const { x: sx, y: sy } = local(e);
     const wx = (sx - v.tx) / v.echelle;
     const wy = (sy - v.ty) / v.echelle;
     const ctx = cv.getContext('2d')!;
@@ -208,6 +308,7 @@ const CarteDicrim = forwardRef<HTMLDivElement, Props>(function CarteDicrim(p, re
       <div style={{ fontSize: 11.6 * u, lineHeight: 1.35, color: '#3d3d3d' }}>
         <div style={{ fontWeight: 700, color: ENCRE, fontSize: 12.6 * u, marginBottom: 3 * u }}>{MENTION_DICRIM}</div>
         {p.mentions}
+        {dessine.k > 1 ? ' Vue agrandie : les effectifs portent sur toute la zone.' : ''}
       </div>
       <span style={{ fontSize: 22 * u, fontWeight: 900, whiteSpace: 'nowrap', color: '#111' }}>
         Alertes<span style={{ color: SIGNATURE }}>-meteo</span>.com
@@ -223,9 +324,58 @@ const CarteDicrim = forwardRef<HTMLDivElement, Props>(function CarteDicrim(p, re
     </div>
   );
 
+  // Commandes de zoom (hors export), à taille d'écran constante malgré la réduction de l'aperçu.
+  const ea = zoneCarte && dim.l ? zoneCarte.getBoundingClientRect().width / dim.l || 1 : 1;
+  const bouton = (libelle: string, titreBouton: string, action: () => void) => (
+    <button
+      type="button"
+      title={titreBouton}
+      aria-label={titreBouton}
+      onClick={(e) => {
+        e.stopPropagation();
+        action();
+      }}
+      style={{ width: 34 / ea, height: 34 / ea, fontSize: 20 / ea, lineHeight: 1, fontWeight: 700, background: 'rgba(255,255,255,0.95)', color: ENCRE, border: `${1 / ea}px solid #b9b4aa`, borderRadius: 6 / ea, cursor: 'pointer', padding: 0 }}
+    >
+      {libelle}
+    </button>
+  );
+  const commandes = (
+    <div className="cmap-sans-export" style={{ position: 'absolute', top: 6 / ea, right: 6 / ea, display: 'flex', flexDirection: 'column', gap: 4 / ea, zIndex: 2 }}>
+      {bouton('+', 'Zoomer', () => zoomer(1.6, dim.l / 2, dim.h / 2))}
+      {bouton('−', 'Dézoomer', () => zoomer(1 / 1.6, dim.l / 2, dim.h / 2))}
+      {cadrage.k > 1 && bouton('⟲', 'Revenir à la vue de départ', () => setCadrage(NEUTRE))}
+    </div>
+  );
+  const bulle = (texte: string) => (
+    <div className="cmap-sans-export" style={{ position: 'absolute', left: '50%', top: 8 / ea, transform: 'translateX(-50%)', background: 'rgba(17,17,17,0.82)', color: '#fff', fontSize: 13 / ea, padding: `${5 / ea}px ${10 / ea}px`, borderRadius: 6 / ea, pointerEvents: 'none', whiteSpace: 'nowrap', zIndex: 2 }}>
+      {texte}
+    </div>
+  );
+
   const carte = (
-    <div ref={setZoneCarte} style={{ position: 'relative', flex: 1, minHeight: 0 }}>
-      <canvas ref={canvas} onClick={clic} style={{ position: 'absolute', inset: 0, width: dim.l, height: dim.h, cursor: 'pointer' }} />
+    <div
+      ref={setZoneCarte}
+      onPointerDown={pointeurBas}
+      onPointerMove={pointeurDeplace}
+      onPointerUp={pointeurHaut}
+      onPointerCancel={pointeurHaut}
+      onClick={clic}
+      onDoubleClick={(e) => {
+        if ((e.target as Element).closest('button')) return;
+        const q = local(e);
+        zoomer(e.shiftKey ? 1 / 2 : 2, q.x, q.y);
+      }}
+      // Sans zoom, un doigt fait défiler la page ; zoomée, la carte se déplace au doigt.
+      style={{ position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', touchAction: cadrage.k > 1 ? 'none' : 'pan-y' }}
+    >
+      <canvas
+        ref={canvas}
+        style={{ position: 'absolute', left: 0, top: 0, width: dim.l, height: dim.h, cursor: cadrage.k > 1 ? 'grab' : 'pointer', transform: transformeCanvas, transformOrigin: '0 0' }}
+      />
+      {commandes}
+      {aideZoom && bulle('Ctrl + molette (⌘ sur Mac) pour zoomer')}
+      {!aideZoom && !p.vueDepartement && cadrage.k >= 3 && bulle('Contours simplifiés : choisissez un département pour le détail')}
       {choisie && vue && (
         <svg className="cmap-sans-export" width={dim.l} height={dim.h} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
           <path
