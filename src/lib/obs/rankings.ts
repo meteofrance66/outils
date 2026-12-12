@@ -132,7 +132,7 @@ export const latest = (obs: HourlyObs[], now: number, maxAgeH = 2) => {
 
 /* ---------- Indices ---------- */
 
-/** Refroidissement éolien, applicable si T ≤ 10 °C et vent > 4,8 km/h. */
+/** Refroidissement éolien, applicable si T ≤ 10°C et vent > 4,8 km/h. */
 /**
  * Température ressentie (refroidissement éolien, Environnement Canada) : calculée dès que le vent
  * dépasse 4,8 km/h, plafonnée à la température de l'air ; par vent faible, elle vaut la température.

@@ -1,7 +1,7 @@
 import type { ToolDefinition, Tone } from '../types';
 import { fmt } from '../engine';
 
-// Vitesse du son dans l'air à ~20 °C : ≈ 343 m/s.
+// Vitesse du son dans l'air à ~20°C : ≈ 343 m/s.
 const SOUND_KM_PER_S = 0.343;
 
 export const distanceOrage: ToolDefinition = {
@@ -18,7 +18,7 @@ export const distanceOrage: ToolDefinition = {
   intro:
     'La lumière d’un éclair nous parvient presque instantanément, alors que le son du tonnerre voyage à environ 343 m/s. Le délai entre les deux permet donc d’estimer la distance à laquelle la foudre est tombée. Comptez les secondes, saisissez-les ci-dessous et obtenez une distance approximative, avec un niveau de proximité et un message de prudence.',
   method: [
-    'Distance (km) ≈ délai (s) × 0,343, la vitesse du son dans l’air à environ 20 °C valant ≈ 343 m/s.',
+    'Distance (km) ≈ délai (s) × 0,343, la vitesse du son dans l’air à environ 20°C valant ≈ 343 m/s.',
     'Règle pratique : environ 3 secondes de délai par kilomètre.',
     'Le calcul néglige la lumière (vitesse ≈ 300 000 km/s) et les variations de température, de vent et de relief qui modifient légèrement le résultat.',
   ],
@@ -35,7 +35,7 @@ export const distanceOrage: ToolDefinition = {
     { q: 'Pourquoi le résultat est-il approximatif ?', a: 'La vitesse du son varie avec la température et l’humidité, et il est difficile de compter précisément à la seconde près.' },
   ],
   related: ['convertisseur-vent', 'degats-grele', 'degats-tempete'],
-  sources: ['Vitesse du son dans l’air sec à 20 °C : environ 343 m/s (constante physique usuelle).', 'Rappel : consultez la vigilance orages officielle de Météo-France pour toute décision de sécurité.'],
+  sources: ['Vitesse du son dans l’air sec à 20°C : environ 343 m/s (constante physique usuelle).', 'Rappel : consultez la vigilance orages officielle de Météo-France pour toute décision de sécurité.'],
   disclaimer: 'Estimation pédagogique. Cet outil n’est pas un dispositif de sécurité officiel et ne remplace ni la vigilance Météo-France ni les consignes des autorités.',
   fields: [
     { id: 'secondes', label: 'Secondes entre l’éclair et le tonnerre', type: 'number', unit: 's', min: 0, max: 300, required: true, default: '9', placeholder: 'ex. 9' },

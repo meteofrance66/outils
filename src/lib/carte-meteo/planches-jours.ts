@@ -18,7 +18,7 @@ export interface PointJour {
   /** Rafale maximale de la journée (km/h) et direction d'où vient le vent (degrés). */
   rafale?: number | null;
   direction?: number | null;
-  /** Risque d'orage (0 à 4), neige fraîche de la journée (cm) et gel (minimale à 0 °C ou moins). */
+  /** Risque d'orage (0 à 4), neige fraîche de la journée (cm) et gel (minimale à 0°C ou moins). */
   orage?: number | null;
   neige?: number | null;
   gel?: boolean;

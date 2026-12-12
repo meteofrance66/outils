@@ -24,7 +24,7 @@ export const humiditeAbsolue: ToolDefinition = {
     'Humidité absolue (g/m³) = 216,74 × e / (273,15 + T).',
     'Le point de rosée est calculé par la même famille de formules.',
   ],
-  example: '20 °C et 50 % d’humidité relative : e ≈ 11,7 hPa, humidité absolue ≈ 8,6 g/m³.',
+  example: '20°C et 50 % d’humidité relative : e ≈ 11,7 hPa, humidité absolue ≈ 8,6 g/m³.',
   interpretation: [
     'Comparer l’humidité absolue intérieure et extérieure indique si aérer assèche ou humidifie une pièce : l’air le plus chargé en vapeur d’eau est celui qui a la plus grande humidité absolue, quelle que soit l’humidité relative affichée.',
     'Un air froid peut être à 90 % d’humidité relative et contenir moins de vapeur d’eau qu’un air chaud à 40 %.',
@@ -33,11 +33,11 @@ export const humiditeAbsolue: ToolDefinition = {
   faq: [
     { q: 'Quelle est la différence entre humidité relative et humidité absolue ?', a: 'L’humidité relative est un pourcentage de la saturation, qui dépend de la température. L’humidité absolue est une masse de vapeur d’eau par volume d’air (g/m³).' },
     { q: 'Comment aérer pour assécher un logement ?', a: 'Comparez les humidités absolues intérieure et extérieure : si l’air extérieur en contient moins, aérer assèche.' },
-    { q: 'Quelle humidité absolue à 20 °C et 100 % ?', a: 'Environ 17,3 g/m³ : c’est la saturation à 20 °C.' },
+    { q: 'Quelle humidité absolue à 20°C et 100 % ?', a: 'Environ 17,3 g/m³ : c’est la saturation à 20°C.' },
     { q: 'Cet outil remplace-t-il un hygromètre ?', a: 'Non : il calcule une grandeur à partir de valeurs que vous devez mesurer, avec un thermo-hygromètre par exemple.' },
   ],
   related: ['point-de-rosee', 'temperature-humide', 'humidex'],
-  sources: ['Formule de Magnus, coefficients de Sonntag (1990) : a = 17,62 ; b = 243,12 °C.', 'Loi des gaz parfaits appliquée à la vapeur d’eau (constante spécifique 461,5 J/(kg·K)).'],
+  sources: ['Formule de Magnus, coefficients de Sonntag (1990) : a = 17,62 ; b = 243,12°C.', 'Loi des gaz parfaits appliquée à la vapeur d’eau (constante spécifique 461,5 J/(kg·K)).'],
   fields: [
     { id: 'temperature', label: 'Température de l’air', type: 'number', unit: '°C', min: -45, max: 60, required: true, default: '20' },
     { id: 'humidite', label: 'Humidité relative', type: 'number', unit: '%', min: 1, max: 100, required: true, default: '50' },
@@ -57,7 +57,7 @@ export const humiditeAbsolue: ToolDefinition = {
         { label: 'Point de rosée', value: fmt(dewPoint(t, rh), 1), unit: '°C' },
       ],
       notes: ['Calcul à pression atmosphérique usuelle ; estimation à partir de valeurs saisies.'],
-      shareText: `À ${fmt(t, 1)} °C et ${fmt(rh, 0)} % d’humidité relative : humidité absolue ≈ ${fmt(ah, 2)} g/m³.`,
+      shareText: `À ${fmt(t, 1)}°C et ${fmt(rh, 0)} % d’humidité relative : humidité absolue ≈ ${fmt(ah, 2)} g/m³.`,
     };
   },
   addedAt: '2026-09-20',

@@ -364,8 +364,8 @@ export interface EntreePicto {
 
 const CODES_NEIGE = [71, 73, 75, 77, 85, 86];
 /**
- * Le code météo d'une heure ne suffit pas : un code de neige (un seul pas de la série, le plus fort retenu sur la période) avec 10 °C de maximale
- * donnait un picto de neige. Au-delà de 3 °C de température (maximale du jour, de la période…), le code de neige est ignoré.
+ * Le code météo d'une heure ne suffit pas : un code de neige (un seul pas de la série, le plus fort retenu sur la période) avec 10°C de maximale
+ * donnait un picto de neige. Au-delà de 3°C de température (maximale du jour, de la période…), le code de neige est ignoré.
  */
 const codeNeigeVraisemblable = (code: number | null, temperature: number | null) => code != null && CODES_NEIGE.includes(code) && (temperature == null || temperature <= 3);
 

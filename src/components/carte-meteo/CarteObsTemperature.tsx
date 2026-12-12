@@ -567,7 +567,7 @@ export default function CarteObsTemperature({ logoId, nomFichier }: Props) {
     const ecartMoyen = ecarts.length ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : 0;
     const ecartMax = ecarts.length ? Math.max(...ecarts) : 0;
     const virgule = (x: number) => x.toFixed(1).replace('.', ',');
-    v.push({ categorie: 'carto', libelle: 'Couleurs cohérentes avec les valeurs', points: 4, obtenus: ecartMoyen <= 2.5 ? 4 : ecartMoyen <= 4 ? 2 : 0, detail: `écart moyen de ${virgule(ecartMoyen)} °C (maximal ${virgule(ecartMax)} °C) entre le fond coloré, lissé, et les stations en bulle` });
+    v.push({ categorie: 'carto', libelle: 'Couleurs cohérentes avec les valeurs', points: 4, obtenus: ecartMoyen <= 2.5 ? 4 : ecartMoyen <= 4 ? 2 : 0, detail: `écart moyen de ${virgule(ecartMoyen)}°C (maximal ${virgule(ecartMax)}°C) entre le fond coloré, lissé, et les stations en bulle` });
     const villesAttendues = Math.min(niveau === 'france' ? 5 : niveau === 'region' ? 3 : 1, villesDeLaZone.length);
     v.push({ categorie: 'carto', libelle: 'Villes de référence', points: 3, obtenus: !avecVilles || villesAttendues === 0 ? 3 : etiquettes.length >= villesAttendues ? 3 : etiquettes.length >= Math.ceil(villesAttendues / 2) ? 1.5 : 0, detail: avecVilles ? `${etiquettes.length} ville(s) étiquetée(s)` : 'noms des villes désactivés' });
     v.push({ categorie: 'carto', libelle: 'Frontières départementales lisibles', points: 2, obtenus: contoursDep.length > 0 ? 2 : 0 });

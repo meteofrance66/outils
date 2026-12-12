@@ -1,6 +1,6 @@
 /**
  * Planche « cartes en couleurs » : une carte de France par jour (2 ou 4 jours), champ coloré lissé à partir des prévisions des 96
- * départements, isolignes blanches et étiquettes de fourchette (« 22 à 24 °C »), dans le style des planches des réseaux sociaux :
+ * départements, isolignes blanches et étiquettes de fourchette (« 22 à 24°C »), dans le style des planches des réseaux sociaux :
  * bandeau rouge, échelle de couleurs, cadres violets. Thèmes : maxi, mini, pluie, rafales. Dessin en canvas 2D, sans React.
  */
 import { PALETTES } from './animation-releves';
@@ -59,7 +59,7 @@ interface DefTheme {
   bande: (a: number | null, b: number | null) => string | null;
 }
 
-/** Niveaux de `pas` en `pas` (températures) : 2 °C, ou 4 °C si l'écart est grand. */
+/** Niveaux de `pas` en `pas` (températures) : 2°C, ou 4°C si l'écart est grand. */
 function niveauxReguliers(min: number, max: number): number[] {
   const pas = max - min > 20 ? 4 : 2;
   const o: number[] = [];
@@ -613,7 +613,7 @@ export const SEUIL_RAFALE_RESUME = 80;
 const SEUIL_TENDANCE = 1;
 /** Latitude qui sépare le Nord du Sud de la France. */
 const LATITUDE_NORD_SUD = 46.5;
-/** Gel le matin (minimale à 0 °C ou moins) sur plus de 3 départements : « GEL » est écrit sur la carte. */
+/** Gel le matin (minimale à 0°C ou moins) sur plus de 3 départements : « GEL » est écrit sur la carte. */
 const DEPARTEMENTS_GEL = 3;
 
 /** Température de l'après-midi d'un point (à défaut, la maxi du jour). */

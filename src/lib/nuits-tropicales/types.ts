@@ -1,5 +1,5 @@
 /**
- * Nuits tropicales (minimale d'au moins 20 °C) : types partagés par le serveur (lecture des fichiers publiés par le pipeline
+ * Nuits tropicales (minimale d'au moins 20°C) : types partagés par le serveur (lecture des fichiers publiés par le pipeline
  * alertesmeteo-hub/harmonie-knmi, branche « nuits-tropicales-data ») et par la page.
  */
 

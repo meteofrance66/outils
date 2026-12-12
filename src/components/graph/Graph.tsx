@@ -290,7 +290,7 @@ function TraceAnnees({ barres, type, unite, decimales, l, h }: { barres: BarreAn
             </text>
             <line x1={cx} x2={cx} y1={haut - 4} y2={y} stroke={b.estimee ? MAGENTA : '#1e293b'} strokeWidth={1.6} />
             <rect x={cx - lb / 2} y={y} width={lb} height={hb} fill={couleur} rx={3}>
-              <title>{`${b.rang}${b.rang === 1 ? 're' : 'e'} : ${b.a}${b.estimee ? ' (estimée)' : ''}, ${valeur} ${unite}`}</title>
+              <title>{`${b.rang}${b.rang === 1 ? 're' : 'e'} : ${b.a}${b.estimee ? ' (estimée)' : ''}, ${valeur}${unite.startsWith("°") ? "" : " "}${unite}`}</title>
             </rect>
             <rect x={cx - lb / 2} y={y} width={lb * 0.16} height={hb} fill="#ffffff" opacity={0.16} />
             <text transform={`translate(${cx + taille * 0.36} ${bas - 12}) rotate(-90)`} fontSize={taille} fontWeight={800} fill="#ffffff">
@@ -540,7 +540,7 @@ export default function Graph() {
             { id: 'glissante', points: glissante, couleur: '#0f172a', type: 'ligne', epaisseur: 2.6 },
           ],
           unite: '°C d’écart à la normale', zero: true, debut, fin, largeurBarre: 1, etiquettesMois: false, decimales: 1,
-          info: (s, t, v) => `${jourMoisAnnee(isoDe(t))} : ${signe(v)} °C${s === 'glissante' ? ' (moyenne sur 7 jours)' : ''}`,
+          info: (s, t, v) => `${jourMoisAnnee(isoDe(t))} : ${signe(v)}°C${s === 'glissante' ? ' (moyenne sur 7 jours)' : ''}`,
           legende: [{ couleur: ROUGE, libelle: 'Plus chaud que la normale' }, { couleur: BLEU, libelle: 'Plus froid' }, { couleur: '#0f172a', libelle: 'Moyenne sur 7 jours' }],
         };
         sousTitre = `Température moyenne moins la normale 1991-2020 · ${periodeTexte}`;
@@ -584,7 +584,7 @@ export default function Graph() {
       dessin = {
         series: [{ id: 'mois', points: liste.map((x) => ({ t: Date.UTC(x.annee, x.m, 15), v: x.ecart })), couleur: ROUGE, type: 'barres', signee: true }],
         unite: '°C d’écart à la normale', zero: true, debut, fin: Date.UTC(new Date(fin).getUTCFullYear(), new Date(fin).getUTCMonth() + 1, 0), largeurBarre: 22, etiquettesMois: true, decimales: 1,
-        info: (_s, t, v) => `${MOIS[new Date(t).getUTCMonth()]} ${new Date(t).getUTCFullYear()} : ${signe(v)} °C`,
+        info: (_s, t, v) => `${MOIS[new Date(t).getUTCMonth()]} ${new Date(t).getUTCFullYear()} : ${signe(v)}°C`,
         legende: [{ couleur: ROUGE, libelle: 'Plus chaud que la normale' }, { couleur: BLEU, libelle: 'Plus froid' }],
       };
       rubriques = [
@@ -786,7 +786,7 @@ export default function Graph() {
             </div>
             <div ref={emplacementTexte} />
             {ia.panneau}
-            <Cadre ref={noeud} taille={formatExport.cadre} surtitre={analyseAnnees.surtitre} titre={analyseAnnees.titre} sousTitre={analyseAnnees.sousTitre} chiffres={analyseAnnees.chiffres} pied={analyseAnnees.pied} description={`${analyseAnnees.titre} : ${analyseAnnees.barres.map((b) => `${b.a} ${fr(b.v, analyseAnnees.decimales)} ${analyseAnnees.unite}`).join(', ')}`}>
+            <Cadre ref={noeud} taille={formatExport.cadre} surtitre={analyseAnnees.surtitre} titre={analyseAnnees.titre} sousTitre={analyseAnnees.sousTitre} chiffres={analyseAnnees.chiffres} pied={analyseAnnees.pied} description={`${analyseAnnees.titre} : ${analyseAnnees.barres.map((b) => `${b.a} ${fr(b.v, analyseAnnees.decimales)}${analyseAnnees.unite.startsWith("°") ? "" : " "}${analyseAnnees.unite}`).join(', ')}`}>
               {(d) => (
                 <>
                   <svg width={d.largeur} height={d.hauteur} viewBox={`0 0 ${d.largeur} ${d.hauteur}`} style={{ position: 'absolute', left: 0, top: 0 }}>
@@ -855,7 +855,7 @@ export default function Graph() {
       )}
       {estAnnees(type) && (
         <p className="mt-4 max-w-3xl text-xs text-muted">
-          <strong>Classement des années :</strong> d’après les relevés mensuels de Météo-France depuis 1871 (stations situées à 800 m d’altitude ou moins, la montagne étant exclue ; mois avec au plus 3 jours manquants). Chaque station est comparée à sa propre normale 1991-2020 (les stations fermées avant 1991 sont raccordées sur la période où elles ont mesuré en même temps que les autres) : l’écart du département est la moyenne de ces écarts, celui d’une région ou de la France la moyenne des départements. Valeur de l’année = normale 1991-2020 + écart de l’année. Pour la France, la température est calée sur la normale 1991-2020 de l’indicateur thermique national de Météo-France (12,97 °C) : le classement et les écarts sont les nôtres (moyenne des départements), ils peuvent différer d’un ou deux dixièmes de l’indicateur officiel (30 stations, séries homogénéisées). L’année en cours est estimée : les mois qui manquent sont comptés à la normale.
+          <strong>Classement des années :</strong> d’après les relevés mensuels de Météo-France depuis 1871 (stations situées à 800 m d’altitude ou moins, la montagne étant exclue ; mois avec au plus 3 jours manquants). Chaque station est comparée à sa propre normale 1991-2020 (les stations fermées avant 1991 sont raccordées sur la période où elles ont mesuré en même temps que les autres) : l’écart du département est la moyenne de ces écarts, celui d’une région ou de la France la moyenne des départements. Valeur de l’année = normale 1991-2020 + écart de l’année. Pour la France, la température est calée sur la normale 1991-2020 de l’indicateur thermique national de Météo-France (12,97°C) : le classement et les écarts sont les nôtres (moyenne des départements), ils peuvent différer d’un ou deux dixièmes de l’indicateur officiel (30 stations, séries homogénéisées). L’année en cours est estimée : les mois qui manquent sont comptés à la normale.
         </p>
       )}
       <p className="mt-4 max-w-3xl text-xs text-muted">

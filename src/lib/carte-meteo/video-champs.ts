@@ -51,9 +51,9 @@ function chiffresCles(theme: ParamsPlancheChamps['theme'], points: ParamsPlanche
   const FROID = '#8fd3ff';
   switch (theme) {
     case 'tx':
-      return [[`PLUS CHAUD : ${max.nom} ${arrondi(max.v)} °C`, CHAUD], [`PLUS FRAIS : ${min.nom} ${arrondi(min.v)} °C`, FROID]];
+      return [[`PLUS CHAUD : ${max.nom} ${arrondi(max.v)}°C`, CHAUD], [`PLUS FRAIS : ${min.nom} ${arrondi(min.v)}°C`, FROID]];
     case 'tn':
-      return [[`PLUS FROID : ${min.nom} ${arrondi(min.v)} °C`, FROID], [`PLUS DOUX : ${max.nom} ${arrondi(max.v)} °C`, CHAUD]];
+      return [[`PLUS FROID : ${min.nom} ${arrondi(min.v)}°C`, FROID], [`PLUS DOUX : ${max.nom} ${arrondi(max.v)}°C`, CHAUD]];
     case 'pluie':
     case 'resume':
       return max.v < 0.5 ? [['PAS DE PLUIE NOTABLE', '#ffe27a']] : [[`PLUS ARROSÉ : ${max.nom}`, FROID], [`${max.v < 10 ? max.v.toFixed(1).replace('.', ',') : arrondi(max.v)} MM EN 24 H`, '#ffffff']];

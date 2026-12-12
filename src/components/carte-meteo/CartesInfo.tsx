@@ -1367,7 +1367,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
                 {([2050, 2100] as const).map((h) => (
                   <label key={h} className="text-sm">
                     <input type="radio" name={nom('horizon')} checked={horizon === h} onChange={() => setHorizon(h)} className="mr-1.5" />
-                    {h} ({h === 2050 ? '+2,7' : '+4'} °C en France)
+                    {h} ({h === 2050 ? '+2,7' : '+4'}°C en France)
                   </label>
                 ))}
               </div>

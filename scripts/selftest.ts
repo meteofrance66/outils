@@ -37,7 +37,7 @@ eq('9 s ≈ 3,1 km', r3.headline.value === '3,1', r3.headline.value);
 const r4: any = get('temperature-ressentie', { temperature: '-5', vent: '30' });
 eq('windchill -5/30 ≈ -13', r4.headline.value.startsWith('-13') || r4.headline.value.startsWith('−13'), r4.headline.value);
 const r4b: any = get('temperature-ressentie', { temperature: '15', vent: '30' });
-eq('windchill 15 °C non applicable', r4b.headline.value === 'Non applicable');
+eq('windchill 15°C non applicable', r4b.headline.value === 'Non applicable');
 const r5: any = get('indice-chaleur', { temperature: '35', humidite: '60' });
 eq('indice chaleur 35/60 ≈ 45', /^4[45]/.test(r5.headline.value), r5.headline.value);
 const r6: any = get('point-de-rosee', { temperature: '25', humidite: '60' });
@@ -90,8 +90,8 @@ eq('récupération eau 57 600 L', A('recuperation-eau-pluie', {}).headline.value
 eq('citerne 150 L × 20 j = 3 000 L', A('volume-citerne', {}).headline.value.replace(/\s/g, '') === '3000', A('volume-citerne', {}).headline.value);
 eq('kit 4 pers × 3 j = 24 L d’eau', A('kit-urgence', {}).headline.value === '24', A('kit-urgence', {}).headline.value);
 eq('UV 7 = élevé', A('indice-uv', { uv: '7' }).level.label.includes('élevé'));
-eq('gel: min 2 °C ciel dégagé calme → sol −1', A('risque-gel', { tmin: '2', ciel: 'degage', vent: 'calme' }).headline.value === '-1' || A('risque-gel', { tmin: '2', ciel: 'degage', vent: 'calme' }).headline.value === '−1', A('risque-gel', { tmin: '2' }).headline.value);
-eq('verglas −1 °C chaussée humide = élevé', A('risque-verglas', { air: '-1', eau: 'humide' }).level.label.includes('élevé'));
+eq('gel: min 2°C ciel dégagé calme → sol −1', A('risque-gel', { tmin: '2', ciel: 'degage', vent: 'calme' }).headline.value === '-1' || A('risque-gel', { tmin: '2', ciel: 'degage', vent: 'calme' }).headline.value === '−1', A('risque-gel', { tmin: '2' }).headline.value);
+eq('verglas −1°C chaussée humide = élevé', A('risque-verglas', { air: '-1', eau: 'humide' }).level.label.includes('élevé'));
 // Soleil : Paris, solstice d'été 2026 (heure d'été) et de décembre (heure d'hiver)
 const s1 = A('lever-coucher-soleil', { ville: 'paris', date: '2026-06-21' });
 console.log('Paris 21/06/2026 :', s1.metrics.map((m: any) => m.value).join(' | '), '– durée', s1.headline.value);
@@ -125,7 +125,7 @@ const s2 = A('lever-coucher-soleil', { ville: 'paris', date: '2026-12-21' });
   eq('pluie 72 h incomplète signalée (30/72 h)', rr72.value === 30 && rr72.n === 30 && rr72.expected === 72);
   eq('humidex classes', R.humidexBand(25).label === 'Sensation de bien-être' && R.humidexBand(46).label === 'Danger' && R.humidexBand(54).label === 'Coup de chaleur imminent');
   eq('windchill classes', R.windchillBand(-30).label.includes('modéré') && R.windchillBand(-56).label.includes('extrême') && R.windchillBand(-5).label === 'Faible risque de gelures');
-  eq('windchill : −5 °C / 30 km/h ≈ −13 ; vent faible = température ; plafonné à la température', Math.round(R.windchillOf(-5, 30)!) === -13 && R.windchillOf(15, 3) === 15 && R.windchillOf(25, 20)! <= 25);
+  eq('windchill : −5°C / 30 km/h ≈ −13 ; vent faible = température ; plafonné à la température', Math.round(R.windchillOf(-5, 30)!) === -13 && R.windchillOf(15, 3) === 15 && R.windchillOf(25, 20)! <= 25);
   eq('couleurs : humidex 42 orange, windchill −45 bleu', R.humidexBand(42).bg === '#ff8c00' && R.windchillBand(-45).bg === '#0000ff');
 
   const st = (id: string, dept: string, alt: number, kind: 'principale' | 'secondaire' = 'principale') => ({ id, name: id, dept, alt, kind });
@@ -159,10 +159,10 @@ const s2 = A('lever-coucher-soleil', { ville: 'paris', date: '2026-12-21' });
 
   // Normales et records du dépôt climato (fiche Météo-France de Marignane)
   const cl = fromClimato(marignane as never)!;
-  eq('climato : normale TX janvier Marignane = 11,8 °C', cl.normals?.['1']?.tx === 11.8);
+  eq('climato : normale TX janvier Marignane = 11,8°C', cl.normals?.['1']?.tx === 11.8);
   eq('climato : normales de pluie (47,1 mm) et d’ensoleillement (147,9 h) en janvier', cl.normals?.['1']?.rr === 47.1 && cl.normals?.['1']?.insol === 147.9);
-  eq('climato : record TX janvier 19,9 °C le 2024-01-24', cl.monthly?.['1']?.tx?.v === 19.9 && cl.monthly?.['1']?.tx?.d === '2024-01-24');
-  eq('climato : record absolu TX = 40,5 °C, TN = −16,8 °C (1956)', cl.absolute?.tx?.v === 40.5 && cl.absolute?.tn?.v === -16.8 && cl.absolute?.tn?.d.startsWith('1956'), JSON.stringify(cl.absolute));
+  eq('climato : record TX janvier 19,9°C le 2024-01-24', cl.monthly?.['1']?.tx?.v === 19.9 && cl.monthly?.['1']?.tx?.d === '2024-01-24');
+  eq('climato : record absolu TX = 40,5°C, TN = −16,8°C (1956)', cl.absolute?.tx?.v === 40.5 && cl.absolute?.tn?.v === -16.8 && cl.absolute?.tn?.d.startsWith('1956'), JSON.stringify(cl.absolute));
 
   // Rafales SYNOP (extrait réel des colonnes de l'archive OMM)
   const csvS = 'lat;lon;geo_id_wmo;validity_time;ff;raf10;rafper;per\n48.444;-4.412;7110;2026-09-26T18:00:00Z;8;15.2;21.0;-360\n48.444;-4.412;7110;2026-09-26T21:00:00Z;6;9.0;;-10\n48.444;-4.412;7110;2026-09-20T21:00:00Z;6;30;30;-10';
@@ -176,7 +176,7 @@ const s2 = A('lever-coucher-soleil', { ville: 'paris', date: '2026-12-21' });
 
   // Paquet 6 min v2 : rafales raf10 (extrait réel de Boulogne-sur-Mer, 27/09/2026)
   const s6 = MF.parseSixRow({ geo_id_insee: '62160001', validity_time: '2026-09-27T20:18:00Z', t: 291.85, td: 289.45, u: 86, ff: 5.2, raf10: 8.3, pmer: 101610 })!;
-  eq('paquet 6 min v2 : raf10 8,3 m/s = 29,9 km/h, T 18,7 °C', s6.obs.raf === 29.9 && s6.obs.t === 18.7 && s6.obs.pmer === 1016.1, JSON.stringify(s6));
+  eq('paquet 6 min v2 : raf10 8,3 m/s = 29,9 km/h, T 18,7°C', s6.obs.raf === 29.9 && s6.obs.t === 18.7 && s6.obs.pmer === 1016.1, JSON.stringify(s6));
   const dir6 = (dd: unknown) => MF.parseSixRow({ geo_id_insee: '62160001', validity_time: '2026-09-27T20:18:00Z', t: 291.85, ff: 5.2, dd })!.obs.dd;
   eq('direction du vent : degrés conservés, 360 = nord, 990 (variable) et vide = inconnue', dir6(320) === 320 && dir6(360) === 0 && dir6('45') === 45 && dir6(990) === undefined && dir6(undefined) === undefined && dir6(-1) === undefined);
   eq('échéance 6 min au format API', MF.sixDate(Date.parse('2026-09-27T20:21:30Z')) === '2026-09-27T20:18:00Z');
@@ -268,10 +268,10 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
 // Affiche des températures : typographie, titres proposés, contrôle qualité.
 {
   const NB = String.fromCharCode(160);
-  eq('typographie : apostrophe courbe et espace insécable avant °C', typographieFr("Jusqu'à 18 °C à l'Aigle") === `Jusqu’à 18${NB}°C à l’Aigle`, typographieFr("Jusqu'à 18 °C à l'Aigle"));
-  eq('typographie : vrai signe moins et heures', typographieFr('-2,7 °C à 15 h 42') === `−2,7${NB}°C à 15${NB}h${NB}42`, typographieFr('-2,7 °C à 15 h 42'));
-  eq('typographie : crochets conservés', typographieFr('Plus de [18 °C] d\'écart') === `Plus de [18${NB}°C] d’écart`);
-  eq('mots du titre : « Plus de [18 °C] d’écart » = 4', compterMots('Plus de [18 °C] d’écart') === 4, String(compterMots('Plus de [18 °C] d’écart')));
+  eq('typographie : apostrophe courbe, °C collé au nombre', typographieFr("Jusqu'à 18°C à l'Aigle") === `Jusqu’à 18°C à l’Aigle`, typographieFr("Jusqu'à 18°C à l'Aigle"));
+  eq('typographie : vrai signe moins et heures', typographieFr('-2,7°C à 15 h 42') === `−2,7°C à 15${NB}h${NB}42`, typographieFr('-2,7°C à 15 h 42'));
+  eq('typographie : crochets conservés', typographieFr('Plus de [18°C] d\'écart') === `Plus de [18°C] d’écart`);
+  eq('mots du titre : « Plus de [18°C] d’écart » = 4', compterMots('Plus de [18°C] d’écart') === 4, String(compterMots('Plus de [18°C] d’écart')));
   const mk = (id: string, nom: string, dep: string, v: number, alt = 100) => ({ id, nom, dep, lat: 46, lon: 2, alt, v, h: '2026-12-09T14:00:00.000Z', exacte: false });
   const stations = [
     mk('1', 'CHICHILIANNE', '38', -2.7, 984), mk('2', 'SERVOZ', '74', -1.3), mk('3', 'ALISTRO', '2B', 16.1), mk('4', 'CANNES', '06', 15.2),
@@ -279,17 +279,17 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
   ];
   const jusqua = '2026-12-09T14:42:00.000Z';
   const p = propositionsTitres({ mode: 'direct', jour: 0, stations, altMax: 1000, complete: false, jusqua })!;
-  eq('titre direct : écart de plus de 18 °C (sommet à 3 000 m écarté)', p.presse.titre.includes('Plus de [18 °C]'), p.presse.titre);
+  eq('titre direct : écart de plus de 18°C (sommet à 3 000 m écarté)', p.presse.titre.includes('Plus de [18°C]'), p.presse.titre);
   eq('titre direct : département du lieu en sous-titre', p.presse.sous.includes('Chichilianne (Isère)') && p.presse.sous.includes('Alistro (Haute-Corse)'), p.presse.sous);
   eq('titre direct : écart fort = formulation dynamique', p.choix === 'reseaux', p.choix);
   eq('titres : de 5 à 12 mots', [p.presse, p.reseaux, p.institutionnel].every((x) => compterMots(x.titre) >= 5 && compterMots(x.titre) <= 12), [p.presse, p.reseaux, p.institutionnel].map((x) => compterMots(x.titre)).join());
   const pm = propositionsTitres({ mode: 'maxi', jour: 0, stations, altMax: 1000, complete: false, jusqua })!;
   eq('titre maxi sans gel : lieu avec contraction (« aux Arcs » possible, ici à Alistro/Cannes)', pm.presse.titre.startsWith('Jusqu’à [16,1') && pm.presse.titre.includes('à Alistro'), pm.presse.titre);
-  const ctrl = (titre: string, sous = 'Extrêmes : −2,7 °C à Chichilianne (Isère)') => verifierTextes({ titre, sous, pied: 'Source : Météo-France ; couleurs interpolées', legende: '', stations, altMax: 1000, mode: 'direct', jour: 0, complete: false, jusqua, saisiAMain: false });
+  const ctrl = (titre: string, sous = 'Extrêmes : −2,7°C à Chichilianne (Isère)') => verifierTextes({ titre, sous, pied: 'Source : Météo-France ; couleurs interpolées', legende: '', stations, altMax: 1000, mode: 'direct', jour: 0, complete: false, jusqua, saisiAMain: false });
   eq('contrôle : texte proposé accepté', noter(ctrl(p.presse.titre, p.presse.sous)).bloquants.length === 0, JSON.stringify(noter(ctrl(p.presse.titre, p.presse.sous)).bloquants));
-  eq('contrôle : valeur inventée bloquée', noter(ctrl('Jusqu’à [25 °C] à Cannes')).bloquants.length === 1);
-  eq('contrôle : « record » bloqué', noter(ctrl('Record de [16,1 °C] à Alistro ce soir')).bloquants.length >= 1);
-  eq('contrôle : nombre de stations faux bloqué', noter(ctrl('[9 stations] sous 0 °C ce soir en France')).bloquants.length === 1);
+  eq('contrôle : valeur inventée bloquée', noter(ctrl('Jusqu’à [25°C] à Cannes')).bloquants.length === 1);
+  eq('contrôle : « record » bloqué', noter(ctrl('Record de [16,1°C] à Alistro ce soir')).bloquants.length >= 1);
+  eq('contrôle : nombre de stations faux bloqué', noter(ctrl('[9 stations] sous 0°C ce soir en France')).bloquants.length === 1);
   const donnees = (jusquaIso: string, n = 1500) => noter(verifierDonnees({ mode: 'direct', jour: 0, complete: false, jusqua: jusquaIso, debut: '2026-12-09T00:00:00.000Z', nStations: n, maintenant: Date.parse('2026-12-09T14:50:00.000Z') }));
   eq('données : relevés de 8 min acceptés', donnees(jusqua).bloquants.length === 0);
   eq('données : relevés de plus de 3 h bloqués', donnees('2026-12-09T10:00:00.000Z').bloquants.length === 1);
@@ -300,15 +300,15 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
   eq('noms de stations : « LA MURE- RADOME » → La Mure-Radôme', nomPropre('LA MURE- RADOME') === 'La Mure-Radôme', nomPropre('LA MURE- RADOME'));
   eq('noms de stations : « BALAN_AERO » → Balan Aéro', nomPropre('BALAN_AERO') === 'Balan Aéro', nomPropre('BALAN_AERO'));
   eq('noms de stations : « ST-MARTIN-DE-LA-PORTE » inchangé', nomPropre('ST-MARTIN-DE-LA-PORTE') === 'Saint-Martin-de-la-Porte', nomPropre('ST-MARTIN-DE-LA-PORTE'));
-  // Mesures aberrantes : un capteur à 42,5 °C au milieu de stations à 5 °C est écarté ; un vrai froid de vallée et une station isolée, non.
+  // Mesures aberrantes : un capteur à 42,5°C au milieu de stations à 5°C est écarté ; un vrai froid de vallée et une station isolée, non.
   {
     const grille = Array.from({ length: 36 }, (_, i) => ({ lat: 44 + (i % 6) * 0.1, lon: 1 + Math.floor(i / 6) * 0.1, alt: 200, v: 5 + (i % 3) * 0.4 }));
     const avec = [...grille, { lat: 44.25, lon: 1.25, alt: 235, v: 42.5 }];
     const a = mesuresAberrantes(avec);
-    eq('valeurs aberrantes : 42,5 °C entre des stations à 5 °C écarté', a.size === 1 && a.has(avec.length - 1), JSON.stringify([...a]));
+    eq('valeurs aberrantes : 42,5°C entre des stations à 5°C écarté', a.size === 1 && a.has(avec.length - 1), JSON.stringify([...a]));
     eq('valeurs aberrantes : aucune sur des relevés cohérents', mesuresAberrantes(grille).size === 0);
     const vallee = [...grille, { lat: 44.25, lon: 1.25, alt: 150, v: -3 }];
-    eq('valeurs aberrantes : froid de vallée de 8 °C conservé', mesuresAberrantes(vallee).size === 0, JSON.stringify([...mesuresAberrantes(vallee)]));
+    eq('valeurs aberrantes : froid de vallée de 8°C conservé', mesuresAberrantes(vallee).size === 0, JSON.stringify([...mesuresAberrantes(vallee)]));
     eq('valeurs aberrantes : station isolée jamais écartée', mesuresAberrantes([{ lat: 42, lon: 9, alt: 10, v: 30 }, ...grille]).size === 0);
   }
   // Narration de la vidéo : jamais de parenthèse, le texte reste une phrase propre.

@@ -65,7 +65,7 @@ const PERIODE_PROCHE: Record<PorteeProche, string> = { absolute: 'absolu', month
 const NATURE: Record<Famille, string> = { heat: 'de chaleur', cold: 'de froid', tropical: 'de nuit chaude' };
 
 /**
- * « Record de chaleur du mois battu », « Record absolu de froid égalé », « À 1 °C du record du jour »…
+ * « Record de chaleur du mois battu », « Record absolu de froid égalé », « À 1°C du record du jour »…
  * Pour un jour prévu (`prevision`) : « Record de chaleur du mois probable », « Record du jour de froid possible »…
  */
 export function libelle(e: Pick<Evenement, 'famille' | 'battus' | 'proches' | 'ecarts'>, prevision = false): string {
@@ -79,7 +79,7 @@ export function libelle(e: Pick<Evenement, 'famille' | 'battus' | 'proches' | 'e
     if (!proche) return 'Record possible';
     return proche.portee === 'absolute' ? `Record absolu ${NATURE[e.famille]} possible` : `Record ${NATURE[e.famille]} ${PERIODE_PROCHE[proche.portee]} possible`;
   }
-  return proche ? `À 1 °C du record ${PERIODE_PROCHE[proche.portee]}` : 'À proximité d’un record';
+  return proche ? `À 1°C du record ${PERIODE_PROCHE[proche.portee]}` : 'À proximité d’un record';
 }
 
 /** Records menacés : « probable » quand la médiane des modèles atteint un record, « possible » quand elle en est proche ou qu'un modèle l'atteint. */
@@ -134,7 +134,7 @@ export const anneesDeMesure = (e: Pick<Evenement, 'ouverture'>, jour: string): n
 export interface Compteur {
   /** Stations qui battent (ou égalent) un record, quelle que soit la période. */
   records: number;
-  /** Stations à moins de 1 °C d'un record sans en battre aucun. */
+  /** Stations à moins de 1°C d'un record sans en battre aucun. */
   proches: number;
 }
 
@@ -298,6 +298,6 @@ export function synthese(jour: JourRecords, c: Record<Famille, Compteur> = compt
   if (c.tropical.records) morceaux.push(`${part(c.tropical.records, 'nuit tropicale bat un record', 'nuits tropicales battent un record')}`);
   const proches = c.heat.proches + c.cold.proches + c.tropical.proches;
   const debut = `Le ${dateLongue(jour.date)}`;
-  if (morceaux.length === 0) return `${debut}, aucun record de température n’est battu${proches ? ` ; ${part(proches, 'station reste', 'stations restent')} à moins de 1 °C d’un record` : ''}.`;
-  return `${debut} : ${morceaux.join(', ')}${proches ? ` ; ${part(proches, 'autre station', 'autres stations')} à moins de 1 °C d’un record` : ''}.`;
+  if (morceaux.length === 0) return `${debut}, aucun record de température n’est battu${proches ? ` ; ${part(proches, 'station reste', 'stations restent')} à moins de 1°C d’un record` : ''}.`;
+  return `${debut} : ${morceaux.join(', ')}${proches ? ` ; ${part(proches, 'autre station', 'autres stations')} à moins de 1°C d’un record` : ''}.`;
 }

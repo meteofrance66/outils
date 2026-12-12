@@ -74,7 +74,7 @@ function Carte({ e, variable, traces, clip, surTerre, chiffres }: { e: Echeance;
               const v = valeur(c, variable);
               return v === null || (surTerre && !surTerre(p.x, p.y)) ? null : (
                 <text key={`v${c[0]}-${c[1]}`} x={p.x} y={p.y} textAnchor="middle" dominantBaseline="middle" fontSize={18} fontWeight={800} fill="#111" stroke="#fff" strokeWidth={4} paintOrder="stroke">
-                  {variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%')}
+                  {variable === 't' ? fmtT(v).replace('°C', '°') : fmtP(v).replace(' %', '%')}
                 </text>
               );
             })

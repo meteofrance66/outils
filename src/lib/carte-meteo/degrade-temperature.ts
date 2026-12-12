@@ -5,7 +5,7 @@
  */
 import { BAS, plagesDepuisGrille, type Plages } from '@/lib/saisonnier/isolignes';
 
-/** Palette (°C → couleur) : celle des cartes de tendance, étirée sur les températures réelles (blanc vers 10 °C). */
+/** Palette (°C → couleur) : celle des cartes de tendance, étirée sur les températures réelles (blanc vers 10°C). */
 const PALETTE: [number, [number, number, number]][] = [
   [-12, [5, 48, 97]],
   [-6, [33, 102, 172]],
@@ -51,7 +51,7 @@ export interface Degrade {
   /** Dimensions de la zone couverte (monde). */
   largeur: number;
   hauteur: number;
-  /** Plus petit et plus grand entiers couverts par les plages : de `bas` °C à `haut + 1` °C. */
+  /** Plus petit et plus grand entiers couverts par les plages : de `bas`°C à `haut + 1`°C. */
   bas: number;
   haut: number;
 }

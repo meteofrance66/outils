@@ -1525,7 +1525,7 @@ function dessinerCartesTendance(ctx: CanvasRenderingContext2D, t: number, c: Con
   const titre = `ÉVOLUTION DES TEMPÉRATURES MAXIMALES EN ${c.departement.toUpperCase()} DU ${MOIS_COURT(d.jours[0])} AU ${NOMS_JOURS[jourDeSemaine(fin)].toUpperCase()} ${MOIS_COURT(fin)} ${fin.slice(0, 4)}`;
   const largTitre = W * (vertical ? 0.56 : 0.5);
   const hTitre = bandeau(ctx, titre, largTitre / 2, 0, largTitre, ROUGE_ALERTE, 64 * u, u, { lignesMax: 6, rayon: 0, apparition: t / 0.4 });
-  // Légende : barre de couleurs de la rampe, repères de 10 en 10 °C.
+  // Légende : barre de couleurs de la rampe, repères de 10 en 10°C.
   const xl = largTitre + 30 * u;
   const wl = W - xl - 30 * u;
   ctx.textAlign = 'left';
@@ -1533,7 +1533,7 @@ function dessinerCartesTendance(ctx: CanvasRenderingContext2D, t: number, c: Con
   ctx.fillStyle = '#fff';
   ctx.font = `700 ${32 * u}px ${TEXTE}`;
   ctx.fillText('Température maximale', xl, 58 * u);
-  ctx.fillText('Tx (24 h) °C', xl, 98 * u);
+  ctx.fillText('Tx (24 h)°C', xl, 98 * u);
   const [v0, v1] = [RAMPE_TX[0][0], RAMPE_TX[RAMPE_TX.length - 1][0]];
   const barre = ctx.createLinearGradient(xl, 0, xl + wl, 0);
   for (const [v, [r, g, b]] of RAMPE_TX) barre.addColorStop((v - v0) / (v1 - v0), `rgb(${r},${g},${b})`);
@@ -1628,7 +1628,7 @@ function ecranSemaines(ctx: CanvasRenderingContext2D, local: number, t: number, 
       texteAjuste(ctx, valeur, x + s2 + 14 * u, y + hc * 0.1 + s2 * 0.82, Math.min(88 * u, hc * 0.4), POLICE, largeur - s2 - 14 * u, couleur);
       texteAjuste(ctx, libelle, x, y + hc * 0.86, Math.min(30 * u, hc * 0.19), TEXTE, largeur, '#fff');
     };
-    if (s.t != null) colonne(W * 0.3, W * 0.34, s.t >= 0 ? ICONE_CHAUD : ICONE_FROID, `${ecartSigne(s.t, 1)} °C`, libelleEcartTemperature(s.t), s.t >= 0.5 ? '#ff9d6b' : s.t <= -0.5 ? '#9ad8ff' : '#fff');
+    if (s.t != null) colonne(W * 0.3, W * 0.34, s.t >= 0 ? ICONE_CHAUD : ICONE_FROID, `${ecartSigne(s.t, 1)}°C`, libelleEcartTemperature(s.t), s.t >= 0.5 ? '#ff9d6b' : s.t <= -0.5 ? '#9ad8ff' : '#fff');
     if (s.pluie != null) colonne(W * 0.66, W * 0.28, ICONE_PLUVIO, `${ecartSigne(Math.round(s.pluie), 0)} %`, libelleEcartPluie(s.pluie), s.pluie >= 15 ? '#7fd1ff' : s.pluie <= -15 ? '#ffd27a' : '#fff');
     ctx.restore();
   });

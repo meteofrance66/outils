@@ -12,5 +12,5 @@ export function couleur(v: number | null, variable: Variable): string {
   return `rgb(${m(0)},${m(1)},${m(2)})`;
 }
 
-export const fmtT = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1).replace('.', ',')} °C`);
+export const fmtT = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1).replace('.', ',')}°C`);
 export const fmtP = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))} %`);

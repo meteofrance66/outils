@@ -31,14 +31,14 @@ const grille = (f: (lat: number, lon: number) => number | null): Cellule[] => {
     assert.equal(x.anneaux.length, 1);
     assert.ok(dedans(x.anneaux, 100, 100) && dedans(x.anneaux, 2, 2) && dedans(x.anneaux, 198, 198), 'le cadre entier est dans la zone');
   }
-  assert.equal(p.plages[p.plages.length - 1].couleur, CLASSES.t.couleurs[6], '0,7 °C : classe 0,5 à 1');
+  assert.equal(p.plages[p.plages.length - 1].couleur, CLASSES.t.couleurs[6], '0,7°C : classe 0,5 à 1');
 }
 
-// --- Bosse de 2,4 °C au centre : zones emboîtées, fermées, centrées ------------------------------------------------------
+// --- Bosse de 2,4°C au centre : zones emboîtées, fermées, centrées ------------------------------------------------------
 {
   const p = tracerPlages(grille((lat, lon) => 2.4 - 0.9 * Math.hypot(lat - 42, lon - 2)), 't', cadre, L, H)!;
   const seuils = p.plages.map((x) => x.seuil);
-  assert.ok(seuils.includes(2) && !seuils.includes(3), 'courbe 2 °C présente, pas 3 °C');
+  assert.ok(seuils.includes(2) && !seuils.includes(3), 'courbe 2°C présente, pas 3°C');
   for (const x of p.plages) {
     assert.match(x.d, /^M[\d.\- ]+(L[\d.\- ]+)+Z/, 'chemin SVG fermé');
     assert.ok(dedans(x.anneaux, 100, 100), `centre dans la zone ≥ ${x.seuil}`);
@@ -48,11 +48,11 @@ const grille = (f: (lat: number, lon: number) => number | null): Cellule[] => {
   assert.ok(!dedans(p2.anneaux, 15, 15), 'coin hors de la zone ≥ 2');
   // Emboîtement : tout point de la zone ≥ 2 est dans la zone ≥ 1.
   for (let x = 5; x < L; x += 10) for (let y = 5; y < H; y += 10) if (dedans(p2.anneaux, x, y)) assert.ok(dedans(p1.anneaux, x, y));
-  // Symétrie : la courbe 2 °C fait à peu près un cercle autour du centre.
+  // Symétrie : la courbe 2°C fait à peu près un cercle autour du centre.
   const a = p2.anneaux[0];
   const rayons = [];
   for (let i = 0; i < a.length; i += 2) rayons.push(Math.hypot(a[i] - 100, a[i + 1] - 100));
-  assert.ok(Math.max(...rayons) - Math.min(...rayons) < 6, 'courbe 2 °C ronde');
+  assert.ok(Math.max(...rayons) - Math.min(...rayons) < 6, 'courbe 2°C ronde');
   // Étiquettes : rien en mer ; sur terre, au plus deux par courbe et bien séparées.
   assert.equal(placerEtiquettes(p.plages, () => false).length, 0);
   const et = placerEtiquettes(p.plages, () => true, 40);
@@ -64,7 +64,7 @@ const grille = (f: (lat: number, lon: number) => number | null): Cellule[] => {
 // --- Maille sans valeur : comblée par ses voisines ----------------------------------------------------------------------
 {
   const p = tracerPlages(grille((lat, lon) => (lat === 42 && lon === 2 ? null : 1.2)), 't', cadre, L, H)!;
-  assert.equal(p.plages[p.plages.length - 1].seuil, 1, 'trou comblé à 1,2 °C : pas de courbe parasite');
+  assert.equal(p.plages[p.plages.length - 1].seuil, 1, 'trou comblé à 1,2°C : pas de courbe parasite');
   assert.equal(tracerPlages(grille(() => null), 't', cadre, L, H), null, 'aucune valeur : pas de carte');
 }
 

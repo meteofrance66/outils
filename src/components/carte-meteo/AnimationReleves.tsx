@@ -333,7 +333,7 @@ export default function AnimationReleves({ departementImpose }: { departementImp
           </select>
         </label>
         {param === 't' && (
-          <label className="flex items-center gap-2 self-center text-sm font-medium" title="Le fond coloré suit le relief : 0,65 °C de moins tous les 100 m">
+          <label className="flex items-center gap-2 self-center text-sm font-medium" title="Le fond coloré suit le relief : 0,65°C de moins tous les 100 m">
             <input type="checkbox" checked={avecRelief} onChange={(e) => setAvecRelief(e.target.checked)} />
             Correction du relief
           </label>
@@ -385,7 +385,7 @@ export default function AnimationReleves({ departementImpose }: { departementImp
 
       <canvas ref={canvasRef} width={largeur} height={hauteur} className={`mt-4 h-auto w-full ${format === 'tiktok' ? 'max-w-sm' : format === 'facebook' ? 'max-w-md' : format === 'youtube' ? 'max-w-5xl' : 'max-w-3xl'} rounded-xl border border-border`} aria-label="Animation des relevés des stations" />
       <p className="mt-2 text-xs text-muted">
-        {n} images (une par heure), relevés horaires des stations Météo-France. Le fond coloré est lissé entre les stations (à moins de {RAYON_KM} km) ; pour les températures, il suit le relief (0,65 °C de moins tous les 100 m) ; sur une carte chargée, les
+        {n} images (une par heure), relevés horaires des stations Météo-France. Le fond coloré est lissé entre les stations (à moins de {RAYON_KM} km) ; pour les températures, il suit le relief (0,65°C de moins tous les 100 m) ; sur une carte chargée, les
         valeurs qui se chevauchent sont omises (« Petites » en montre davantage). Températures contrôlées par les stations voisines : un capteur qui s&apos;écarte de plus de 8° est écarté.
       </p>
     </div>

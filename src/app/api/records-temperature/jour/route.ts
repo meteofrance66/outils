@@ -6,7 +6,7 @@ import { chargerJour, disponibilites } from '@/lib/records-temperature/source';
 
 /**
  * GET /api/records-temperature/jour/[?date=AAAA-MM-JJ]
- * Records de température d'un jour (stations qui battent un record ou s'en approchent à moins de 1 °C), avec les jours consultables.
+ * Records de température d'un jour (stations qui battent un record ou s'en approchent à moins de 1°C), avec les jours consultables.
  * Sans `date` : le jour en cours (relevés horaires, valeurs provisoires). Données : pipeline alertesmeteo-hub/harmonie-knmi
  * (Météo-France, Licence Ouverte Etalab 2.0), lues côté serveur.
  */

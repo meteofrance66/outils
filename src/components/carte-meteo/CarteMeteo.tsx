@@ -1624,7 +1624,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       setRafalesManuelles((r) => ({ ...r, [`${periode}|${code}|dir`]: valeur }));
       return;
     }
-    // Saisie hors limites (température hors de -25 à 47 °C, rafale au-delà de 250 km/h) : refusée, la valeur précédente reste.
+    // Saisie hors limites (température hors de -25 à 47°C, rafale au-delà de 250 km/h) : refusée, la valeur précédente reste.
     if ((champ === 'valeur' || champ === 'mini') && !saisieAcceptee(valeur, 'temperature')) return;
     if (champ === 'rafale' && !saisieAcceptee(valeur, 'vent')) return;
     if (champ === 'rafale') {

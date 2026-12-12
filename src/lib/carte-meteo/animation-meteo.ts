@@ -36,18 +36,18 @@ export const NIVEAUX_VENT: Niveau[] = [
 
 /** Température (°C), du plus chaud au plus froid. */
 export const NIVEAUX_TEMP: Niveau[] = [
-  { min: 38, fond: '#5a0a14', libelle: '38 °C et plus' },
-  { min: 34, fond: '#a50f15', libelle: '34 à 37 °C' },
-  { min: 30, fond: '#de2d26', libelle: '30 à 33 °C' },
-  { min: 26, fond: '#f46d43', libelle: '26 à 29 °C' },
-  { min: 22, fond: '#fdae61', libelle: '22 à 25 °C' },
-  { min: 18, fond: '#fee08b', libelle: '18 à 21 °C' },
-  { min: 14, fond: '#d9ef8b', libelle: '14 à 17 °C' },
-  { min: 10, fond: '#8fd19e', libelle: '10 à 13 °C' },
-  { min: 6, fond: '#66c2d7', libelle: '6 à 9 °C' },
-  { min: 2, fond: '#4393c3', libelle: '2 à 5 °C' },
-  { min: -2, fond: '#2b5fa8', libelle: '-2 à 1 °C' },
-  { min: -Infinity, fond: '#5b3a9a', libelle: 'Moins de -2 °C' },
+  { min: 38, fond: '#5a0a14', libelle: '38°C et plus' },
+  { min: 34, fond: '#a50f15', libelle: '34 à 37°C' },
+  { min: 30, fond: '#de2d26', libelle: '30 à 33°C' },
+  { min: 26, fond: '#f46d43', libelle: '26 à 29°C' },
+  { min: 22, fond: '#fdae61', libelle: '22 à 25°C' },
+  { min: 18, fond: '#fee08b', libelle: '18 à 21°C' },
+  { min: 14, fond: '#d9ef8b', libelle: '14 à 17°C' },
+  { min: 10, fond: '#8fd19e', libelle: '10 à 13°C' },
+  { min: 6, fond: '#66c2d7', libelle: '6 à 9°C' },
+  { min: 2, fond: '#4393c3', libelle: '2 à 5°C' },
+  { min: -2, fond: '#2b5fa8', libelle: '-2 à 1°C' },
+  { min: -Infinity, fond: '#5b3a9a', libelle: 'Moins de -2°C' },
 ];
 
 const SEC = '#143a63';

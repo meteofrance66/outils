@@ -1,6 +1,6 @@
 /**
  * « Tab Val » : lecture d'une liste de valeurs collée à la main, une par ligne, pour en faire un tableau.
- * Formats compris : « 20.9°C à Perpignan - El Vernet », « 19.7°C au Boulou », « 18,6 °C à Vives », « 45 km/h à Leucate »,
+ * Formats compris : « 20.9°C à Perpignan - El Vernet », « 19.7°C au Boulou », « 18,6°C à Vives », « 45 km/h à Leucate »,
  * « Perpignan : 20,9°C », « Perpignan 20.9 », avec ou sans numéro de rang devant (« 1. 20.9°C à Perpignan »).
  */
 

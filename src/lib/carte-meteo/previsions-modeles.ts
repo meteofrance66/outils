@@ -619,7 +619,7 @@ function valeursSurPeriode(
  * ciel. Le minimum de la nuit n’est donné que si la série couvre le début de la journée (avant 7 h).
  */
 export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateISO: string, finPeriode?: string): PointCarte {
-  // Températures hors de -25 à 47 °C et vents au-delà de 250 km/h : erreurs du modèle, jamais affichées.
+  // Températures hors de -25 à 47°C et vents au-delà de 250 km/h : erreurs du modèle, jamais affichées.
   const serie: Serie = {
     ...brute,
     temp: brute.temp.map((v) => (v != null && temperaturePlausible(v) ? v : null)),

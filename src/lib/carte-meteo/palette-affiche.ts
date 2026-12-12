@@ -1,7 +1,7 @@
 /**
  * Palette des affiches de températures observées : un dégradé continu, du violet nuit (grand froid) au rose (chaleur extrême) en passant par
  * le bleu, le cyan, le vert, le jaune, l'orange et le rouge. L'échelle n'est pas linéaire : chaque repère de la légende occupe la même
- * largeur, ce qui détaille les températures courantes (−5 à 38 °C) et resserre les extrêmes.
+ * largeur, ce qui détaille les températures courantes (−5 à 38°C) et resserre les extrêmes.
  */
 
 /** Couleurs de la légende, de gauche à droite, à intervalles réguliers. */
@@ -76,7 +76,7 @@ export function texteSurRvb([r, v, b]: [number, number, number]): string {
   return luminance > 0.55 ? '#0d1b3a' : '#ffffff';
 }
 
-/** Table couleur / température au pas de 0,05 °C (de −35 à 55 °C), pour colorier chaque pixel du champ sans recalculer l'interpolation. */
+/** Table couleur / température au pas de 0,05°C (de −35 à 55°C), pour colorier chaque pixel du champ sans recalculer l'interpolation. */
 export const T_TABLE_MIN = -35;
 export const T_TABLE_PAS = 0.05;
 export function tableCouleurs(): Uint8Array {

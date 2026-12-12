@@ -129,7 +129,7 @@ export default function TraceFormeAnnees({ forme, annees, normale, temperature, 
           const k = Math.abs(x.v - ref) / ampleur;
           return (
             <rect key={x.a} x={(x.a - premiere) * lb} y={0} width={lb + 0.6} height={bas} fill={melange('#f8fafc', x.v >= ref ? (temperature ? '#8f0b12' : '#064e5b') : temperature ? '#0b2a6b' : '#7c3f12', Math.pow(k, 0.7))}>
-              <title>{`${x.a}${x.estimee ? ' (estimée)' : ''} : ${nombre(x.v, d)} ${unite} (${ecart(x.v)})`}</title>
+              <title>{`${x.a}${x.estimee ? ' (estimée)' : ''} : ${nombre(x.v, d)}${unite.startsWith("°") ? "" : " "}${unite} (${ecart(x.v)})`}</title>
             </rect>
           );
         })}
@@ -182,7 +182,7 @@ export default function TraceFormeAnnees({ forme, annees, normale, temperature, 
       {enEcart
         ? annees.map((x) => (
             <rect key={x.a} x={cx(x.a) - col * 0.42} y={Math.min(cy(0), cy(x.v - ref))} width={col * 0.84} height={Math.max(1, Math.abs(cy(x.v - ref) - cy(0)))} fill={x.estimee ? MAGENTA : x.v >= ref ? dessus : dessous}>
-              <title>{`${x.a}${x.estimee ? ' (estimée)' : ''} : ${nombre(x.v, d)} ${unite} (${ecart(x.v)})`}</title>
+              <title>{`${x.a}${x.estimee ? ' (estimée)' : ''} : ${nombre(x.v, d)}${unite.startsWith("°") ? "" : " "}${unite} (${ecart(x.v)})`}</title>
             </rect>
           ))
         : (
@@ -190,7 +190,7 @@ export default function TraceFormeAnnees({ forme, annees, normale, temperature, 
             <polyline points={annees.map((x) => `${cx(x.a)},${cy(x.v)}`).join(' ')} fill="none" stroke="#94a3b8" strokeWidth={1.6} />
             {annees.map((x) => (
               <circle key={x.a} cx={cx(x.a)} cy={cy(x.v)} r={x.rang <= 10 ? 4.6 : 2.6} fill={x.estimee ? MAGENTA : x.v >= ref ? dessus : dessous}>
-                <title>{`${x.a}${x.estimee ? ' (estimée)' : ''} : ${nombre(x.v, d)} ${unite} (${ecart(x.v)})`}</title>
+                <title>{`${x.a}${x.estimee ? ' (estimée)' : ''} : ${nombre(x.v, d)}${unite.startsWith("°") ? "" : " "}${unite} (${ecart(x.v)})`}</title>
               </circle>
             ))}
           </>

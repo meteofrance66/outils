@@ -495,7 +495,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
 
   /**
    * Zones et fourchettes : valeur la plus marquante de chaque département (la plus basse pour les minimales ; moyenne pour les
-   * écarts et les nuages, comme la teinte habituelle), regroupées en zones. Températures : classes de 5 °C ; autres cartes :
+   * écarts et les nuages, comme la teinte habituelle), regroupées en zones. Températures : classes de 5°C ; autres cartes :
    * classes tirées des paliers du thème.
    */
   const valeursZones = useMemo(() => {
@@ -1091,7 +1091,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           const palier = palierDe(p.neige ? PALIERS_NEIGE : theme.paliers, p.valeur);
           const fichierPicto = pictos?.[p.code] ? cheminPictoImage(pictos[p.code]) : undefined;
           return (
-            <div key={p.code} className="cinfo-point" style={{ left: x, top: y - 0.725 * taille - (fichierPicto ? TAILLE_PICTO * taille : 0), fontSize: taille, ['--pv-fam' as string]: FAMILLES_VALEURS[policeV].fam, ['--pv-poids' as string]: FAMILLES_VALEURS[policeV].poids, ['--nom-t' as string]: echNoms } as CSSProperties} title={`${p.nom} : ${texteInfo(theme, p.valeur)} ${uniteDe(p)}`}>
+            <div key={p.code} className="cinfo-point" style={{ left: x, top: y - 0.725 * taille - (fichierPicto ? TAILLE_PICTO * taille : 0), fontSize: taille, ['--pv-fam' as string]: FAMILLES_VALEURS[policeV].fam, ['--pv-poids' as string]: FAMILLES_VALEURS[policeV].poids, ['--nom-t' as string]: echNoms } as CSSProperties} title={`${p.nom} : ${texteInfo(theme, p.valeur)}${uniteDe(p).startsWith("°") ? "" : " "}${uniteDe(p)}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {fichierPicto && <img src={fichierPicto} alt="" draggable={false} crossOrigin="anonymous" onPointerDown={(e) => debutPicto(e, p.code)} title={onPictoClick ? 'Cliquer pour changer le picto, glisser pour le déplacer' : undefined} style={{ cursor: 'grab', touchAction: 'none', transform: decalagesPictos?.[p.code] ? `translate(${decalagesPictos[p.code][0]}px, ${decalagesPictos[p.code][1]}px)` : undefined, width: `${TAILLE_PICTO}em`, height: `${TAILLE_PICTO}em`, marginBottom: '-0.15em', filter: 'drop-shadow(0 0.04em 0.12em rgba(0,0,0,0.55))' }} />}
               <div

@@ -13,7 +13,7 @@ export const HAUTEUR = 720;
 export const LARGEUR_COMPACTE = 720;
 const SEUIL_COMPACT = 760;
 
-/** Couleurs par famille : du plus fort (record absolu) au plus faible (jour) ; les « à 1 °C » reprennent la teinte en anneau. */
+/** Couleurs par famille : du plus fort (record absolu) au plus faible (jour) ; les « à 1°C » reprennent la teinte en anneau. */
 export const COULEURS: Record<Famille, Record<'absolu' | 'mensuel' | 'quinzaine' | 'jour' | 'proche', string>> = {
   heat: { absolu: '#7a0c0c', mensuel: '#d32f2f', quinzaine: '#ef6c00', jour: '#f9a825', proche: '#ef6c00' },
   cold: { absolu: '#0b2a6b', mensuel: '#1565c0', quinzaine: '#2f8be0', jour: '#7fc0f0', proche: '#1565c0' },
@@ -262,7 +262,7 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
                   ? `record${compteurs[f].records > 1 ? 's' : ''} probable${compteurs[f].records > 1 ? 's' : ''}`
                   : `record${compteurs[f].records > 1 ? 's' : ''} battu${compteurs[f].records > 1 ? 's' : ''}`}
               </div>
-              <div style={{ fontSize: 10.5, color: '#475569' }}>{prevision ? `${compteurs[f].proches} possible${compteurs[f].proches > 1 ? 's' : ''}` : `${compteurs[f].proches} à 1 °C`}</div>
+              <div style={{ fontSize: 10.5, color: '#475569' }}>{prevision ? `${compteurs[f].proches} possible${compteurs[f].proches > 1 ? 's' : ''}` : `${compteurs[f].proches} à 1°C`}</div>
             </div>
           ))}
         </div>
@@ -275,7 +275,7 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
             <span>● du mois</span>
             <span>● quinzaine</span>
             <span>• du jour</span>
-            <span>{prevision ? '○ possible' : '○ à 1 °C'}</span>
+            <span>{prevision ? '○ possible' : '○ à 1°C'}</span>
             <span style={{ fontWeight: 700, color: COULEURS.heat.mensuel }}>● chaleur</span>
             <span style={{ fontWeight: 700, color: COULEURS.cold.mensuel }}>● froid</span>
             <span style={{ fontWeight: 700, color: COULEURS.tropical.mensuel }}>● nuit tropicale</span>
@@ -306,7 +306,7 @@ const CarteRecords = forwardRef<HTMLDivElement, Props>(function CarteRecords({ e
             <svg width={18} height={14} aria-hidden>
               <circle cx={9} cy={7} r={4.5} fill="#fff" stroke="#374151" strokeWidth={2} />
             </svg>
-            {prevision ? 'Record possible' : 'À 1 °C d’un record'}
+            {prevision ? 'Record possible' : 'À 1°C d’un record'}
           </div>
           <div style={{ display: 'flex', gap: 10, marginTop: 4, fontWeight: 700 }}>
             <span style={{ color: COULEURS.heat.mensuel }}>● Chaleur</span>

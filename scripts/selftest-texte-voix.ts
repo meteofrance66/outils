@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { texteVoix } from '../src/lib/carte-meteo/texte-voix';
 
 const cas: [string, string][] = [
-  ['Il fera 14 °C à Perpignan.', 'Il fera 14 degrés à Perpignan.'],
+  ['Il fera 14°C à Perpignan.', 'Il fera 14 degrés à Perpignan.'],
   ['-3°C au Canigou, 1°C à Font-Romeu', '-3 degrés au Canigou, 1 degré à Font-Romeu'],
   ['2,5 ºC ailleurs', '2,5 degrés ailleurs'],
   ['Jusqu’à 20 degrés Celsius !', 'Jusqu’à 20 degrés !'],

@@ -385,12 +385,12 @@ const VILLES_RETOUCHEES: Record<string, { garder?: string[]; ecarter?: string[];
   },
 };
 
-/** Température ramenée à l'altitude du village quand le point de grille est plus haut (gradient de 0,65 °C par 100 m, au plus 8 °C). */
+/** Température ramenée à l'altitude du village quand le point de grille est plus haut (gradient de 0,65°C par 100 m, au plus 8°C). */
 function serieALAltitude(serie: Serie, altitudeGrille: number, altitudeVillage?: number): Serie {
   if (altitudeVillage == null || altitudeGrille <= altitudeVillage) return serie;
   const correction = Math.min(8, ((altitudeGrille - altitudeVillage) * 0.65) / 100);
   const temp = serie.temp.map((t) => (t == null ? t : Math.round((t + correction) * 10) / 10));
-  // La neige du point de grille (en altitude) ne tombe pas au village : au-dessus de 2 °C à son altitude, c'est de la pluie.
+  // La neige du point de grille (en altitude) ne tombe pas au village : au-dessus de 2°C à son altitude, c'est de la pluie.
   const neige = serie.neige.map((n, i) => ((temp[i] ?? -99) > 2 ? 0 : n));
   return { ...serie, temp, neige };
 }

@@ -89,7 +89,7 @@ export function verifierDonnees(e: EntreeDonnees): Verification[] {
 
   const ecartees = e.ecartees ?? [];
   const detailEcartees = ecartees.length
-    ? ` ; ${ecartees.length} mesure${ecartees.length > 1 ? 's' : ''} aberrante${ecartees.length > 1 ? 's' : ''} exclue${ecartees.length > 1 ? 's' : ''} (${ecartees.map((x) => `${nomPropre(x.nom)} : ${x.v.toString().replace('.', ',')} °C, ${x.ecart > 0 ? '+' : '−'}${Math.abs(x.ecart).toString().replace('.', ',')} °C par rapport aux stations voisines`).join(' ; ')})`
+    ? ` ; ${ecartees.length} mesure${ecartees.length > 1 ? 's' : ''} aberrante${ecartees.length > 1 ? 's' : ''} exclue${ecartees.length > 1 ? 's' : ''} (${ecartees.map((x) => `${nomPropre(x.nom)} : ${x.v.toString().replace('.', ',')}°C, ${x.ecart > 0 ? '+' : '−'}${Math.abs(x.ecart).toString().replace('.', ',')}°C par rapport aux stations voisines`).join(' ; ')})`
     : '';
   const stations: Verification = { categorie: 'meteo', libelle: 'Couverture des stations', points: 4, obtenus: e.nStations >= 200 ? 4 : e.nStations >= 50 ? 2 : 0, detail: `${e.nStations} stations${detailEcartees}` };
   if (e.nStations < 50) stations.bloque = `Trop peu de stations (${e.nStations}) pour une carte fiable.`;

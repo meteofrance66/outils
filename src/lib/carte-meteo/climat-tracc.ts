@@ -1,6 +1,6 @@
 /**
  * Projections régionales du réchauffement climatique : chiffres des fiches Météo-France « Quel climat futur dans votre
- * région ? », trajectoire de réchauffement de référence TRACC (environ +2,7 °C en France en 2050 et +4 °C en 2100 par
+ * région ? », trajectoire de réchauffement de référence TRACC (environ +2,7°C en France en 2050 et +4°C en 2100 par
  * rapport à l'ère préindustrielle). Écarts et nombres de jours : moyennes annuelles régionales, référence 1976-2005
  * (`ref` = valeur de la période de référence quand la fiche la donne). null = non publié par la fiche.
  * Repris du site changement-climatique (assets/js/data.js), qui cite chaque fiche (`source`).
@@ -12,9 +12,9 @@ export interface ClimatRegion {
   source: string;
   /** Réchauffement annuel moyen (°C) par rapport à 1976-2005. */
   rechauffement: Valeurs;
-  /** Jours par an à 35 °C ou plus. */
+  /** Jours par an à 35°C ou plus. */
   jours35: Valeurs;
-  /** Nuits « chaudes » par an (minimale au-dessus de 20 °C). */
+  /** Nuits « chaudes » par an (minimale au-dessus de 20°C). */
   nuitsChaudes: Valeurs;
   /** Jours par an de sol sec. */
   solSec: Valeurs;

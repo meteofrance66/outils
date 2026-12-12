@@ -148,7 +148,7 @@ export default function NuitsTropicales({ donnees }: Props) {
     if (avecNuits.length === 0) return null;
     const tries = [...avecNuits].sort((a, b) => b.nuits - a.nuits);
     return {
-      type: 'Nuits tropicales (minimum supérieur ou égal à 20 °C) comptées sur les stations',
+      type: 'Nuits tropicales (minimum supérieur ou égal à 20°C) comptées sur les stations',
       titre: 'Nuits tropicales',
       periode: sousTitreCarte,
       zone: dep ? nomDepartement(dep) : region || 'France entière',
@@ -350,7 +350,7 @@ export default function NuitsTropicales({ donnees }: Props) {
                   { libelle: 'Maximum', valeur: syn.maximum ? String(syn.maximum.nuits) : '—', detail: syn.maximum ? nomStation(syn.maximum.station.nom).slice(0, 18) : '', couleur: '#9f1239' },
                   { libelle: 'Moyenne', valeur: syn.moyenne !== null ? nombreFr(syn.moyenne) : '—', detail: 'nuits par station', couleur: '#ea580c' },
                 ]}
-                pied={`Source : Météo-France (relevés quotidiens), Licence Ouverte Etalab 2.0 · nuit tropicale : minimale d’au moins ${indicateur.seuil} °C`}
+                pied={`Source : Météo-France (relevés quotidiens), Licence Ouverte Etalab 2.0 · nuit tropicale : minimale d’au moins ${indicateur.seuil}°C`}
                 description={`Carte des nuits tropicales ${enCours ? `depuis le 1er janvier ${annee}` : `de l’année ${annee}`} : ${syn.stations} stations`}
               >
                 {(d) => <CarteNuits dim={d} lignes={lignes} contours={contours} zone={zone} afficherValeurs={valeurs} selection={selection} onSelection={setSelection} />}

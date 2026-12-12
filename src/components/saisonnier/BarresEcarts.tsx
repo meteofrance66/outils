@@ -61,7 +61,7 @@ const RANGEES = {
 } as const;
 
 const signe = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '');
-const fmtT = (v: number) => `${signe(v)}${Math.abs(v).toFixed(1).replace('.', ',')} °C`;
+const fmtT = (v: number) => `${signe(v)}${Math.abs(v).toFixed(1).replace('.', ',')}°C`;
 const fmtP = (v: number) => `${signe(v)}${Math.abs(Math.round(v))} %`;
 
 const nomMois = (aaaamm: string, annee = false) =>

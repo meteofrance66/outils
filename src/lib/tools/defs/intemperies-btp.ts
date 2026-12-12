@@ -28,10 +28,10 @@ export const intemperiesBtp: ToolDefinition = {
   method: [
     'Vous saisissez les relevés (cumul de pluie sur les horaires du chantier, vent maximal, température minimale) : l’outil ne récupère pas de données météo.',
     'Pluie : seuil atteint si cumul ≥ seuil. Vent : seuil atteint si vent maximal ≥ seuil. Gel : seuil atteint si température minimale ≤ seuil.',
-    'Les seuils par défaut (5 mm ; 60 km/h ; 0 °C) sont de simples valeurs de départ modifiables, pas des critères réglementaires.',
+    'Les seuils par défaut (5 mm ; 60 km/h ; 0°C) sont de simples valeurs de départ modifiables, pas des critères réglementaires.',
     'Synthèse : aucun, un, ou plusieurs seuils atteints.',
   ],
-  example: 'Chantier de couverture de 8 h à 17 h, 8 mm de pluie, rafales à 70 km/h et 4 °C minimum : seuils pluie et vent atteints, gel non atteint.',
+  example: 'Chantier de couverture de 8 h à 17 h, 8 mm de pluie, rafales à 70 km/h et 4°C minimum : seuils pluie et vent atteints, gel non atteint.',
   interpretation: [
     'Un seuil atteint indique des conditions potentiellement défavorables, pas un arrêt de chantier automatique. Le caractère d’intempérie dépend du type de travaux, du contrat, de la réglementation applicable et des règles de votre caisse de congés intempéries.',
     'Pour justifier des conditions météo auprès d’un client, d’un assureur ou d’une caisse, appuyez-vous sur des relevés datés et localisés et sur vos documents de chantier (journal, photos, décisions du conducteur de travaux).',
@@ -82,7 +82,7 @@ export const intemperiesBtp: ToolDefinition = {
       checks: [
         { label: 'Pluie', ok: !rain, detail: `${fmt(p.pluie as number)} mm observés pour un seuil de ${fmt(p.sPluie as number)} mm : ${rain ? 'seuil atteint' : 'seuil non atteint'}` },
         { label: 'Vent', ok: !wind, detail: `${fmt(p.vent as number)} km/h pour un seuil de ${fmt(p.sVent as number)} km/h : ${wind ? 'seuil atteint' : 'seuil non atteint'}` },
-        { label: 'Gel', ok: !frost, detail: `${fmt(p.tmin as number)} °C minimum pour un seuil de ${fmt(p.sGel as number)} °C : ${frost ? 'seuil atteint' : 'seuil non atteint'}` },
+        { label: 'Gel', ok: !frost, detail: `${fmt(p.tmin as number)}°C minimum pour un seuil de ${fmt(p.sGel as number)}°C : ${frost ? 'seuil atteint' : 'seuil non atteint'}` },
       ],
       metrics: [
         { label: 'Commune', value: p.commune as string },
@@ -90,7 +90,7 @@ export const intemperiesBtp: ToolDefinition = {
         { label: 'Durée du chantier', value: fmt(hours, 2), unit: 'h' },
       ],
       notes,
-      shareText: `Chantier à ${p.commune}, le ${date} (${w.label}, ${p.debut}–${p.fin}) : ${verdict} Pluie ${fmt(p.pluie as number)} mm, vent ${fmt(p.vent as number)} km/h, minimum ${fmt(p.tmin as number)} °C. Indicatif, sans valeur de preuve.`,
+      shareText: `Chantier à ${p.commune}, le ${date} (${w.label}, ${p.debut}–${p.fin}) : ${verdict} Pluie ${fmt(p.pluie as number)} mm, vent ${fmt(p.vent as number)} km/h, minimum ${fmt(p.tmin as number)}°C. Indicatif, sans valeur de preuve.`,
     };
   },
   geo: true,

@@ -40,7 +40,7 @@ assert.equal(r.lignes[6].nom, 'Canet-en-Roussillon', "« en » dans un nom compo
 const autres = lireListeValeurs(`Perpignan : 20,9°C
 1. 45 km/h aux Angles
 12 mm à la Llagonne
-−3,5 °C à l'Hospitalet
+−3,5°C à l'Hospitalet
 Ligne sans valeur
 20.9`);
 assert.deepEqual(autres.lignes.map((l) => l.nom), ['Perpignan', 'Les Angles', 'La Llagonne', 'L’Hospitalet']);

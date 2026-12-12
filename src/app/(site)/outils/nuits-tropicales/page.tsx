@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Nuits tropicales en France : carte de l’année et évolution depuis 1950',
   description:
-    'Combien de nuits tropicales (minimale d’au moins 20 °C) cette année, station par station ? Carte et classement de plus de 1 400 stations Météo-France, évolution du nombre moyen de nuits tropicales depuis 1950 et historique de chaque station, avec export en JPG.',
+    'Combien de nuits tropicales (minimale d’au moins 20°C) cette année, station par station ? Carte et classement de plus de 1 400 stations Météo-France, évolution du nombre moyen de nuits tropicales depuis 1950 et historique de chaque station, avec export en JPG.',
   alternates: { canonical: '/outils/nuits-tropicales/' },
 };
 
@@ -33,12 +33,12 @@ export default async function PageNuitsTropicales() {
           operatingSystem: 'Web',
           inLanguage: 'fr-FR',
           isAccessibleForFree: true,
-          description: 'Nombre de nuits tropicales (température minimale d’au moins 20 °C) par station et par année, carte de l’année en cours et évolution depuis 1950, d’après les relevés de Météo-France.',
+          description: 'Nombre de nuits tropicales (température minimale d’au moins 20°C) par station et par année, carte de l’année en cours et évolution depuis 1950, d’après les relevés de Météo-France.',
         }}
       />
       <h1 className="text-3xl font-extrabold">Nuits tropicales en France</h1>
       <p className="mt-2 max-w-3xl text-muted">
-        Une nuit tropicale est une nuit dont la température minimale ne descend pas sous 20 °C. Combien chaque station en a-t-elle connu cette année ? Et combien en comptait-on il y a trente ou soixante-dix ans ? Carte et classement de
+        Une nuit tropicale est une nuit dont la température minimale ne descend pas sous 20°C. Combien chaque station en a-t-elle connu cette année ? Et combien en comptait-on il y a trente ou soixante-dix ans ? Carte et classement de
         plus de 1 400 stations Météo-France, évolution depuis 1950 et historique de chaque station, avec export en JPG.
       </p>
       <p className="mt-3 flex flex-wrap gap-2">
@@ -93,7 +93,7 @@ export default async function PageNuitsTropicales() {
         <h2>Comment lire la page</h2>
         <ul>
           <li>
-            <strong>Nuit tropicale</strong> : température minimale d’au moins 20 °C. La minimale d’un jour est la plus basse température mesurée de 18 h UTC la veille à 18 h UTC (règle de Météo-France).
+            <strong>Nuit tropicale</strong> : température minimale d’au moins 20°C. La minimale d’un jour est la plus basse température mesurée de 18 h UTC la veille à 18 h UTC (règle de Météo-France).
           </li>
           <li>
             <strong>Une année, station par station</strong> : nombre de nuits tropicales de chaque station, en carte et en tableau. Pour l’année en cours, les données quotidiennes contrôlées arrivent avec près de trois semaines de retard pour la

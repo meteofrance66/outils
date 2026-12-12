@@ -15,18 +15,18 @@ export const risqueGel: ToolDefinition = {
   intro:
     'Par nuit claire et calme, le sol se refroidit plus que l’air mesuré à 2 mètres : de la gelée blanche peut se former alors que la prévision annonce encore quelques degrés positifs. Indiquez la température minimale prévue, l’état du ciel et le vent : l’outil estime, de façon indicative, si le gel est à craindre pour vos plantations, votre jardin ou votre véhicule.',
   method: [
-    'Écart supposé entre l’air à 2 m et le sol : 3 °C par ciel dégagé et vent calme ; 1,5 °C par ciel dégagé et vent modéré ; 0 °C par ciel couvert ou vent fort. Ces écarts sont des hypothèses pédagogiques propres à cet outil.',
+    'Écart supposé entre l’air à 2 m et le sol : 3°C par ciel dégagé et vent calme ; 1,5°C par ciel dégagé et vent modéré ; 0°C par ciel couvert ou vent fort. Ces écarts sont des hypothèses pédagogiques propres à cet outil.',
     'Température estimée au sol = température minimale − écart.',
-    'Niveaux : gel probable si la température minimale de l’air est ≤ 0 °C ; gelée blanche possible si la température estimée au sol est ≤ 0 °C ; vigilance si elle est ≤ 3 °C ; risque faible sinon.',
+    'Niveaux : gel probable si la température minimale de l’air est ≤ 0°C ; gelée blanche possible si la température estimée au sol est ≤ 0°C ; vigilance si elle est ≤ 3°C ; risque faible sinon.',
   ],
-  example: 'Minimale prévue de 2 °C, ciel dégagé et vent calme : sol estimé à −1 °C, gelée blanche possible.',
+  example: 'Minimale prévue de 2°C, ciel dégagé et vent calme : sol estimé à −1°C, gelée blanche possible.',
   interpretation: [
     'C’est une estimation à partir de la prévision que vous saisissez, pas une prévision. Les minimales locales varient selon l’exposition (creux, proximité de l’eau, urbanisation).',
     'Les basses zones et les fonds de vallée sont souvent plus froids que le reste du secteur.',
     'Pour protéger des plantations : voile d’hivernage, arrosage évité en soirée selon les cultures, déplacement des pots à l’abri. Consultez aussi les bulletins et la vigilance de Météo-France.',
   ],
   faq: [
-    { q: 'Qu’est-ce que la gelée blanche ?', a: 'Un dépôt de glace formé par condensation de la vapeur d’eau sur des surfaces refroidies sous 0 °C, typique des nuits claires et calmes.' },
+    { q: 'Qu’est-ce que la gelée blanche ?', a: 'Un dépôt de glace formé par condensation de la vapeur d’eau sur des surfaces refroidies sous 0°C, typique des nuits claires et calmes.' },
     { q: 'Pourquoi gèle-t-il au sol avec une minimale positive ?', a: 'Parce que par nuit claire, le sol rayonne sa chaleur vers l’espace et devient plus froid que l’air mesuré à 2 mètres sous abri.' },
     { q: 'Quelle température protéger les plantes ?', a: 'Cela dépend des espèces : consultez les indications propres à chaque plante, cet outil ne les couvre pas.' },
     { q: 'Cet outil remplace-t-il la prévision ?', a: 'Non : il utilise la température minimale que vous lui donnez pour estimer un risque au sol, avec des hypothèses simples.' },
@@ -54,7 +54,7 @@ export const risqueGel: ToolDefinition = {
       headline: { label: 'Température estimée au sol', value: fmt(ground, 1), unit: '°C' },
       metrics: [{ label: 'Minimale de l’air (2 m)', value: fmt(tmin, 1), unit: '°C' }, { label: 'Écart supposé air / sol', value: fmt(drop, 1), unit: '°C' }],
       notes: [msg, 'Estimation indicative, hypothèses simplifiées : pas une prévision.'],
-      shareText: `Minimale ${fmt(tmin, 1)} °C, ciel ${clear ? 'dégagé' : 'couvert'} : ${label.toLowerCase()} (sol estimé ${fmt(ground, 1)} °C).`,
+      shareText: `Minimale ${fmt(tmin, 1)}°C, ciel ${clear ? 'dégagé' : 'couvert'} : ${label.toLowerCase()} (sol estimé ${fmt(ground, 1)}°C).`,
     };
   },
   addedAt: '2026-09-20',

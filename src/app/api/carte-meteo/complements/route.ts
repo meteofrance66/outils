@@ -63,7 +63,7 @@ function lireClassement(html: string): Record<string, number> {
   return valeurs;
 }
 
-/** Dernière température horaire d'une page station : première ligne « n h … 14.9 °C ». */
+/** Dernière température horaire d'une page station : première ligne « n h … 14.9°C ». */
 function lireTemperature(html: string): { valeur: number; heure: string } | null {
   const ligne = html.match(/(\d{1,2})\s*h\s*<\/td>[\s\S]{0,400}?(-?\d+(?:\.\d+)?)\s*(?:&nbsp;|\s)*(?:°|°|&deg;|�)\s*C/);
   if (!ligne) return null;

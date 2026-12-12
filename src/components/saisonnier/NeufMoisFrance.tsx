@@ -30,7 +30,7 @@ function Carte({ e, variable, traces, clip, surTerre, chiffres, taille }: { e: E
     const v = valeur(c);
     if (v === null || (e.etiquettes && !e.etiquettes.includes(`${c[0]}-${c[1]}`))) return [];
     const p = projeterFrance(c[0], c[1]);
-    const texte = variable === 't' ? fmtT(v).replace(' °C', '°') : fmtP(v).replace(' %', '%');
+    const texte = variable === 't' ? fmtT(v).replace('°C', '°') : fmtP(v).replace(' %', '%');
     const l = texte.length * 0.55 * 14 * taille;
     if (taille > 1 && poses.some((q) => Math.abs(q.x - p.x) < (q.l + l) / 2 && Math.abs(q.y - p.y) < 14 * taille)) return [];
     poses.push({ x: p.x, y: p.y, l });

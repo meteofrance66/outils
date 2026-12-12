@@ -30,7 +30,7 @@ eq('record de chaleur du mois battu', libelle(evt({ famille: 'heat', battus: ['m
 eq('record absolu de froid égalé', libelle(evt({ famille: 'cold', battus: ['absolute'], ecarts: { absolute: 0 } })) === 'Record absolu de froid égalé');
 eq('nuit chaude du jour battue', libelle(evt({ famille: 'tropical', battus: ['daily'], ecarts: { daily: -0.5 } })) === 'Record de nuit chaude du jour battu');
 eq('record de la quinzaine', libelle(evt({ famille: 'cold', battus: ['fortnight'], ecarts: { fortnight: -1 } })) === 'Record de froid de la quinzaine battu');
-eq('à 1 °C du record du jour', libelle(evt({ famille: 'heat', proches: ['daily'] })) === 'À 1 °C du record du jour');
+eq('à 1°C du record du jour', libelle(evt({ famille: 'heat', proches: ['daily'] })) === 'À 1°C du record du jour');
 eq('égalité reconnue (écart nul)', estEgale(evt({ famille: 'heat', battus: ['daily'], ecarts: { daily: 0 } })) && !estEgale(evt({ famille: 'heat', battus: ['daily'], ecarts: { daily: -0.2 } })));
 
 // --- Dates et nombres ---
@@ -66,7 +66,7 @@ eq('filtre : année minimale', filtrer(jeu, { ...FILTRES_PAR_DEFAUT, ouvertureMi
 eq('filtre : recherche sans accent ni casse', filtrer(jeu, { ...FILTRES_PAR_DEFAUT, recherche: 'AIGUES' }).map((e) => e.id).join() === 'A');
 eq('filtre : recherche par nom de département', filtrer(jeu, { ...FILTRES_PAR_DEFAUT, recherche: 'finistere' }, nomDepartement).map((e) => e.id).join() === 'B');
 const sansProches: Categorie[] = ['absolu', 'mensuel', 'quinzaine', 'jour'];
-eq('filtre : sans les « à 1 °C »', filtrer(jeu, { ...FILTRES_PAR_DEFAUT, categories: new Set(sansProches) }).length === 4);
+eq('filtre : sans les « à 1°C »', filtrer(jeu, { ...FILTRES_PAR_DEFAUT, categories: new Set(sansProches) }).length === 4);
 eq('filtre : un record du jour reste visible quand seul « du jour » est coché', filtrer(jeu, { ...FILTRES_PAR_DEFAUT, categories: new Set<Categorie>(['jour']) }).map((e) => e.id).join() === 'C,D,F');
 eq('tri par importance : absolu, mensuel puis jour', trier(jeu, 'importance', '2026-10-13').map((e) => e.id).slice(0, 3).join() === 'C,A,F', trier(jeu, 'importance', '2026-10-13').map((e) => e.id).join());
 eq('tri par ancienneté du record battu', trier(jeu, 'anciennete', '2026-10-13').map((e) => e.id)[0] === 'C');
@@ -75,7 +75,7 @@ eq('tri par nom', trier(jeu, 'nom', '2026-10-13').map((e) => e.id).join() === 'A
 
 // --- Synthèse ---
 const jour = { date: '2026-10-13', provisoire: true, source: 't', genere: null, derniereObservation: null, quinzaine: '1re quinzaine', evenements: jeu, stations: 1700 };
-eq('synthèse du jour', synthese(jour) === 'Le mardi 13 octobre 2026 : 1 station bat un record de chaleur, 2 stations battent un record de froid, 1 nuit tropicale bat un record ; 1 autre station à moins de 1 °C d’un record.', synthese(jour));
+eq('synthèse du jour', synthese(jour) === 'Le mardi 13 octobre 2026 : 1 station bat un record de chaleur, 2 stations battent un record de froid, 1 nuit tropicale bat un record ; 1 autre station à moins de 1°C d’un record.', synthese(jour));
 eq('synthèse sans record', synthese({ ...jour, evenements: [] }) === 'Le mardi 13 octobre 2026, aucun record de température n’est battu.');
 
 // --- Conversion des fichiers du pipeline ---
@@ -109,7 +109,7 @@ eq('libellé prévu : record du mois probable', libelle(prevu({ famille: 'cold',
 eq('libellé prévu : record absolu probable (égalité comprise)', libelle(prevu({ famille: 'heat', battus: ['absolute'], ecarts: { absolute: 0 } }), true) === 'Record absolu de chaleur probable');
 eq('libellé prévu : record du jour possible', libelle(prevu({ famille: 'heat', proches: ['daily'] }), true) === 'Record de chaleur du jour possible');
 eq('libellé prévu : record absolu possible', libelle(prevu({ famille: 'tropical', proches: ['absolute'] }), true) === 'Record absolu de nuit chaude possible');
-eq('libellé observé inchangé', libelle(prevu({ famille: 'heat', proches: ['daily'] })) === 'À 1 °C du record du jour');
+eq('libellé observé inchangé', libelle(prevu({ famille: 'heat', proches: ['daily'] })) === 'À 1°C du record du jour');
 eq('niveau : probable si un record est atteint, sinon possible', niveau({ battus: ['daily'] }) === 'probable' && niveau({ battus: [] }) === 'possible');
 eq('période affichée : la plus forte battue, sinon la première proche', porteeAffichee({ battus: ['daily', 'monthly'], proches: [] }) === 'monthly' && porteeAffichee({ battus: [], proches: ['daily', 'monthly'] }) === 'monthly' && porteeAffichee({ battus: [], proches: [] }) === null);
 eq('écart au record : dépassé, atteint, à x °C', ecartAuRecord({ battus: ['daily'], proches: [], ecarts: { daily: -1.24 } }) === 'dépasse le record de 1,2°C'

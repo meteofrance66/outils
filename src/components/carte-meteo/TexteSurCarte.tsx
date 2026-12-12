@@ -320,7 +320,7 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
       </div>
           <label className="block text-xs font-medium">
             Texte de rédaction (hors image, modifiable)
-            <textarea value={redaction} onChange={(e) => { setRedaction(e.target.value); if (surCarte) poserSurCarte(e.target.value, true); }} rows={6} className={champ} placeholder={'Ex. : On note 10 à 12 °C dans le nord, 16 à 18 °C dans le sud…'} />
+            <textarea value={redaction} onChange={(e) => { setRedaction(e.target.value); if (surCarte) poserSurCarte(e.target.value, true); }} rows={6} className={champ} placeholder={'Ex. : On note 10 à 12°C dans le nord, 16 à 18°C dans le sud…'} />
           </label>
           <label className="mt-1 flex items-center gap-2 text-xs font-medium">
             <input type="checkbox" checked={surCarte} onChange={(e) => { setSurCarte(e.target.checked); poserSurCarte(redaction, e.target.checked); }} disabled={!redaction} />

@@ -506,7 +506,7 @@ export default function RecordsTemperature({ initial, dispo }: Props) {
             ))}
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={prochesCochees} onChange={(e) => basculerCategories(CATEGORIES_PROCHES, e.target.checked)} />
-              {enMenaces ? 'Records possibles' : 'À 1 °C d’un record'}
+              {enMenaces ? 'Records possibles' : 'À 1°C d’un record'}
             </label>
           </div>
           {enMenaces && (
@@ -650,7 +650,7 @@ export default function RecordsTemperature({ initial, dispo }: Props) {
             {jourAffiche
               ? enMenaces
                 ? 'Aucun record n’est annoncé ni menacé avec ces réglages.'
-                : 'Aucune station ne bat un record ni ne s’en approche à moins de 1 °C avec ces réglages.'
+                : 'Aucune station ne bat un record ni ne s’en approche à moins de 1°C avec ces réglages.'
               : enMenaces
                 ? 'Prévisions en cours de chargement.'
                 : 'Choisissez un jour pour afficher les records.'}
@@ -742,7 +742,7 @@ function Detail({ e, jour, onFermer, noms }: { e: Evenement; jour: string; onFer
       <p className="mt-2 text-base">
         <strong className="text-2xl tabular-nums">{degres(e.valeur)}</strong>
         {prevision ? ' prévus' : ''} · {libelle(e, prevision !== undefined)}
-        {proches.length > 0 && e.battus.length > 0 ? (prevision ? ' · et proche d’un autre record' : ' · et à 1 °C d’un autre record') : ''}
+        {proches.length > 0 && e.battus.length > 0 ? (prevision ? ' · et proche d’un autre record' : ' · et à 1°C d’un autre record') : ''}
       </p>
       {prevision && (
         <p className="mt-1 text-sm">

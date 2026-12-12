@@ -86,11 +86,13 @@ export function statsDe(valeurs: number[]): RubriqueTexte['stats'] {
 }
 
 /**
- * Filet de sécurité sur le texte rédigé : aucune virgule décimale devant une unité (« 7,7 mm » devient « 8 mm », « 20,5°C » devient « 21°C »).
+ * Filet de sécurité sur le texte rédigé : aucune virgule décimale devant une unité (« 7,7 mm » devient « 8 mm »). Les températures
+ * gardent leur décimale (valeur observée exacte : « 18,7°C »), sauf `temperatures: true` (narration, où « 20,5 » devient « 21 »).
  * Une quantité de pluie ou de neige non nulle ne tombe jamais à 0 (« 0,4 mm » devient « 1 mm »).
  */
-export function sansDecimales(texte: string): string {
-  return texte.replace(/(\d+)[,.](\d+)(\s*)(mm|cm|°C|°|km\/h|m\/s|hPa|%)/g, (_m, entier: string, decimales: string, espace: string, unite: string) => {
+export function sansDecimales(texte: string, { temperatures = false } = {}): string {
+  const unites = temperatures ? /(\d+)[,.](\d+)(\s*)(mm|cm|°C|°|km\/h|m\/s|hPa|%)/g : /(\d+)[,.](\d+)(\s*)(mm|cm|km\/h|m\/s|hPa|%)/g;
+  return texte.replace(unites, (_m, entier: string, decimales: string, espace: string, unite: string) => {
     const valeur = Number(`${entier}.${decimales}`);
     const arrondi = Math.round(valeur);
     return `${arrondi === 0 && valeur > 0 && (unite === 'mm' || unite === 'cm') ? 1 : arrondi}${espace}${unite}`;
@@ -116,15 +118,26 @@ export function sansParentheses(texte: string): string {
 
 /** Texte de narration tel qu'il est proposé : nettoyé comme les autres textes, puis sans parenthèse. */
 export function nettoyerNarration(texte: string): string {
-  return sansParentheses(nettoyerTexte(texte));
+  return sansParentheses(collerDegres(sansDecimales(sansIcones(texte), { temperatures: true })));
 }
 
-/** Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met) et sans virgule décimale. */
-export function nettoyerTexte(texte: string): string {
-  const sansIcones = texte
+/**
+ * Règle de tous les textes du site : jamais d'espace entre le nombre et « °C » (« 18,7°C »), virgule décimale française devant « °C »
+ * (« 18.7°C » devient « 18,7°C »).
+ */
+export function collerDegres(texte: string): string {
+  return texte.replace(/(\d)[   ]*°[   ]*C\b/g, '$1°C').replace(/(\d+)\.(\d+)°C/g, '$1,$2°C');
+}
+
+function sansIcones(texte: string): string {
+  return texte
     .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u{FE0F}\u{200D}]/gu, '')
     .replace(/[ 	]{2,}/g, ' ')
     .replace(/^[ 	]+|[ 	]+$/gm, '')
     .trim();
-  return sansDecimales(sansIcones);
+}
+
+/** Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met), sans virgule décimale sauf pour les températures, « °C » collé au nombre. */
+export function nettoyerTexte(texte: string): string {
+  return collerDegres(sansDecimales(sansIcones(texte)));
 }

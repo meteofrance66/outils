@@ -52,7 +52,7 @@ export interface ThemeInfo {
   toutes?: boolean;
   /** Départements non teintés (carte de points seuls). */
   sansTeinte?: boolean;
-  /** Seuils comptés dans un encadré : « 123 sur 1 708 stations ont atteint ou dépassé 25 °C ». */
+  /** Seuils comptés dans un encadré : « 123 sur 1 708 stations ont atteint ou dépassé 25°C ». */
   seuils?: { valeur: number; libelle: string }[];
 }
 
@@ -171,7 +171,7 @@ const PALIERS_PLUIE_CUMUL: Palier[] = [
   p(-Infinity, '#e5e7eb', NOIR, 'Moins de 1 mm', true),
 ];
 
-/** Chaleur : seules les maximales de 25 °C et plus sont affichées (seuils de chaleur et de forte chaleur). */
+/** Chaleur : seules les maximales de 25°C et plus sont affichées (seuils de chaleur et de forte chaleur). */
 const PALIERS_CHALEUR: Palier[] = [
   p(35, '#b5121b', BLANC, '35° et plus'),
   p(30, '#ef4444', BLANC, '30 à 34,9°'),
@@ -468,7 +468,7 @@ const niveauVerglas24h = (x: PointCarte): number | null => {
   if (x.mini24h > 0 || x.maxi24h > 3 || (x.neige24h ?? 0) >= x.pluie24h * 0.5) return 0;
   return niveauSeuils(x.pluie24h, SEUILS_VERGLAS);
 };
-/** Verglas (indicatif) : précipitations liquides avec des températures proches de 0 °C (gel au sol la nuit, pas de vrai redoux dans la journée). */
+/** Verglas (indicatif) : précipitations liquides avec des températures proches de 0°C (gel au sol la nuit, pas de vrai redoux dans la journée). */
 const niveauVerglas = (x: PointCarte): number | null => {
   const pluie = x.pluieJournee;
   if (pluie == null || x.mini == null || x.maxi == null) return null;
@@ -548,23 +548,23 @@ const THEMES_PREVISION_BASE: ThemePrevision[] = [
 function paliersRisque(seuils: [number, number, number, number], unite: string): Palier[] {
   const nom = ['Faible', 'Modéré', 'Fort', 'Sévère'];
   const couleurs: [string, string][] = [['#f5c400', NOIR], ['#ff8c1a', NOIR], ['#e5191e', BLANC], ['#7b2cbf', BLANC]];
-  return [3, 2, 1, 0].map((k) => p(seuils[k], couleurs[k][0], couleurs[k][1], `${nom[k]} (≥ ${seuils[k]} ${unite})`)).concat([p(-Infinity, '#e5e7eb', NOIR, 'Pas de risque', true)]);
+  return [3, 2, 1, 0].map((k) => p(seuils[k], couleurs[k][0], couleurs[k][1], `${nom[k]} (≥ ${seuils[k]}${unite.startsWith("°") ? "" : " "}${unite})`)).concat([p(-Infinity, '#e5e7eb', NOIR, 'Pas de risque', true)]);
 }
 /** Froid en chiffres (valeurs arrondies à l'affichage) : pas de risque dès 3 °, faible à 2 °, risque sous 2 °, en bleus. */
 const PALIERS_FROID_CHIFFRES: Palier[] = [
-  p(2.5, '#e5e7eb', NOIR, 'Pas de risque (≥ 3 °C)', true),
-  p(1.5, '#8ec8ff', NOIR, 'Faible (2 °C)'),
-  p(-4.99, '#2f9bff', BLANC, 'Risque (≤ 1 °C)'),
-  p(-9.99, '#1a4fc4', BLANC, 'Fort (≤ -5 °C)'),
-  p(-Infinity, '#0a1a5c', BLANC, 'Sévère (≤ -10 °C)'),
+  p(2.5, '#e5e7eb', NOIR, 'Pas de risque (≥ 3°C)', true),
+  p(1.5, '#8ec8ff', NOIR, 'Faible (2°C)'),
+  p(-4.99, '#2f9bff', BLANC, 'Risque (≤ 1°C)'),
+  p(-9.99, '#1a4fc4', BLANC, 'Fort (≤ -5°C)'),
+  p(-Infinity, '#0a1a5c', BLANC, 'Sévère (≤ -10°C)'),
 ];
-/** Gel en chiffres (valeurs arrondies à l'affichage), en bleus : faible de +3 à +1 °C, modéré de 0 à -2 °C, fort de -3 à -5 °C, sévère à -6 °C et moins. */
+/** Gel en chiffres (valeurs arrondies à l'affichage), en bleus : faible de +3 à +1°C, modéré de 0 à -2°C, fort de -3 à -5°C, sévère à -6°C et moins. */
 const PALIERS_GEL_CHIFFRES: Palier[] = [
-  p(3.5, '#e5e7eb', NOIR, 'Pas de risque (≥ 4 °C)', true),
-  p(0.5, '#8ec8ff', NOIR, 'Faible (+1 à +3 °C)'),
-  p(-2.5, '#2f9bff', BLANC, 'Modéré (0 à -2 °C)'),
-  p(-5.5, '#4338ca', BLANC, 'Fort (-3 à -5 °C)'),
-  p(-Infinity, '#8e24aa', BLANC, 'Sévère (≤ -6 °C)'),
+  p(3.5, '#e5e7eb', NOIR, 'Pas de risque (≥ 4°C)', true),
+  p(0.5, '#8ec8ff', NOIR, 'Faible (+1 à +3°C)'),
+  p(-2.5, '#2f9bff', BLANC, 'Modéré (0 à -2°C)'),
+  p(-5.5, '#4338ca', BLANC, 'Fort (-3 à -5°C)'),
+  p(-Infinity, '#8e24aa', BLANC, 'Sévère (≤ -6°C)'),
 ];
 const BRUT_RISQUE: Record<string, NonNullable<ThemePrevision['brut']>> = (() => {
   const vent = (champ: (x: PointCarte) => number | null | undefined, seuils: [number, number, number, number]) => ({ valeur: champ, unite: 'km/h', decimales: 0, paliers: paliersRisque(seuils, 'km/h') });
@@ -674,7 +674,7 @@ export const THEMES_BILAN: ThemeBilan[] = [
   { id: 'pluie-ecart-mois', groupe: GROUPE_PLUIE_DIRECT, classement: '', pluie: { vue: 'ecart-mois' }, toutes: true, sansTeinte: true, seuils: [{ valeur: 100, libelle: 'record de pluie en 24 h du mois' }], titre: 'RECORDS DE PLUIE EN 24 H DU MOIS BATTUS ?', court: 'Records 24h mens. battus ?', unite: '%', decimales: 0, paliers: PALIERS_PART_RECORD_PLUIE, ordre: 'desc', titreTop: 'Les plus proches du record' },
   { id: 'pluie-record-abs', groupe: GROUPE_PLUIE_DIRECT, classement: '', pluie: { vue: 'record-abs' }, toutes: true, sansTeinte: true, titre: 'RECORDS ABSOLUS DE PLUIE EN 24 H', court: 'Records 24h abs.', unite: 'mm', decimales: 1, paliers: PALIERS_RECORD_PLUIE, ordre: 'desc', titreTop: 'Les plus élevés' },
   { id: 'pluie-ecart-abs', groupe: GROUPE_PLUIE_DIRECT, classement: '', pluie: { vue: 'ecart-abs' }, toutes: true, sansTeinte: true, seuils: [{ valeur: 100, libelle: 'record absolu de pluie en 24 h' }], titre: 'RECORDS ABSOLUS DE PLUIE EN 24 H BATTUS ?', court: 'Records 24h abs. battus ?', unite: '%', decimales: 0, paliers: PALIERS_PART_RECORD_PLUIE, ordre: 'desc', titreTop: 'Les plus proches du record' },
-  { id: 'tx-chaleur', groupe: 'Températures', classement: 'tx-fin', toutes: true, sansTeinte: true, seuils: [{ valeur: 25, libelle: 'seuil de chaleur (25 °C)' }, { valeur: 30, libelle: 'seuil de forte chaleur (30 °C)' }], titre: 'MAXIMALES DE 25 °C ET PLUS', court: 'Chaleur (25 °C et plus)', unite: '°', decimales: 1, paliers: PALIERS_CHALEUR, ordre: 'desc', titreTop: 'Les plus chaudes' },
+  { id: 'tx-chaleur', groupe: 'Températures', classement: 'tx-fin', toutes: true, sansTeinte: true, seuils: [{ valeur: 25, libelle: 'seuil de chaleur (25°C)' }, { valeur: 30, libelle: 'seuil de forte chaleur (30°C)' }], titre: 'MAXIMALES DE 25°C ET PLUS', court: 'Chaleur (25°C et plus)', unite: '°', decimales: 1, paliers: PALIERS_CHALEUR, ordre: 'desc', titreTop: 'Les plus chaudes' },
   { id: 'tn-fin', groupe: 'Températures', classement: 'tn-fin', titre: 'TEMPÉRATURES MINIMALES', court: 'Minimales de la nuit', unite: '°', decimales: 1, paliers: PALIERS_TEMPERATURE, ordre: 'asc', titreTop: 'Les plus froides' },
   { id: 'tx-prov', groupe: 'Températures', classement: 'tx-prov', titre: 'MAXIMALES DU JOUR (PROVISOIRES)', court: 'Maximales du jour', unite: '°', decimales: 1, paliers: PALIERS_TEMPERATURE, ordre: 'desc', titreTop: 'Les plus chaudes' },
   { id: 'tn-prov', groupe: 'Températures', classement: 'tn-prov', titre: 'MINIMALES DE LA NUIT (PROVISOIRES)', court: 'Minimales de cette nuit', unite: '°', decimales: 1, paliers: PALIERS_TEMPERATURE, ordre: 'asc', titreTop: 'Les plus froides' },
@@ -788,8 +788,8 @@ const PALIERS_CUMUL_AN: Palier[] = [
 /** Cartes du réchauffement climatique (horizon 2050 ou 2100, trajectoire TRACC). */
 export const THEMES_CLIMAT: ThemeClimat[] = [
   { id: 'rechauffement', groupe: 'Chaleur', maille: 'region', regional: 'rechauffement', titre: 'RÉCHAUFFEMENT ANNUEL', court: 'Réchauffement annuel', unite: '°', decimales: 1, paliers: PALIERS_RECHAUFFEMENT, ordre: 'desc', titreTop: 'Les plus touchées', signe: true },
-  { id: 'jours35', groupe: 'Chaleur', maille: 'region', regional: 'jours35', titre: 'JOURS À 35 °C OU PLUS PAR AN', court: 'Jours à 35 °C ou plus', unite: 'j', decimales: 1, paliers: PALIERS_JOURS_CHAUDS, ordre: 'desc', titreTop: 'Les plus touchées' },
-  { id: 'nuits', groupe: 'Chaleur', maille: 'region', regional: 'nuitsChaudes', titre: 'NUITS CHAUDES PAR AN (MINI > 20 °C)', court: 'Nuits chaudes', unite: 'nuits', decimales: 0, paliers: PALIERS_NUITS, ordre: 'desc', titreTop: 'Les plus touchées' },
+  { id: 'jours35', groupe: 'Chaleur', maille: 'region', regional: 'jours35', titre: 'JOURS À 35°C OU PLUS PAR AN', court: 'Jours à 35°C ou plus', unite: 'j', decimales: 1, paliers: PALIERS_JOURS_CHAUDS, ordre: 'desc', titreTop: 'Les plus touchées' },
+  { id: 'nuits', groupe: 'Chaleur', maille: 'region', regional: 'nuitsChaudes', titre: 'NUITS CHAUDES PAR AN (MINI > 20°C)', court: 'Nuits chaudes', unite: 'nuits', decimales: 0, paliers: PALIERS_NUITS, ordre: 'desc', titreTop: 'Les plus touchées' },
   { id: 'sol-sec', groupe: 'Sécheresse et incendies', maille: 'region', regional: 'solSec', titre: 'JOURS DE SOL SEC PAR AN', court: 'Jours de sol sec', unite: 'j', decimales: 0, paliers: PALIERS_SOL_SEC, ordre: 'desc', titreTop: 'Les plus touchées' },
   { id: 'pluie-ete', groupe: 'Sécheresse et incendies', maille: 'region', regional: 'pluieEte', titre: 'PLUIE DE L’ÉTÉ : ÉVOLUTION', court: 'Pluie de l’été', unite: '%', decimales: 0, paliers: PALIERS_BAISSE_PLUIE, ordre: 'asc', titreTop: 'Les plus fortes baisses', signe: true },
   { id: 'feux', groupe: 'Sécheresse et incendies', maille: 'region', regional: 'feux', titre: 'JOURS DE DANGER D’INCENDIE PAR AN', court: 'Danger d’incendie', unite: 'j', decimales: 1, paliers: PALIERS_FEUX, ordre: 'desc', titreTop: 'Les plus touchées' },
@@ -884,14 +884,14 @@ export interface NiveauxRisque {
   note?: string;
 }
 export const NIVEAUX_RISQUE: Record<string, NiveauxRisque> = {
-  'risque-gel': { grandeur: 'Température minimale', valeurs: ['+1 à +3 °C', '0 à -2 °C', '-3 à -5 °C', '-6 °C et moins'] },
-  'risque-froid': { grandeur: 'Température minimale', valeurs: ['0 à -4 °C', '-5 à -9 °C', '-10 à -14 °C', '-15 °C et moins'] },
-  'risque-chaleur': { grandeur: 'Température maximale', valeurs: ['30 à 33 °C', '34 à 37 °C', '38 à 41 °C', '42 °C et plus'] },
+  'risque-gel': { grandeur: 'Température minimale', valeurs: ['+1 à +3°C', '0 à -2°C', '-3 à -5°C', '-6°C et moins'] },
+  'risque-froid': { grandeur: 'Température minimale', valeurs: ['0 à -4°C', '-5 à -9°C', '-10 à -14°C', '-15°C et moins'] },
+  'risque-chaleur': { grandeur: 'Température maximale', valeurs: ['30 à 33°C', '34 à 37°C', '38 à 41°C', '42°C et plus'] },
   'risque-pluie': { grandeur: 'Cumul de pluie', valeurs: ['10 à 29 mm', '30 à 59 mm', '60 à 99 mm', '100 mm et plus'] },
   'risque-vent': { grandeur: 'Rafale maximale', valeurs: ['60 à 79 km/h', '80 à 99 km/h', '100 à 119 km/h', '120 km/h et plus'] },
   'risque-tempete': { grandeur: 'Rafale maximale', valeurs: ['90 à 94 km/h', '95 à 99 km/h', '100 à 119 km/h', '120 km/h et plus'] },
   'risque-neige': { grandeur: 'Neige fraîche', valeurs: ['1 à 4 cm', '5 à 14 cm', '15 à 29 cm', '30 cm et plus'] },
-  'risque-verglas': { grandeur: 'Pluie sur sol gelé', valeurs: ['0,1 à 0,2 mm', '0,3 à 0,7 mm', '0,8 à 1,9 mm', '2 mm et plus'], note: 'Pluie avec gel au sol : minimale à 0 °C ou moins, maximale à 3 °C ou moins, sans dominante de neige. Indicatif.' },
+  'risque-verglas': { grandeur: 'Pluie sur sol gelé', valeurs: ['0,1 à 0,2 mm', '0,3 à 0,7 mm', '0,8 à 1,9 mm', '2 mm et plus'], note: 'Pluie avec gel au sol : minimale à 0°C ou moins, maximale à 3°C ou moins, sans dominante de neige. Indicatif.' },
   'risque-orage': { grandeur: 'Indicateur d’orage du modèle', valeurs: ['1', '2', '3', '4'], note: 'Retenu seulement s’il y a des précipitations.' },
 };
 /** Niveaux d'une carte de risque (jour, période ou 24 h), ou null pour une autre carte. */

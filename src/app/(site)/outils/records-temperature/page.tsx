@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Records de température en direct en France : chaleur, froid et nuits tropicales',
   description:
-    'Carte des records de température battus ou approchés à moins de 1 °C, station par station : records absolus, du mois, de la quinzaine et du jour, en chaleur, en froid et en nuits tropicales, avec archives jour par jour, records menacés demain et après-demain d’après nos modèles, et export en JPG. Données Météo-France.',
+    'Carte des records de température battus ou approchés à moins de 1°C, station par station : records absolus, du mois, de la quinzaine et du jour, en chaleur, en froid et en nuits tropicales, avec archives jour par jour, records menacés demain et après-demain d’après nos modèles, et export en JPG. Données Météo-France.',
   alternates: { canonical: '/outils/records-temperature/' },
 };
 
@@ -45,7 +45,7 @@ export default async function PageRecordsTemperature() {
       />
       <h1 className="text-3xl font-extrabold">Records de température en direct</h1>
       <p className="mt-2 max-w-3xl text-muted">
-        Quelles stations battent un record de température, ou s’en approchent à moins de 1 °C ? Records de chaleur, de froid et de nuits tropicales pour toute la France,
+        Quelles stations battent un record de température, ou s’en approchent à moins de 1°C ? Records de chaleur, de froid et de nuits tropicales pour toute la France,
         station par station, comparés à toutes les valeurs mesurées depuis l’ouverture de la station : record absolu, du mois, de la quinzaine ou du jour. Choisissez un
         jour, une région ou un département, puis exportez la carte en JPG.
       </p>
@@ -96,11 +96,11 @@ export default async function PageRecordsTemperature() {
             toutes les années. <strong>De la quinzaine</strong> : du 1er au 14, ou du 15 à la fin du mois. <strong>Du jour</strong> : même jour du calendrier, année après année.
           </li>
           <li>
-            <strong>À 1 °C d’un record</strong> : la station n’a pas battu le record, mais elle en est à moins d’un degré (records absolu, du mois ou du jour).
+            <strong>À 1°C d’un record</strong> : la station n’a pas battu le record, mais elle en est à moins d’un degré (records absolu, du mois ou du jour).
           </li>
           <li>
             <strong>Chaleur</strong> : température maximale de la journée, mesurée de 6 h à 6 h UTC. <strong>Froid</strong> : température minimale, de 18 h la veille à 18 h UTC. <strong>Nuit tropicale</strong> : minimale
-            d’au moins 20 °C ; le record est alors la minimale la plus élevée jamais mesurée.
+            d’au moins 20°C ; le record est alors la minimale la plus élevée jamais mesurée.
           </li>
           <li>
             Les valeurs du jour en cours viennent des relevés horaires de Météo-France : elles sont <strong>provisoires</strong> et peuvent encore évoluer jusqu’à la fin de la période de mesure. Les jours passés
@@ -111,7 +111,7 @@ export default async function PageRecordsTemperature() {
         <ul>
           <li>
             Pour demain et après-demain, la température maximale (chaleur) ou minimale (froid, nuits tropicales) prévue par chaque modèle est calculée à l’emplacement de la station : point de grille le plus proche,
-            corrigé de l’écart d’altitude (6,5 °C par km pour la maximale, 1 °C par km seulement pour la minimale : la nuit, par temps clair et calme, la température dépend peu de l’altitude) et de l’écart constaté
+            corrigé de l’écart d’altitude (6,5°C par km pour la maximale, 1°C par km seulement pour la minimale : la nuit, par temps clair et calme, la température dépend peu de l’altitude) et de l’écart constaté
             les jours précédents entre le modèle et les mesures de la station.
           </li>
           <li>
@@ -125,7 +125,7 @@ export default async function PageRecordsTemperature() {
         <h2>Limites à connaître</h2>
         <ul>
           <li>
-            Une prévision n’est pas une mesure : un modèle se trompe souvent de 1 à 3 °C sur une station, davantage en vallée encaissée (nuits claires et calmes : les modèles sont souvent trop doux), sur le littoral ou en
+            Une prévision n’est pas une mesure : un modèle se trompe souvent de 1 à 3°C sur une station, davantage en vallée encaissée (nuits claires et calmes : les modèles sont souvent trop doux), sur le littoral ou en
             montagne. Un record « possible » n’est pas une certitude, et des records peuvent tomber sans avoir été annoncés. La correction des écarts passés se précise au fil des jours.
           </li>
           <li>Les séries sont brutes, non homogénéisées : un changement d’emplacement ou d’instrument peut modifier les records d’une station. Les stations récentes ont peu de recul, l’année d’ouverture est indiquée.</li>

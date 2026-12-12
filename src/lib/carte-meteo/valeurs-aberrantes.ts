@@ -1,5 +1,5 @@
 /**
- * Mesures de température manifestement fausses (capteur défaillant : 42 °C en décembre) : une station dont la valeur s'écarte beaucoup de celle
+ * Mesures de température manifestement fausses (capteur défaillant : 42°C en décembre) : une station dont la valeur s'écarte beaucoup de celle
  * de ses voisines, ramenées à son altitude, est écartée. Aucune valeur n'est corrigée : la mesure est seulement exclue et signalée.
  */
 export interface PointMesure {

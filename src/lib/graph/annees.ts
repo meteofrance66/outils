@@ -353,8 +353,8 @@ function zoneDe(deps: string[], ancien: Ancien, recent: Recent, minimum: number)
 }
 
 /**
- * Normale 1991-2020 de l'indicateur thermique national (ITN) de Météo-France : 12,97 °C (moyenne de 30 stations de référence).
- * Notre France (moyenne des départements, chacun pesant autant) est environ 0,9 °C plus fraîche : la série est décalée en bloc pour
+ * Normale 1991-2020 de l'indicateur thermique national (ITN) de Météo-France : 12,97°C (moyenne de 30 stations de référence).
+ * Notre France (moyenne des départements, chacun pesant autant) est environ 0,9°C plus fraîche : la série est décalée en bloc pour
  * que sa normale soit celle de l'ITN. Les écarts d'une année à l'autre, donc le classement, ne changent pas ; la pluie n'est pas touchée.
  */
 const NORMALE_ITN = 12.97;

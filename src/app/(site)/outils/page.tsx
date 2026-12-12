@@ -177,7 +177,7 @@ export default async function AllTools() {
             <span>
               <strong className="block leading-snug">Nuits tropicales</strong>
               <span className="mt-1 block text-sm text-muted">
-                Nombre de nuits à 20 °C et plus cette année, station par station, évolution depuis 1950 et historique de chaque station.
+                Nombre de nuits à 20°C et plus cette année, station par station, évolution depuis 1950 et historique de chaque station.
               </span>
             </span>
           </Link>

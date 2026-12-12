@@ -3,14 +3,14 @@
  * valeurs et d'un seul tenant ; chaque grande zone porte une seule étiquette « −3 à +1° », « 20 à 40 mm », « Faible à Fort »
  * (valeurs extrêmes arrondies de ses départements), posée au cœur de la zone.
  *
- * Températures (échelle des températures) : classes de 5 °C, mise en couleur volontairement sobre : une seule teinte pour la
+ * Températures (échelle des températures) : classes de 5°C, mise en couleur volontairement sobre : une seule teinte pour la
  * classe extrême visible, du côté du thème (cyan clair pour la plus froide sur les cartes « asc » : minimales, matin ; orangé
  * clair pour la plus chaude sur les maximales), gris clair uni pour tout le reste.
  * Autres cartes (pluie, vent, neige, risques, bilans…) : classes = paliers du thème (regroupés par deux ou trois quand ils sont
  * trop fins, pour 3 à 5 classes), teinte = couleur du palier adoucie ; palier neutre (sec, pas de risque…) en gris clair uni.
  *
  * Les petites zones (moins de 3 départements) n'ont pas d'étiquette : fondues dans la zone voisine la plus proche en valeur
- * (écart « significatif » au plus : 2 °C, un quart de la valeur pour les cumuls et les vents, un niveau pour les risques ; la
+ * (écart « significatif » au plus : 2°C, un quart de la valeur pour les cumuls et les vents, un niveau pour les risques ; la
  * fourchette s'élargit d'autant), sinon laissées en gris. Un département seul nettement plus marqué que la zone qui l'entoure
  * (un écart significatif au-delà de sa fourchette) est signalé à part : « loc −4° », « loc 85 mm ».
  *
@@ -38,7 +38,7 @@ export const accepteZones = (theme: Pick<ThemeInfo, 'maille' | 'sansTeinte' | 'p
 export const estBulletinTemperature = (idTheme: string) => idTheme in THEMES_ZONES;
 /** Sous-titre de la carte en zones (« valeurs minimales »). */
 export const sousTitreZones = (idTheme: string) => THEMES_ZONES[idTheme] ?? '';
-/** Échelle des températures : classes de 5 °C et mise en couleur sobre (voir l'en-tête). */
+/** Échelle des températures : classes de 5°C et mise en couleur sobre (voir l'en-tête). */
 export const enClassesTemperature = (theme: Pick<ThemeInfo, 'paliers'>) => theme.paliers === PALIERS_TEMPERATURE;
 
 /** Règles d'une carte en zones : classes, arrondi, écart significatif, teintes. */
@@ -101,7 +101,7 @@ export function texteFourchette(min: number, max: number): string {
 }
 export const texteLocal = (v: number) => `loc ${nombre(v, v < 0)}°`;
 
-/** Règles des températures (classes de 5 °C, 2 °C d'écart significatif, seule la classe extrême visible teintée). */
+/** Règles des températures (classes de 5°C, 2°C d'écart significatif, seule la classe extrême visible teintée). */
 export function reglesTemperature(sens: 'asc' | 'desc'): ReglesZones {
   return {
     classe: classeTemperature,
@@ -110,7 +110,7 @@ export function reglesTemperature(sens: 'asc' | 'desc'): ReglesZones {
     teinte: (classe, classes) => {
       const enAvant =
         sens === 'asc'
-          ? // Froid : la classe la plus froide, et avec elle tout ce qui gèle ou presque (≤ +1 °C).
+          ? // Froid : la classe la plus froide, et avec elle tout ce qui gèle ou presque (≤ +1°C).
             classe <= Math.max(CLASSE_GEL, Math.min(...classes))
           : classe === Math.max(...classes);
       return {
@@ -505,7 +505,7 @@ export function calculerZones(
         local = undefined;
       }
     }
-    // Sans département isolé rattaché : la valeur la plus marquée de la zone sort de la fourchette si elle se détache de 2 °C.
+    // Sans département isolé rattaché : la valeur la plus marquée de la zone sort de la fourchette si elle se détache de 2°C.
     if (local == null && membres.length >= MIN_DEPARTEMENTS) {
       const tries = [...membres].sort((a, b) => (sens === 'asc' ? arrondi(a) - arrondi(b) : arrondi(b) - arrondi(a)));
       if (auDela(arrondi(tries[0]), arrondi(tries[1]))) {

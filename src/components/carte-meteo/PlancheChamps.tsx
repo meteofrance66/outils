@@ -140,7 +140,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
     <section id="planche-champs" className="scroll-mt-20">
       <h2 className="text-2xl font-extrabold">{`${codes ? nomZone.charAt(0) + nomZone.slice(1).toLowerCase() : 'France'} : cartes en couleurs sur 2 ou 4 jours`}</h2>
       <p className="mt-2 max-w-3xl text-muted">
-        Une carte par jour, en couleurs, avec les lignes de même valeur et les fourchettes écrites dessus (« 22 à 24 °C ») : températures maxi ou mini, pluie, rafales, ou le résumé (pluie, rafales de 80 km/h et plus,
+        Une carte par jour, en couleurs, avec les lignes de même valeur et les fourchettes écrites dessus (« 22 à 24°C ») : températures maxi ou mini, pluie, rafales, ou le résumé (pluie, rafales de 80 km/h et plus,
         température de l&apos;après-midi avec une flèche de tendance, gel). Modèles : AROME pour aujourd&apos;hui, Harmonie pour demain, puis CEP ; valeurs {codes ? 'des villes et des communes de montagne' : 'des 96 départements'} lissées. Titre
         modifiable, export en JPG.
       </p>

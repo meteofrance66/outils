@@ -3,7 +3,7 @@
  * alertesmeteo-hub/harmonie-knmi, branche « observations », dossier records_temperature) et par la page.
  */
 
-/** Chaleur : température maximale la plus haute ; froid : minimale la plus basse ; nuit tropicale : minimale d'au moins 20 °C (record = minimale la plus haute). */
+/** Chaleur : température maximale la plus haute ; froid : minimale la plus basse ; nuit tropicale : minimale d'au moins 20°C (record = minimale la plus haute). */
 export type Famille = 'heat' | 'cold' | 'tropical';
 
 /** Période sur laquelle le record est établi (pour une même station) : toute la série, le mois, la quinzaine (1-14 ou 15-fin), le jour du calendrier. */
@@ -29,7 +29,7 @@ export interface PrevisionStation {
 }
 
 /**
- * Station dont la valeur du jour bat un record (`battus`) ou s'en approche à moins de 1 °C (`proches`).
+ * Station dont la valeur du jour bat un record (`battus`) ou s'en approche à moins de 1°C (`proches`).
  * Pour un jour prévu : `battus` = records que la médiane des modèles atteint (« probable »), `proches` = records dont elle est proche
  * ou qu'un modèle atteint (« possible »), `valeur` = médiane des modèles.
  */

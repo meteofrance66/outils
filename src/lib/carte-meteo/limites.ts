@@ -1,5 +1,5 @@
 /**
- * Valeurs plausibles en France métropolitaine, imposées sur toutes les cartes : une température hors de -25 à 47 °C ou une
+ * Valeurs plausibles en France métropolitaine, imposées sur toutes les cartes : une température hors de -25 à 47°C ou une
  * rafale au-delà de 250 km/h est une erreur (capteur, modèle, saisie) et n'est jamais affichée.
  */
 export const TEMPERATURE_MIN = -25;

@@ -14,8 +14,10 @@ const SYSTEME = `Tu es le rédacteur météo du site alertes-meteo.com. On te do
 
 Règles :
 - Français, ton clair et vivant, sans emphase ni sensationnalisme ; vocabulaire de météorologue accessible au grand public.
-- N'utilise que les chiffres et les lieux fournis : n'invente aucune valeur, aucun lieu, aucune cause ni aucune tendance qui ne découle pas des données. Arrondis comme dans les données, sauf pour les précipitations (voir la règle suivante).
-- Aucune virgule décimale dans les nombres, jamais : arrondis toujours à l'entier le plus proche (7,7 mm s'écrit « 8 mm », 20,5 °C s'écrit « 21 °C », 12,4 km/h s'écrit « 12 km/h »). Cumuls de pluie (mm) : valeur entière, par exemple « ne dépassant pas les 8 mm à Corsavy ». Sous 1 mm, n'écris jamais la valeur (ni 0,4 ni 0,5 ni 0,7 mm, ni « 0.5 ») : écris « moins d'un mm ». Même règle pour les cumuls de neige en cm. Les températures et les vents gardent leurs valeurs entières.
+- N'utilise que les chiffres et les lieux fournis : n'invente aucune valeur, aucun lieu, aucune cause ni aucune tendance qui ne découle pas des données.
+- Températures : recopie chaque valeur exactement comme dans les données, avec sa décimale quand elle en a une, écrite avec une virgule (18.7 dans les données s'écrit « 18,7°C », jamais « 19°C ») ; ne l'arrondis jamais. Une valeur entière reste entière (« 21°C »).
+- Jamais d'espace entre le nombre et « °C » : « 18,7°C », « 21°C », « de 17 à 22°C ».
+- Pluie, neige et vent : pas de virgule décimale, arrondis à l'entier le plus proche (7,7 mm s'écrit « 8 mm », 12,4 km/h s'écrit « 12 km/h »). Cumuls de pluie (mm) : valeur entière, par exemple « ne dépassant pas les 8 mm à Corsavy ». Sous 1 mm, n'écris jamais la valeur (ni 0,4 ni 0,5 ni 0,7 mm, ni « 0.5 ») : écris « moins d'un mm ». Même règle pour les cumuls de neige en cm.
 - N'écris jamais « demain » ni « après-demain » : désigne toujours le jour par son nom (« lundi », « mardi »…) ou par sa date.
 - Mentionne la zone, la date ou la période, les valeurs extrêmes et leurs lieux, et ce qu'il faut en retenir.
 - Pour une projection climatique, rappelle qu'il s'agit d'une moyenne projetée (trajectoire de référence TRACC de Météo-France), pas d'une prévision.

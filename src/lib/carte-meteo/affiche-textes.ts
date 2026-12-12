@@ -23,7 +23,7 @@ export const heureParis = (iso: string) => {
 export const heureDe = (iso: string) => partiesParis(iso).h;
 
 /**
- * Typographie française : apostrophes courbes, espaces insécables avant « °C », « : », « ; », « ? », « ! » et dans les heures (« 15 h 42 »),
+ * Typographie française : apostrophes courbes, « °C » collé au nombre (« 18,7°C »), espaces insécables avant « : », « ; », « ? », « ! » et dans les heures (« 15 h 42 »),
  * vrai signe moins devant un nombre négatif, espaces multiples réduites. Les crochets (passage surligné du titre) sont conservés.
  */
 export function typographieFr(texte: string): string {
@@ -31,7 +31,7 @@ export function typographieFr(texte: string): string {
     .replace(/[ \t\u00a0]*\n[ \t\u00a0]*/g, '\n')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/'/g, '’')
-    .replace(/(\d)[ \u00a0\u202f]*°[ \u00a0\u202f]*C\b/g, `$1${NBSP}°C`)
+    .replace(/(\d)[ \u00a0\u202f]*°[ \u00a0\u202f]*C\b/g, `$1°C`)
     .replace(/(^|[\s(\[])-(?=\d)/g, '$1−')
     .replace(/(\d)[ \u00a0]h[ \u00a0](\d{2})\b/g, `$1${NBSP}h${NBSP}$2`)
     .replace(/[ \u00a0]*:(?=\s|$)/g, `${NBSP}:`)
@@ -88,7 +88,7 @@ export interface FaitsTemperature {
   froid: ReleveTemperature;
   chaud: ReleveTemperature;
   ecart: number;
-  /** Stations strictement sous 0 °C, et à 0 °C ou moins. */
+  /** Stations strictement sous 0°C, et à 0°C ou moins. */
   sousZero: ReleveTemperature[];
   zeroOuMoins: ReleveTemperature[];
 }
@@ -106,7 +106,7 @@ const lieuDepAvec = (r: ReleveTemperature, avecDep: boolean) => {
   const dep = DEPARTEMENTS_FR[r.dep];
   return dep && avecDep ? `${nomPropre(r.nom)} (${dep})` : nomPropre(r.nom);
 };
-const t = (v: number) => `${nombre(v)}${NBSP}°C`;
+const t = (v: number) => `${nombre(v)}°C`;
 
 /** Trois formulations du titre et du sous-titre, et celle qui convient le mieux aux relevés. Les crochets entourent le passage surligné. */
 export function propositionsTitres(e: EntreeTitres): Propositions | null {
@@ -131,11 +131,11 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
 
   if (e.mode === 'direct') {
     presse = {
-      titre: `Plus de [${ecartEntier} °C] d’écart entre ${nomPropre(froid.nom)} et ${nomPropre(chaud.nom)}`,
+      titre: `Plus de [${ecartEntier}°C] d’écart entre ${nomPropre(froid.nom)} et ${nomPropre(chaud.nom)}`,
       sous: `${t(froid.v)} ${aLieuDep(froid)} et ${t(chaud.v)} ${aLieuDep(chaud)}, relevés de ${heure}`,
     };
     reseaux = {
-      titre: `Plus de [${ecartEntier} °C] d’écart ${lieu}`,
+      titre: `Plus de [${ecartEntier}°C] d’écart ${lieu}`,
       sous: `Le plus froid : ${t(froid.v)} ${aLieuDep(froid)} · le plus doux : ${t(chaud.v)} ${aLieuDep(chaud)}`,
     };
     institutionnel = {
@@ -143,14 +143,14 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
       sous: `Extrêmes : ${t(froid.v)} ${aLieuDep(froid)}, ${t(chaud.v)} ${aLieuDep(chaud)}`,
     };
     choix = ecart >= 15 ? 'reseaux' : 'presse';
-    raison = ecart >= 15 ? `écart de ${ecartEntier} °C : formulation dynamique` : 'écart modéré : formulation journalistique';
+    raison = ecart >= 15 ? `écart de ${ecartEntier}°C : formulation dynamique` : 'écart modéré : formulation journalistique';
   } else if (e.mode === 'maxi') {
     const n = sousZero.length;
     const basses = sousZero.slice(0, 2);
     presse =
       n >= 3
         ? {
-            titre: `${n} stations ${enCours ? 'toujours sous' : 'restées sous'} [0 °C] ${quand}`,
+            titre: `${n} stations ${enCours ? 'toujours sous' : 'restées sous'} [0°C] ${quand}`,
             sous: `Maximales les plus basses : ${basses.map((s) => `${t(s.v)} ${aLieuDep(s)}`).join(' et ')}`,
           }
         : {
@@ -159,11 +159,11 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
           };
     reseaux =
       n >= 3
-        ? { titre: `Gel persistant : [${n} stations] sous 0 °C ${quand}`, sous: `Maximales ${periode} · la plus élevée : ${t(chaud.v)} ${aLieuDep(chaud)}` }
+        ? { titre: `Gel persistant : [${n} stations] sous 0°C ${quand}`, sous: `Maximales ${periode} · la plus élevée : ${t(chaud.v)} ${aLieuDep(chaud)}` }
         : { titre: `${nomPropre(chaud.nom)} en tête avec [${t(chaud.v)}] ${quand}`, sous: `Maximales ${periode} · la plus basse : ${t(froid.v)} ${aLieuDep(froid)}` };
     institutionnel = {
       titre: `Températures maximales observées [${quand}]`,
-      sous: n >= 3 ? `${n} stations restent sous 0 °C ; maximale la plus élevée : ${t(chaud.v)} ${aLieuDep(chaud)}` : `De ${t(froid.v)} ${aLieuDep(froid)} à ${t(chaud.v)} ${aLieuDep(chaud)}, ${periode}`,
+      sous: n >= 3 ? `${n} stations restent sous 0°C ; maximale la plus élevée : ${t(chaud.v)} ${aLieuDep(chaud)}` : `De ${t(froid.v)} ${aLieuDep(froid)} à ${t(chaud.v)} ${aLieuDep(chaud)}, ${periode}`,
     };
     choix = n >= 3 ? 'presse' : ecart >= 15 ? 'reseaux' : 'institutionnel';
     raison = n >= 3 ? `${n} stations sans dégel : fait marquant, titre journalistique` : ecart >= 15 ? 'forte amplitude entre stations : formulation dynamique' : 'journée sans fait marquant : formulation factuelle';
@@ -171,7 +171,7 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
     const n = zeroOuMoins.length;
     presse = {
       titre: `Jusqu’à [${t(froid.v)}] ${aLieu(nomPropre(froid.nom))} ${quandMini}`,
-      sous: `${n > 0 ? `${n} station${n > 1 ? 's' : ''} à 0 °C ou moins` : 'Aucune station à 0 °C ou moins'} · minimale la plus douce : ${t(chaud.v)} ${aLieuDep(chaud)}`,
+      sous: `${n > 0 ? `${n} station${n > 1 ? 's' : ''} à 0°C ou moins` : 'Aucune station à 0°C ou moins'} · minimale la plus douce : ${t(chaud.v)} ${aLieuDep(chaud)}`,
     };
     reseaux =
       n > 0

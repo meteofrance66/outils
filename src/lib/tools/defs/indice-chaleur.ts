@@ -32,10 +32,10 @@ export const indiceChaleur: ToolDefinition = {
   method: [
     'Formule : régression de Rothfusz utilisée par le National Weather Service (NWS), avec ses corrections pour les humidités très faibles ou très élevées, appliquée en °F puis reconvertie en °C.',
     'Pour les valeurs modérées, une formule simplifiée (Steadman) est utilisée, comme le préconise le NWS.',
-    'Domaine d’application : température ≥ environ 27 °C (80 °F). En dessous, l’indice n’est pas pertinent.',
-    'Classes : 27–32 °C prudence ; 32–39 °C prudence extrême ; 39–51 °C danger ; au-delà danger extrême (seuils NWS convertis).',
+    'Domaine d’application : température ≥ environ 27°C (80 °F). En dessous, l’indice n’est pas pertinent.',
+    'Classes : 27–32°C prudence ; 32–39°C prudence extrême ; 39–51°C danger ; au-delà danger extrême (seuils NWS convertis).',
   ],
-  example: '35 °C avec 60 % d’humidité : indice de chaleur d’environ 45 °C, classe « danger ».',
+  example: '35°C avec 60 % d’humidité : indice de chaleur d’environ 45°C, classe « danger ».',
   interpretation: [
     'L’indice est calculé à l’ombre et par vent faible ; l’exposition directe au soleil peut ajouter jusqu’à plusieurs degrés de chaleur ressentie.',
     'Pendant les fortes chaleurs, buvez régulièrement, évitez les efforts aux heures les plus chaudes et prenez soin des personnes vulnérables (nourrissons, personnes âgées, malades).',
@@ -62,8 +62,8 @@ export const indiceChaleur: ToolDefinition = {
       return {
         level: { label: 'Calcul non applicable', tone: 'neutral' },
         headline: { label: 'Indice de chaleur', value: 'Non applicable' },
-        notes: ['L’indice de chaleur n’est pertinent qu’à partir d’environ 27 °C. En dessous, la température de l’air est un bon repère.'],
-        shareText: `Indice de chaleur non applicable à ${fmt(t)} °C.`,
+        notes: ['L’indice de chaleur n’est pertinent qu’à partir d’environ 27°C. En dessous, la température de l’air est un bon repère.'],
+        shareText: `Indice de chaleur non applicable à ${fmt(t)}°C.`,
       };
     }
     const hiC = toC(heatIndexF(tf, rh));
@@ -83,7 +83,7 @@ export const indiceChaleur: ToolDefinition = {
       ],
       gauge: { value: Math.max(27, Math.min(55, hiC)), min: 27, max: 55, caption: 'Indice de chaleur (°C)', segments: [{ to: 32, tone: 'info' }, { to: 39, tone: 'warn' }, { to: 51, tone: 'danger' }, { to: 55, tone: 'extreme' }] },
       notes: ['Indicatif : ne constitue pas un diagnostic médical.'],
-      shareText: `À ${fmt(t)} °C et ${fmt(rh, 0)} % d’humidité : indice de chaleur ≈ ${fmt(hiC, 1)} °C (${label.toLowerCase()}).`,
+      shareText: `À ${fmt(t)}°C et ${fmt(rh, 0)} % d’humidité : indice de chaleur ≈ ${fmt(hiC, 1)}°C (${label.toLowerCase()}).`,
     };
   },
   popular: true,
