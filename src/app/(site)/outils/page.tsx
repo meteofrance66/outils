@@ -183,6 +183,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/calendrier-inondations/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🌊</span>
+            <span>
+              <strong className="block leading-snug">Le calendrier des inondations</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Mois où débutent le plus souvent les inondations reconnues en catastrophe naturelle, département par département, depuis 1982 (base GASPAR).
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/graph/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">📈</span>
             <span>
