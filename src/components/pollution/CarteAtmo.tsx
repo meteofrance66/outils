@@ -5,7 +5,7 @@ import { ajusterVue, unirBoites } from '@/lib/carte-meteo/projection-france';
 import { MENTION_VUE_AGRANDIE, useZoomCarte } from '@/components/carte-communes/zoom';
 import type { Contour } from '@/lib/records-temperature/contours';
 import { cheminDe, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
-import { CLASSES_ATMO, EVENEMENT, MENTION_ATMO, SANS_DONNEE, classe, type Indices } from '@/lib/pollution/atmo-commun';
+import { CLASSES_ATMO, EVENEMENT, MENTION_ATMO, SANS_DONNEE, classe, indiceDe, type Indices } from '@/lib/pollution/atmo-commun';
 
 export const FOND = '#FFFFFF';
 const ENCRE = '#111111';
@@ -28,6 +28,9 @@ interface Props {
   titre: string;
   sousTitre: string;
   mentions: string;
+  /** Mention de la source (en gras dans le pied) : Atmo France par défaut. */
+  mention?: string;
+  titreLegende?: string;
   vueDepartement: boolean;
   selection: string | null;
   onSelection: (code: string | null) => void;
@@ -82,7 +85,7 @@ const CarteAtmo = forwardRef<HTMLDivElement, Props>(function CarteAtmo(p, ref) {
         horsZone.addPath(ch);
         continue;
       }
-      const couleur = classe(p.indices[c.code]?.[0] ?? 0).couleur;
+      const couleur = classe(indiceDe(p.indices, c.code)?.[0] ?? 0).couleur;
       (parCouleur.get(couleur) ?? parCouleur.set(couleur, new Path2D()).get(couleur)!).addPath(ch);
     }
     const remplir = (ch: Path2D, couleur: string) => {
@@ -141,7 +144,7 @@ const CarteAtmo = forwardRef<HTMLDivElement, Props>(function CarteAtmo(p, ref) {
   ].filter((l) => l.toujours || l.n > 0);
   const legende = (
     <div style={{ padding: `${10 * ul}px ${12 * ul}px`, background: 'rgba(255,255,255,0.94)', border: '1px solid #d9d5cc', borderRadius: 6 * ul, fontSize: 14 * ul, color: ENCRE, lineHeight: 1.2, maxWidth: haut ? undefined : 300 * ul }}>
-      <div style={{ fontWeight: 800, fontSize: 14.5 * ul, marginBottom: 7 * ul }}>Indice ATMO · communes</div>
+      <div style={{ fontWeight: 800, fontSize: 14.5 * ul, marginBottom: 7 * ul }}>{p.titreLegende ?? 'Indice ATMO · communes'}</div>
       <div style={{ display: 'grid', rowGap: 5 * ul, columnGap: 22 * ul, gridTemplateColumns: haut ? 'auto auto' : 'auto', gridAutoFlow: haut ? 'column' : 'row', gridTemplateRows: haut ? `repeat(${Math.ceil(lignesLegende.length / 2)}, auto)` : undefined, justifyContent: 'start' }}>
         {lignesLegende.map((l) => (
           <div key={l.cle} style={{ display: 'flex', alignItems: 'center', gap: 8 * ul }}>
@@ -174,7 +177,7 @@ const CarteAtmo = forwardRef<HTMLDivElement, Props>(function CarteAtmo(p, ref) {
   const pied = (
     <div style={{ borderTop: `2px solid ${ENCRE}`, paddingTop: 9 * u, display: 'flex', gap: 18 * u, alignItems: 'flex-end', justifyContent: 'space-between' }}>
       <div style={{ fontSize: 11.6 * u, lineHeight: 1.35, color: '#3d3d3d' }}>
-        <div style={{ fontWeight: 700, color: ENCRE, fontSize: 12.6 * u, marginBottom: 3 * u }}>{MENTION_ATMO}</div>
+        <div style={{ fontWeight: 700, color: ENCRE, fontSize: 12.6 * u, marginBottom: 3 * u }}>{p.mention ?? MENTION_ATMO}</div>
         {p.mentions}
         {zoom.agrandie ? ` ${MENTION_VUE_AGRANDIE}` : ''}
       </div>

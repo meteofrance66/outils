@@ -29,8 +29,9 @@ export default function PageActu() {
         Qualité de l’air : aujourd’hui et demain
       </h2>
       <p className="mt-2 max-w-3xl text-muted">
-        Indice ATMO de chaque commune publié par les observatoires régionaux de la qualité de l&apos;air (AASQA), via Atmo France : de « Bon » à « Extrêmement
-        mauvais », pour aujourd&apos;hui et demain. Publication vers 11 h.
+        Indice ATMO officiel de chaque commune, publié vers 11 h par les observatoires régionaux de la qualité de l&apos;air (AASQA) via Atmo France, pour
+        aujourd&apos;hui et demain ; ou prévision sur 4 jours d&apos;après Copernicus (CAMS, ensemble des modèles européens), classée avec les mêmes seuils, de
+        « Bon » à « Extrêmement mauvais ».
       </p>
       <div className="mt-4">
         <QualiteAir />

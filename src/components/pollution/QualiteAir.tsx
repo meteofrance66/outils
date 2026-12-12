@@ -9,7 +9,7 @@ import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { REGION_PAR_DEPARTEMENT, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
 import { chargerContoursCommunes, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
-import { CLASSES_ATMO, MENTION_ATMO, POLLUANTS, classe, responsables, type ReponseAtmo } from '@/lib/pollution/atmo-commun';
+import { CLASSES_ATMO, MENTION_ATMO, MENTION_CAMS, POLLUANTS, classe, indiceDe, responsables, type ReponseAtmo } from '@/lib/pollution/atmo-commun';
 
 const TAILLES = { origine: [1040, 1300], '4x5': [1080, 1350], print: [1080, 1350], '16x9': [1920, 1080], '9x16': [1080, 1920] } as const;
 const nomDep = (code: string) => DEPARTEMENTS_FR[code] ?? code;
@@ -27,6 +27,9 @@ const polluantDansPhrase = (nom: string) => {
   if (!p) return nom;
   return p.indice === 3 ? 'l’ozone' : p.indice >= 4 ? `les ${p.long}` : `le ${p.long}`;
 };
+
+/** « de » devant un groupe nominal : « de l’ozone », « du dioxyde d’azote », « des particules fines PM2,5 ». */
+const deContracte = (groupe: string) => (groupe.startsWith('les ') ? `des ${groupe.slice(4)}` : groupe.startsWith('le ') ? `du ${groupe.slice(3)}` : `de ${groupe}`);
 
 function Apercu({ largeur, hauteur, children }: { largeur: number; hauteur: number; children: ReactNode }) {
   const cadre = useRef<HTMLDivElement>(null);
@@ -47,9 +50,25 @@ function Apercu({ largeur, hauteur, children }: { largeur: number; hauteur: numb
   );
 }
 
+type Source = 'atmo' | 'cams';
+const SOURCES: { id: Source; libelle: string; aide: string }[] = [
+  { id: 'atmo', libelle: 'Indice ATMO officiel (aujourd’hui, demain)', aide: 'Indice publié par les observatoires régionaux (AASQA), via Atmo France' },
+  { id: 'cams', libelle: 'Prévision Copernicus (4 jours)', aide: 'Prévision européenne CAMS (ensemble de modèles, maille de 10 km), indice calculé avec les seuils ATMO' },
+];
+const ecartJours = (de: string, a: string) => Math.round((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
+const libelleJour = (n: number) => (n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : n === 2 ? 'Après-demain' : `J+${n}`);
+interface EtatSource {
+  donnees?: ReponseAtmo;
+  erreur?: string;
+  attente?: string;
+}
+
 /** Carte de la qualité de l'air (indice ATMO d'Atmo France) par commune, aujourd'hui et demain, exportable pour les réseaux. */
 export default function QualiteAir() {
-  const [donnees, setDonnees] = useState<ReponseAtmo | null>(null);
+  const [source, setSource] = useState<Source>('atmo');
+  const [parSource, setParSource] = useState<Partial<Record<Source, EtatSource>>>({});
+  const etatSource = parSource[source];
+  const donnees = etatSource?.donnees ?? null;
   const [contoursFrance, setContoursFrance] = useState<ContourCommune[] | null>(null);
   const [contoursDep, setContoursDep] = useState<ContourCommune[] | null>(null);
   const [departements, setDepartements] = useState<Contour[]>([]);
@@ -67,22 +86,41 @@ export default function QualiteAir() {
   const [W, H] = TAILLES[origine ? 'origine' : formatExport.format];
 
   useEffect(() => {
-    Promise.all([
-      fetch('/api/pollution/atmo/').then(async (r) => {
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error((j as { erreur?: string }).erreur ?? `HTTP ${r.status}`);
-        return j as ReponseAtmo;
-      }),
-      chargerContoursCommunes(),
-      chargerContours(),
-    ])
-      .then(([d, cf, deps]) => {
-        setDonnees(d);
+    Promise.all([chargerContoursCommunes(), chargerContours()])
+      .then(([cf, deps]) => {
         setContoursFrance(cf);
         setDepartements(deps);
       })
       .catch((e: Error) => setErreur(e.message));
   }, []);
+  // Indices de la source choisie, chargés une fois ; Copernicus peut répondre « en préparation » (202) : on réessaie toutes les 30 s.
+  const dejaCharge = !!etatSource;
+  useEffect(() => {
+    if (dejaCharge) return;
+    let actif = true;
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
+    const charger = () =>
+      fetch(`/api/pollution/${source}/`)
+        .then(async (r) => {
+          const j = (await r.json().catch(() => ({}))) as ReponseAtmo & { erreur?: string };
+          if (!actif) return;
+          if (r.status === 202) {
+            setParSource((p) => ({ ...p, [source]: { attente: j.erreur ?? 'Préparation en cours…' } }));
+            minuterie = setTimeout(charger, 30_000);
+          } else if (!r.ok) setParSource((p) => ({ ...p, [source]: { erreur: j.erreur ?? `HTTP ${r.status}` } }));
+          else setParSource((p) => ({ ...p, [source]: { donnees: j } }));
+        })
+        .catch((e: Error) => actif && setParSource((p) => ({ ...p, [source]: { erreur: e.message } })));
+    setParSource((p) => ({ ...p, [source]: { attente: 'Chargement…' } }));
+    charger();
+    return () => {
+      actif = false;
+      clearTimeout(minuterie);
+      // Chargement interrompu (autre source choisie) : on le relancera au retour sur cette source.
+      setParSource((p) => (p[source]?.donnees || p[source]?.erreur ? p : { ...p, [source]: undefined }));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
   useEffect(() => {
     if (!dep) {
       setContoursDep(null);
@@ -114,7 +152,7 @@ export default function QualiteAir() {
     const n: Effectifs = {};
     if (!jour) return n;
     for (const c of codesZone) {
-      const q = jour.communes[c]?.[0] ?? 0;
+      const q = indiceDe(jour.communes, c)?.[0] ?? 0;
       n[q] = (n[q] ?? 0) + 1;
     }
     return n;
@@ -124,7 +162,7 @@ export default function QualiteAir() {
     const n = new Map<string, number>();
     if (!jour) return [];
     for (const c of codesZone) {
-      const i = jour.communes[c];
+      const i = indiceDe(jour.communes, c);
       if (!i || i[0] < 3 || i[0] > 6) continue;
       for (const p of responsables(i)) n.set(p, (n.get(p) ?? 0) + 1);
     }
@@ -134,8 +172,11 @@ export default function QualiteAir() {
   const avecDonnee = codesZone.length - (effectifs[0] ?? 0);
   const degradees = [3, 4, 5, 6].reduce((s, q) => s + (effectifs[q] ?? 0), 0);
 
-  const estDemain = !!jour && !!donnees && jour.date > donnees.aujourdhui;
-  const titreAuto = estDemain ? 'Qualité de l’air demain' : 'Qualité de l’air aujourd’hui';
+  const ecart = jour && donnees ? ecartJours(donnees.aujourdhui, jour.date) : 0;
+  const estDemain = ecart > 0;
+  const titreAuto = ecart === 0 ? 'Qualité de l’air aujourd’hui' : ecart === 1 ? 'Qualité de l’air demain' : ecart === 2 ? 'Qualité de l’air après-demain' : `Qualité de l’air ${jour ? jourLong(jour.date) : ''}`;
+  const cams = source === 'cams';
+  const mention = cams ? MENTION_CAMS : MENTION_ATMO;
   const titre = titreLibre ?? titreAuto;
   const sousTitreAuto = !jour
     ? ''
@@ -143,10 +184,12 @@ export default function QualiteAir() {
       ? `${majuscule(jourLong(jour.date))} · ${nomZone} : pas d’indice publié pour cette zone.`
       : degradees === 0
         ? `${majuscule(jourLong(jour.date))} · ${nomZone} : qualité de l’air bonne ou moyenne dans toutes les communes.`
-        : `${majuscule(jourLong(jour.date))} · ${nomZone} : ${pourcent(degradees / avecDonnee)} des communes en qualité dégradée ou pire${polluantsEnCause.length ? `, surtout à cause de ${polluantDansPhrase(polluantsEnCause[0][0])}` : ''}.`;
+        : `${majuscule(jourLong(jour.date))} · ${nomZone} : ${pourcent(degradees / avecDonnee)} des communes en qualité dégradée ou pire${polluantsEnCause.length ? `, surtout à cause ${deContracte(polluantDansPhrase(polluantsEnCause[0][0]))}` : ''}.`;
   const sousTitre = sousTitreLibre ?? sousTitreAuto;
   const mentions = jour
-    ? `${estDemain ? 'Prévision' : 'Indice du jour'} pour le ${jourLong(jour.date)}, mise à jour du ${heureMaj(jour.maj)} (heure de Paris). Indice ATMO par commune (ou par intercommunalité selon l’observatoire régional), le plus mauvais des sous-indices NO₂, SO₂, O₃, PM10 et PM2,5. Zone : ${nomZone}.`
+    ? cams
+      ? `Prévision pour le ${jourLong(jour.date)}, d’après la prévision Copernicus du ${jourLong(jour.maj.slice(0, 10))} (0 h UTC). Concentrations de la maille de 10 km la plus proche du centre de chaque commune : maximum horaire de l’ozone et du NO₂, moyenne de la journée des PM10 et PM2,5, classées avec les seuils de l’indice ATMO (indice non officiel, SO₂ non compté). Zone : ${nomZone}.`
+      : `${estDemain ? 'Prévision' : 'Indice du jour'} pour le ${jourLong(jour.date)}, mise à jour du ${heureMaj(jour.maj)} (heure de Paris). Indice ATMO par commune (ou par intercommunalité selon l’observatoire régional), le plus mauvais des sous-indices NO₂, SO₂, O₃, PM10 et PM2,5. Zone : ${nomZone}.`
     : '';
   const nomFichier = `qualite-air-${jour?.date ?? ''}-${sansAccents(dep || region || 'france').replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -164,10 +207,10 @@ export default function QualiteAir() {
     if (!jour || !avecDonnee) return null;
     const lignes: string[] = [`${titre} (${nomZone}), ${jourLong(jour.date)}.`];
     const parClasse = CLASSES_ATMO.filter((c) => (effectifs[c.code] ?? 0) > 0).map((c) => `${c.libelle.toLowerCase()} : ${pourcent((effectifs[c.code] ?? 0) / avecDonnee)}`);
-    lignes.push(`Indice ATMO des communes, ${parClasse.join(' ; ')}.`);
+    lignes.push(`${cams ? 'Indice de qualité de l’air calculé d’après la prévision Copernicus' : 'Indice ATMO des communes'}, ${parClasse.join(' ; ')}.`);
     if (degradees > 0 && polluantsEnCause.length) lignes.push(`Polluant le plus souvent en cause dans les communes en qualité dégradée ou pire : ${polluantDansPhrase(polluantsEnCause[0][0])}.`);
     if (pire >= 4) lignes.push('Les personnes sensibles (asthmatiques, malades du cœur ou des poumons, femmes enceintes, jeunes enfants) limitent les efforts physiques intenses en plein air.');
-    lignes.push(MENTION_ATMO);
+    lignes.push(mention);
     return lignes.join('\n');
   }
 
@@ -193,30 +236,64 @@ export default function QualiteAir() {
       });
     }
     return {
-      type: `${estDemain ? 'Prévision' : 'Indice du jour'} de la qualité de l’air (indice ATMO, de Bon à Extrêmement mauvais)`,
+      type: `${estDemain || cams ? 'Prévision' : 'Indice du jour'} de la qualité de l’air (indice ${cams ? 'calculé aux seuils ATMO' : 'ATMO'}, de Bon à Extrêmement mauvais)`,
       titre,
       periode: jourLong(jour.date),
       zone: nomZone,
-      source: 'Atmo France / AASQA, indice ATMO',
+      source: cams ? 'Copernicus CAMS, prévision d’ensemble européenne, indice calculé avec les seuils ATMO' : 'Atmo France / AASQA, indice ATMO',
       rubriques,
     };
   }
 
   // ——— Rendu ———
-  if (erreur) return <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">La qualité de l’air n’a pas pu être chargée : {erreur}</p>;
-  if (!donnees || !contoursFrance) return <p className="text-sm text-muted">Chargement des indices ATMO et des contours des communes (quelques secondes)…</p>;
-  if (!donnees.jours.length || !jour) return <p className="text-sm text-muted">Aucun indice ATMO publié pour aujourd’hui pour le moment (publication vers 11 h).</p>;
-
   const champ = 'mt-1 block w-full rounded-md border border-border bg-surface p-1.5 text-sm';
   const bouton = (actif: boolean) => `rounded-full border px-4 py-1.5 text-sm font-semibold ${actif ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`;
-  const detail = selection ? jour.communes[selection] : null;
+  const choixSource = (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Source">
+      {SOURCES.map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          title={x.aide}
+          className={bouton(source === x.id)}
+          aria-pressed={source === x.id}
+          onClick={() => {
+            setSource(x.id);
+            setIndexJour(0);
+            setSelection(null);
+            setTitreLibre(null);
+            setSousTitreLibre(null);
+          }}
+        >
+          {x.libelle}
+        </button>
+      ))}
+    </div>
+  );
+  const message = (texte: string, alerte = false) => (
+    <div className="flex flex-col gap-4">
+      {choixSource}
+      <p className={alerte ? 'rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800' : 'text-sm text-muted'}>{texte}</p>
+    </div>
+  );
+  if (erreur) return message(`Les contours des communes n’ont pas pu être chargés : ${erreur}`, true);
+  if (etatSource?.erreur) return message(`La qualité de l’air n’a pas pu être chargée : ${etatSource.erreur}`, true);
+  if (!donnees || !contoursFrance)
+    return message(
+      cams
+        ? `${etatSource?.attente ?? 'Chargement…'} La prévision Copernicus est préparée une fois par jour (quelques minutes) ; la page se met à jour toute seule.`
+        : 'Chargement des indices ATMO et des contours des communes (quelques secondes)…',
+    );
+  if (!donnees.jours.length || !jour) return message(cams ? 'Aucune journée de prévision disponible pour le moment.' : 'Aucun indice ATMO publié pour aujourd’hui pour le moment (publication vers 11 h).');
+  const detail = selection ? (indiceDe(jour.communes, selection) ?? null) : null;
 
   return (
     <div className="flex flex-col gap-4">
+      {choixSource}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Jour">
         {donnees.jours.map((j, i) => (
           <button key={j.date} type="button" className={bouton(i === indexJour)} aria-pressed={i === indexJour} onClick={() => { setIndexJour(i); setTitreLibre(null); setSousTitreLibre(null); }}>
-            {j.date === donnees.aujourdhui ? 'Aujourd’hui' : i === 1 ? 'Demain' : `J+${i}`} · {jourLong(j.date)}
+            {libelleJour(ecartJours(donnees.aujourdhui, j.date))} · {jourLong(j.date)}
           </button>
         ))}
       </div>
@@ -273,6 +350,8 @@ export default function QualiteAir() {
             titre={titre}
             sousTitre={sousTitre}
             mentions={mentions}
+            mention={mention}
+            titreLegende={cams ? 'Indice aux seuils ATMO' : undefined}
             vueDepartement={!!dep}
             selection={selection}
             onSelection={setSelection}
@@ -314,7 +393,7 @@ export default function QualiteAir() {
       )}
 
       <p className="text-xs text-muted">
-        Cliquez sur une commune pour son détail. {MENTION_ATMO} Observatoires : {jour.sources.join(', ') || 'non précisés'}. Mise à jour : {heureMaj(jour.maj)}.
+        Cliquez sur une commune pour son détail. {mention} {cams ? `Prévision Copernicus du ${jourLong(jour.maj.slice(0, 10))} (0 h UTC).` : `Observatoires : ${jour.sources.join(', ') || 'non précisés'}. Mise à jour : ${heureMaj(jour.maj)}.`}
       </p>
     </div>
   );
