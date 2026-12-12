@@ -194,6 +194,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/eau-qui-manque/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🚱</span>
+            <span>
+              <strong className="block leading-snug">L’eau qui manque</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Jours sous restriction d’eau, commune par commune, depuis 2017 : seuil, ressources et période au choix, d’après l’historique VigiEau.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/graph/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">📈</span>
             <span>

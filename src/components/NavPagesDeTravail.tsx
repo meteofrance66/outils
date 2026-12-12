@@ -90,6 +90,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/records-temperature/', libelle: 'Records de température' },
       { href: '/outils/nuits-tropicales/', libelle: 'Nuits tropicales' },
       { href: '/outils/calendrier-inondations/', libelle: 'Calendrier des inondations' },
+      { href: '/outils/eau-qui-manque/', libelle: 'L’eau qui manque (restrictions d’eau)' },
       { href: '/outils/graph/', libelle: 'Graph : ITN, températures, pluie' },
     ],
   },
