@@ -1078,14 +1078,14 @@ const ROSE_LEGENDE = '#ff2d55';
 /** Silence avant le début de la voix de synthèse (s). */
 const VOIX_SILENCE = 0.3;
 const VOIX_CHOIX = [
-  ['denise', 'Denise (femme)'],
-  ['henri', 'Henri (homme)'],
-  ['vivienne', 'Vivienne (femme, expressive)'],
-  ['remy', 'Rémy (homme, expressif)'],
-  ['eloise', 'Éloïse (femme, jeune)'],
-  ['brigitte', 'Brigitte (femme, posée)'],
-  ['alain', 'Alain (homme, posé)'],
-  ['jerome', 'Jérôme (homme)'],
+  // ElevenLabs : clé ElevenLabs du serveur d'abord, puis crédit OpenRouter. Les voix Azure (denise, henri…) restent acceptées
+  // par la route mais ne sont plus proposées (abonnement Azure suspendu).
+  ['el-liam', 'Liam (homme, jeune, dynamique)'],
+  ['el-daniel', 'Daniel (homme, présentateur)'],
+  ['el-brian', 'Brian (homme, grave)'],
+  ['el-jessica', 'Jessica (femme, jeune, dynamique)'],
+  ['el-sarah', 'Sarah (femme)'],
+  ['el-matilda', 'Matilda (femme, posée)'],
 ] as const;
 
 /**
@@ -2121,8 +2121,8 @@ export default function VideoWeekEnd({
   const [phraseDuJour, setPhraseDuJour] = useState(PHRASES_ABONNEMENT[0]);
   useEffect(() => setPhraseDuJour(phraseAbonnementDuJour()), []);
   const [niveauIcones, setNiveauIcones] = useState<NiveauIcones>('aucune');
-  // Voix de synthèse (Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
-  const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('remy');
+  // Voix de synthèse (ElevenLabs par OpenRouter, ou Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
+  const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('el-liam');
   const [voixVitesse, setVoixVitesse] = useState(1);
   const [voix, setVoix] = useState<{ buffer: AudioBuffer; url: string; texte: string; annonces: Partial<Record<Annonce['id'], { buffer: AudioBuffer; url: string; texte: string }>> } | null>(null);
   const [voixEnCours, setVoixEnCours] = useState(false);
@@ -3342,7 +3342,7 @@ export default function VideoWeekEnd({
         </label>
         {(
           <div className="grid gap-2 rounded-lg border border-border p-3 text-sm">
-            <span className="font-medium">🎙️ Voix de synthèse (Azure) pour ce texte</span>
+            <span className="font-medium">🎙️ Voix de synthèse pour ce texte</span>
             <div className="grid grid-cols-2 gap-2">
               <select value={voixId} onChange={(e) => setVoixId(e.target.value as typeof voixId)} className={selectBarre} aria-label="Voix">
                 {VOIX_CHOIX.map(([id, nom]) => (
