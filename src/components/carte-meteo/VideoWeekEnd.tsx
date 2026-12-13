@@ -12,7 +12,7 @@ import { NIVEAUX_ICONES, fichiersIcones, iconesDesMots, type NiveauIcones } from
 import { ICONES_ALERTES } from '@/lib/carte-meteo/icones-alertes';
 import { ICONES_3D, JEUX_3D, JEUX_ACCROCHE, JEUX_ANES, JEUX_DESSINES, composerJeu, dessinerAmbianceAccroche, dessinerIconesAccroche, jeuAccroche, prechargerJeuAccroche } from '@/lib/carte-meteo/icones-accroche';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
-import { surZone } from '@/lib/carte-meteo/texte-voix';
+import { surZone, texteVoix } from '@/lib/carte-meteo/texte-voix';
 import { SEUIL_COTE_KM, chargerCote, distanceCoteKm, secteurDe } from '@/lib/carte-meteo/secteurs';
 import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, jourLong as jourLongChamps, prechargerPictos, titreAuto as titreAutoChamps, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
@@ -1087,6 +1087,9 @@ const VOIX_CHOIX = [
   ['el-sarah', 'Sarah (femme)'],
   ['el-matilda', 'Matilda (femme, posée)'],
 ] as const;
+/** Service de voix Chatterbox lancé sur le PC de l'utilisateur (carte graphique) : la page l'appelle directement, sans passer par le serveur. */
+const VOIX_PC_URL = 'http://127.0.0.1:5123/voix';
+const PREFIXE_VOIX_PC = 'pc:';
 
 /**
  * Bandeau de texte « flash météo » : rectangle plein aux coins arrondis, texte en majuscules centré sur une ou plusieurs lignes, réduit jusqu'à tenir
@@ -2122,7 +2125,23 @@ export default function VideoWeekEnd({
   useEffect(() => setPhraseDuJour(phraseAbonnementDuJour()), []);
   const [niveauIcones, setNiveauIcones] = useState<NiveauIcones>('aucune');
   // Voix de synthèse (ElevenLabs par OpenRouter, ou Azure) : générée à la demande à partir du texte des sous-titres, puis mixée dans le MP4.
-  const [voixId, setVoixId] = useState<(typeof VOIX_CHOIX)[number][0]>('el-liam');
+  const [voixId, setVoixId] = useState<string>('el-liam');
+  // Voix du service Chatterbox de ce PC (null : service non lancé).
+  const [voixPc, setVoixPc] = useState<string[] | null>(null);
+  const chercherVoixPc = useCallback(async () => {
+    try {
+      const rep = await fetch(VOIX_PC_URL, { signal: AbortSignal.timeout(3000) });
+      const liste = ((await rep.json()) as { voix?: string[] }).voix ?? [];
+      setVoixPc(liste);
+      return liste;
+    } catch {
+      setVoixPc(null);
+      return null;
+    }
+  }, []);
+  useEffect(() => {
+    void chercherVoixPc();
+  }, [chercherVoixPc]);
   const [voixVitesse, setVoixVitesse] = useState(1);
   const [voix, setVoix] = useState<{ buffer: AudioBuffer; url: string; texte: string; annonces: Partial<Record<Annonce['id'], { buffer: AudioBuffer; url: string; texte: string }>> } | null>(null);
   const [voixEnCours, setVoixEnCours] = useState(false);
@@ -2547,9 +2566,20 @@ export default function VideoWeekEnd({
     setVoixErreur(null);
     setVoixEnCours(true);
     try {
+      const surPc = voixId.startsWith(PREFIXE_VOIX_PC);
       const synthese = async (texte: string) => {
-        const rep = await fetch('/api/carte-meteo/voix/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte, voix: voixId, vitesse: voixVitesse }) });
-        if (!rep.ok) throw new Error(((await rep.json().catch(() => null)) as { erreur?: string } | null)?.erreur ?? 'La voix n’a pas pu être générée.');
+        let rep: Response;
+        if (surPc) {
+          try {
+            rep = await fetch(VOIX_PC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte: texteVoix(texte), voix: voixId.slice(PREFIXE_VOIX_PC.length), vitesse: voixVitesse }) });
+          } catch {
+            throw new Error('Le service de voix de ce PC ne répond pas : lancez « Voix Chatterbox » sur le bureau, puis réessayez.');
+          }
+          if (!rep.ok) throw new Error(((await rep.json().catch(() => null)) as { detail?: string } | null)?.detail ?? 'La voix n’a pas pu être générée sur ce PC.');
+        } else {
+          rep = await fetch('/api/carte-meteo/voix/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte, voix: voixId, vitesse: voixVitesse }) });
+          if (!rep.ok) throw new Error(((await rep.json().catch(() => null)) as { erreur?: string } | null)?.erreur ?? 'La voix n’a pas pu être générée.');
+        }
         const octets = await rep.arrayBuffer();
         const url = URL.createObjectURL(new Blob([octets], { type: 'audio/wav' }));
         const contexteAudio = new AudioContext();
@@ -3344,12 +3374,24 @@ export default function VideoWeekEnd({
           <div className="grid gap-2 rounded-lg border border-border p-3 text-sm">
             <span className="font-medium">🎙️ Voix de synthèse pour ce texte</span>
             <div className="grid grid-cols-2 gap-2">
-              <select value={voixId} onChange={(e) => setVoixId(e.target.value as typeof voixId)} className={selectBarre} aria-label="Voix">
-                {VOIX_CHOIX.map(([id, nom]) => (
-                  <option key={id} value={id}>
-                    {nom}
-                  </option>
-                ))}
+              <select value={voixId} onChange={(e) => setVoixId(e.target.value)} onFocus={() => void chercherVoixPc()} className={selectBarre} aria-label="Voix">
+                <optgroup label="ElevenLabs (en ligne)">
+                  {VOIX_CHOIX.map(([id, nom]) => (
+                    <option key={id} value={id}>
+                      {nom}
+                    </option>
+                  ))}
+                </optgroup>
+                {voixPc && voixPc.length > 0 && (
+                  <optgroup label="Chatterbox (sur ce PC)">
+                    {voixPc.map((nom) => (
+                      <option key={nom} value={PREFIXE_VOIX_PC + nom}>
+                        {nom}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {voixId.startsWith(PREFIXE_VOIX_PC) && !voixPc?.includes(voixId.slice(PREFIXE_VOIX_PC.length)) && <option value={voixId}>{voixId.slice(PREFIXE_VOIX_PC.length)} (PC)</option>}
               </select>
               <select value={voixVitesse} onChange={(e) => setVoixVitesse(Number(e.target.value))} className={selectBarre} aria-label="Vitesse de la voix">
                 <option value={0.9}>Lente</option>
@@ -3359,8 +3401,13 @@ export default function VideoWeekEnd({
               </select>
             </div>
             <button type="button" onClick={genererVoix} disabled={voixEnCours || soustitres.length === 0} className="rounded-lg border border-border bg-surface px-3 py-2 font-medium hover:border-primary disabled:opacity-60">
-              {voixEnCours ? 'Génération de la voix…' : voixValide ? '🔄 Régénérer la voix' : '🎙️ Générer la voix'}
+              {voixEnCours ? (voixId.startsWith(PREFIXE_VOIX_PC) ? 'Génération sur ce PC (environ 2 s par seconde de voix)…' : 'Génération de la voix…') : voixValide ? '🔄 Régénérer la voix' : '🎙️ Générer la voix'}
             </button>
+            <span className="text-xs text-muted">
+              {voixPc
+                ? `Voix Chatterbox de ce PC disponibles (${voixPc.length}) : calcul sur la carte graphique, gratuit.`
+                : 'Voix Chatterbox (gratuites, sur la carte graphique) : lancez « Voix Chatterbox » sur le bureau de ce PC, puis rouvrez la liste des voix.'}
+            </span>
             {soustitres.length === 0 && <span className="text-xs text-muted">Écris ou colle d’abord le texte à dire dans « Sous-titres automatiques », sous la vidéo.</span>}
             {voixErreur && <span className="text-xs text-red-600">{voixErreur}</span>}
             {voixValide && (
