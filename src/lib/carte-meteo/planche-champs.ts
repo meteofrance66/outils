@@ -829,6 +829,8 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
 
 /** Carte « vierge » : moins de cette part des points avec de la pluie. */
 const PART_PLUIE_VIERGE = 0.1;
+/** Carte en partie arrosée : un quart de la zone reçoit un picto si au moins cette part de ses points est sèche. */
+const PART_SECHE_QUART = 0.7;
 /** Neige (cm) à partir de laquelle un flocon est posé. */
 export const SEUIL_FLOCON = 1;
 const FICHIER_FLOCON = '/pictos-alertes/neige-flocon-seul.svg?v=7';
@@ -859,7 +861,9 @@ export async function prechargerPictos(points: (PointChampJour[] | null | undefi
 }
 
 /**
- * Un picto par quart de la zone (NO, NE, SO, SE), seulement quand la carte est presque sans pluie. `occupes` : encadrés à ne jamais
+ * Un picto par quart de la zone (NO, NE, SO, SE) : sur une carte presque sans pluie, dans chaque quart ; sur une carte en partie
+ * arrosée, seulement dans les quarts surtout secs, posé sur un point sec et jamais sur un point où il pleut (les zones vides
+ * de la carte ne restent pas blanches). `occupes` : encadrés à ne jamais
  * couvrir ; `reperes` : noms des villes, évités si possible (sur une carte basse, celle d'un département, il n'y a souvent pas d'autre place).
  */
 function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour[], vue: Vue, r: Rect, taille: number, occupes: Rect[], reperes: Rect[], terres: Path2D): void {
@@ -872,7 +876,11 @@ function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour
   };
   const connus = points.filter((p) => p.picto && surLaZone(p));
   ctx.restore();
-  if (!connus.length || points.filter((p) => (p.pluie ?? 0) >= THEME_PLUIE.sec!).length >= points.length * PART_PLUIE_VIERGE) return;
+  if (!connus.length) return;
+  const sec = (p: PointChampJour) => (p.pluie ?? 0) < THEME_PLUIE.sec!;
+  const vierge = points.filter((p) => !sec(p)).length < points.length * PART_PLUIE_VIERGE;
+  // Points arrosés à l'écran : un picto ne se pose jamais dessus.
+  const arroses = vierge ? [] : points.filter((p) => !sec(p)).map((p) => versEcran(versMonde(p.lat, p.lon), vue));
   const milieu = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
   const latMilieu = milieu(connus.map((p) => p.lat));
   const lonMilieu = milieu(connus.map((p) => p.lon));
@@ -880,8 +888,9 @@ function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour
   const coteMax = Math.min(78 * taille, r.h * 0.42);
   for (const [nord, est] of [[true, false], [true, true], [false, false], [false, true]]) {
     // La Corse ne tire pas le quart sud-est vers la mer.
-    const quart = connus.filter((p) => (p.lat >= latMilieu) === nord && (p.lon >= lonMilieu) === est && !(p.lon > 8.3 && p.lat < 43.3));
-    if (!quart.length) continue;
+    const tousQuart = connus.filter((p) => (p.lat >= latMilieu) === nord && (p.lon >= lonMilieu) === est && !(p.lon > 8.3 && p.lat < 43.3));
+    const quart = vierge ? tousQuart : tousQuart.filter(sec);
+    if (!quart.length || (!vierge && (quart.length < 3 || quart.length < tousQuart.length * PART_SECHE_QUART))) continue;
     const comptes = new Map<string, number>();
     for (const p of quart) comptes.set(p.picto!, (comptes.get(p.picto!) ?? 0) + 1);
     const picto = [...comptes.entries()].sort((a, b) => b[1] - a[1])[0][0];
@@ -902,6 +911,8 @@ function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour
         b.x = Math.min(Math.max(b.x, r.x + 2), r.x + r.w - 2 - cote);
         b.y = Math.min(Math.max(b.y, r.y + 2), r.y + r.h - 2 - cote);
         if (occupes.some((o) => seChevauchent(b, o)) || (eviterReperes && reperes.some((o) => seChevauchent(b, o, 0)))) continue;
+        const marge = cote * 0.25;
+        if (arroses.some((a) => a.x > b.x - marge && a.x < b.x + b.w + marge && a.y > b.y - marge && a.y < b.y + b.h + marge)) continue;
         ctx.drawImage(img, b.x, b.y, b.w, b.h);
         occupes.push(b);
         return true;
@@ -1082,7 +1093,7 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   ctx.textBaseline = 'alphabetic';
   resume?.dessiner(ctx);
   flocons?.dessiner(ctx);
-  // Carte sans pluie : quelques pictos du temps, à l'écart de tout ce qui est déjà posé.
+  // Pictos du temps dans les zones sèches (toute la carte si elle est presque sans pluie), à l'écart de tout ce qui est déjà posé.
   if (resume) pictosCarteVierge(ctx, points!, vue, r, taille, interdits.filter((b) => !boitesReperes.includes(b)), boitesReperes, geo.terres);
   // Jour.
   if (boiteJour) {

@@ -207,6 +207,13 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
               Modèle de chaque carte : {isos.map((iso, k) => `${NOMS_MODELES[(connus[iso]?.modele ?? modelesDuJour(departEff + k)[0]) as ModeleJour]}`).join(', ')}.
             </span>
           </label>
+        </div>
+        <div className="min-w-0 flex-1">
+          {(!geo || chargement) && <p className="text-muted">{!geo ? 'Chargement du fond de carte…' : 'Chargement des prévisions…'}</p>}
+          <canvas ref={canvasRef} className="h-auto w-full rounded-lg shadow" style={{ aspectRatio: `${format.l} / ${format.h}`, maxWidth: format.l > format.h ? 760 : 540 }} />
+        </div>
+        {/* À droite de la planche : format, titre et export. */}
+        <div className="flex flex-col gap-4 lg:w-72">
           <div className="text-sm font-medium">
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Format de l’image</span>
             <ChoixFormatExport compact format={formatId} onFormat={setFormatId} largeurCm={largeurCm} onLargeurCm={setLargeurCm} supplementaires={FORMATS.map((f) => ({ id: f.id, titre: f.titre, detail: f.detail, vignette: f.vignette }))} note={false} />
@@ -225,10 +232,6 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
               🎬 Vidéo TikTok de ces cartes →
             </a>
           )}
-        </div>
-        <div className="min-w-0 flex-1">
-          {(!geo || chargement) && <p className="text-muted">{!geo ? 'Chargement du fond de carte…' : 'Chargement des prévisions…'}</p>}
-          <canvas ref={canvasRef} className="h-auto w-full rounded-lg shadow" style={{ aspectRatio: `${format.l} / ${format.h}`, maxWidth: format.l > format.h ? 760 : 540 }} />
         </div>
       </div>
     </section>
