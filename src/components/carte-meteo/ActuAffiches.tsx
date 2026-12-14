@@ -4,14 +4,16 @@ import { useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import CarteObsTemperature from './CarteObsTemperature';
 import CarteRadar from './CarteRadar';
+import ActuHier from './ActuHier';
 
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
-type Onglet = 'affiche' | 'radar';
+type Onglet = 'affiche' | 'radar' | 'hier';
 
 const ONGLETS: { id: Onglet; icone: string; titre: string; nombre: number; actif: string }[] = [
   { id: 'affiche', icone: '📱', titre: 'Affiche', nombre: 3, actif: 'bg-[#fbbf24] text-[#3b2a00] shadow' },
   { id: 'radar', icone: '📡', titre: 'Radar', nombre: 2, actif: 'bg-[#34d399] text-[#053b2a] shadow' },
+  { id: 'hier', icone: '📅', titre: 'Hier', nombre: 5, actif: 'bg-[#64748b] text-white shadow' },
 ];
 
 /**
@@ -25,7 +27,7 @@ export default function ActuAffiches() {
   return (
     <div id="carte-observations" className="mx-auto max-w-5xl">
       <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-        <div role="tablist" aria-label="Visuel" className="grid grid-cols-2 gap-1.5">
+        <div role="tablist" aria-label="Visuel" className="grid grid-cols-3 gap-1.5">
           {ONGLETS.map((o) => (
             <button
               key={o.id}
@@ -52,7 +54,7 @@ export default function ActuAffiches() {
           </select>
         </label>
       </div>
-      {onglet === 'radar' ? <CarteRadar logoId={logoId} nomFichier="radar-pluie" /> : <CarteObsTemperature logoId={logoId} nomFichier="affiche-temperatures" />}
+      {onglet === 'hier' ? <ActuHier logoId={logoId} /> : onglet === 'radar' ? <CarteRadar logoId={logoId} nomFichier="radar-pluie" /> : <CarteObsTemperature logoId={logoId} nomFichier="affiche-temperatures" />}
     </div>
   );
 }
