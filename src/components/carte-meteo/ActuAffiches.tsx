@@ -2,49 +2,89 @@
 
 import { useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
+import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
 import CarteRadar from './CarteRadar';
-import ActuHier from './ActuHier';
 
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
-type Onglet = 'affiche' | 'radar' | 'hier';
+type Visuel =
+  | { id: string; type: 'jour'; mode: ModeTemperature }
+  | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
+  | { id: string; type: 'radar' };
+type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
-const ONGLETS: { id: Onglet; icone: string; titre: string; nombre: number; actif: string }[] = [
-  { id: 'affiche', icone: '📱', titre: 'Affiche', nombre: 3, actif: 'bg-[#fbbf24] text-[#3b2a00] shadow' },
-  { id: 'radar', icone: '📡', titre: 'Radar', nombre: 2, actif: 'bg-[#34d399] text-[#053b2a] shadow' },
-  { id: 'hier', icone: '📅', titre: 'Hier', nombre: 5, actif: 'bg-[#64748b] text-white shadow' },
+/** Toutes les affiches, rangées par moment : un clic = une affiche. */
+const LIGNES: Ligne[] = [
+  {
+    titre: 'Aujourd’hui',
+    couleur: '#f59e0b',
+    visuels: [
+      { id: 'direct', type: 'jour', mode: 'direct', icone: '🌡️', libelle: 'En direct' },
+      { id: 'maxi', type: 'jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi' },
+      { id: 'mini', type: 'jour', mode: 'mini', icone: '❄️', libelle: 'Mini' },
+    ],
+  },
+  {
+    titre: 'Hier',
+    couleur: '#64748b',
+    visuels: [
+      { id: 'tx', type: 'hier', carte: 'tx', icone: '🔥', libelle: 'Maxi' },
+      { id: 'tn', type: 'hier', carte: 'tn', icone: '❄️', libelle: 'Mini' },
+      { id: 'pluie', type: 'hier', carte: 'pluie', icone: '💧', libelle: 'Pluie' },
+      { id: 'rafales', type: 'hier', carte: 'rafales', icone: '💨', libelle: 'Rafales' },
+      { id: 'soleil', type: 'hier', carte: 'soleil', icone: '☀️', libelle: 'Soleil' },
+    ],
+  },
+  {
+    titre: 'Radar',
+    couleur: '#10b981',
+    visuels: [{ id: 'radar', type: 'radar', icone: '📡', libelle: 'Pluie en direct' }],
+  },
 ];
+const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
 
 /**
- * Actu : les visuels prêts à publier sur les réseaux — l'affiche des températures observées (en direct, maximales ou minimales du jour)
- * et la pluie du radar (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
+ * Actu : les visuels prêts à publier sur les réseaux, tous dans un seul menu rangé par moment :
+ * aujourd'hui (température en direct, maxi et mini du jour), hier (maxi, mini, pluie, rafales, soleil) et le radar de la pluie
+ * (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
  */
 export default function ActuAffiches() {
-  const [onglet, setOnglet] = useState<Onglet>('affiche');
+  const [choix, setChoix] = useState('direct');
   const [logoId, setLogoId] = useState('aucun');
+  const visuel = TOUS.find((v) => v.id === choix) ?? TOUS[0];
 
   return (
     <div id="carte-observations" className="mx-auto max-w-5xl">
       <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-        <div role="tablist" aria-label="Visuel" className="grid grid-cols-3 gap-1.5">
-          {ONGLETS.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role="tab"
-              aria-selected={onglet === o.id}
-              onClick={() => setOnglet(o.id)}
-              className={`rounded-lg px-3 py-2.5 text-sm font-extrabold uppercase tracking-wide transition ${onglet === o.id ? o.actif : 'bg-bg text-muted hover:text-text'}`}
-            >
-              <span aria-hidden="true" className="mb-0.5 block text-2xl leading-none">{o.icone}</span>
-              {o.titre}
-              <span className="ml-1.5 text-xs font-semibold opacity-70">{o.nombre}</span>
-            </button>
+        <div role="group" aria-label="Affiche" className="grid gap-2">
+          {LIGNES.map((l) => (
+            <div key={l.titre} className="flex flex-wrap items-center gap-1.5">
+              <span className="w-28 shrink-0 text-xs font-extrabold uppercase tracking-wide" style={{ color: l.couleur }}>
+                {l.titre}
+              </span>
+              {l.visuels.map((v) => {
+                const actif = v.id === visuel.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    aria-pressed={actif}
+                    aria-label={`${v.libelle} ${l.titre === 'Radar' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    onClick={() => setChoix(v.id)}
+                    className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
+                    style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
+                  >
+                    <span aria-hidden="true" className="mr-1">{v.icone}</span>
+                    {v.libelle}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
-        <label className="mt-3 block w-fit text-sm font-medium">
-          <span className="mb-1 block">Logo</span>
+        <label className="mt-3 flex w-fit items-center gap-2 text-sm font-medium">
+          Logo
           <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className={selectBarre}>
             {LOGOS_PRESETS.map((l) => (
               <option key={l.id} value={l.id}>
@@ -54,7 +94,13 @@ export default function ActuAffiches() {
           </select>
         </label>
       </div>
-      {onglet === 'hier' ? <ActuHier logoId={logoId} /> : onglet === 'radar' ? <CarteRadar logoId={logoId} nomFichier="radar-pluie" /> : <CarteObsTemperature logoId={logoId} nomFichier="affiche-temperatures" />}
+      {visuel.type === 'radar' ? (
+        <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
+      ) : visuel.type === 'hier' ? (
+        <CarteObsTemperature key={visuel.id} veille={visuel.carte} logoId={logoId} nomFichier="affiche" />
+      ) : (
+        <CarteObsTemperature key={visuel.id} carteDuJour={visuel.mode} logoId={logoId} nomFichier="affiche-temperatures" />
+      )}
     </div>
   );
 }

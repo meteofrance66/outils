@@ -6,7 +6,7 @@ import QualiteAir from '@/components/pollution/QualiteAir';
 export const metadata: Metadata = {
   title: 'Actu : affiches des températures et radar de la pluie, prêts pour les réseaux',
   description:
-    "Visuels de l'actualité météo à publier : affiche des températures observées (en direct, maximales et minimales du jour) et radar de la pluie en image, vidéo MP4 et GIF animé, pour la France, une région ou un département, aux formats 4:5, 16:9, 9:16 et presse imprimée.",
+    "Visuels de l'actualité météo à publier : affiches des relevés (températures en direct, maxi et mini du jour ; maxi, mini, pluie, rafales et soleil d'hier) et radar de la pluie en image, vidéo MP4 et GIF animé, pour la France, une région ou un département, aux formats 4:5, 16:9, 9:16 et presse imprimée.",
   alternates: { canonical: '/outils/actu/' },
 };
 
@@ -37,8 +37,8 @@ export default function PageActu() {
         <QualiteAir />
       </div>
       <p className="mt-8 max-w-3xl text-muted">
-        L&apos;affiche des températures reprend les relevés des stations Météo-France (en direct, maximales ou minimales du jour) avec un titre et un
-        sous-titre proposés automatiquement, modifiables. Le radar montre la pluie observée par Météo-France puis son extrapolation à une heure
+        Les affiches reprennent les relevés des stations Météo-France : aujourd&apos;hui (température en direct, maxi et mini du jour) et hier
+        (maxi, mini, pluie, rafales et soleil), avec un titre et un sous-titre proposés automatiquement, modifiables. Le radar montre la pluie observée par Météo-France puis son extrapolation à une heure
         (calcul d&apos;Alertes-Météo, pas une prévision officielle) : image fixe en JPG, vidéo MP4 ou GIF animé. Chaque visuel se règle par zone (France,
         région, département), par palette de couleurs et par format.
       </p>

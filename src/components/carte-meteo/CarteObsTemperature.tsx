@@ -316,6 +316,8 @@ interface Props {
    * de la dernière journée climatologique close. Sans choix de carte ni de jour.
    */
   veille?: 'tx' | 'tn' | GrandeurVeille;
+  /** Carte du jour imposée par le menu d'Actu (en direct, maxi ou mini d'aujourd'hui) : sans boutons de carte ni de jour. */
+  carteDuJour?: ModeTemperature;
 }
 
 /**
@@ -324,7 +326,7 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour }: Props) {
   /** Pluie, rafales ou soleil de la veille ; nul pour la température. */
   const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : null;
   const infoVeille = grandeur ? INFOS_VEILLE[grandeur] : null;
@@ -335,7 +337,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille }: Prop
   const zoneEtat = useZone(veille ? 'obs-affiche-veille-zone' : 'obs-affiche-zone');
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [largeurCm, setLargeurCm] = useState(15);
-  const [mode, setMode] = useState<ModeTemperature>(veille === 'tn' ? 'mini' : veille ? 'maxi' : 'direct');
+  const [mode, setMode] = useState<ModeTemperature>(veille === 'tn' ? 'mini' : veille ? 'maxi' : carteDuJour ?? 'direct');
   const [jour, setJour] = useState<0 | -1>(veille ? -1 : 0);
   /** Maximales : journée de 6 h UTC à 6 h UTC (journée climatologique de Météo-France, par défaut) ou de 0 h à 24 h. */
   const [journee, setJournee] = useState<JourneeTemperature>('6-6');
@@ -824,7 +826,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille }: Prop
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
         <ChoixFormatExport className="w-full" format={formatId} onFormat={(id) => setFormatId(id as IdFormat)} largeurCm={largeurCm} onLargeurCm={setLargeurCm} note={false} />
         <ChoixZone etat={zoneEtat} />
-        {!veille && (
+        {!veille && !carteDuJour && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Carte">
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => { setMode(m.id); if (m.id === 'direct') setJour(0); }} className={bouton(mode === m.id)}>
@@ -833,7 +835,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille }: Prop
           ))}
         </div>
         )}
-        {mode !== 'direct' && !veille && (
+        {mode !== 'direct' && !veille && !carteDuJour && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Jour">
             {([[0, 'Aujourd’hui'], [-1, 'Hier']] as const).map(([j, libelle]) => (
               <button key={j} type="button" aria-pressed={jour === j} onClick={() => setJour(j)} className={bouton(jour === j)}>

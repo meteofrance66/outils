@@ -19,6 +19,21 @@ interface Rubrique {
   pages: { href: string; libelle: string }[];
 }
 
+/** Sites liés (menu « Liens » en haut à droite de l'en-tête). */
+const LIENS_EXTERNES: { href: string; libelle: string }[] = [
+  { href: 'https://vigilance-meteo.alertes-meteo.com/', libelle: '🚨 Vigilance météo' },
+  { href: 'https://air-vigilance.alertes-meteo.com/', libelle: '🌫️ Air et vigilance pollution' },
+  { href: 'https://carte-pollen.alertes-meteo.com/', libelle: '🌼 Carte des pollens' },
+  { href: 'https://carte-crues.alertes-meteo.com/', libelle: '🌊 Carte des crues' },
+  { href: 'https://secheresse.alertes-meteo.com/', libelle: '🏜️ Sécheresse' },
+  { href: 'https://feux-de-foret.alertes-meteo.com/', libelle: '🔥 Feux de forêt' },
+  { href: 'https://evenements-majeurs.alertes-meteo.com/', libelle: '⚡ Événements majeurs' },
+  { href: 'https://changement-climatique.alertes-meteo.com/', libelle: '🌍 Changement climatique' },
+  { href: 'https://outre-mers.alertes-meteo.com/', libelle: '🌴 Outre-mer' },
+  { href: 'https://alertes-meteo.systeme.io/meteodujour', libelle: '✉️ Météo du jour par mail' },
+  { href: 'https://dicton-du-jour.alertes-meteo.com/', libelle: '📜 Dicton du jour' },
+];
+
 /** Rubriques du menu du haut. */
 const RUBRIQUES: Rubrique[] = [
   { titre: '★ Favoris', favoris: true, pages: [] },
@@ -95,22 +110,6 @@ const RUBRIQUES: Rubrique[] = [
       { href: '/outils/graph/?graphique=annees-chaudes&forme=rayures', libelle: '🌈 Les années en rayures' },
     ],
   },
-  {
-    titre: 'Liens',
-    pages: [
-      { href: 'https://vigilance-meteo.alertes-meteo.com/', libelle: '🚨 Vigilance météo' },
-      { href: 'https://air-vigilance.alertes-meteo.com/', libelle: '🌫️ Air et vigilance pollution' },
-      { href: 'https://carte-pollen.alertes-meteo.com/', libelle: '🌼 Carte des pollens' },
-      { href: 'https://carte-crues.alertes-meteo.com/', libelle: '🌊 Carte des crues' },
-      { href: 'https://secheresse.alertes-meteo.com/', libelle: '🏜️ Sécheresse' },
-      { href: 'https://feux-de-foret.alertes-meteo.com/', libelle: '🔥 Feux de forêt' },
-      { href: 'https://evenements-majeurs.alertes-meteo.com/', libelle: '⚡ Événements majeurs' },
-      { href: 'https://changement-climatique.alertes-meteo.com/', libelle: '🌍 Changement climatique' },
-      { href: 'https://outre-mers.alertes-meteo.com/', libelle: '🌴 Outre-mer' },
-      { href: 'https://alertes-meteo.systeme.io/meteodujour', libelle: '✉️ Météo du jour par mail' },
-      { href: 'https://dicton-du-jour.alertes-meteo.com/', libelle: '📜 Dicton du jour' },
-    ],
-  },
   { titre: 'Record', pages: ['/outils/records-temperature/', '/outils/nuits-tropicales/', '/outils/calendrier-inondations/', '/outils/eau-qui-manque/', '/outils/dicrim/', '/outils/graph/'].map(lien) },
 ];
 
@@ -147,7 +146,7 @@ export default function MenuHaut() {
 
   return (
     <nav ref={racine} aria-label="Rubriques" className="border-t border-border">
-      <ul className="mx-auto flex max-w-[1700px] flex-wrap gap-0.5 px-4 text-[13px] font-semibold">
+      <ul className="mx-auto flex max-w-[1700px] flex-wrap xl:max-w-none gap-0.5 px-4 text-[13px] font-semibold">
         {RUBRIQUES.map((g) => {
           const estOuvert = ouvert === g.titre;
           const pages = g.favoris ? favoris : g.pages;
@@ -196,5 +195,40 @@ export default function MenuHaut() {
         })}
       </ul>
     </nav>
+  );
+}
+
+/** Menu « Liens » en haut à droite de l'en-tête : les sites liés d'Alertes-Météo, déroulés au survol ou au clic. */
+export function MenuLiens() {
+  const [ouvert, setOuvert] = useState(false);
+  const racine = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dehors = (e: PointerEvent) => racine.current && !racine.current.contains(e.target as Node) && setOuvert(false);
+    const echap = (e: KeyboardEvent) => e.key === 'Escape' && setOuvert(false);
+    document.addEventListener('pointerdown', dehors);
+    document.addEventListener('keydown', echap);
+    return () => {
+      document.removeEventListener('pointerdown', dehors);
+      document.removeEventListener('keydown', echap);
+    };
+  }, []);
+  return (
+    <div ref={racine} className="relative hidden md:block" onMouseEnter={() => setOuvert(true)} onMouseLeave={() => setOuvert(false)}>
+      <button type="button" aria-expanded={ouvert} aria-haspopup="true" onClick={() => setOuvert((o) => !o)} className="flex items-center gap-1.5 hover:underline">
+        Liens
+        <span aria-hidden className="text-[10px] opacity-60">▾</span>
+      </button>
+      {ouvert && (
+        <ul className="absolute right-0 top-full z-50 min-w-[260px] rounded-lg border border-border bg-surface p-1 font-medium shadow-lg">
+          {LIENS_EXTERNES.map((x) => (
+            <li key={x.href}>
+              <a href={x.href} target="_blank" rel="noopener noreferrer" className="block rounded-md px-3 py-2 hover:bg-bg">
+                {x.libelle} <span aria-hidden className="text-xs opacity-60">↗</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

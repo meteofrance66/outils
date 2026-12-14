@@ -1,13 +1,13 @@
 import Link from 'next/link';
 import { categories } from '@/lib/tools/categories';
 import { SITE_NAME } from '@/lib/config';
-import MenuHaut from './MenuHaut';
+import MenuHaut, { MenuLiens } from './MenuHaut';
 import ThemeToggle from './ThemeToggle';
 
 export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface">
-      <div className="mx-auto flex h-11 max-w-[1700px] items-center gap-4 px-4">
+      <div className="mx-auto flex h-11 max-w-[1700px] items-center xl:max-w-none gap-4 px-4">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-[15px] font-extrabold">
           <span aria-hidden className="grid h-7 w-7 place-items-center rounded-md bg-[#e00020] text-sm text-white">☁</span>
           {SITE_NAME}
@@ -22,7 +22,7 @@ export function Header() {
           </ul>
         </nav>
         <div className="flex shrink-0 items-center gap-3 text-[13px] font-medium">
-          <a href="https://secheresse.alertes-meteo.com/" className="hidden hover:underline md:inline">Sécheresse</a>
+          <MenuLiens />
           <a href="https://alertes-meteo.systeme.io/meteodujour" className="hidden hover:underline md:inline">Météo par mail</a>
           <ThemeToggle />
         </div>
