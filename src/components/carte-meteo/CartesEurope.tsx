@@ -15,7 +15,11 @@ import {
   couleurPression,
   couleurTemperature,
   couleurTemperatureClasse,
+  couleurJet,
+  flechesJet,
   flechesVent,
+  jetEn,
+  PALIERS_JET,
   pressionEn,
   valeurEn,
   tracerIsobares,
@@ -33,6 +37,8 @@ import TexteSurCarte from './TexteSurCarte';
 interface Echeance {
   h: number;
   valide: string;
+  /** Vent à 300 hPa (jet stream) disponible à cette échéance. */
+  jet?: boolean;
 }
 
 /** Heures de validité (UTC) proposées, affichées à l'heure de Paris. */
@@ -45,12 +51,17 @@ export const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string
 export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS' };
 
 /** Classique : fond coloré selon la pression ; sombre : fond gris, pluie, isobares colorées et températures des villes. */
-export type StyleEurope = 'classique' | 'sombre' | 'clair';
+export type StyleEurope = 'classique' | 'sombre' | 'clair' | 'jet';
 const STYLES_EUROPE: { id: StyleEurope; libelle: string }[] = [
   { id: 'classique', libelle: 'Pression colorée' },
   { id: 'sombre', libelle: 'Pluie, isobares et températures (fond sombre)' },
   { id: 'clair', libelle: 'Températures et isobares (fond clair)' },
+  { id: 'jet', libelle: 'Jet stream (vent à 300 hPa)' },
 ];
+
+/** Paramètres de la grille demandée selon le style : pluie et températures (complet), fronts, jet stream. */
+export const parametresGrille = (style: StyleEurope, avecFronts: boolean) =>
+  `${style === 'sombre' || style === 'clair' ? '&complet=1' : ''}${avecFronts && style !== 'jet' ? '&fronts=1' : ''}${style === 'jet' ? '&jet=1' : ''}`;
 
 export const heureParis = (iso: string) => `${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric' }).format(new Date(iso)).replace(/\s/g, '')}`;
 
@@ -198,8 +209,15 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
         </label>
         )}
         <p className="text-sm text-muted">
-          Pression au niveau de la mer et isobares tous les 4 hPa, modèle {MODELES_EUROPE.find((m) => m.id === modele)!.libelle}
-          {aJour ? `, passage du ${new Date(echeances.run).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}. A : anticyclone, D : dépression.{fleches ? ' Flèches : vent déduit des isobares (il les longe, plus fort où elles se resserrent).' : ''}
+          {style === 'jet' ? 'Jet stream : vitesse du vent à 300 hPa (vers 9 000 m)' : 'Pression au niveau de la mer et isobares tous les 4 hPa'}, modèle {MODELES_EUROPE.find((m) => m.id === modele)!.libelle}
+          {aJour ? `, passage du ${new Date(echeances.run).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}` : ''}.
+          {style === 'jet'
+            ? fleches
+              ? modele === 'gfs'
+                ? ' Flèches : direction du jet là où il dépasse 100 km/h.'
+                : ' Pas de flèches avec le CEP (direction du vent en altitude non fournie) : choisissez GFS pour les avoir, et pour aller jusqu’à J+15.'
+              : ''
+            : ` A : anticyclone, D : dépression.${fleches ? ' Flèches : vent déduit des isobares (il les longe, plus fort où elles se resserrent).' : ''}`}
         </p>
       </div>
       {erreur && (
@@ -229,7 +247,7 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
         <div className="mt-6 grid grid-cols-1 gap-8 xl:grid-cols-2">
           {jours.map(({ n, date, echeance }) => (
             <section key={`${modele}-${date}-${heureUtc}-${style}-${avecFronts}`} className="min-w-0">
-              {echeance ? (
+              {echeance && (style !== 'jet' || echeance.jet) ? (
                 <CarteEurope
                   modele={modele}
                   cadre={cadre}
@@ -249,7 +267,9 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
                     {nomEcheanceCarte(n, date)} ({date.split('-').reverse().join('/')})
                   </p>
                   <p className="mt-1">
-                    Pas d&apos;échéance {NOM_MODELE[modele]} à cette heure dans le dernier passage{modele === 'cep' && n > 10 ? ' (le CEP va jusqu’à J+10 : choisissez GFS)' : ''}.
+                    {echeance
+                      ? `Pas encore de jet stream ${NOM_MODELE[modele]} dans ce passage.`
+                      : `Pas d'échéance ${NOM_MODELE[modele]} à cette heure dans le dernier passage${modele === 'cep' && n > 10 ? ' (le CEP va jusqu’à J+10 : choisissez GFS)' : ''}.`}
                   </p>
                 </div>
               )}
@@ -325,7 +345,7 @@ export function CarteEurope({
   useEffect(() => {
     if (!visible || grille || grilleFournie !== undefined) return;
     const controleur = new AbortController();
-    fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${echeance.h}${style !== 'classique' ? '&complet=1' : ''}${avecFronts ? '&fronts=1' : ''}`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${echeance.h}${parametresGrille(style, avecFronts)}`, { signal: controleur.signal })
       .then(async (r) => {
         const json = (await r.json().catch(() => null)) as (GrilleEurope & { erreur?: string }) | null;
         if (!r.ok || !json?.p) throw new Error(json?.erreur ?? 'Grille GFS indisponible.');
@@ -336,12 +356,13 @@ export function CarteEurope({
   }, [visible, grille, grilleFournie, echeance.h, modele, style, avecFronts]);
 
   // Fond clair : isobares tous les 5 hPa, comme sur les cartes de presse ; sinon tous les 4 hPa.
-  const isobares = useMemo(() => (grille ? tracerIsobares(grille, cadre, style === 'clair' ? 5 : 4) : []), [grille, cadre, style]);
-  const centres = useMemo(() => (grille ? centresAction(grille, cadre) : []), [grille, cadre]);
+  // Jet stream : ni isobares ni A / D (la pression au sol n'a rien à faire sur une carte d'altitude).
+  const isobares = useMemo(() => (grille && style !== 'jet' ? tracerIsobares(grille, cadre, style === 'clair' ? 5 : 4) : []), [grille, cadre, style]);
+  const centres = useMemo(() => (grille && style !== 'jet' ? centresAction(grille, cadre) : []), [grille, cadre, style]);
 
   /** Données du texte automatique : pressions au centre des anticyclones et des dépressions, avec la ville la plus proche. */
   const donneesTexte = (): CarteTexte | null => {
-    if (!grille || centres.length === 0) return null;
+    if (!grille || jet || centres.length === 0) return null;
     const villes = (grille.villes ?? []).map((v) => ({ nom: v.nom, ...versEcranEurope(cadre, v.lon, v.lat) }));
     const proche = (c: { x: number; y: number }) => villes.reduce<{ nom: string; d: number } | null>((m, v) => { const d = Math.hypot(v.x - c.x, v.y - c.y); return !m || d < m.d ? { nom: v.nom, d } : m; }, null)?.nom;
     const rubrique = (type: 'A' | 'D'): RubriqueTexte[] => {
@@ -366,6 +387,7 @@ export function CarteEurope({
 
   const sombre = style === 'sombre';
   const clair = style === 'clair';
+  const jet = style === 'jet';
   const idClip = `terres-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   // Fond clair : températures en image, découpée ensuite sur les terres (la mer reste bleu pâle).
   const [imageTemperature, setImageTemperature] = useState<string | null>(null);
@@ -408,6 +430,16 @@ export function CarteEurope({
         const { lon, lat } = versLonLat(cadre, ((px + 0.5) * cadre.largeur) / w, ((py + 0.5) * cadre.hauteur) / h);
         const k = (py * w + px) * 4;
         if (clair) continue;
+        if (jet) {
+          const kmh = grille.jet ? jetEn(grille, grille.jet.v, lon, lat) : null;
+          const c = kmh == null ? null : couleurJet(kmh);
+          if (!c) continue;
+          image.data[k] = c[0];
+          image.data[k + 1] = c[1];
+          image.data[k + 2] = c[2];
+          image.data[k + 3] = c[3];
+          continue;
+        }
         if (sombre) {
           const mm = grille.pluie ? valeurEn(grille, grille.pluie, lon, lat) : null;
           const c = mm == null ? null : couleurPluie(mm);
@@ -426,15 +458,15 @@ export function CarteEurope({
         image.data[k + 3] = 255;
       }
     ctx.putImageData(image, 0, 0);
-  }, [grille, cadre, sombre, clair]);
+  }, [grille, cadre, sombre, clair, jet]);
 
   // Couleurs conventionnelles des fronts sur tous les styles (froid bleu, chaud rouge, occlus violet), plus claires sur le
   // fond sombre où le bleu foncé et le violet se perdaient.
-  const couleursFront = sombre
+  const couleursFront = sombre || jet
     ? { froid: '#4f9dff', chaud: '#ff4d4d', occlus: '#c77dff' }
     : { froid: '#1d4ed8', chaud: '#dc2626', occlus: '#7e22ce' };
   // Légende : seulement les types présents sur la carte, dans l'ordre habituel.
-  const typesFronts = (['froid', 'chaud', 'occlus', 'stationnaire'] as const).filter((t) => avecFronts && grille?.fronts?.some((f) => f.type === t));
+  const typesFronts = (['froid', 'chaud', 'occlus', 'stationnaire'] as const).filter((t) => avecFronts && !jet && grille?.fronts?.some((f) => f.type === t));
 
   /** Zones réservées : bords, titre (en haut à gauche), logo (en haut à droite), légende (en bas à gauche), fronts (en bas à droite). */
   const interdit = (x: number, y: number) =>
@@ -546,7 +578,7 @@ export function CarteEurope({
   // Flèches de vent (option) : pas sur un A / D, une étiquette, une température ni un encadré.
   const vecteurs = useMemo(() => {
     if (!fleches || !grille) return [];
-    return flechesVent(grille, cadre, 85).filter(
+    return (jet ? flechesJet(grille, cadre, 80) : flechesVent(grille, cadre, 85)).filter(
       (f) =>
         !interdit(f.x, f.y) &&
         !centres.some((c) => Math.hypot(c.x - f.x, c.y - f.y) < 45) &&
@@ -554,7 +586,7 @@ export function CarteEurope({
         !temperatures.some((t) => Math.hypot(t.x - f.x, t.y - f.y) < 32)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fleches, grille, cadre, centres, etiquettes, temperatures]);
+  }, [fleches, grille, cadre, centres, etiquettes, temperatures, jet]);
 
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = logo?.fichier || null;
@@ -611,6 +643,13 @@ export function CarteEurope({
               {fond && <path d={fond.terres} fill="#67636f" />}
             </svg>
           )}
+          {jet && (
+            // Jet stream : mer bleu nuit, terres ardoise ; le vent à 300 hPa est peint par-dessus.
+            <svg className="cmap-svg" viewBox={`0 0 ${cadre.largeur} ${cadre.hauteur}`} width={cadre.largeur} height={cadre.hauteur}>
+              <rect width={cadre.largeur} height={cadre.hauteur} fill="#1b2230" />
+              {fond && <path d={fond.terres} fill="#323c4c" />}
+            </svg>
+          )}
           {clair && (
             // Fond clair : mer bleu pâle, terres colorées selon la température (image découpée sur les terres).
             <svg className="cmap-svg" viewBox={`0 0 ${cadre.largeur} ${cadre.hauteur}`} width={cadre.largeur} height={cadre.hauteur}>
@@ -637,6 +676,11 @@ export function CarteEurope({
                 <>
                   <path d={fond.terres} fill="none" stroke="#ffffff" strokeWidth={1.3} strokeLinejoin="round" />
                   <path d={fond.frontieres} fill="none" stroke="#8a96a3" strokeOpacity={0.8} strokeWidth={0.7} />
+                </>
+              ) : jet ? (
+                <>
+                  <path d={fond.terres} fill="none" stroke="#ffffff" strokeOpacity={0.9} strokeWidth={1.1} strokeLinejoin="round" />
+                  <path d={fond.frontieres} fill="none" stroke="#ffffff" strokeOpacity={0.5} strokeWidth={0.7} strokeDasharray="3 2" />
                 </>
               ) : sombre ? (
                 <>
@@ -725,7 +769,7 @@ export function CarteEurope({
                   <path
                     d={`M0 ${l / 2} L0 ${-l / 2} M-5 ${-l / 2 + 7} L0 ${-l / 2} L5 ${-l / 2 + 7}`}
                     fill="none"
-                    stroke={sombre ? '#ffffff' : clair ? '#3f444b' : '#0f172a'}
+                    stroke={sombre || jet ? '#ffffff' : clair ? '#3f444b' : '#0f172a'}
                     strokeWidth={f.kmh >= 60 ? 2.6 : 1.8}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -793,10 +837,22 @@ export function CarteEurope({
           <div className="cmap-titre cmap-titre-gauche" style={{ left: 28 }}>
             <div className="cmap-date">{titre}</div>
             <div className="cmap-sous-titre">
-              {sombre ? 'PRESSION, PLUIE ET TEMPÉRATURES' : clair ? 'TEMPÉRATURES ET PRESSION' : 'PRESSION ET ISOBARES'} · {heure.toUpperCase()} · {NOM_MODELE[modele]}
+              {jet ? 'JET STREAM (VENT À 300 HPA)' : sombre ? 'PRESSION, PLUIE ET TEMPÉRATURES' : clair ? 'TEMPÉRATURES ET PRESSION' : 'PRESSION ET ISOBARES'} · {heure.toUpperCase()} · {NOM_MODELE[modele]}
             </div>
           </div>
-          {clair ? (
+          {jet ? (
+            <div className="cinfo-encadre" style={{ left: 22, top: cadre.hauteur - 44 - (30 + PALIERS_JET.length * 19), width: 160 }}>
+              <div className="cinfo-encadre-titre">Vent à 300 hPa</div>
+              <ul>
+                {[...PALIERS_JET].reverse().map(([v, c]) => (
+                  <li key={v}>
+                    <i style={{ background: `rgb(${c.join(',')})` }} />
+                    {v} km/h et plus
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : clair ? (
             <div className="cinfo-encadre" style={{ left: 22, top: cadre.hauteur - 44 - (30 + PALIERS_TEMPERATURE_EUROPE.length * 19), width: 160 }}>
               <div className="cinfo-encadre-titre">Température</div>
               <ul>

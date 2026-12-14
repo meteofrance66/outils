@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
  *   - GFS : mêmes grilles, même cadre et même format, produites par scripts/update_gfs_europe.py du dépôt meteofrance66/GFS
  *     (GFS 0,25°, toutes les 3 h jusqu'à +120 h puis 6 h jusqu'à +360 h), branche data-europe.
  *   GET /api/carte-meteo/europe/?modele=cep|gfs                  → passage et échéances disponibles
- *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1] → grilles (× 10, régulières en latitude et longitude)
+ *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1][&jet=1] → grilles (× 10, régulières en latitude et longitude) ;
+ *   ?jet=1 : vent à 300 hPa (jet stream, km/h), et pour le GFS ses composantes (flèches de direction).
  */
 type Modele = 'cep' | 'gfs';
 const SOURCES: Record<Modele, string> = {
@@ -38,6 +39,10 @@ interface Echeance {
   z850?: string;
   /** Durée (h) de la période de pluie qui se termine à l'échéance. */
   periode?: number;
+  /** Vent à 300 hPa (jet stream, km/h) et ses composantes vers l'est et vers le nord (GFS seulement). */
+  jet?: string;
+  jetU?: string;
+  jetV?: string;
 }
 interface Index {
   run: string;
@@ -80,6 +85,9 @@ async function indexModele(modele: Modele): Promise<Index> {
       t850: s.probes!.temperature_850,
       hr850: s.probes!.humidite_850,
       z850: s.probes!.geopotentiel_850,
+      jet: s.probes!.jet_stream,
+      jetU: s.probes!.vent_300_u,
+      jetV: s.probes!.vent_300_v,
       periode: k > 0 ? s.lead_hour - etapes[k - 1].lead_hour : undefined,
     })),
   };
@@ -140,21 +148,30 @@ const temperaturesVilles = (lecteur: (lon: number, lat: number) => number | null
     return t == null ? [] : [{ nom, lat, lon, t: Math.round(t) }];
   });
 
-async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean): Promise<GrilleEurope> {
+async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean, avecJet: boolean): Promise<GrilleEurope> {
   const bornes = idx.bornes!;
   const charger = async (f: string) => lecteurCep(Buffer.from(await (await lire(`${SOURCES[modele]}/${f}`)).arrayBuffer()), bornes);
   const pas = 0.25;
   const nLat = Math.round((bornes.north - bornes.south) / pas) + 1;
   const nLon = Math.round((bornes.east - bornes.west) / pas) + 1;
   const frontsPossibles = avecFronts && cheminSur(e.t850) && cheminSur(e.hr850) && cheminSur(e.z850);
-  const [pression, pluie, temperature, t850, hr850, z850] = await Promise.all([
+  const jetPossible = avecJet && cheminSur(e.jet);
+  const flechesJet = jetPossible && cheminSur(e.jetU) && cheminSur(e.jetV);
+  const [pression, pluie, temperature, t850, hr850, z850, jet, jetU, jetV] = await Promise.all([
     charger(e.fichier),
     complet && cheminSur(e.pluie) ? charger(e.pluie!) : null,
     complet && cheminSur(e.temperature) ? charger(e.temperature!) : null,
     frontsPossibles ? charger(e.t850!) : null,
     frontsPossibles ? charger(e.hr850!) : null,
     frontsPossibles ? charger(e.z850!) : null,
+    jetPossible ? charger(e.jet!) : null,
+    flechesJet ? charger(e.jetU!) : null,
+    flechesJet ? charger(e.jetV!) : null,
   ]);
+  // Jet stream : grille deux fois moins fine (0,5°), suffisante pour un champ aussi lisse et deux fois plus légère.
+  const pasJet = 0.5;
+  const nLatJet = Math.round((bornes.north - bornes.south) / pasJet) + 1;
+  const nLonJet = Math.round((bornes.east - bornes.west) / pasJet) + 1;
   const fronts = t850 && hr850 && z850 ? calculerFronts(t850, hr850, z850, { sud: bornes.south, ouest: bornes.west, nord: bornes.north, est: bornes.east }, {}, pression) : undefined;
   return {
     run: idx.run,
@@ -167,6 +184,17 @@ async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: bo
     nLon,
     p: echantillonner(pression, bornes.south, bornes.west, pas, nLat, nLon),
     ...(fronts ? { fronts } : {}),
+    ...(jet
+      ? {
+          jet: {
+            pas: pasJet,
+            nLat: nLatJet,
+            nLon: nLonJet,
+            v: echantillonner(jet, bornes.south, bornes.west, pasJet, nLatJet, nLonJet),
+            ...(jetU && jetV ? { u: echantillonner(jetU, bornes.south, bornes.west, pasJet, nLatJet, nLonJet), w: echantillonner(jetV, bornes.south, bornes.west, pasJet, nLatJet, nLonJet) } : {}),
+          },
+        }
+      : {}),
     ...(complet
       ? {
           pluie: pluie ? echantillonner(pluie, bornes.south, bornes.west, pas, nLat, nLon) : undefined,
@@ -188,22 +216,23 @@ export async function GET(req: Request) {
   const complet = url.searchParams.get('complet') === '1';
   // Fronts : champs à 850 hPa (CEP et GFS).
   const avecFronts = url.searchParams.get('fronts') === '1';
+  const avecJet = url.searchParams.get('jet') === '1';
   try {
     const idx = await indexModele(modele);
     const h = url.searchParams.get('h');
     if (h == null) {
       return NextResponse.json(
-        { modele, run: idx.run, genere: idx.genere, echeances: idx.echeances.map(({ h, valide }) => ({ h, valide })) },
+        { modele, run: idx.run, genere: idx.genere, echeances: idx.echeances.map(({ h, valide, jet }) => ({ h, valide, jet: cheminSur(jet) })) },
         { headers: { 'Cache-Control': 'public, max-age=300' } }
       );
     }
     const e = idx.echeances.find((x) => String(x.h) === h);
     if (!e || !cheminSur(e.fichier)) return NextResponse.json({ erreur: 'Échéance inconnue.' }, { status: 404 });
 
-    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}`;
+    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}`;
     let grille = grilles.get(cle);
     if (!grille) {
-      grille = await grilleModele(modele, idx, e, complet, avecFronts);
+      grille = await grilleModele(modele, idx, e, complet, avecFronts, avecJet);
       grilles.set(cle, grille);
       if (grilles.size > 40) grilles.delete(grilles.keys().next().value!);
     }

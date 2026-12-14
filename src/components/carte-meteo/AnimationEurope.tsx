@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toCanvas } from 'html-to-image';
 import type { Cadre, GrilleEurope, ModeleEurope } from '@/lib/carte-meteo/isobares';
-import { CarteEurope, NOM_MODELE, heureParis, type StyleEurope } from './CartesEurope';
+import { CarteEurope, NOM_MODELE, heureParis, parametresGrille, type StyleEurope } from './CartesEurope';
 import { libelleJour } from './CarteMeteo';
 
 interface Echeance {
   h: number;
   valide: string;
+  jet?: boolean;
 }
 
 /** Pas entre deux images, et durée couverte (jours). */
@@ -78,9 +79,9 @@ export default function AnimationEurope({
     const t0 = Date.parse(debut.valide);
     return liste.filter((e) => {
       const t = Date.parse(e.valide);
-      return t >= t0 && t <= t0 + duree * 86_400_000 && new Date(t).getUTCHours() % pas === 0;
+      return t >= t0 && t <= t0 + duree * 86_400_000 && new Date(t).getUTCHours() % pas === 0 && (style !== 'jet' || e.jet);
     });
-  }, [liste, pas, duree]);
+  }, [liste, pas, duree, style]);
   const n = images.length;
   const cle = (h: number) => `${modele}|${run}|${h}|${style}|${avecFronts ? 'f' : ''}`;
   const chargees = images.filter((e) => grilles.has(cle(e.h))).length;
@@ -97,7 +98,7 @@ export default function AnimationEurope({
       const e = manquantes[i++];
       if (!e || controleur.signal.aborted) return;
       try {
-        const r = await fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${e.h}${style !== 'classique' ? '&complet=1' : ''}${avecFronts ? '&fronts=1' : ''}`, { signal: controleur.signal });
+        const r = await fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${e.h}${parametresGrille(style, avecFronts)}`, { signal: controleur.signal });
         const json = (await r.json().catch(() => null)) as (GrilleEurope & { erreur?: string }) | null;
         if (!r.ok || !json?.p) throw new Error(json?.erreur ?? 'Grille indisponible.');
         setGrilles((m) => new Map(m).set(cle(e.h), json));

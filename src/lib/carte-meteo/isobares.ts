@@ -25,6 +25,11 @@ export interface GrilleEurope {
   t?: (number | null)[];
   /** Fronts calculés (CEP, ?fronts=1), voir fronts.ts. */
   fronts?: import('./fronts').Front[];
+  /**
+   * Jet stream (?jet=1) : vent à 300 hPa (km/h × 10) sur une grille au pas `pas` (même origine que p), et pour le GFS ses composantes
+   * vers l'est (u) et vers le nord (w), en km/h × 10.
+   */
+  jet?: { pas: number; nLat: number; nLon: number; v: (number | null)[]; u?: (number | null)[]; w?: (number | null)[] };
 }
 
 /** Grandes villes dont la température est affichée (style « pluie et températures »). */
@@ -428,4 +433,58 @@ export const PALIERS_TEMPERATURE_EUROPE: { min: number; couleur: string; libelle
 export function couleurTemperatureClasse(t: number): string {
   const arrondie = Math.round(t);
   return (PALIERS_TEMPERATURE_EUROPE.find((p) => arrondie >= p.min) ?? PALIERS_TEMPERATURE_EUROPE[PALIERS_TEMPERATURE_EUROPE.length - 1]).couleur;
+}
+
+/* ---------- Style « jet stream » (vent à 300 hPa) ---------- */
+
+/** Paliers du vent à 300 hPa (km/h), même échelle que les cartes du CEP de l'outil Prévisions modèles. */
+export const PALIERS_JET: [number, [number, number, number]][] = [
+  [80, [67, 184, 148]],
+  [120, [52, 124, 195]],
+  [160, [101, 88, 184]],
+  [200, [164, 62, 148]],
+  [250, [214, 60, 87]],
+  [300, [126, 23, 54]],
+  [350, [53, 19, 43]],
+];
+
+/** Couleur et opacité du jet : rien sous 60 km/h, puis fondu jusqu'à 80 km/h, couleurs interpolées entre les paliers. */
+export function couleurJet(kmh: number): [number, number, number, number] | null {
+  if (kmh < 60) return null;
+  const alpha = Math.round(205 * Math.min(1, (kmh - 60) / 20));
+  if (kmh <= PALIERS_JET[0][0]) return [...PALIERS_JET[0][1], alpha];
+  for (let k = 1; k < PALIERS_JET.length; k++) {
+    const [v1, c1] = PALIERS_JET[k];
+    if (kmh <= v1) {
+      const [v0, c0] = PALIERS_JET[k - 1];
+      const t = (kmh - v0) / (v1 - v0);
+      return [0, 1, 2].map((i) => Math.round(c0[i] + (c1[i] - c0[i]) * t)).concat(alpha) as [number, number, number, number];
+    }
+  }
+  return [...PALIERS_JET[PALIERS_JET.length - 1][1], alpha];
+}
+
+/** Valeur d'un champ du jet (km/h) en un point, par interpolation bilinéaire sur sa grille (même origine que la pression). */
+export function jetEn(g: GrilleEurope, champ: (number | null)[], lon: number, lat: number): number | null {
+  const j = g.jet;
+  if (!j) return null;
+  return valeurEn({ ...g, pas: j.pas, nLat: j.nLat, nLon: j.nLon }, champ, lon, lat);
+}
+
+/** Flèches de direction du jet (GFS, composantes à 300 hPa), seulement là où il souffle à 100 km/h ou plus. */
+export function flechesJet(g: GrilleEurope, c: Cadre, pas = 80): { x: number; y: number; angle: number; kmh: number }[] {
+  const j = g.jet;
+  if (!j?.u || !j.w) return [];
+  const fleches: { x: number; y: number; angle: number; kmh: number }[] = [];
+  for (let y = pas / 2; y < c.hauteur; y += pas)
+    for (let x = pas / 2 + ((Math.round(y / pas) % 2) * pas) / 2; x < c.largeur; x += pas) {
+      const { lon, lat } = versLonLat(c, x, y);
+      const u = jetEn(g, j.u, lon, lat);
+      const v = jetEn(g, j.w, lon, lat);
+      if (u == null || v == null) continue;
+      const kmh = Math.hypot(u, v);
+      if (kmh < 100) continue;
+      fleches.push({ x, y, angle: (Math.atan2(u, v) / RAD + 360) % 360, kmh: Math.round(kmh) });
+    }
+  return fleches;
 }
