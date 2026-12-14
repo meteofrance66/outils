@@ -573,7 +573,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille }: Prop
   // Journée de 6 h UTC à 6 h UTC : on écrit les heures de Paris réelles (7 h en hiver, 8 h en été).
   const sixASix = !!donnees && donnees.journee === '6-6';
   const heureDebut = sixASix ? heureParis(donnees!.debut) : '0 h 00';
-  const sousLegende = !donnees
+  // Affiches « Hier » (Actu) : pas de période sous le nom de la légende, déjà donnée sous le titre.
+  const sousLegende = !donnees || veille
     ? ''
     : grandeur
       ? `${unite}, du ${dateCourte(donnees.debut).toLowerCase()} ${heureParis(donnees.debut)} au lendemain`
