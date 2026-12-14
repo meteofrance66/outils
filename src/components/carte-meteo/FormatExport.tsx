@@ -29,73 +29,42 @@ interface Props {
   onLargeurCm: (cm: number) => void;
   /** Formats proposés (tous par défaut). */
   formats?: IdFormatExport[];
-  /** Remarque affichée sous les vignettes. */
+  /** Ancien texte sous les vignettes : plus affiché (le choix tient sur une ligne). */
   note?: ReactNode;
-  /** Colonne étroite : une vignette par ligne. */
+  /** Ancienne présentation en colonne : sans effet, le choix tient sur une ligne qui passe à la suivante si la place manque. */
   compact?: boolean;
   className?: string;
 }
 
 /**
- * Choix du format d'export, commun à toutes les images, tableaux et graphiques : 4:5 (Facebook / Instagram), 16:9 (presse en ligne),
- * 9:16 (stories / TikTok) et presse imprimée (300 dpi à la largeur choisie).
+ * Choix du format d'export, commun à toutes les images, tableaux et graphiques, sur une ligne de petits boutons (détail en infobulle) :
+ * 4:5 (Facebook / Instagram), 16:9 (presse en ligne), 9:16 (stories / TikTok) et presse imprimée (300 dpi à la largeur choisie).
  */
-export function ChoixFormatExport({ format, onFormat, supplementaires, origine = false, largeurCm, onLargeurCm, formats, note, compact = false, className = '' }: Props) {
+export function ChoixFormatExport({ format, onFormat, supplementaires, origine = false, largeurCm, onLargeurCm, formats, className = '' }: Props) {
   const liste = FORMATS_EXPORT.filter((f) => !formats || formats.includes(f.id));
-  return (
-    <div className={className}>
-      <div className={`flex w-full gap-2 ${compact ? 'flex-col' : 'flex-wrap items-center'}`} role="group" aria-label="Format de l’image">
-        {origine && (
+    const choix: { id: string; libelle: string; aide: string; vignette: readonly [number, number] }[] = [
+      ...(origine ? [{ id: FORMAT_ORIGINE, libelle: 'Origine', aide: 'Format d’origine : tel qu’affiché, sans marges', vignette: [16, 12] as const }] : []),
+      ...liste.map((f) => ({ id: f.id, libelle: f.id === 'print' ? 'Presse' : f.ratio, aide: `${f.usage} · ${libelleTaille(f.id, largeurCm)}`, vignette: [f.vignette[0] / 2, f.vignette[1] / 2] as const })),
+      ...(supplementaires ?? []).map((f) => ({ id: f.id, libelle: f.titre, aide: f.detail, vignette: [f.vignette[0] / 2, f.vignette[1] / 2] as const })),
+    ];
+    return (
+      <div className={`flex flex-wrap items-center gap-1.5 ${className}`} role="group" aria-label="Format de l’image">
+        <span className="text-sm font-medium">Format</span>
+        {choix.map((c) => (
           <button
+            key={c.id}
             type="button"
-            aria-pressed={format === FORMAT_ORIGINE}
-            onClick={() => onFormat(FORMAT_ORIGINE)}
-            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${compact ? 'w-full' : ''} ${format === FORMAT_ORIGINE ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
+            title={c.aide}
+            aria-pressed={format === c.id}
+            onClick={() => onFormat(c.id)}
+            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${format === c.id ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
           >
-            <span aria-hidden style={{ width: 34, height: 26 }} className="shrink-0 rounded-[3px] bg-[#1b2a4d]" />
-            <span className="text-[13px] leading-tight">
-              <b>Format d’origine</b>
-              <br />
-              <span className="text-muted">Tel qu’affiché, sans marges</span>
-            </span>
-          </button>
-        )}
-        {liste.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={format === f.id}
-            onClick={() => onFormat(f.id)}
-            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${compact ? 'w-full' : ''} ${format === f.id ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
-          >
-            <span aria-hidden style={{ width: f.vignette[0], height: f.vignette[1] }} className="shrink-0 rounded-[3px] bg-[#1b2a4d]" />
-            <span className="text-[13px] leading-tight">
-              <b>{f.id === 'print' ? f.usage : f.ratio}</b>
-              {f.id !== 'print' && ` · ${f.usage}`}
-              <br />
-              <span className="text-muted">{libelleTaille(f.id, largeurCm)}</span>
-            </span>
-          </button>
-        ))}
-        {supplementaires?.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={format === f.id}
-            onClick={() => onFormat(f.id)}
-            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${compact ? 'w-full' : ''} ${format === f.id ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
-          >
-            <span aria-hidden style={{ width: f.vignette[0], height: f.vignette[1] }} className="shrink-0 rounded-[3px] bg-[#1b2a4d]" />
-            <span className="text-[13px] leading-tight">
-              <b>{f.titre}</b>
-              <br />
-              <span className="text-muted">{f.detail}</span>
-            </span>
+            <span aria-hidden style={{ width: c.vignette[0], height: c.vignette[1] }} className="shrink-0 rounded-[2px] bg-[#1b2a4d]" />
+            {c.libelle}
           </button>
         ))}
         {format === 'print' && (
-          <label className="flex items-center gap-2 text-sm font-medium">
-            Largeur d’impression
+          <label className="flex items-center gap-1 text-xs font-medium">
             <input
               type="number"
               min={LARGEUR_IMPRESSION_MIN_CM}
@@ -103,15 +72,14 @@ export function ChoixFormatExport({ format, onFormat, supplementaires, origine =
               step={0.5}
               value={largeurCm}
               onChange={(e) => onLargeurCm(Number(e.target.value) || LARGEUR_IMPRESSION_DEFAUT_CM)}
-              className="w-20 rounded-lg border border-border bg-surface p-1.5 text-sm"
+              className="w-16 rounded-md border border-border bg-surface p-1 text-xs"
+              aria-label="Largeur d’impression (cm)"
             />
             cm
           </label>
         )}
       </div>
-      {note ? <p className="mt-1.5 text-xs text-muted">{note}</p> : null}
-    </div>
-  );
+    );
 }
 
 /** Échelle appliquée par l'aperçu du format à la carte qu'il contient : les déplacements à la souris (picto, texte) la divisent. */
@@ -180,8 +148,6 @@ export function ApercuFormat({ format, children }: { format: string; children: R
 
 const CADRE_4X5 = { largeur: 720, hauteur: 900 };
 const CADRE_9X16 = { largeur: 720, hauteur: 1280 };
-const NOTE_CADRE = 'Si l’image n’a pas la proportion du format choisi, elle est centrée sur un fond uni, sans déformation ni découpe : toutes les données restent visibles.';
-const NOTE_ORIGINE = 'Format d’origine : l’image est exportée telle qu’elle est affichée, sans cadre ni marges. Les autres formats la centrent sur un fond uni, sans déformation.';
 
 /**
  * Format d'export d'un outil : état, sélecteur prêt à poser dans la page et fonction d'export.
@@ -205,9 +171,7 @@ export function useFormatExport(defaut: IdFormatExport | typeof FORMAT_ORIGINE =
       largeurCm={largeurCm}
       onLargeurCm={setLargeurCm}
       formats={options?.formats}
-      note={options?.note === false ? undefined : (options?.note ?? (origine ? NOTE_ORIGINE : NOTE_CADRE))}
-      compact={options?.compact}
-      className={options?.compact ? '' : 'my-3 rounded-xl border border-border bg-surface p-3'}
+      className={options?.compact ? '' : 'my-2'}
     />
   );
 

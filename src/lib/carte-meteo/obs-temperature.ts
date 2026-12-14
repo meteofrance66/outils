@@ -16,6 +16,9 @@ export const MODES_TEMPERATURE: ModeTemperature[] = ['direct', 'maxi', 'mini'];
  * à 6 h UTC le lendemain, soit 7 h à 7 h en hiver et 8 h à 8 h en été, heure de Paris).
  */
 export type JourneeTemperature = '0-24' | '6-6';
+/** Affiche de la veille pour d'autres grandeurs que la température (journée climatologique close, 6 h UTC → 6 h UTC) : voir obs-veille.ts. */
+export type GrandeurVeille = 'pluie' | 'rafales' | 'soleil';
+export const GRANDEURS_VEILLE: GrandeurVeille[] = ['pluie', 'rafales', 'soleil'];
 const H = 3600_000;
 
 export interface ReleveTemperature {
@@ -45,6 +48,8 @@ export interface ReponseTemperature {
   complete: boolean;
   /** Journée des extrêmes (absente en direct). */
   journee?: JourneeTemperature;
+  /** Pluie (mm), rafale maximale (km/h) ou ensoleillement (h) de la veille au lieu de la température : `v` est cette grandeur. */
+  grandeur?: GrandeurVeille;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

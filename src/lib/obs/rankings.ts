@@ -118,7 +118,8 @@ export function aggMin(obs: HourlyObs[], w: Window, now: number): Agg | null {
 export function aggSum(obs: HourlyObs[], w: { start: number; end: number }, key: 'rr1' | 'insol', now: number): Agg | null {
   const hours = inWindow(obs, w).filter((o) => o[key] != null);
   if (!hours.length) return null;
-  const value = hours.reduce((s, o) => s + (o[key] as number), 0);
+  // Une valeur horaire négative (−0,1 mm : trace ou défaut du capteur) compte pour zéro : un cumul n'est jamais négatif.
+  const value = hours.reduce((s, o) => s + Math.max(0, o[key] as number), 0);
   return { value, n: hours.length, expected: expectedHours(w, now) };
 }
 
