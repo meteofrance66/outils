@@ -46,13 +46,13 @@ const VILLES_BULLE: [string, RegExp][] = [['Paris', /montsouris/i], ['Lyon', /br
 
 const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).toUpperCase();
 const jourCourt = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
-/** Moment d'un extrême : l'heure exacte, ou l'heure complète qui le contient (« 0 h–1 h »). */
+/** Moment d'un extrême : l'heure exacte, ou l'heure complète qui le contient (« 0h–1h »). */
 function momentExtreme(r: ReleveTemperature): string {
   if (!r.h) return '';
   if (r.exacte) return heureParis(r.h);
   const fin = heureDe(r.h);
   const debut = heureDe(new Date(Date.parse(r.h) - 3600_000).toISOString());
-  return `${debut} h–${fin === 0 ? 24 : fin} h`;
+  return `${debut}h–${fin === 0 ? 24 : fin}h`;
 }
 
 /** Point de la carte, en pixels de l'affiche. */
@@ -574,7 +574,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const pastille = !donnees ? ['', ''] : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
   // Journée de 6 h UTC à 6 h UTC : on écrit les heures de Paris réelles (7 h en hiver, 8 h en été).
   const sixASix = !!donnees && donnees.journee === '6-6';
-  const heureDebut = sixASix ? heureParis(donnees!.debut) : '0 h 00';
+  const heureDebut = sixASix ? heureParis(donnees!.debut) : '0h00';
   // Affiches « Hier » (Actu) : pas de période sous le nom de la légende, déjà donnée sous le titre.
   const sousLegende = !donnees || veille
     ? ''

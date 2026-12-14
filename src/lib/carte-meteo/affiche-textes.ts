@@ -15,10 +15,10 @@ const partiesParis = (iso: string) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return { h: Number(p.hour), m: Number(p.minute) };
 };
-/** « 15 h 42 » (heure de Paris). */
+/** « 15h42 » (heure de Paris), sans espace. */
 export const heureParis = (iso: string) => {
   const { h, m } = partiesParis(iso);
-  return `${h} h ${String(m).padStart(2, '0')}`;
+  return `${h}h${String(m).padStart(2, '0')}`;
 };
 export const heureDe = (iso: string) => partiesParis(iso).h;
 
@@ -33,7 +33,8 @@ export function typographieFr(texte: string): string {
     .replace(/'/g, '’')
     .replace(/(\d)[ \u00a0\u202f]*°[ \u00a0\u202f]*C\b/g, `$1°C`)
     .replace(/(^|[\s(\[])-(?=\d)/g, '$1−')
-    .replace(/(\d)[ \u00a0]h[ \u00a0](\d{2})\b/g, `$1${NBSP}h${NBSP}$2`)
+    .replace(/(\d)[ \u00a0\u202f]*h[ \u00a0\u202f]*(\d{2})\b/g, '$1h$2')
+    .replace(/(\d)[ \u00a0\u202f]+h\b/g, '$1h')
     .replace(/[ \u00a0]*:(?=\s|$)/g, `${NBSP}:`)
     .replace(/[ \u00a0\u202f]*([;?!])/g, `${NNBSP}$1`)
     .trim();
@@ -125,7 +126,7 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
   const quandMini = e.jour === -1 ? 'hier' : 'depuis minuit';
   // Journée de 6 h UTC à 6 h UTC : heures de Paris réelles (7 h en hiver, 8 h en été).
   const six = e.journee === '6-6' && !!e.debut;
-  const heureDebut = six ? heureParis(e.debut!) : '0 h 00';
+  const heureDebut = six ? heureParis(e.debut!) : '0h00';
   const periode = enCours ? `de ${heureDebut} à ${heure}` : six ? `sur 24 h, de ${heureDebut} à ${heureDebut}` : 'sur la journée';
   const ecartEntier = Math.floor(ecart);
 

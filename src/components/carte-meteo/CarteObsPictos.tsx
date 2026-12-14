@@ -48,7 +48,7 @@ const PAS_DEGRADE = 4;
 /** « BALAN_AERO » → « Balan Aero ». */
 const pluiePicto = (mm: number | null) => (mm == null ? null : mm > 1 ? mm : 0);
 const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', ' h ').replace(/ h 00$/, ' h');
+const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', 'h').replace(/h00$/, 'h');
 
 /** Le ciel d'une station est connu : ensoleillement mesuré, ou pluie à signaler. */
 /** Au-dessus de cette altitude (m), aucune température : celle d'un sommet ne dit rien du temps qu'il fait en bas, ni sur le fond de couleurs. */

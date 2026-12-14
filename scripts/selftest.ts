@@ -269,7 +269,7 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
 {
   const NB = String.fromCharCode(160);
   eq('typographie : apostrophe courbe, °C collé au nombre', typographieFr("Jusqu'à 18°C à l'Aigle") === `Jusqu’à 18°C à l’Aigle`, typographieFr("Jusqu'à 18°C à l'Aigle"));
-  eq('typographie : vrai signe moins et heures', typographieFr('-2,7°C à 15 h 42') === `−2,7°C à 15${NB}h${NB}42`, typographieFr('-2,7°C à 15 h 42'));
+  eq('typographie : vrai signe moins et heures sans espace (15h42)', typographieFr('-2,7°C à 15 h 42') === '−2,7°C à 15h42', typographieFr('-2,7°C à 15 h 42'));
   eq('typographie : crochets conservés', typographieFr('Plus de [18°C] d\'écart') === `Plus de [18°C] d’écart`);
   eq('mots du titre : « Plus de [18°C] d’écart » = 4', compterMots('Plus de [18°C] d’écart') === 4, String(compterMots('Plus de [18°C] d’écart')));
   const mk = (id: string, nom: string, dep: string, v: number, alt = 100) => ({ id, nom, dep, lat: 46, lon: 2, alt, v, h: '2026-12-09T14:00:00.000Z', exacte: false });
