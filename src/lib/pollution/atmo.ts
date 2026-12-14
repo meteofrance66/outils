@@ -3,7 +3,8 @@
  * Données ouvertes (licence ODbL), mention obligatoire « Source : Atmo France / AASQA ».
  * Accès par compte (ATMO_FRANCE_USER, ATMO_FRANCE_PASSWORD dans le .env du serveur) : jeton JWT valable 24 h.
  *
- * Chaque AASQA publie vers 11 h l'indice du jour (J0) et du lendemain (J+1), par commune ou par intercommunalité (EPCI).
+ * Chaque AASQA publie vers 11 h l'indice du jour (J0) et du lendemain (J+1), par commune ou par intercommunalité (EPCI) ;
+ * l'indice de la veille (J-1) reste lisible avec la date d'hier.
  * Un indice d'EPCI est reporté sur toutes ses communes (table communes → EPCI de geo.api.gouv.fr) ; celui d'une commune prime.
  */
 import type { Indices, JourAtmo, ReponseAtmo } from './atmo-commun';
@@ -118,16 +119,17 @@ const decaler = (iso: string, n: number) => {
 const entier = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0);
 
 /**
- * Regroupe les indices par jour d'échéance et par commune. Pour une même zone et un même jour, la diffusion la plus récente l'emporte ;
+ * Regroupe les indices par jour d'échéance (de la veille à J+1) et par commune. Pour une même zone et un même jour, la diffusion la plus récente l'emporte ;
  * pour une commune, son propre indice l'emporte sur celui de son EPCI.
  */
 export function regrouper(proprietes: ProprietesAtmo[], epci: Map<string, string[]>, aujourdhui: string): JourAtmo[] {
   type Retenu = { p: ProprietesAtmo; dif: string };
   const parJour = new Map<string, { communes: Map<string, Retenu>; epci: Map<string, Retenu> }>();
+  const veille = decaler(aujourdhui, -1);
   for (const p of proprietes) {
     const ech = String(p.date_ech ?? '').slice(0, 10);
     const code = String(p.code_zone ?? '').trim();
-    if (!ech || !code || ech < aujourdhui) continue;
+    if (!ech || !code || ech < veille) continue;
     const dif = String(p.date_maj ?? p.date_dif ?? '');
     const jour = parJour.get(ech) ?? parJour.set(ech, { communes: new Map(), epci: new Map() }).get(ech)!;
     const table = /commune/i.test(p.type_zone ?? '') || /^(\d{5}|2[AB]\d{3})$/.test(code) ? jour.communes : jour.epci;
@@ -159,7 +161,7 @@ export function regrouper(proprietes: ProprietesAtmo[], epci: Map<string, string
 
 async function construire(): Promise<ReponseAtmo> {
   const aujourdhui = jourIso(new Date());
-  // La date demandée peut être celle de diffusion ou d'échéance selon les AASQA : hier, aujourd'hui et demain couvrent J0 et J+1.
+  // La date demandée peut être celle de diffusion ou d'échéance selon les AASQA : hier, aujourd'hui et demain couvrent J-1, J0 et J+1.
   const [lots, epci] = await Promise.all([
     Promise.allSettled([-1, 0, 1].map((n) => lireIndices(decaler(aujourdhui, n)))),
     communesParEpci().catch(() => new Map<string, string[]>()),
@@ -174,7 +176,7 @@ async function construire(): Promise<ReponseAtmo> {
   return { genere: new Date().toISOString(), aujourdhui, jours: regrouper(proprietes, epci, aujourdhui).filter((j) => Object.keys(j.communes).length > 0) };
 }
 
-/** Indices ATMO de J0 et J+1 par commune, gardés 30 min en mémoire (le dernier bon résultat est resservi si Atmo France est injoignable). */
+/** Indices ATMO de J-1, J0 et J+1 par commune, gardés 30 min en mémoire (le dernier bon résultat est resservi si Atmo France est injoignable). */
 export async function indicesAtmo(): Promise<ReponseAtmo> {
   const connu = etat.reponse;
   if (connu && Date.now() - connu.t < VALIDITE_MS && connu.valeur.aujourdhui === jourIso(new Date())) return connu.valeur;

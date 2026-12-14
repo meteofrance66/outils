@@ -1,5 +1,5 @@
 /**
- * Prévision de la qualité de l'air de Copernicus (CAMS Europe, ensemble des modèles européens, maille de 0,1°), sur 4 jours.
+ * Prévision de la qualité de l'air de Copernicus (CAMS Europe, ensemble des modèles européens, maille de 0,1°), sur 4 jours, plus la veille.
  * Accès par la clé personnelle de l'Atmosphere Data Store (CAMS_ADS_KEY dans le .env du serveur), licence du jeu acceptée sur le site.
  *
  * Une demande par jour : l'ADS prépare le fichier (quelques minutes), on le télécharge (zip contenant un NetCDF classique),
@@ -134,7 +134,7 @@ export interface GrilleJour {
   pm25: Float32Array;
 }
 
-export function journees(nc: FichierNc, run: string, aujourdhui: string, heuresMin = HEURES_MIN): { lat: number[]; lon: number[]; jours: GrilleJour[] } {
+export function journees(nc: FichierNc, run: string, depuis: string, heuresMin = HEURES_MIN): { lat: number[]; lon: number[]; jours: GrilleJour[] } {
   const lat = [...nc.lire('latitude')];
   const lon = [...nc.lire('longitude')].map((x) => (x > 180 ? x - 360 : x));
   const n = lat.length * lon.length;
@@ -143,7 +143,7 @@ export function journees(nc: FichierNc, run: string, aujourdhui: string, heuresM
   for (let r = 0; r < nc.nEnregistrements; r++) {
     const heures = nc.lire('time', r)[0];
     const jour = jourParis(t0 + heures * 3_600_000);
-    if (jour < aujourdhui) continue;
+    if (jour < depuis) continue;
     (parJour.get(jour) ?? parJour.set(jour, []).get(jour)!).push(r);
   }
   const manquante = (v: number) => !Number.isFinite(v) || v < -900;
@@ -207,33 +207,74 @@ async function lireDisque(run: string): Promise<ReponseAtmo | null> {
   }
 }
 
+/** Indices par commune des journées d'une prévision (depuis le jour `depuis`), lus dans l'archive zip de l'ADS. */
+async function joursDuFichier(zip: Buffer, run: string, depuis: string): Promise<JourAtmo[]> {
+  const fichiers = lireZip(zip);
+  const entree = fichiers.find((e) => /\.nc$/i.test(e.nom) && /^ENS/i.test(e.nom)) ?? fichiers.find((e) => /\.nc$/i.test(e.nom));
+  if (!entree) throw new ErreurCams('Copernicus : fichier NetCDF absent de l’archive.', 'indisponible');
+  const grille = journees(lireNetcdf(entree.extraire()), run, depuis);
+  return indicesCommunes(grille, await centresCommunes(), run).filter((j) => Object.keys(j.communes).length > 0);
+}
+
+/**
+ * La veille (J-1) : la journée d'hier telle que la prévoyait le passage d'hier (0 h UTC), gardée sur le disque.
+ * Elle vient du fichier d'hier s'il est encore là, sinon d'une petite demande (24 h d'échéances). Absente en cas d'échec.
+ */
+async function jourVeille(hier: string): Promise<JourAtmo | null> {
+  const chemin = join(DOSSIER, `cams-veille-${hier}.json`);
+  try {
+    return JSON.parse(await readFile(chemin, 'utf8')) as JourAtmo;
+  } catch {
+    /* pas encore calculée */
+  }
+  let jour = (await lireDisque(hier))?.jours.find((j) => j.date === hier && j.maj.startsWith(hier)) ?? null;
+  if (!jour) {
+    try {
+      jour = (await joursDuFichier(await telecharger(hier, 24), hier, hier)).find((j) => j.date === hier) ?? null;
+    } catch (e) {
+      console.error('CAMS : journée de la veille indisponible', (e as Error).message);
+      return null;
+    }
+  }
+  if (jour) {
+    await mkdir(DOSSIER, { recursive: true }).catch(() => {});
+    await writeFile(chemin, JSON.stringify(jour)).catch(() => {});
+  }
+  return jour;
+}
+
 async function construire(aujourdhui: string): Promise<ReponseAtmo> {
-  // La prévision du jour (passage de 0 h UTC) est publiée dans la matinée ; avant, celle de la veille couvre encore J0 à J+2.
+  const hier = decaler(aujourdhui, -1);
+  const veille = jourVeille(hier);
+  // La prévision du jour (passage de 0 h UTC) est publiée dans la matinée ; avant, celle de la veille couvre encore J-1 à J+2.
   const essais: [string, number][] = [
     [aujourdhui, 95],
-    [decaler(aujourdhui, -1), 96],
+    [hier, 96],
   ];
   let derniere: unknown = null;
   for (const [run, echeance] of essais) {
     const disque = await lireDisque(run);
-    if (disque && disque.aujourdhui === aujourdhui) return disque;
+    if (disque && disque.aujourdhui === aujourdhui) return avecVeille(disque, await veille, run);
     try {
-      const zip = await telecharger(run, echeance);
-      const entree = lireZip(zip).find((e) => /\.nc$/i.test(e.nom) && /^ENS/i.test(e.nom)) ?? lireZip(zip).find((e) => /\.nc$/i.test(e.nom));
-      if (!entree) throw new ErreurCams('Copernicus : fichier NetCDF absent de l’archive.', 'indisponible');
-      const grille = journees(lireNetcdf(entree.extraire()), run, aujourdhui);
-      const jours = indicesCommunes(grille, await centresCommunes(), run).filter((j) => Object.keys(j.communes).length > 0);
-      if (!jours.length) throw new ErreurCams(`Copernicus : aucune journée exploitable dans la prévision du ${run}.`, 'indisponible');
-      const reponse: ReponseAtmo = { source: 'cams', genere: new Date().toISOString(), aujourdhui, jours };
-      await mkdir(DOSSIER, { recursive: true }).catch(() => {});
-      await writeFile(join(DOSSIER, `cams-${run}.json`), JSON.stringify(reponse)).catch(() => {});
-      return reponse;
+      const jours = await joursDuFichier(await telecharger(run, echeance), run, hier);
+      if (!jours.some((j) => j.date >= aujourdhui)) throw new ErreurCams(`Copernicus : aucune journée exploitable dans la prévision du ${run}.`, 'indisponible');
+      return avecVeille({ source: 'cams', genere: new Date().toISOString(), aujourdhui, jours }, await veille, run);
     } catch (e) {
       if (e instanceof ErreurCams && (e.motif === 'refuse' || e.motif === 'non_configure')) throw e;
       derniere = e;
     }
   }
   throw derniere instanceof ErreurCams ? derniere : new ErreurCams(`Copernicus : ${(derniere as Error)?.message ?? 'prévision indisponible'}`, 'indisponible');
+}
+
+/** Ajoute la veille en tête si la prévision ne la contient pas, puis garde le résultat sur le disque. */
+async function avecVeille(reponse: ReponseAtmo, veille: JourAtmo | null, run: string): Promise<ReponseAtmo> {
+  const hier = decaler(reponse.aujourdhui, -1);
+  const jours = reponse.jours.filter((j) => j.date >= hier);
+  const complete = { ...reponse, jours: veille && !jours.some((j) => j.date === hier) ? [veille, ...jours] : jours };
+  await mkdir(DOSSIER, { recursive: true }).catch(() => {});
+  await writeFile(join(DOSSIER, `cams-${run}.json`), JSON.stringify(complete)).catch(() => {});
+  return complete;
 }
 
 /**
@@ -266,8 +307,11 @@ export async function previsionCams(): Promise<ReponseAtmo> {
       });
     etat.enCours.catch(() => {});
   }
-  // Un résultat de la veille vaut mieux que rien pendant la préparation (ses jours passés sont retirés).
-  if (etat.reponse) return { ...etat.reponse, jours: etat.reponse.jours.filter((j) => j.date >= aujourdhui) };
+  // Un résultat de la veille vaut mieux que rien pendant la préparation (on garde J-1 et les jours suivants).
+  if (etat.reponse) {
+    const hier = decaler(aujourdhui, -1);
+    return { ...etat.reponse, aujourdhui, jours: etat.reponse.jours.filter((j) => j.date >= hier) };
+  }
   // Réponse rapide si la préparation aboutit en moins de 20 s (fichier déjà sur le disque) ; sinon, « en préparation ».
   const pret = await Promise.race([etat.enCours.then((r) => r, () => null), attendre(20_000).then(() => undefined)]);
   if (pret) return pret;

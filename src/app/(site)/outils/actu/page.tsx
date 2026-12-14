@@ -26,11 +26,11 @@ export default function PageActu() {
         <ActuAffiches />
       </div>
       <h2 id="qualite-air" className="mt-12 text-2xl font-extrabold">
-        Qualité de l’air : aujourd’hui et demain
+        Qualité de l’air : hier, aujourd’hui et demain
       </h2>
       <p className="mt-2 max-w-3xl text-muted">
         Indice ATMO officiel de chaque commune, publié vers 11 h par les observatoires régionaux de la qualité de l&apos;air (AASQA) via Atmo France, pour
-        aujourd&apos;hui et demain ; ou prévision sur 4 jours d&apos;après Copernicus (CAMS, ensemble des modèles européens), classée avec les mêmes seuils, de
+        hier, aujourd&apos;hui et demain ; ou prévision sur 4 jours d&apos;après Copernicus (CAMS, ensemble des modèles européens), plus la veille, classée avec les mêmes seuils, de
         « Bon » à « Extrêmement mauvais ».
       </p>
       <div className="mt-4">

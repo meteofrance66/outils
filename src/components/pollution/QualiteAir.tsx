@@ -52,18 +52,18 @@ function Apercu({ largeur, hauteur, children }: { largeur: number; hauteur: numb
 
 type Source = 'atmo' | 'cams';
 const SOURCES: { id: Source; libelle: string; aide: string }[] = [
-  { id: 'atmo', libelle: 'Indice ATMO officiel (aujourd’hui, demain)', aide: 'Indice publié par les observatoires régionaux (AASQA), via Atmo France' },
-  { id: 'cams', libelle: 'Prévision Copernicus (4 jours)', aide: 'Prévision européenne CAMS (ensemble de modèles, maille de 10 km), indice calculé avec les seuils ATMO' },
+  { id: 'atmo', libelle: 'Indice ATMO officiel (hier, aujourd’hui, demain)', aide: 'Indice publié par les observatoires régionaux (AASQA), via Atmo France' },
+  { id: 'cams', libelle: 'Prévision Copernicus (hier et 4 jours)', aide: 'Prévision européenne CAMS (ensemble de modèles, maille de 10 km), indice calculé avec les seuils ATMO' },
 ];
 const ecartJours = (de: string, a: string) => Math.round((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
-const libelleJour = (n: number) => (n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : n === 2 ? 'Après-demain' : `J+${n}`);
+const libelleJour = (n: number) => (n === -1 ? 'Hier' : n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : n === 2 ? 'Après-demain' : n < 0 ? `J${n}` : `J+${n}`);
 interface EtatSource {
   donnees?: ReponseAtmo;
   erreur?: string;
   attente?: string;
 }
 
-/** Carte de la qualité de l'air (indice ATMO d'Atmo France) par commune, aujourd'hui et demain, exportable pour les réseaux. */
+/** Carte de la qualité de l'air (indice ATMO d'Atmo France) par commune, d'hier à demain, exportable pour les réseaux. */
 export default function QualiteAir() {
   const [source, setSource] = useState<Source>('atmo');
   const [parSource, setParSource] = useState<Partial<Record<Source, EtatSource>>>({});
@@ -73,7 +73,8 @@ export default function QualiteAir() {
   const [contoursDep, setContoursDep] = useState<ContourCommune[] | null>(null);
   const [departements, setDepartements] = useState<Contour[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [indexJour, setIndexJour] = useState(0);
+  /** Jour choisi (AAAA-MM-JJ) ; par défaut, aujourd'hui (ou le premier jour à venir). */
+  const [dateJour, setDateJour] = useState<string | null>(null);
   const [region, setRegion] = useState('');
   const [dep, setDep] = useState('');
   const [titreLibre, setTitreLibre] = useState<string | null>(null);
@@ -135,7 +136,7 @@ export default function QualiteAir() {
     };
   }, [dep]);
 
-  const jour = donnees?.jours[Math.min(indexJour, (donnees?.jours.length ?? 1) - 1)] ?? null;
+  const jour = donnees ? (donnees.jours.find((j) => j.date === dateJour) ?? donnees.jours.find((j) => j.date >= donnees.aujourdhui) ?? donnees.jours[0] ?? null) : null;
   const contoursCarte = dep && contoursDep ? contoursDep : contoursFrance;
   // Métropole seulement : les communes d'outre-mer (97x) et du Pacifique (98x) du fichier de contours étireraient le cadre de la carte de France.
   const codesTous = useMemo(() => (contoursFrance ? contoursFrance.map((c) => c.code).filter((c) => !/^9[78]/.test(c)) : []), [contoursFrance]);
@@ -174,7 +175,7 @@ export default function QualiteAir() {
 
   const ecart = jour && donnees ? ecartJours(donnees.aujourdhui, jour.date) : 0;
   const estDemain = ecart > 0;
-  const titreAuto = ecart === 0 ? 'Qualité de l’air aujourd’hui' : ecart === 1 ? 'Qualité de l’air demain' : ecart === 2 ? 'Qualité de l’air après-demain' : `Qualité de l’air ${jour ? jourLong(jour.date) : ''}`;
+  const titreAuto = ecart === -1 ? 'Qualité de l’air hier' : ecart === 0 ? 'Qualité de l’air aujourd’hui' : ecart === 1 ? 'Qualité de l’air demain' : ecart === 2 ? 'Qualité de l’air après-demain' : `Qualité de l’air ${jour ? jourLong(jour.date) : ''}`;
   const cams = source === 'cams';
   const mention = cams ? MENTION_CAMS : MENTION_ATMO;
   const titre = titreLibre ?? titreAuto;
@@ -189,7 +190,7 @@ export default function QualiteAir() {
   const mentions = jour
     ? cams
       ? `Prévision pour le ${jourLong(jour.date)}, d’après la prévision Copernicus du ${jourLong(jour.maj.slice(0, 10))} (0 h UTC). Concentrations de la maille de 10 km la plus proche du centre de chaque commune : maximum horaire de l’ozone et du NO₂, moyenne de la journée des PM10 et PM2,5, classées avec les seuils de l’indice ATMO (indice non officiel, SO₂ non compté). Zone : ${nomZone}.`
-      : `${estDemain ? 'Prévision' : 'Indice du jour'} pour le ${jourLong(jour.date)}, mise à jour du ${heureMaj(jour.maj)} (heure de Paris). Indice ATMO par commune (ou par intercommunalité selon l’observatoire régional), le plus mauvais des sous-indices NO₂, SO₂, O₃, PM10 et PM2,5. Zone : ${nomZone}.`
+      : `${estDemain ? 'Prévision' : ecart < 0 ? 'Indice' : 'Indice du jour'} pour le ${jourLong(jour.date)}, mise à jour du ${heureMaj(jour.maj)} (heure de Paris). Indice ATMO par commune (ou par intercommunalité selon l’observatoire régional), le plus mauvais des sous-indices NO₂, SO₂, O₃, PM10 et PM2,5. Zone : ${nomZone}.`
     : '';
   const nomFichier = `qualite-air-${jour?.date ?? ''}-${sansAccents(dep || region || 'france').replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -236,7 +237,7 @@ export default function QualiteAir() {
       });
     }
     return {
-      type: `${estDemain || cams ? 'Prévision' : 'Indice du jour'} de la qualité de l’air (indice ${cams ? 'calculé aux seuils ATMO' : 'ATMO'}, de Bon à Extrêmement mauvais)`,
+      type: `${estDemain || cams ? 'Prévision' : ecart < 0 ? 'Indice de la veille' : 'Indice du jour'} de la qualité de l’air (indice ${cams ? 'calculé aux seuils ATMO' : 'ATMO'}, de Bon à Extrêmement mauvais)`,
       titre,
       periode: jourLong(jour.date),
       zone: nomZone,
@@ -259,7 +260,7 @@ export default function QualiteAir() {
           aria-pressed={source === x.id}
           onClick={() => {
             setSource(x.id);
-            setIndexJour(0);
+            setDateJour(null);
             setSelection(null);
             setTitreLibre(null);
             setSousTitreLibre(null);
@@ -291,8 +292,8 @@ export default function QualiteAir() {
     <div className="flex flex-col gap-4">
       {choixSource}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Jour">
-        {donnees.jours.map((j, i) => (
-          <button key={j.date} type="button" className={bouton(i === indexJour)} aria-pressed={i === indexJour} onClick={() => { setIndexJour(i); setTitreLibre(null); setSousTitreLibre(null); }}>
+        {donnees.jours.map((j) => (
+          <button key={j.date} type="button" className={bouton(j.date === jour.date)} aria-pressed={j.date === jour.date} onClick={() => { setDateJour(j.date); setTitreLibre(null); setSousTitreLibre(null); }}>
             {libelleJour(ecartJours(donnees.aujourdhui, j.date))} · {jourLong(j.date)}
           </button>
         ))}
