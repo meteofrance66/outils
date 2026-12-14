@@ -178,7 +178,7 @@ export type RankingId =
   | 'tn-prov' | 'tn-matin' | 'tn-0618' | 'tn-1806' | 'tn-fin' | 'tn3' | 'tn6' | 'tn12' | 'tn24'
   | 'rr1' | 'rr3' | 'rr6h' | 'rr12' | 'rr24' | 'rr6' | 'rr0' | 'rr24c' | 'rr36' | 'rr48' | 'rr72'
   | 'ff' | 'fxi24' | 'fxi48' | 'fxi72' | 'raf1' | 'raf3' | 'raf6' | 'raf12' | 'raf24' | 'raf36' | 'raf48' | 'raf72'
-  | 'pmer' | 'dp3' | 'dp6' | 'dp9' | 'dp12' | 'dp24' | 'u' | 'vv' | 'snow' | 'insol24'
+  | 'raf-veille' | 'pmer' | 'dp3' | 'dp6' | 'dp9' | 'dp12' | 'dp24' | 'u' | 'vv' | 'snow' | 'insol24' | 'insol-veille'
   | 'td' | 'windchill' | 'humidex' | 'sol10' | 'sol20' | 'sol50' | 'sol100'
   | 'n-tx' | 'n-tn' | 'n-tx24' | 'n-tn24' | 'e-recm-tx' | 'e-recm-tn' | 'e-reca-tx' | 'e-reca-tn';
 
@@ -263,6 +263,22 @@ const synopGust = (h: number, sansSynop = false) => (obs: HourlyObs[], _w: unkno
   for (const o of inWindow(obs, { start: c.synopEnd - h * H, end: c.synopEnd })) if (o.gust != null && (!best || o.gust > best.gust!)) best = o;
   return best ? { value: best.gust!, n: 1, expected: 1, at: best.time } : null;
 };
+/**
+ * Rafale maximale d'une fenêtre passée (journée climatologique de la veille) : rafales 6 min de chaque heure si la station en a,
+ * sinon rafales des messages SYNOP de la fenêtre.
+ */
+const rafFenetre = (obs: HourlyObs[], w: { start: number; end: number }, c: Ctx): Agg | null => {
+  let best: [string, number] | undefined;
+  if (c.rafH)
+    for (const [t, v] of Object.entries(c.rafH)) {
+      const ms = Date.parse(t);
+      if (ms > w.start && ms <= w.end && (!best || v > best[1])) best = [t, v];
+    }
+  if (best) return { value: best[1], n: 1, expected: 1, at: best[0] };
+  let synop: HourlyObs | undefined;
+  for (const o of inWindow(obs, w)) if (o.gust != null && (!synop || o.gust > synop.gust!)) synop = o;
+  return synop ? { value: synop.gust!, n: 1, expected: 1, at: synop.time } : null;
+};
 /** Dernier relevé 6 min (≤ 30 min). */
 const last6 = (c: Ctx) => { const x = c.six?.[c.six.length - 1]; return x && Date.now() - Date.parse(x.time) <= 30 * 60_000 ? x : undefined; };
 /** Valeur du dernier relevé 6 min (≤ 30 min), plus récent que le relevé horaire ; sinon null. */
@@ -344,6 +360,7 @@ export const RANKINGS: Ranking[] = [
   { id: 'raf36', short: 'Rafales 36 h', label: 'Classement des rafales maximales sur 36 heures', group: V, unit: 'km/h', digits: 0, order: 'desc', instant: true, synop: true, value: synopGust(36) },
   { id: 'raf48', short: 'Rafales 48 h', label: 'Classement des rafales maximales sur 48 heures', group: V, unit: 'km/h', digits: 0, order: 'desc', instant: true, synop: true, value: synopGust(48) },
   { id: 'raf72', short: 'Rafales 72 h', label: 'Classement des rafales maximales sur 72 heures', group: V, unit: 'km/h', digits: 0, order: 'desc', instant: true, synop: true, value: synopGust(72) },
+  { id: 'raf-veille', short: 'Rafales veille', label: 'Classement des rafales maximales de la journée climatologique de la veille (6 h UTC → 6 h UTC)', group: V, unit: 'km/h', digits: 0, order: 'desc', window: (w) => w.clim, value: (o, w, _n, c) => rafFenetre(o, w.clim, c) },
   { id: 'ff', short: 'Vent moy', label: 'Classement du vent moyen (dernière observation)', group: V, unit: 'km/h', digits: 0, order: 'desc', instant: true, value: cur('ff') },
   { id: 'fxi24', short: 'Vent moy 24 h', label: 'Classement du vent maximal sur 24 heures glissantes (vent moyen sur 10 min le plus fort)', group: V, unit: 'km/h', digits: 0, order: 'desc', value: gustMax(24) },
   { id: 'fxi48', short: 'Vent moy 48 h', label: 'Classement du vent maximal sur 48 heures glissantes (vent moyen sur 10 min le plus fort)', group: V, unit: 'km/h', digits: 0, order: 'desc', value: gustMax(48) },
@@ -359,6 +376,8 @@ export const RANKINGS: Ranking[] = [
   { id: 'vv', short: 'Visibilité', label: 'Classement de la visibilité (les plus faibles en tête)', group: C, unit: 'km', digits: 1, order: 'asc', instant: true, value: (o, w, n) => { const a = cur('vv')(o, w, n); return a && { ...a, value: a.value / 1000 }; } },
   { id: 'snow', short: 'Hauteur de neige', label: 'Classement de la hauteur de neige au sol', group: C, unit: 'cm', digits: 0, order: 'desc', instant: true, value: (o, w, n) => { const a = cur('snow')(o, w, n); return a && a.value > 0 ? a : null; } },
   { id: 'insol24', short: 'Soleil 24 h', label: 'Classement de l’ensoleillement sur les dernières 24 heures', group: C, unit: 'h', digits: 1, order: 'desc', value: (o, _w, n) => insolH(aggSum(o, { start: n - 24 * H, end: n }, 'insol', n)) },
+
+  { id: 'insol-veille', short: 'Soleil veille', label: 'Classement de l’ensoleillement de la journée climatologique de la veille (6 h UTC → 6 h UTC)', group: C, unit: 'h', digits: 1, order: 'desc', window: (w) => w.clim, value: (o, w, n) => insolH(aggSum(o, w.clim, 'insol', n)) },
 
   { id: 'td', short: 'Point de rosée', label: 'Classement des points de rosée', group: R, ...T, order: 'desc', instant: true, value: cur('td') },
   { id: 'windchill', short: 'Windchill', label: 'Classement windchill : température ressentie par le froid et le vent', group: R, ...T, order: 'asc', instant: true, value: (obs, _w, now, c) => { const o = actuel(obs, now, c, 'ff'); const v = windchillOf(o?.t, o?.ff); return v == null ? null : { value: v, n: 1, expected: 1, at: o!.time }; } },

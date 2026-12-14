@@ -18,6 +18,7 @@ const COULEURS_BOUTONS: Record<Rubrique, string> = {
   Pluviométrie: 'bg-[#3b82f6] text-white',
   Vent: 'bg-[#0ea5a4] text-white',
   Autres: 'bg-[#6ee0d0] text-[#0b3b36]',
+  Hier: 'bg-[#64748b] text-white',
   [RUBRIQUE_RECORDS]: 'bg-[#8e44ad] text-white',
 };
 

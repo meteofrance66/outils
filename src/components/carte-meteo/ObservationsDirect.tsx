@@ -23,6 +23,7 @@ const COULEURS: Record<(typeof RUBRIQUES_OBS)[number], string> = {
   Pluviométrie: 'bg-[#3b82f6] text-white',
   Vent: 'bg-[#0ea5a4] text-white',
   Autres: 'bg-[#6ee0d0] text-[#0b3b36]',
+  Hier: 'bg-[#64748b] text-white',
 };
 const ICONES_RUBRIQUES: Record<(typeof RUBRIQUES_OBS)[number], string> = {
   Température: '🌡️',
@@ -30,6 +31,7 @@ const ICONES_RUBRIQUES: Record<(typeof RUBRIQUES_OBS)[number], string> = {
   Pluviométrie: '🌧️',
   Vent: '💨',
   Autres: '🧭',
+  Hier: '📅',
 };
 /** Icône d'un bouton de mesure, d'après la grandeur du classement (l'ordre compte : « raf » avant « rr », « dt » avant « t »). */
 const ICONES_MESURES: [RegExp, string][] = [
@@ -252,7 +254,7 @@ export default function ObservationsDirect() {
         <div id="carte-observations" className="mx-auto mt-6 max-w-5xl">
           {/* Menu à deux niveaux : la rubrique (onglets), puis les mesures de cette rubrique. */}
           <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-6">
+            <div role="tablist" aria-label="Rubrique" className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
               {RUBRIQUES_OBS.map((rubrique) => {
                 const active = !pictos && theme.obs?.rubrique === rubrique;
                 return (

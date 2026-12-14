@@ -37,7 +37,8 @@ export default function PageObservationsDirect() {
         Les derniers relevés des stations Météo-France, sur une seule carte : choisissez la mesure avec les boutons. Température du moment et sa
         variation sur 24 heures, humidex et température ressentie au vent ; minimales et maximales sur les 3, 6, 12 ou 24 dernières heures ; pluie sur
         24 heures ou depuis ce matin (pluviométrie partielle, depuis 6 h UTC), dernières rafales et rafales sur 24 heures ; pression au niveau de la
-        mer et sa variation sur 3 heures, humidité relative et ensoleillement sur 24 heures. Plus bas, la pluie en direct : pluie de la journée,
+        mer et sa variation sur 3 heures, humidité relative et ensoleillement sur 24 heures ; et, dans « Hier », les journées closes de la veille :
+        maximales, minimales de la nuit, pluie, rafales et ensoleillement. Plus bas, la pluie en direct : pluie de la journée,
         cumul moyen du mois et de l&apos;année, et le record de pluie en 24 heures du mois et absolu de chaque station, avec les boutons
         « battus ? » (pluie de la journée en pourcentage du record). Chaque carte se corrige à la main et s&apos;exporte en JPG.
       </p>

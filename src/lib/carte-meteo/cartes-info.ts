@@ -96,7 +96,7 @@ export const GROUPE_JOURNEE = 'Maxi et mini de la journée';
 /** Groupe de la carte « Observations en direct » (page à part, une carte à boutons rangés par rubrique). */
 export const GROUPE_OBS = 'Observations en direct';
 /** Rubriques des boutons de la carte « Observations en direct », dans l'ordre d'affichage. */
-export const RUBRIQUES_OBS = ['Température', 'T°C minis / maxis', 'Pluviométrie', 'Vent', 'Autres'] as const;
+export const RUBRIQUES_OBS = ['Température', 'T°C minis / maxis', 'Pluviométrie', 'Vent', 'Autres', 'Hier'] as const;
 export type VuePluie = 'releve' | 'normale-mois' | 'normale-annee' | 'record-mois' | 'ecart-mois' | 'record-abs' | 'ecart-abs';
 /** Groupe de la carte « Pluie en direct » (page des observations en direct, avec ses boutons). */
 export const GROUPE_PLUIE_DIRECT = 'Pluie en direct';
@@ -666,6 +666,12 @@ export const THEMES_BILAN: ThemeBilan[] = [
   { id: 'obs-dp24', groupe: GROUPE_OBS, classement: 'dp24', obs: { rubrique: 'Autres' }, toutes: true, sansTeinte: true, titre: 'VARIATION DE LA PRESSION SUR 24 HEURES', court: 'Variation pres. sur 24h', unite: 'hPa', decimales: 1, paliers: PALIERS_VARIATION_P, ordre: 'asc', titreTop: 'Les plus fortes baisses', signe: true },
   { id: 'obs-u', groupe: GROUPE_OBS, classement: 'u', obs: { rubrique: 'Autres' }, toutes: true, sansTeinte: true, titre: 'HUMIDITÉ RELATIVE', court: 'Humidité relative', unite: '%', decimales: 0, paliers: PALIERS_HUMIDITE, ordre: 'asc', titreTop: 'Les plus secs' },
   { id: 'obs-insol24', groupe: GROUPE_OBS, classement: 'insol24', obs: { rubrique: 'Autres' }, toutes: true, sansTeinte: true, titre: 'ENSOLEILLEMENT SUR 24 HEURES', court: 'Ensoleillement sur 24h', unite: 'h', decimales: 1, paliers: PALIERS_SOLEIL, ordre: 'desc', titreTop: 'Les plus ensoleillés' },
+  // Hier : journées closes de la veille (maxi 8 h → 8 h locales, mini de la nuit 20 h → 8 h, pluie, rafales et soleil 6 h → 6 h UTC).
+  { id: 'obs-tx-hier', groupe: GROUPE_OBS, classement: 'tx-fin', obs: { rubrique: 'Hier', controle: true }, toutes: true, sansTeinte: true, titre: 'TEMPÉRATURES MAXIMALES D’HIER', court: 'Maxi d’hier', unite: '°', decimales: 1, paliers: PALIERS_TEMPERATURE, ordre: 'desc', titreTop: 'Les plus chaudes' },
+  { id: 'obs-tn-hier', groupe: GROUPE_OBS, classement: 'tn-fin', obs: { rubrique: 'Hier', controle: true }, toutes: true, sansTeinte: true, titre: 'TEMPÉRATURES MINIMALES DE LA NUIT DERNIÈRE', court: 'Mini de la nuit dernière', unite: '°', decimales: 1, paliers: PALIERS_TEMPERATURE, ordre: 'asc', titreTop: 'Les plus froides' },
+  { id: 'obs-rr-hier', groupe: GROUPE_OBS, classement: 'rr24c', obs: { rubrique: 'Hier' }, toutes: true, sansTeinte: true, titre: 'PLUIE D’HIER', court: 'Pluie d’hier', unite: 'mm', decimales: 1, paliers: PALIERS_PLUIE, ordre: 'desc', titreTop: 'Les plus arrosés' },
+  { id: 'obs-raf-hier', groupe: GROUPE_OBS, classement: 'raf-veille', obs: { rubrique: 'Hier' }, toutes: true, sansTeinte: true, titre: 'RAFALES MAXIMALES D’HIER', court: 'Rafales d’hier', unite: 'km/h', decimales: 0, paliers: PALIERS_RAFALES_DIRECT, ordre: 'desc', titreTop: 'Les plus fortes' },
+  { id: 'obs-insol-hier', groupe: GROUPE_OBS, classement: 'insol-veille', obs: { rubrique: 'Hier' }, toutes: true, sansTeinte: true, titre: 'ENSOLEILLEMENT D’HIER', court: 'Soleil d’hier', unite: 'h', decimales: 1, paliers: PALIERS_SOLEIL, ordre: 'desc', titreTop: 'Les plus ensoleillés' },
   // Pluie en direct (page des observations en direct) : toutes les stations, une carte à 7 boutons.
   { id: 'pluie-releve', groupe: GROUPE_PLUIE_DIRECT, classement: 'rr6', pluie: { vue: 'releve' }, toutes: true, sansTeinte: true, titre: 'PLUIE DE LA JOURNÉE', court: 'Relevés', unite: 'mm', decimales: 1, paliers: PALIERS_PLUIE, ordre: 'desc', titreTop: 'Les plus arrosés' },
   { id: 'pluie-normale-mois', groupe: GROUPE_PLUIE_DIRECT, classement: '', pluie: { vue: 'normale-mois' }, toutes: true, sansTeinte: true, titre: 'CUMUL MOYEN DU MOIS', court: 'Cumul moy. mois', unite: 'mm', decimales: 0, paliers: PALIERS_NORMALE_MOIS, ordre: 'desc', titreTop: 'Les plus arrosés' },
