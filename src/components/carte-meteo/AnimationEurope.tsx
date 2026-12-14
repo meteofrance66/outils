@@ -153,7 +153,7 @@ export default function AnimationEurope({
     return toiles;
   }
 
-  const nomFichier = (ext: string) => `animation-fronts-europe-${modele}-${image ? image.valide.slice(0, 13).replace('T', '-') : ''}h-${duree}j.${ext}`;
+  const nomFichier = (ext: string) => `animation-${style === 'jet' ? 'jet-stream' : 'fronts'}-europe-${modele}-${image ? image.valide.slice(0, 13).replace('T', '-') : ''}h-${duree}j.${ext}`;
 
   async function exporterVideo() {
     setErreur(null);

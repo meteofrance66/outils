@@ -598,7 +598,7 @@ export function CarteEurope({
     if (!carteRef.current) return;
     setEnExport(true);
     try {
-      await formatExport.exporter(carteRef.current, `carte-europe-isobares-${modele}-${echeance.valide.slice(0, 10)}-${heure}`, cadre.largeur, cadre.hauteur);
+      await formatExport.exporter(carteRef.current, `carte-europe-${jet ? 'jet-stream' : 'isobares'}-${modele}-${echeance.valide.slice(0, 10)}-${heure}`, cadre.largeur, cadre.hauteur);
     } catch (e) {
       console.error('Export de la carte Europe', e);
       setErreur("L'export a échoué. Réessayez dans un instant.");
