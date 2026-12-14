@@ -5,13 +5,15 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
 import CarteRadar from './CarteRadar';
+import MeteoSemaine from './MeteoSemaine';
 
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
 type Visuel =
   | { id: string; type: 'jour'; mode: ModeTemperature }
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
-  | { id: string; type: 'radar' };
+  | { id: string; type: 'radar' }
+  | { id: string; type: 'semaine' };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
 /** Toutes les affiches, rangées par moment : un clic = une affiche. */
@@ -35,6 +37,11 @@ const LIGNES: Ligne[] = [
       { id: 'rafales', type: 'hier', carte: 'rafales', icone: '💨', libelle: 'Rafales' },
       { id: 'soleil', type: 'hier', carte: 'soleil', icone: '☀️', libelle: 'Soleil' },
     ],
+  },
+  {
+    titre: 'Prévisions',
+    couleur: '#6366f1',
+    visuels: [{ id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo de la semaine (7 jours)' }],
   },
   {
     titre: 'Radar',
@@ -70,7 +77,7 @@ export default function ActuAffiches() {
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Radar' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -94,7 +101,9 @@ export default function ActuAffiches() {
           </select>
         </label>
       </div>
-      {visuel.type === 'radar' ? (
+      {visuel.type === 'semaine' ? (
+        <MeteoSemaine logoId={logoId} />
+      ) : visuel.type === 'radar' ? (
         <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
       ) : visuel.type === 'hier' ? (
         <CarteObsTemperature key={visuel.id} veille={visuel.carte} logoId={logoId} nomFichier="affiche" />

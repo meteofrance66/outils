@@ -1,0 +1,436 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { capturerCanevas } from '@/lib/carte-meteo/ExportJpg';
+import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
+import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
+import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
+import { angleFleche } from '@/lib/carte-meteo/vent';
+import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
+import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
+import { THEMES_SEMAINE, type IdThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
+
+/** Formats de publication : chaque format a sa propre mise en page (colonnes, ou lignes pour les stories). */
+const FORMATS = [
+  { id: 'facebook', nom: 'Facebook', L: 1200, H: 630 },
+  { id: 'instagram', nom: 'Instagram', L: 1080, H: 1080 },
+  { id: 'tiktok', nom: 'TikTok / Reels', L: 1080, H: 1920 },
+  { id: 'tv', nom: 'TV / YouTube', L: 1920, H: 1080 },
+] as const;
+type IdFormat = (typeof FORMATS)[number]['id'];
+
+const MODELES = [
+  { id: 'melange', nom: 'Les meilleurs modèles selon le jour' },
+  { id: 'cep', nom: 'CEP (ECMWF)' },
+  { id: 'gfs', nom: 'GFS (NOAA)' },
+  { id: 'aifs', nom: 'AIFS (ECMWF, IA)' },
+] as const;
+
+interface Jour {
+  date: string;
+  mini: number | null;
+  maxi: number | null;
+  pluie: number | null;
+  rafale: number | null;
+  direction: number | null;
+  picto: string | null;
+  modeles: string[];
+}
+interface Ville {
+  code: string;
+  nom: string;
+  prioritaire?: boolean;
+  jours: Jour[];
+}
+
+const TITRE = "'Montserrat Meteo', 'Inter Meteo', 'Segoe UI', Arial, sans-serif";
+const CHIFFRES = "'Barlow Condensed Meteo', 'Arial Narrow', Arial, sans-serif";
+const ROUGE = '#ff5a4f';
+const BLEU = '#7cc7ff';
+const JOURS = ['DIM.', 'LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.'];
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const MOIS_COURT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+const dateUtc = (iso: string) => new Date(`${iso}T12:00:00Z`);
+const jourCourt = (iso: string) => JOURS[dateUtc(iso).getUTCDay()];
+const dateCourte = (iso: string) => `${dateUtc(iso).getUTCDate()} ${MOIS_COURT[dateUtc(iso).getUTCMonth()]}`;
+/** « Du 14 au 20 décembre 2026 », ou « Du 28 décembre 2026 au 3 janvier 2027 ». */
+function periode(debut: string, fin: string) {
+  const a = dateUtc(debut);
+  const b = dateUtc(fin);
+  const jb = `${b.getUTCDate()} ${MOIS[b.getUTCMonth()]} ${b.getUTCFullYear()}`;
+  if (a.getUTCFullYear() !== b.getUTCFullYear()) return `Du ${a.getUTCDate()} ${MOIS[a.getUTCMonth()]} ${a.getUTCFullYear()} au ${jb}`;
+  if (a.getUTCMonth() !== b.getUTCMonth()) return `Du ${a.getUTCDate()} ${MOIS[a.getUTCMonth()]} au ${jb}`;
+  return `Du ${a.getUTCDate()} au ${jb}`;
+}
+const degres = (v: number | null) => (v == null ? '–' : `${Math.round(v)}°`);
+const mm = (v: number | null) => (v == null ? '–' : `${String(v).replace('.', ',')} mm`);
+
+/** Mise en page d'un format : zone du titre, zone des sept jours, tailles de police. */
+function miseEnPage(L: number, H: number) {
+  const vertical = H > L * 1.3;
+  const s = Math.min(L, H) / 1080;
+  const pad = Math.round((vertical ? 56 : H < 700 ? 34 : 56) * (vertical ? 1 : Math.max(0.7, s)));
+  const hTitre = vertical ? 300 : H < 700 ? 118 : Math.round(200 * s);
+  const hPied = vertical ? 230 : H < 700 ? 52 : Math.round(110 * s);
+  const jours = { x: pad, y: pad + hTitre, w: L - 2 * pad, h: H - pad - hTitre - hPied };
+  return { vertical, s, pad, hTitre, hPied, jours, titre: { x: 0, y: Math.round(pad * 0.7), w: pad + L * (vertical ? 0.86 : 0.62), h: Math.round(pad * 0.3) + hTitre - 10 } };
+}
+
+export default function MeteoSemaine({ logoId }: { logoId: string }) {
+  const [dep, setDep] = useState('66');
+  const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('melange');
+  const [donnees, setDonnees] = useState<{ cle: string; debut: string; villes: Ville[] } | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [codeVille, setCodeVille] = useState<string | null>(null);
+  const [themeId, setThemeId] = useState<IdThemeSemaine>('noel');
+  const [formatId, setFormatId] = useState<IdFormat>('facebook');
+  const [voir, setVoir] = useState({ temperatures: true, pictos: true, rafales: true, direction: true, pluie: false, deco: true, logo: true });
+  const [calquesCoupes, setCalquesCoupes] = useState<Set<string>>(new Set());
+  const [titre, setTitre] = useState('Météo de la semaine');
+  const [secteurSaisi, setSecteurSaisi] = useState<string | null>(null);
+  const [retouches, setRetouches] = useState<Record<string, Partial<Pick<Jour, 'mini' | 'maxi' | 'rafale' | 'pluie'>>>>({});
+  const [apparition, setApparition] = useState(7);
+  const [export_, setExport] = useState<string | null>(null);
+  const [largeurDispo, setLargeurDispo] = useState(900);
+  const colonne = useRef<HTMLDivElement>(null);
+  const affiche = useRef<HTMLDivElement>(null);
+
+  const cle = `${dep}|${modele}`;
+  useEffect(() => {
+    if (donnees?.cle === cle) return;
+    const c = new AbortController();
+    setErreur(null);
+    fetch(`/api/carte-meteo/semaine/?dep=${dep}&modele=${modele}`, { signal: c.signal })
+      .then(async (r) => {
+        const j = (await r.json().catch(() => null)) as { debut?: string; villes?: Ville[]; erreur?: string } | null;
+        if (!r.ok || !j?.villes) throw new Error(j?.erreur ?? 'Prévisions indisponibles.');
+        setDonnees({ cle, debut: j.debut!, villes: j.villes });
+        setRetouches({});
+      })
+      .catch((e: Error) => e.name !== 'AbortError' && setErreur(e.message));
+    return () => c.abort();
+  }, [cle, dep, modele, donnees?.cle]);
+
+  useEffect(() => {
+    const n = colonne.current;
+    if (!n) return;
+    const o = new ResizeObserver(() => setLargeurDispo(n.clientWidth));
+    o.observe(n);
+    return () => o.disconnect();
+  }, []);
+
+  const villes = useMemo(() => (donnees?.villes ?? []).slice().sort((a, b) => Number(!!b.prioritaire) - Number(!!a.prioritaire) || a.nom.localeCompare(b.nom, 'fr')), [donnees]);
+  const ville = villes.find((v) => v.code === codeVille) ?? villes.find((v) => v.nom === 'Perpignan') ?? villes[0];
+  const jours: Jour[] = (ville?.jours ?? []).map((j) => ({ ...j, ...retouches[j.date] }));
+  const secteur = secteurSaisi ?? ville?.nom ?? '';
+  const theme = THEMES_SEMAINE.find((t) => t.id === themeId)!;
+  const format = FORMATS.find((f) => f.id === formatId)!;
+  const { L, H } = format;
+  const m = miseEnPage(L, H);
+  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre };
+  const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
+  const logoUrl = voir.logo ? logo?.fichier ?? null : null;
+  const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
+  const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
+
+  async function exporter(type: 'jpeg' | 'png' | 'webp' | 'mp4') {
+    if (!affiche.current) return;
+    const nom = `meteo-semaine-${secteur.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${donnees?.debut ?? ''}-${format.id}`;
+    try {
+      if (type === 'mp4') {
+        // Apparition en cascade : les jours arrivent un par un (fondu enchaîné entre les images), puis l'affiche complète reste 4 s.
+        const images: ImageVideo[] = [];
+        for (let k = 0; k <= 7; k++) {
+          setExport(`Images de la vidéo… ${k + 1}/8`);
+          flushSync(() => setApparition(k));
+          await new Promise((r) => setTimeout(r, 120));
+          images.push({ canevas: await capturerCanevas(affiche.current, L, H, 1, theme.uni), duree: k === 7 ? 4 : k === 0 ? 0.8 : 0.55 });
+        }
+        const blob = await encoderMp4(images, L, H, { fondu: 0.45, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
+        telechargerBlob(blob, `${nom}.mp4`);
+      } else {
+        setExport('Export…');
+        const c = await capturerCanevas(affiche.current, L, H, 1, theme.uni);
+        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, `image/${type}`, 0.93));
+        if (!blob) throw new Error("Ce format d'image n'est pas pris en charge par ce navigateur.");
+        telechargerBlob(blob, `${nom}.${type === 'jpeg' ? 'jpg' : type}`);
+      }
+      setExport(null);
+    } catch (e) {
+      console.error('Météo de la semaine', e);
+      setExport(e instanceof Error && e.message ? e.message : "L'export a échoué. Réessayez dans un instant.");
+    } finally {
+      setApparition(7);
+    }
+  }
+
+  const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
+  const retoucher = (date: string, k: 'mini' | 'maxi' | 'rafale' | 'pluie', v: string) =>
+    setRetouches((r) => ({ ...r, [date]: { ...r[date], [k]: v === '' ? null : Number(v.replace(',', '.')) } }));
+
+  return (
+    <div className="min-w-0" ref={colonne}>
+      <div className="mb-3 grid gap-3 rounded-xl border border-border bg-surface p-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Département</span>
+            <select value={dep} onChange={(e) => { setDep(e.target.value); setCodeVille(null); setSecteurSaisi(null); }} className={champ}>
+              {CODES_DEPARTEMENTS.map((d) => (
+                <option key={d} value={d}>{d} – {DEPARTEMENTS_FR[d] ?? d}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Commune</span>
+            <select value={ville?.code ?? ''} onChange={(e) => { setCodeVille(e.target.value); setSecteurSaisi(null); setRetouches({}); }} className={champ} disabled={!villes.length}>
+              {villes.map((v) => (
+                <option key={v.code} value={v.code}>{v.nom}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Modèle</span>
+            <select value={modele} onChange={(e) => setModele(e.target.value as typeof modele)} className={champ}>
+              {MODELES.map((x) => (
+                <option key={x.id} value={x.id}>{x.nom}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Thème">
+          <span className="mr-1 text-sm font-medium">Thème</span>
+          {THEMES_SEMAINE.map((t) => (
+            <button key={t.id} type="button" aria-pressed={t.id === themeId} onClick={() => setThemeId(t.id)} className={bouton(t.id === themeId)}>
+              <span aria-hidden className="mr-1">{t.icone}</span>
+              {t.nom}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Format">
+          <span className="mr-1 text-sm font-medium">Format</span>
+          {FORMATS.map((f) => (
+            <button key={f.id} type="button" aria-pressed={f.id === formatId} onClick={() => setFormatId(f.id)} className={bouton(f.id === formatId)} title={`${f.L} × ${f.H} px`}>
+              {f.nom} <span className="opacity-70">{f.L}×{f.H}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {([['temperatures', 'Températures mini et maxi'], ['pictos', 'Pictos'], ['rafales', 'Rafales'], ['direction', 'Direction du vent'], ['pluie', 'Cumuls de pluie'], ['deco', 'Décorations'], ['logo', 'Logo']] as const).map(([k, libelle]) => (
+            <label key={k} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={voir[k]} onChange={(e) => setVoir((v) => ({ ...v, [k]: e.target.checked }))} />
+              {libelle}
+            </label>
+          ))}
+        </div>
+        {voir.deco && theme.calques.length > 0 && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+            <span className="font-medium text-text">Décorations :</span>
+            {theme.calques.map((c) => (
+              <label key={c.id} className="flex items-center gap-1.5">
+                <input type="checkbox" checked={!calquesCoupes.has(`${theme.id}:${c.id}`)} onChange={() => setCalquesCoupes((s) => { const n = new Set(s); const k = `${theme.id}:${c.id}`; if (n.has(k)) n.delete(k); else n.add(k); return n; })} />
+                {c.nom}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Titre</span>
+            <input value={titre} onChange={(e) => setTitre(e.target.value)} className={`${champ} w-64`} />
+          </label>
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Secteur</span>
+            <input value={secteur} onChange={(e) => setSecteurSaisi(e.target.value)} className={`${champ} w-56`} />
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            {(['jpeg', 'png', 'webp'] as const).map((t) => (
+              <button key={t} type="button" disabled={!jours.length || !!export_?.endsWith('…')} onClick={() => exporter(t)} className="rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+                {t === 'jpeg' ? 'JPEG' : t.toUpperCase()}
+              </button>
+            ))}
+            <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg border border-[#e00020] px-3 py-1.5 text-sm font-semibold text-[#e00020] disabled:opacity-60">
+              🎞️ Vidéo MP4 (cascade)
+            </button>
+          </div>
+        </div>
+        {export_ && <p className="text-sm text-muted" aria-live="polite">{export_}</p>}
+        {jours.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-medium">Retoucher les valeurs avant export</summary>
+            <div className="mt-2 overflow-x-auto">
+              <table className="text-sm">
+                <thead>
+                  <tr className="text-left text-muted">
+                    <th className="pr-3">Jour</th><th className="pr-3">Mini</th><th className="pr-3">Maxi</th><th className="pr-3">Rafale</th><th className="pr-3">Pluie</th><th>Modèles</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {jours.map((j) => (
+                    <tr key={j.date}>
+                      <td className="pr-3">{jourCourt(j.date)} {dateCourte(j.date)}</td>
+                      {(['mini', 'maxi', 'rafale', 'pluie'] as const).map((k) => (
+                        <td key={k} className="pr-3">
+                          <input type="number" step="0.1" value={j[k] ?? ''} onChange={(e) => retoucher(j.date, k, e.target.value)} className="w-20 rounded border border-border bg-surface px-1.5 py-0.5" />
+                        </td>
+                      ))}
+                      <td className="text-muted">{j.modeles.join(', ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+      </div>
+
+      {erreur && <p role="alert" className="mb-2 text-sm text-danger">{erreur}</p>}
+      {!donnees && !erreur && <p className="text-sm text-muted">Chargement des prévisions…</p>}
+
+      {jours.length > 0 && (
+        <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8 }}>
+          <div ref={affiche} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: theme.fond, color: '#fff', fontFamily: TITRE }}>
+            {voir.deco && (
+              <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', inset: 0 }} aria-hidden>
+                <defs>
+                  <radialGradient id="reflet-boule" cx="35%" cy="30%" r="75%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.35" />
+                    <stop offset="60%" stopColor="#000000" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
+                  </radialGradient>
+                  {/* Jamais de décoration sur les jours ni sur le titre. */}
+                  <mask id="hors-donnees">
+                    <rect width={L} height={H} fill="#fff" />
+                    <rect x={m.jours.x - 8} y={m.jours.y - 8} width={m.jours.w + 16} height={m.jours.h + 16} rx={26} fill="#000" />
+                    <rect x={m.titre.x} y={m.titre.y} width={m.titre.w} height={m.titre.h - 10} fill="#000" />
+                  </mask>
+                </defs>
+                <g mask="url(#hors-donnees)">
+                  {theme.calques.filter((c) => !calquesCoupes.has(`${theme.id}:${c.id}`)).map((c) => (
+                    <g key={c.id}>{c.dessin(zone)}</g>
+                  ))}
+                </g>
+              </svg>
+            )}
+
+            {/* Titre */}
+            <div style={{ position: 'absolute', left: m.pad, top: m.pad - (m.vertical ? 0 : 6), width: m.titre.w - m.pad }}>
+              <div style={{ fontSize: Math.min((m.vertical ? 82 : H < 700 ? 46 : 74) * (m.vertical ? 1 : Math.max(0.75, m.s)), (m.titre.w - m.pad) / (Math.max(8, titre.length) * 0.7)), whiteSpace: 'nowrap', fontWeight: 900, lineHeight: 1, letterSpacing: -0.5, textTransform: 'uppercase', textShadow: '0 3px 14px rgba(0,0,0,0.45)' }}>{titre}</div>
+              <div style={{ marginTop: m.vertical ? 16 : 8, fontSize: (m.vertical ? 40 : H < 700 ? 23 : 34) * (m.vertical ? 1 : Math.max(0.75, m.s)), fontWeight: 700, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
+                {periode(jours[0].date, jours[jours.length - 1].date)}
+              </div>
+              <div style={{ marginTop: m.vertical ? 14 : 8, display: 'inline-block', background: theme.accent, color: '#1a1300', borderRadius: 999, padding: m.vertical ? '6px 22px' : '3px 14px', fontSize: (m.vertical ? 34 : H < 700 ? 19 : 28) * (m.vertical ? 1 : Math.max(0.75, m.s)), fontWeight: 800, boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>
+                📍 {secteur}
+              </div>
+            </div>
+            {logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoUrl} alt="" style={{ position: 'absolute', right: m.pad, top: m.pad - 6, height: (m.vertical ? 110 : H < 700 ? 62 : 96) * (m.vertical ? 1 : Math.max(0.75, m.s)), background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
+            )}
+
+            {/* Les sept jours : colonnes (paysage et carré) ou lignes (stories). */}
+            <div style={{ position: 'absolute', left: m.jours.x, top: m.jours.y, width: m.jours.w, height: m.jours.h, display: 'grid', gap: m.vertical ? 16 : Math.round(12 * Math.max(0.7, m.s)), ...(m.vertical ? { gridTemplateRows: 'repeat(7, 1fr)' } : { gridTemplateColumns: 'repeat(7, 1fr)' }) }}>
+              {jours.map((j, i) => {
+                const o = Math.max(0, Math.min(1, apparition - i));
+                return (
+                  <Colonne key={j.date} j={j} vertical={m.vertical} l={m.vertical ? m.jours.w : (m.jours.w - 6 * 12) / 7} h={m.vertical ? (m.jours.h - 6 * 16) / 7 : m.jours.h} voir={voir} opacite={o} />
+                );
+              })}
+            </div>
+
+            {/* Pied : source, sur une pastille sombre pour rester lisible sur les décorations. */}
+            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 : Math.round(14 * Math.max(0.7, m.s)), display: 'flex', justifyContent: 'center' }}>
+              <span style={{ background: 'rgba(5,12,28,0.62)', borderRadius: 999, padding: '4px 16px', fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: m.vertical ? 24 : H < 700 ? 14 : 19 * Math.max(0.75, m.s), fontWeight: 600 }}>
+                Prévisions {modelesCites} · www.alertes-meteo.com
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Une journée : carte « verre dépoli » (fond sombre translucide, bord clair lumineux, ombre douce). */
+function Colonne({ j, vertical, l, h, voir, opacite }: { j: Jour; vertical: boolean; l: number; h: number; voir: Record<string, boolean>; opacite: number }) {
+  const picto = j.picto ? cheminPictoImage(j.picto) : undefined;
+  const fleche = angleFleche(j.direction);
+  const verre: React.CSSProperties = {
+    background: 'linear-gradient(180deg, rgba(255,255,255,0.20) 0%, rgba(10,22,48,0.42) 38%, rgba(6,14,32,0.55) 100%)',
+    border: '2px solid rgba(255,255,255,0.6)',
+    borderRadius: vertical ? 26 : Math.max(16, l * 0.14),
+    boxShadow: '0 12px 30px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.5)',
+    opacity: opacite,
+    transform: `translateY(${(1 - opacite) * 40}px)`,
+    overflow: 'hidden',
+  };
+  const ombre = '0 2px 6px rgba(0,0,0,0.55)';
+  const Vent = ({ taille }: { taille: number }) =>
+    voir.rafales || voir.direction ? (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: taille * 0.15 }}>
+        {voir.direction && fleche != null && (
+          <svg width={taille} height={taille} viewBox="-10 -10 20 20" style={{ transform: `rotate(${fleche}deg)` }} aria-hidden>
+            <path d="M0 -8 L5 2 L1.5 1 L1.5 8 L-1.5 8 L-1.5 1 L-5 2 Z" fill="#ffffff" stroke="rgba(0,0,0,0.45)" strokeWidth={0.8} />
+          </svg>
+        )}
+        {voir.rafales && j.rafale != null && (
+          <span style={{ fontFamily: CHIFFRES, fontWeight: 700, fontSize: taille * 0.82, textShadow: ombre, whiteSpace: 'nowrap' }}>
+            {j.rafale} <span style={{ fontSize: taille * 0.5 }}>km/h</span>
+          </span>
+        )}
+      </div>
+    ) : null;
+
+  if (vertical) {
+    const t = h;
+    return (
+      <div style={{ ...verre, display: 'grid', gridTemplateColumns: '1.25fr 1fr 1.3fr 1.2fr', alignItems: 'center', padding: '0 26px', gap: 10 }}>
+        <div>
+          <div style={{ fontSize: t * 0.3, fontWeight: 900, lineHeight: 1 }}>{jourCourt(j.date)}</div>
+          <div style={{ fontSize: t * 0.17, fontWeight: 600, opacity: 0.9 }}>{dateCourte(j.date)}</div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          {voir.pictos && picto && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={picto} alt="" style={{ width: t * 0.78, height: t * 0.78, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.45))' }} />
+          )}
+        </div>
+        {voir.temperatures ? (
+          <div style={{ fontFamily: CHIFFRES, textAlign: 'center', lineHeight: 1 }}>
+            <span style={{ color: BLEU, fontSize: t * 0.36, fontWeight: 800, textShadow: ombre }}>{degres(j.mini)}</span>
+            <span style={{ opacity: 0.6, fontSize: t * 0.3, margin: '0 8px' }}>/</span>
+            <span style={{ color: ROUGE, fontSize: t * 0.44, fontWeight: 800, textShadow: ombre }}>{degres(j.maxi)}</span>
+          </div>
+        ) : <div />}
+        <div style={{ display: 'grid', gap: 4, justifyItems: 'center' }}>
+          <Vent taille={t * 0.24} />
+          {voir.pluie && <span style={{ fontFamily: CHIFFRES, fontWeight: 700, fontSize: t * 0.2, color: '#bfe3ff', textShadow: ombre }}>💧 {mm(j.pluie)}</span>}
+        </div>
+      </div>
+    );
+  }
+
+  const u = Math.min(l / 128, h / 400);
+  return (
+    <div style={{ ...verre, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-evenly', padding: `${10 * u}px ${6 * u}px` }}>
+      <div style={{ textAlign: 'center', lineHeight: 1.05 }}>
+        <div style={{ fontSize: 30 * u, fontWeight: 900 }}>{jourCourt(j.date)}</div>
+        <div style={{ fontSize: 19 * u, fontWeight: 600, opacity: 0.9 }}>{dateCourte(j.date)}</div>
+      </div>
+      {voir.pictos && picto && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={picto} alt="" style={{ width: 100 * u, height: 100 * u, filter: 'drop-shadow(0 5px 9px rgba(0,0,0,0.45))' }} />
+      )}
+      {voir.temperatures && (
+        <div style={{ fontFamily: CHIFFRES, textAlign: 'center', lineHeight: 0.95 }}>
+          <div style={{ color: ROUGE, fontSize: 62 * u, fontWeight: 800, textShadow: ombre }}>{degres(j.maxi)}</div>
+          <div style={{ color: BLEU, fontSize: 46 * u, fontWeight: 800, textShadow: ombre }}>{degres(j.mini)}</div>
+        </div>
+      )}
+      <Vent taille={26 * u} />
+      {voir.pluie && <div style={{ fontFamily: CHIFFRES, fontWeight: 700, fontSize: 24 * u, color: '#bfe3ff', textShadow: ombre }}>💧 {mm(j.pluie)}</div>}
+    </div>
+  );
+}
