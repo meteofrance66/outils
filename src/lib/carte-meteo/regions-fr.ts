@@ -108,7 +108,45 @@ export const REGIONS_FR: string[] = [...new Set(Object.values(REGION_PAR_DEPARTE
   a.localeCompare(b, 'fr')
 );
 
-/** Codes des départements d'une région, dans l'ordre de `DEPARTEMENTS_FR`. */
+/**
+ * Anciennes régions (avant la réforme de 2016), dans le même format de nom que `REGIONS_FR`. Seules celles dont le périmètre a changé sont
+ * listées : Bretagne, Centre-Val de Loire, Corse, Île-de-France, Pays de la Loire et Provence-Alpes-Côte d’Azur n'ont pas bougé.
+ */
+export const ANCIENNES_REGIONS_DEPARTEMENTS: Record<string, string[]> = {
+  Alsace: ['67', '68'],
+  Aquitaine: ['24', '33', '40', '47', '64'],
+  Auvergne: ['03', '15', '43', '63'],
+  'Basse-Normandie': ['14', '50', '61'],
+  Bourgogne: ['21', '58', '71', '89'],
+  'Champagne-Ardenne': ['08', '10', '51', '52'],
+  'Franche-Comté': ['25', '39', '70', '90'],
+  'Haute-Normandie': ['27', '76'],
+  'Languedoc-Roussillon': ['11', '30', '34', '48', '66'],
+  Limousin: ['19', '23', '87'],
+  Lorraine: ['54', '55', '57', '88'],
+  'Midi-Pyrénées': ['09', '12', '31', '32', '46', '65', '81', '82'],
+  'Nord-Pas-de-Calais': ['59', '62'],
+  Picardie: ['02', '60', '80'],
+  'Poitou-Charentes': ['16', '17', '79', '86'],
+  'Rhône-Alpes': ['01', '07', '26', '38', '42', '69', '73', '74'],
+};
+/** Zone qui se choisit comme une région dans tous les menus : le littoral méditerranéen de la France et la Corse. */
+export const NOM_ZONE_MEDITERRANEE = 'Pourtour méditerranéen (avec la Corse)';
+const ZONES_HORS_REGION: Record<string, string[]> = { ...ANCIENNES_REGIONS_DEPARTEMENTS, [NOM_ZONE_MEDITERRANEE]: ['66', '11', '34', '30', '13', '83', '06', '2A', '2B'] };
+export const ANCIENNES_REGIONS: string[] = Object.keys(ANCIENNES_REGIONS_DEPARTEMENTS).sort((a, b) => a.localeCompare(b, 'fr'));
+
+/** Codes des départements d'une région (actuelle ou ancienne), dans l'ordre de `DEPARTEMENTS_FR`. */
 export function departementsDeLaRegion(region: string): string[] {
+  const ancienne = ZONES_HORS_REGION[region];
+  if (ancienne) return Object.keys(DEPARTEMENTS_FR).filter((code) => ancienne.includes(code));
   return Object.keys(DEPARTEMENTS_FR).filter((code) => REGION_PAR_DEPARTEMENT[code] === region);
 }
+
+/** Le département appartient-il à la région (actuelle ou ancienne) ? */
+export function appartientARegion(code: string, region: string): boolean {
+  const ancienne = ZONES_HORS_REGION[region];
+  return ancienne ? ancienne.includes(code) : REGION_PAR_DEPARTEMENT[code] === region;
+}
+
+/** Nom d'une région actuelle ou ancienne reconnu par `departementsDeLaRegion`. */
+export const estRegionConnue = (region: string) => REGIONS_FR.includes(region) || region in ZONES_HORS_REGION;

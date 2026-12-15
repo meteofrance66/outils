@@ -6,7 +6,8 @@ import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
 import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { chargerContours, type Contour } from '@/lib/records-temperature/contours';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { REGION_PAR_DEPARTEMENT, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
+import { REGION_PAR_DEPARTEMENT, appartientARegion } from '@/lib/carte-meteo/regions-fr';
+import OptionsZonesFrance from '@/components/carte-meteo/OptionsZonesFrance';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import {
   CATEGORIES,
@@ -101,7 +102,7 @@ export default function CalendrierInondations() {
   const annees = Array.from({ length: anneeMax - anneeMin + 1 }, (_, i) => anneeMin + i);
 
   const tousCodes = useMemo(() => (contours ?? []).map((c) => c.code).sort(), [contours]);
-  const codesZone = useMemo(() => (zone.dep ? [zone.dep] : zone.region ? tousCodes.filter((c) => REGION_PAR_DEPARTEMENT[c] === zone.region) : tousCodes), [zone, tousCodes]);
+  const codesZone = useMemo(() => (zone.dep ? [zone.dep] : zone.region ? tousCodes.filter((c) => appartientARegion(c, zone.region)) : tousCodes), [zone, tousCodes]);
   const nomZone = zone.dep ? `${nomDep(zone.dep)} (${zone.dep})` : zone.region || 'France métropolitaine';
 
   // Statistiques de tous les départements (la carte grise ceux hors zone), synthèse sur la zone seulement.
@@ -275,7 +276,7 @@ export default function CalendrierInondations() {
   if (!donnees || !contours) return <p className="text-sm text-muted">Chargement des données GASPAR et des contours…</p>;
 
   const champ = 'mt-1 block w-full rounded-md border border-border bg-surface p-1.5 text-sm';
-  const depsRegion = zone.region ? tousCodes.filter((c) => REGION_PAR_DEPARTEMENT[c] === zone.region) : tousCodes;
+  const depsRegion = zone.region ? tousCodes.filter((c) => appartientARegion(c, zone.region)) : tousCodes;
   const enTete = (col: Colonne, libelle: string, titreCol?: string) => (
     <th key={col} scope="col" className="cursor-pointer select-none whitespace-nowrap px-1.5 py-1 text-left font-semibold hover:underline" title={titreCol} aria-sort={tri.col === col ? (tri.desc ? 'descending' : 'ascending') : 'none'} onClick={() => setTri((t) => ({ col, desc: t.col === col ? !t.desc : col === 'total' || col === 'part' || col.startsWith('m') }))}>
       {libelle}
@@ -323,7 +324,7 @@ export default function CalendrierInondations() {
           <legend className="text-sm font-semibold">Zone</legend>
           <select aria-label="Région" className={champ} value={zone.region} onChange={(e) => { setZone({ region: e.target.value, dep: '' }); setSelection(null); }}>
             <option value="">France métropolitaine</option>
-            {REGIONS_FR.map((r) => <option key={r}>{r}</option>)}
+            <OptionsZonesFrance grandesZones="reg" />
           </select>
           <select aria-label="Département" className={champ} value={zone.dep} onChange={(e) => { setZone((z) => ({ ...z, dep: e.target.value })); setSelection(e.target.value || null); }}>
             <option value="">{zone.region ? 'Toute la région' : 'Tous les départements'}</option>

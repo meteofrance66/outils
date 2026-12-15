@@ -1,10 +1,11 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { THEMES_PREVISION, type ThemePrevision } from '@/lib/carte-meteo/cartes-info';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
+import { departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { CADRES, type GrilleEurope, type ModeleEurope } from '@/lib/carte-meteo/isobares';
 import { LOGOS_PRESETS, logoParDefaut } from '@/lib/carte-meteo/logos';
 import { plageCourte } from '@/lib/carte-meteo/planche-champs';
@@ -337,13 +338,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
                 </option>
               ))}
             </optgroup>
-            <optgroup label="Régions">
-              {REGIONS_FR.map((r) => (
-                <option key={r} value={`reg:${r}`}>
-                  {r}
-                </option>
-              ))}
-            </optgroup>
+            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
           </select>
         </label>
         <label className="text-sm font-medium">

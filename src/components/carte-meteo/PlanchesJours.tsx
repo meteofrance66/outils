@@ -1,5 +1,6 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ordreRepartition } from '@/lib/carte-meteo/echantillonnage';
 import { exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
@@ -736,13 +737,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
           <select value={zone} onChange={(e) => setZone(e.target.value)} className={selectBarre}>
             <option value="france">France</option>
             <option value="quarts">France en 4 zones : NO, NE, SO, SE (moyenne)</option>
-            <optgroup label="Régions">
-              {REGIONS_FR.map((r) => (
-                <option key={r} value={`reg:${r}`}>
-                  {r}
-                </option>
-              ))}
-            </optgroup>
+            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
             <optgroup label="Départements">
               {CODES_DEPARTEMENTS.map((d) => (
                 <option key={d} value={`dep:${d}`}>

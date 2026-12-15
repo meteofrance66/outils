@@ -1,9 +1,10 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
+import { departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { avecFlocons, chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, prechargerPictos, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { REPERES_66, useGeoChamps } from './useGeoChamps';
@@ -151,13 +152,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
               <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Zone</span>
               <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="w-full rounded-lg border border-border bg-surface p-1.5 text-sm">
                 <option value="FR">France entière</option>
-                <optgroup label="Régions">
-                  {REGIONS_FR.map((r) => (
-                    <option key={r} value={`reg:${r}`}>
-                      {r}
-                    </option>
-                  ))}
-                </optgroup>
+                <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
                 <optgroup label="Départements">
                   {Object.entries(DEPARTEMENTS_FR).map(([code, nom]) => (
                     <option key={code} value={`dep:${code}`}>

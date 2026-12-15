@@ -1,5 +1,6 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFormatExport } from './FormatExport';
 import { placerSansChevauchement } from '@/lib/carte-meteo/placement';
@@ -7,7 +8,7 @@ import { ajusterVue, versEcran, versMonde, type Vue } from '@/lib/carte-meteo/pr
 import { CHEF_LIEU_PAR_DEPARTEMENT } from '@/lib/carte-meteo/chefs-lieux';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
-import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
+import { departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { statsDe, type CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import TexteSurCarte from './TexteSurCarte';
 import type { PluieDepartement, StationPluie } from '@/lib/carte-meteo/pluie-cumuls';
@@ -283,13 +284,7 @@ export default function PluieCumuls({ departement }: { departement?: string }) {
         <label className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium">
           Zone
           <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1.5">
-            <optgroup label="Régions">
-              {REGIONS_FR.map((r) => (
-                <option key={r} value={`reg:${r}`}>
-                  {r}
-                </option>
-              ))}
-            </optgroup>
+            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
             <optgroup label="Départements">
               {CODES_DEPARTEMENTS.map((code) => (
                 <option key={code} value={`dep:${code}`}>

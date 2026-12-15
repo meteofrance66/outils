@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { REGIONS_FR, REGION_PAR_DEPARTEMENT, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
-import { ZONES_QUARTS, grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { CLIMAT_REGIONS, type Horizon } from '@/lib/carte-meteo/climat-tracc';
 import { LOGOS_PRESETS, logoParDefaut } from '@/lib/carte-meteo/logos';
 import { CODES_DEPARTEMENTS, ECHEANCE_MAX, ECHEANCE_PERIODE_MAX, MODELES, ajouterJours, type ModeleMeteo, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
@@ -37,6 +37,7 @@ import { depStation, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bi
 import CarteSynthese, { type RubriqueSynthese } from './CarteSynthese';
 import { MASQUES_FRANCE, NOM_ECHEANCE, nomEcheanceCarte, SECOURS, codesDeLaZone, libelleJour, normaliser } from './CarteMeteo';
 import CartesEurope from './CartesEurope';
+import OptionsZonesFrance from './OptionsZonesFrance';
 
 type Mode = 'prevision' | 'bilan' | 'climat' | 'europe';
 
@@ -573,7 +574,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
           if (v != null) valeursDepartements[d] = v;
         }
         // Une étiquette par région ; en vue département, au centre du département (valeur de sa région).
-        const regions = niveau === 'france' || region.startsWith('gz:') ? REGIONS_FR : [niveau === 'region' ? region : REGION_PAR_DEPARTEMENT[departement]];
+        const regions = niveau === 'france' || region.startsWith('gz:') || !REGIONS_FR.includes(region) ? REGIONS_FR : [niveau === 'region' ? region : REGION_PAR_DEPARTEMENT[departement]];
         const points = regions
           .map((r): PointInfo | null => {
             const v = valeurDe(r);
@@ -1211,20 +1212,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
               ))}
               {niveau === 'region' && (
                 <select value={region} onChange={(e) => setRegion(e.target.value)} className={selectBarre} aria-label="Région">
-                  <optgroup label="Grandes zones">
-                    {ZONES_QUARTS.map((z) => (
-                      <option key={z.id} value={`gz:${z.id}`}>
-                        {z.nom}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Régions">
-                    {REGIONS_FR.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </optgroup>
+                  <OptionsZonesFrance />
                 </select>
               )}
               {niveau === 'departement' && (

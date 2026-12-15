@@ -6,7 +6,8 @@ import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
 import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { chargerContours, type Contour } from '@/lib/records-temperature/contours';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { REGION_PAR_DEPARTEMENT, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
+import { REGION_PAR_DEPARTEMENT, appartientARegion } from '@/lib/carte-meteo/regions-fr';
+import OptionsZonesFrance from '@/components/carte-meteo/OptionsZonesFrance';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { chargerContoursCommunes, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
 import {
@@ -135,7 +136,7 @@ export default function Dicrim() {
   }, [dep]);
 
   const codesTous = useMemo(() => (donnees ? Object.keys(donnees.communes) : []), [donnees]);
-  const codesZone = useMemo(() => (dep ? codesTous.filter((c) => donnees!.communes[c][1] === dep) : region ? codesTous.filter((c) => REGION_PAR_DEPARTEMENT[donnees!.communes[c][1]] === region) : codesTous), [codesTous, region, dep, donnees]);
+  const codesZone = useMemo(() => (dep ? codesTous.filter((c) => donnees!.communes[c][1] === dep) : region ? codesTous.filter((c) => appartientARegion(donnees!.communes[c][1], region)) : codesTous), [codesTous, region, dep, donnees]);
   const zone = useMemo(() => new Set(codesZone), [codesZone]);
   const nomZone = dep ? `${nomDep(dep)} (${dep})` : region || 'France métropolitaine';
   // Sans article (« du Nord », « des Landes »…) : la zone en tête de phrase.
@@ -145,7 +146,7 @@ export default function Dicrim() {
   const parCode = useMemo(() => new Map(resultats.map((r) => [r.code, r])), [resultats]);
   const synth = useMemo(() => synthese(resultats), [resultats]);
   const departementsCarte = useMemo(
-    () => (dep ? departements.filter((d) => d.code === dep) : region ? departements.filter((d) => REGION_PAR_DEPARTEMENT[d.code] === region) : departements),
+    () => (dep ? departements.filter((d) => d.code === dep) : region ? departements.filter((d) => appartientARegion(d.code, region)) : departements),
     [departements, dep, region],
   );
 
@@ -326,7 +327,7 @@ export default function Dicrim() {
   if (!donnees || !contoursFrance) return <p className="text-sm text-muted">Chargement des données GASPAR et des contours des communes (quelques secondes)…</p>;
 
   const champ = 'mt-1 block w-full rounded-md border border-border bg-surface p-1.5 text-sm';
-  const depsRegion = Object.keys(DEPARTEMENTS_FR).filter((c) => c !== '99' && (!region || REGION_PAR_DEPARTEMENT[c] === region) && codesTous.some((x) => donnees.communes[x][1] === c)).sort();
+  const depsRegion = Object.keys(DEPARTEMENTS_FR).filter((c) => c !== '99' && (!region || appartientARegion(c, region)) && codesTous.some((x) => donnees.communes[x][1] === c)).sort();
   const contoursCarte = dep && contoursDep ? contoursDep : contoursFrance;
   const detail = selection ? parCode.get(selection) ?? null : null;
   const ligneDetail = selection ? donnees.communes[selection] : null;
@@ -396,7 +397,7 @@ export default function Dicrim() {
           <legend className="text-sm font-semibold">Zone</legend>
           <select aria-label="Région" className={champ} value={region} onChange={(e) => { setRegion(e.target.value); setDep(''); setSelection(null); }}>
             <option value="">France métropolitaine</option>
-            {REGIONS_FR.map((r) => <option key={r}>{r}</option>)}
+            <OptionsZonesFrance grandesZones="reg" />
           </select>
           <select aria-label="Département" className={champ} value={dep} onChange={(e) => { setDep(e.target.value); setSelection(null); }}>
             <option value="">{region ? 'Toute la région' : 'Tous les départements'}</option>

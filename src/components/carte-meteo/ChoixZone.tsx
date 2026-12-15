@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
-import { ZONES_QUARTS, grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import { REGIONS_FR, estRegionConnue } from '@/lib/carte-meteo/regions-fr';
+import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
 
 type Niveau = 'france' | 'region' | 'departement';
@@ -24,7 +25,7 @@ export function useZone(cle: string, departementImpose?: string) {
     try {
       const memo = JSON.parse(localStorage.getItem(cle) ?? 'null') as { niveau?: Niveau; region?: string; departement?: string } | null;
       if (memo?.niveau) setNiveau(memo.niveau);
-      if (memo?.region && (REGIONS_FR.includes(memo.region) || (memo.region.startsWith('gz:') && grandeZone(memo.region.slice(3))))) setRegion(memo.region);
+      if (memo?.region && (estRegionConnue(memo.region) || (memo.region.startsWith('gz:') && grandeZone(memo.region.slice(3))))) setRegion(memo.region);
       if (memo?.departement && CODES_DEPARTEMENTS.includes(memo.departement)) setDepartement(memo.departement);
     } catch {
       // Stockage indisponible (navigation privée…) : France par défaut.
@@ -73,20 +74,7 @@ export default function ChoixZone({ etat }: { etat: ReturnType<typeof useZone> }
         ))}
         {niveau === 'region' && (
           <select value={region} onChange={(e) => setRegion(e.target.value)} className={selectBarre} aria-label="Région">
-            <optgroup label="Grandes zones">
-              {ZONES_QUARTS.map((z) => (
-                <option key={z.id} value={`gz:${z.id}`}>
-                  {z.nom}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Régions">
-              {REGIONS_FR.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </optgroup>
+            <OptionsZonesFrance />
           </select>
         )}
         {niveau === 'departement' && (

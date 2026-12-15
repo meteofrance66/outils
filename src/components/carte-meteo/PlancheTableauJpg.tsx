@@ -1,9 +1,10 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { GRANDES_ZONES, grandeZone } from '@/lib/carte-meteo/grandes-zones';
-import { REGIONS_FR, REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
+import { appartientARegion } from '@/lib/carte-meteo/regions-fr';
 import { palierDe, texteInfo, type ReponseBilans } from '@/lib/carte-meteo/cartes-info';
 import { COLONNES, uniteEntete, type Ligne } from '@/lib/carte-meteo/colonnes-releves';
 import { useFormatExport } from './FormatExport';
@@ -111,7 +112,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
 
   // « Région » : une région, ou une grande zone (gz:nord, gz:mediterranee…).
   const zoneChoisie = region.startsWith('gz:') ? grandeZone(region.slice(3)) : undefined;
-  const dansRegion = (dep: string) => !region || (zoneChoisie ? zoneChoisie.departements.includes(dep) : REGION_PAR_DEPARTEMENT[dep] === region);
+  const dansRegion = (dep: string) => !region || (zoneChoisie ? zoneChoisie.departements.includes(dep) : appartientARegion(dep, region));
   const lignesTriees = useMemo(() => {
     if (!classement) return [];
     const d = sens === 'asc' ? 1 : -1;
@@ -302,20 +303,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
           <span className="mb-1 block">Région ou zone</span>
           <select value={region} onChange={(e) => { setRegion(e.target.value); setDepartement(''); }} className={selectBarre}>
             <option value="">Toute la France</option>
-            <optgroup label="Grandes zones">
-              {GRANDES_ZONES.map((z) => (
-                <option key={z.id} value={`gz:${z.id}`}>
-                  {z.nom}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Régions">
-              {REGIONS_FR.map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </optgroup>
+            <OptionsZonesFrance zones={GRANDES_ZONES} />
           </select>
         </label>
         <label className="text-sm font-medium">

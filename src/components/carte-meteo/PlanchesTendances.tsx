@@ -1,9 +1,10 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useMemo, useRef, useState } from 'react';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { REGIONS_FR, REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
+import { REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
 import { NIVEAUX_DETAIL } from '@/lib/carte-meteo/niveaux-detail';
 import { THEMES_PREVISION, type ThemePrevision } from '@/lib/carte-meteo/cartes-info';
 import { DUREES_TENDANCES } from '@/lib/carte-meteo/previsions-modeles';
@@ -217,11 +218,7 @@ export default function PlanchesTendances({ aujourdhui, modele, periodes, zones6
           <select value={region} onChange={(e) => setRegion(e.target.value)} className={selectBarre}>
             <option value="">France</option>
             {themeId === 'pluie' && zones66 && <option value="zones-66">Pyrénées-Orientales (10 zones)</option>}
-            {REGIONS_FR.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
+            <OptionsZonesFrance grandesZones="reg" />
           </select>
         </label>
         <label className="flex items-center gap-2 pb-1.5 text-sm font-medium" title="Une valeur par région : la moyenne de ses départements (carte de France entière)">

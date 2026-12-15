@@ -1,5 +1,6 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
@@ -2272,11 +2273,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
                 ))}
                 {niveau === 'region' && (
                   <select value={region} onChange={(e) => setRegion(e.target.value)} className={selectBarre} aria-label="Région">
-                    {REGIONS_FR.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
+                    <OptionsZonesFrance grandesZones="reg" />
                   </select>
                 )}
                 {niveau === 'departement' && (

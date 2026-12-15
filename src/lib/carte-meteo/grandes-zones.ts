@@ -16,7 +16,7 @@ export const GRANDES_ZONES: GrandeZone[] = [
   { id: 'ouest', nom: 'Ouest de la France', departements: regions('Bretagne', 'Pays de la Loire', 'Normandie', 'Nouvelle-Aquitaine') },
   { id: 'est', nom: 'Est de la France', departements: regions('Grand Est', 'Bourgogne-Franche-Comté', 'Auvergne-Rhône-Alpes') },
   { id: 'nord-ouest', nom: 'Nord-Ouest de la France', departements: regions('Bretagne', 'Normandie', 'Pays de la Loire') },
-  { id: 'mediterranee', nom: 'Pourtour méditerranéen', departements: ['66', '11', '34', '30', '13', '83', '06', '2A', '2B'] },
+  { id: 'mediterranee', nom: 'Pourtour méditerranéen (avec la Corse)', departements: ['66', '11', '34', '30', '13', '83', '06', '2A', '2B'] },
   { id: 'corse', nom: 'Corse', departements: ['2A', '2B'] },
 ];
 
@@ -39,5 +39,10 @@ export const ZONES_QUARTS: GrandeZone[] = [
   { id: 'quart-so', nom: 'Sud-Ouest (SO)', departements: dans(false, true) },
   { id: 'quart-se', nom: 'Sud-Est (SE)', departements: dans(false, false) },
 ];
+
+/** Zone « Pourtour méditerranéen avec la Corse », proposée dans tous les choix de zone avec les moitiés et quarts de la France. */
+export const ZONE_MEDITERRANEE = GRANDES_ZONES.find((z) => z.id === 'mediterranee')!;
+/** Grandes zones proposées dans les menus de zone : moitiés et quarts, puis le pourtour méditerranéen avec la Corse. */
+export const ZONES_MENU: GrandeZone[] = [...ZONES_QUARTS, ZONE_MEDITERRANEE];
 
 export const grandeZone = (id: string) => [...GRANDES_ZONES, ...ZONES_QUARTS].find((z) => z.id === id);

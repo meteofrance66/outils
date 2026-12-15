@@ -1,11 +1,12 @@
 'use client';
 
+import OptionsZonesFrance from './OptionsZonesFrance';
 import { useMemo, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { palierDe, texteInfo } from '@/lib/carte-meteo/cartes-info';
 import { COLONNES, RUBRIQUES, RUBRIQUE_RECORDS, uniteEntete, type Ligne, type Rubrique } from '@/lib/carte-meteo/colonnes-releves';
 import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
-import { REGIONS_FR, REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
+import { appartientARegion } from '@/lib/carte-meteo/regions-fr';
 import { normaliser } from './CarteMeteo';
 import { useBilans } from './useBilans';
 import PlancheTableauJpg from './PlancheTableauJpg';
@@ -72,7 +73,7 @@ export default function TableauReleves() {
 
   const visibles = useMemo(() => {
     const q = normaliser(recherche);
-    const filtrees = lignes.filter((l) => (!departement || l.dep === departement) && (!region || REGION_PAR_DEPARTEMENT[l.dep] === region) && (!q || normaliser(`${l.nom} ${l.dep} ${DEPARTEMENTS_FR[l.dep] ?? ''}`).includes(q)));
+    const filtrees = lignes.filter((l) => (!departement || l.dep === departement) && (!region || appartientARegion(l.dep, region)) && (!q || normaliser(`${l.nom} ${l.dep} ${DEPARTEMENTS_FR[l.dep] ?? ''}`).includes(q)));
     const valeur = (l: Ligne): string | number | null => (tri.colonne === 'nom' ? l.nom : tri.colonne === 'dep' ? l.dep : tri.colonne === 'alt' ? l.alt : (l.valeurs[tri.colonne] ?? null));
     return filtrees.sort((a, b) => {
       const va = valeur(a);
@@ -174,11 +175,7 @@ export default function TableauReleves() {
                 className={selectBarre}
               >
                 <option value="">Toute la France</option>
-                {REGIONS_FR.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
+                <OptionsZonesFrance grandesZones="reg" />
               </select>
             </label>
             <label className="text-sm font-medium">
@@ -192,7 +189,7 @@ export default function TableauReleves() {
                 className={selectBarre}
               >
                 <option value="">Tous</option>
-                {departements.filter((d) => !region || REGION_PAR_DEPARTEMENT[d] === region).map((d) => (
+                {departements.filter((d) => !region || appartientARegion(d, region)).map((d) => (
                   <option key={d} value={d}>
                     {d} — {DEPARTEMENTS_FR[d] ?? d}
                   </option>

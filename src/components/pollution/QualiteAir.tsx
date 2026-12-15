@@ -6,7 +6,8 @@ import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
 import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { chargerContours, type Contour } from '@/lib/records-temperature/contours';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { REGION_PAR_DEPARTEMENT, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
+import { appartientARegion } from '@/lib/carte-meteo/regions-fr';
+import OptionsZonesFrance from '@/components/carte-meteo/OptionsZonesFrance';
 import { chargerContoursCommunes, type ContourCommune } from '@/lib/eau-qui-manque/geometrie';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { CLASSES_ATMO, MENTION_ATMO, MENTION_CAMS, POLLUANTS, classe, indiceDe, responsables, type ReponseAtmo } from '@/lib/pollution/atmo-commun';
@@ -140,14 +141,14 @@ export default function QualiteAir() {
   const contoursCarte = dep && contoursDep ? contoursDep : contoursFrance;
   // Métropole seulement : les communes d'outre-mer (97x) et du Pacifique (98x) du fichier de contours étireraient le cadre de la carte de France.
   const codesTous = useMemo(() => (contoursFrance ? contoursFrance.map((c) => c.code).filter((c) => !/^9[78]/.test(c)) : []), [contoursFrance]);
-  const codesZone = useMemo(() => (dep ? codesTous.filter((c) => depDe(c) === dep) : region ? codesTous.filter((c) => REGION_PAR_DEPARTEMENT[depDe(c)] === region) : codesTous), [codesTous, region, dep]);
+  const codesZone = useMemo(() => (dep ? codesTous.filter((c) => depDe(c) === dep) : region ? codesTous.filter((c) => appartientARegion(depDe(c), region)) : codesTous), [codesTous, region, dep]);
   const zone = useMemo(() => new Set(codesZone), [codesZone]);
   const nomZone = dep ? `${nomDep(dep)} (${dep})` : region || 'France métropolitaine';
   const departementsCarte = useMemo(
-    () => (dep ? departements.filter((d) => d.code === dep) : region ? departements.filter((d) => REGION_PAR_DEPARTEMENT[d.code] === region) : departements),
+    () => (dep ? departements.filter((d) => d.code === dep) : region ? departements.filter((d) => appartientARegion(d.code, region)) : departements),
     [departements, dep, region],
   );
-  const depsRegion = useMemo(() => [...new Set(codesTous.map(depDe))].filter((c) => !region || REGION_PAR_DEPARTEMENT[c] === region).sort(), [codesTous, region]);
+  const depsRegion = useMemo(() => [...new Set(codesTous.map(depDe))].filter((c) => !region || appartientARegion(c, region)).sort(), [codesTous, region]);
 
   const effectifs = useMemo<Effectifs>(() => {
     const n: Effectifs = {};
@@ -303,7 +304,7 @@ export default function QualiteAir() {
           Région
           <select className={champ} value={region} onChange={(e) => { setRegion(e.target.value); setDep(''); setSelection(null); setSousTitreLibre(null); }}>
             <option value="">France métropolitaine</option>
-            {REGIONS_FR.map((r) => <option key={r}>{r}</option>)}
+            <OptionsZonesFrance grandesZones="reg" />
           </select>
         </label>
         <label className="text-sm font-semibold">
