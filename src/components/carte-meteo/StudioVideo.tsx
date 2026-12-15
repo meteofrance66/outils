@@ -36,6 +36,7 @@ import {
   type Vigilance,
 } from '@/lib/carte-meteo/studio-video';
 import { FONDS_BIBLIOTHEQUE, PREFIXE_FOND, PREFIXE_PHOTO, ajouterPhoto, dessinerFond, libelleMedia, lirePhoto, listerPhotos, supprimerPhoto, urlIllustration, type PhotoPerso } from '@/lib/carte-meteo/studio-bibliotheque';
+import { fichiersGardes, garderFichier, oublierFichier } from '@/lib/carte-meteo/studio-medias-stockage';
 import { LecteurVideo, chargerMedia, mediaImage, decoderAudio, imageApercu, liberer, tempsMedia, type MediaStudio } from '@/lib/carte-meteo/studio-medias';
 
 const CLE_PROJET = 'studio-video:projet';
@@ -137,6 +138,20 @@ export default function StudioVideo() {
       /* projet illisible : on garde le projet vide */
     }
     setCharge(true);
+    // Fichiers importés lors des visites précédentes : rechargés pour que les séquences retrouvent leurs cartes.
+    void (async () => {
+      let recharge = false;
+      for (const { nom, fichier } of await fichiersGardes()) {
+        if (medias.current.has(nom)) continue;
+        try {
+          medias.current.set(nom, await chargerMedia(fichier, nom));
+          recharge = true;
+        } catch {
+          /* fichier devenu illisible : il sera signalé manquant */
+        }
+      }
+      if (recharge) setVersionMedias((v) => v + 1);
+    })();
   }, []);
   useEffect(() => {
     if (!charge) return;
@@ -383,6 +398,7 @@ export default function StudioVideo() {
         if (!m) {
           m = await chargerMedia(f, nom);
           medias.current.set(nom, m);
+          void garderFichier(nom, f);
         }
         prets.push(m);
       } catch (e) {
@@ -431,6 +447,7 @@ export default function StudioVideo() {
     const m = medias.current.get(nom);
     if (m) liberer(m);
     medias.current.delete(nom);
+    void oublierFichier(nom);
     setVersionMedias((v) => v + 1);
   }
 
