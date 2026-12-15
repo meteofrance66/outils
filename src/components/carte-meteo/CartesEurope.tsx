@@ -6,6 +6,7 @@ import AnimationEurope from './AnimationEurope';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import {
   CADRES,
+  CADRE_FRANCE,
   PALIERS_LEGENDE,
   PALIERS_PLUIE_EUROPE,
   PALIERS_TEMPERATURE_EUROPE,
@@ -47,8 +48,9 @@ const NOMBRE_JOURS = 16;
 export const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string }[] = [
   { id: 'cep', libelle: 'CEP (ECMWF)', detail: 'jusqu’à J+10' },
   { id: 'gfs', libelle: 'GFS (NOAA)', detail: 'jusqu’à J+15' },
+  { id: 'arpege', libelle: 'ARPEGE 0,25° (Météo-France)', detail: 'jusqu’à J+4, sans jet stream' },
 ];
-export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS' };
+export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS', arpege: 'ARPEGE' };
 
 /** Classique : fond coloré selon la pression ; sombre : fond gris, pluie, isobares colorées et températures des villes. */
 export type StyleEurope = 'classique' | 'sombre' | 'clair' | 'jet';
@@ -60,8 +62,8 @@ const STYLES_EUROPE: { id: StyleEurope; libelle: string }[] = [
 ];
 
 /** Paramètres de la grille demandée selon le style : pluie et températures (complet), fronts, jet stream. */
-export const parametresGrille = (style: StyleEurope, avecFronts: boolean) =>
-  `${style === 'sombre' || style === 'clair' ? '&complet=1' : ''}${avecFronts && style !== 'jet' ? '&fronts=1' : ''}${style === 'jet' ? '&jet=1' : ''}`;
+export const parametresGrille = (style: StyleEurope, avecFronts: boolean, france = false) =>
+  `${france ? '&zone=france' : ''}${style === 'sombre' || style === 'clair' ? '&complet=1' : ''}${avecFronts && style !== 'jet' ? '&fronts=1' : ''}${style === 'jet' ? '&jet=1' : ''}`;
 
 export const heureParis = (iso: string) => `${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric' }).format(new Date(iso)).replace(/\s/g, '')}`;
 
@@ -94,7 +96,7 @@ export function chargerFond(cadre: Cadre) {
 /**
  * Cartes Europe : pression au niveau de la mer et isobares (CEP ou GFS), une carte par jour à l'heure choisie.
  */
-export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: string; logoId: string }) {
+export default function CartesEurope({ aujourdhui, logoId, zone = 'europe' }: { aujourdhui: string; logoId: string; /** « france » : cadre de la métropole (page France isobares). */ zone?: 'europe' | 'france' }) {
   const [modele, setModele] = useState<ModeleEurope>('cep');
   const [echeances, setEcheances] = useState<{ modele: ModeleEurope; run: string; liste: Echeance[] } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
   /** Une carte par jour, ou une animation qui fait défiler les échéances (isobares, pluie et fronts). */
   const [vue, setVue] = useState<'jours' | 'animation'>('jours');
   const [fond, setFond] = useState<{ cadre: Cadre; traces: { terres: string; frontieres: string } } | null>(null);
-  const cadre = CADRES[modele];
+  const cadre = zone === 'france' ? CADRE_FRANCE : CADRES[modele];
 
   useEffect(() => {
     if (echeances?.modele === modele || erreur) return;
@@ -359,7 +361,7 @@ export function CarteEurope({
   useEffect(() => {
     if (!visible || grille || grilleFournie !== undefined) return;
     const controleur = new AbortController();
-    fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${echeance.h}${parametresGrille(style, avecFronts)}`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${echeance.h}${parametresGrille(style, avecFronts, cadre === CADRE_FRANCE)}`, { signal: controleur.signal })
       .then(async (r) => {
         const json = (await r.json().catch(() => null)) as (GrilleEurope & { erreur?: string }) | null;
         if (!r.ok || !json?.p) throw new Error(json?.erreur ?? 'Grille GFS indisponible.');
@@ -393,7 +395,7 @@ export function CarteEurope({
       type: 'Pression au niveau de la mer et isobares',
       titre: titre || 'Pression et isobares',
       periode: nomJour,
-      zone: 'Europe',
+      zone: cadre === CADRE_FRANCE ? 'France' : 'Europe',
       source: `modèle ${MODELES_EUROPE.find((m) => m.id === modele)?.libelle ?? modele}`,
       rubriques: [...rubrique('A'), ...rubrique('D')],
     };

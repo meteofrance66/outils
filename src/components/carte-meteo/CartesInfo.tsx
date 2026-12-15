@@ -39,7 +39,7 @@ import { MASQUES_FRANCE, NOM_ECHEANCE, nomEcheanceCarte, SECOURS, codesDeLaZone,
 import CartesEurope from './CartesEurope';
 import OptionsZonesFrance from './OptionsZonesFrance';
 
-type Mode = 'prevision' | 'bilan' | 'climat' | 'europe';
+type Mode = 'prevision' | 'bilan' | 'climat' | 'europe' | 'france-isobares';
 
 /** Groupe des cartes du mois (voir THEMES_BILAN) : bouton « Bilan du mois ». */
 const GROUPE_MOIS = 'Bilan du mois';
@@ -107,6 +107,7 @@ const MODES: [Mode, string][] = [
   ['bilan', 'Bilans des stations'],
   ['climat', 'Réchauffement climatique'],
   ['europe', 'Europe : isobares'],
+  ['france-isobares', 'France : isobares'],
 ];
 
 /** Centre d'une région : moyenne des centres de ses départements. */
@@ -1026,7 +1027,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   const periodeBilan = (themeId: string) => (bilans?.cartes[themeId]?.fenetre ?? '').replace(/\s*\(heure de Paris\)/, '').toUpperCase();
 
   // Europe : cartes des isobares (CEP ou GFS), indépendantes de la zone et des thèmes.
-  if (mode === 'europe') {
+  if (mode === 'europe' || mode === 'france-isobares') {
     return (
       <div>
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-4">
@@ -1060,7 +1061,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
             </select>
           </label>
         </div>
-        <CartesEurope aujourdhui={aujourdhui} logoId={logoId} />
+        <CartesEurope key={mode} aujourdhui={aujourdhui} logoId={logoId} zone={mode === 'france-isobares' ? 'france' : 'europe'} />
       </div>
     );
   }

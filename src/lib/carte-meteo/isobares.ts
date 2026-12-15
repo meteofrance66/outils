@@ -46,7 +46,7 @@ export const VILLES_EUROPE: [string, number, number][] = [
 ];
 
 /** Modèles proposés : CEP (ECMWF, jusqu'à J+10) et GFS (NOAA, jusqu'à J+15). */
-export type ModeleEurope = 'cep' | 'gfs';
+export type ModeleEurope = 'cep' | 'gfs' | 'arpege';
 
 const RAD = Math.PI / 180;
 const merc = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2));
@@ -64,7 +64,19 @@ export interface Cadre {
  * (scripts/update_gfs_europe.py du dépôt GFS) reprennent à l'identique.
  */
 const CADRE_EUROPE: Cadre = { ouest: -45, est: 41, sud: 28, largeur: 1280, hauteur: 720 };
-export const CADRES: Record<ModeleEurope, Cadre> = { cep: CADRE_EUROPE, gfs: CADRE_EUROPE };
+/** Cadre de la page « France isobares » (-12° à 18° E, 40,2° à 51,85° N) : la métropole entière avec ses voisins, dans les mêmes grilles que l'Europe. */
+export const CADRE_FRANCE: Cadre = { ouest: -12, est: 18, sud: 40.2, largeur: 1280, hauteur: 720 };
+/** Villes dont la température est affichée sur la carte de France (style « pluie et températures »). */
+export const VILLES_FRANCE: [string, number, number][] = [
+  ['Lille', 50.63, 3.07], ['Rouen', 49.44, 1.09], ['Paris', 48.86, 2.35], ['Caen', 49.18, -0.37], ['Brest', 48.39, -4.49], ['Rennes', 48.11, -1.68],
+  ['Strasbourg', 48.57, 7.75], ['Metz', 49.12, 6.18], ['Reims', 49.26, 4.03], ['Nantes', 47.22, -1.55], ['Orléans', 47.9, 1.9], ['Dijon', 47.32, 5.04],
+  ['Besançon', 47.24, 6.02], ['Poitiers', 46.58, 0.34], ['Limoges', 45.83, 1.26], ['Clermont-Ferrand', 45.78, 3.08], ['Lyon', 45.76, 4.84],
+  ['Grenoble', 45.19, 5.72], ['Bordeaux', 44.84, -0.58], ['Toulouse', 43.6, 1.44], ['Montpellier', 43.61, 3.88], ['Marseille', 43.3, 5.37],
+  ['Nice', 43.7, 7.26], ['Perpignan', 42.7, 2.9], ['Bastia', 42.7, 9.45], ['Ajaccio', 41.92, 8.74], ['Pau', 43.3, -0.37], ['Biarritz', 43.48, -1.56],
+  ['Brive', 45.16, 1.53], ['Le Mans', 48.0, 0.2], ['Nîmes', 43.84, 4.36], ['Genève', 46.2, 6.14], ['Bruxelles', 50.85, 4.35], ['Londres', 51.51, -0.13],
+  ['Barcelone', 41.39, 2.17], ['Madrid', 40.42, -3.7], ['Milan', 45.46, 9.19], ['Francfort', 50.11, 8.68], ['Saint-Sébastien', 43.32, -1.98], ['Jersey', 49.19, -2.11],
+];
+export const CADRES: Record<ModeleEurope, Cadre> = { cep: CADRE_EUROPE, gfs: CADRE_EUROPE, arpege: CADRE_EUROPE };
 const echelle = (c: Cadre) => c.largeur / ((c.est - c.ouest) * RAD);
 const yNord = (c: Cadre) => merc(c.sud) + c.hauteur / echelle(c);
 /** Latitude du bord nord du cadre. */

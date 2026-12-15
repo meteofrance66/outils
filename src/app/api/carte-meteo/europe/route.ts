@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { VILLES_EUROPE, type GrilleEurope } from '@/lib/carte-meteo/isobares';
+import { VILLES_EUROPE, VILLES_FRANCE, type GrilleEurope } from '@/lib/carte-meteo/isobares';
 import { calculerFronts } from '@/lib/carte-meteo/fronts';
 
 export const dynamic = 'force-dynamic';
@@ -13,14 +13,18 @@ export const dynamic = 'force-dynamic';
  *     toutes les 3 h puis 6 h jusqu'à +240 h), dépôt meteofrance66/ECMWF, branche data (index : maps-europe/index.json) ;
  *   - GFS : mêmes grilles, même cadre et même format, produites par scripts/update_gfs_europe.py du dépôt meteofrance66/GFS
  *     (GFS 0,25°, toutes les 3 h jusqu'à +120 h puis 6 h jusqu'à +360 h), branche data-europe.
- *   GET /api/carte-meteo/europe/?modele=cep|gfs                  → passage et échéances disponibles
+ *   - ARPEGE : mêmes grilles (pression, température, pluie ; ni fronts ni jet stream), cadre identique, produites par
+ *     scripts/update_arpege_europe.py du dépôt meteofrance66/ARPEGE-0.25, branche data-europe (ARPEGE 0,25°, toutes les 3 h jusqu'à +102 h).
+ *   GET /api/carte-meteo/europe/?modele=cep|gfs|arpege                  → passage et échéances disponibles
  *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1][&jet=1] → grilles (× 10, régulières en latitude et longitude) ;
  *   ?jet=1 : vent à 300 hPa (jet stream, km/h), et pour le GFS ses composantes (flèches de direction).
  */
-type Modele = 'cep' | 'gfs';
+type Modele = 'cep' | 'gfs' | 'arpege';
 const SOURCES: Record<Modele, string> = {
   cep: 'https://raw.githubusercontent.com/meteofrance66/ECMWF/data',
   // Variable d'environnement : essais sur une copie locale des grilles.
+  // ARPEGE 0,25° de Météo-France : grilles de scripts/update_arpege_europe.py (dépôt ARPEGE-0.25), pression réduite au niveau de la mer du paquet SP1, toutes les 3 h jusqu'à +102 h.
+  arpege: 'https://raw.githubusercontent.com/meteofrance66/ARPEGE-0.25/data-europe',
   gfs: (process.env.CARTE_EUROPE_GFS_SOURCE || 'https://raw.githubusercontent.com/meteofrance66/GFS/data-europe').replace(/\/$/, ''),
 };
 const INDEX_TTL_MS = 10 * 60_000;
@@ -142,13 +146,13 @@ function echantillonner(lecteur: (lon: number, lat: number) => number | null, la
   return sortie;
 }
 
-const temperaturesVilles = (lecteur: (lon: number, lat: number) => number | null) =>
-  VILLES_EUROPE.flatMap(([nom, lat, lon]) => {
+const temperaturesVilles = (lecteur: (lon: number, lat: number) => number | null, france: boolean) =>
+  (france ? VILLES_FRANCE : VILLES_EUROPE).flatMap(([nom, lat, lon]) => {
     const t = lecteur(lon, lat);
     return t == null ? [] : [{ nom, lat, lon, t: Math.round(t) }];
   });
 
-async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean, avecJet: boolean): Promise<GrilleEurope> {
+async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean, avecJet: boolean, france = false): Promise<GrilleEurope> {
   const bornes = idx.bornes!;
   const charger = async (f: string) => lecteurCep(Buffer.from(await (await lire(`${SOURCES[modele]}/${f}`)).arrayBuffer()), bornes);
   const pas = 0.25;
@@ -199,7 +203,7 @@ async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: bo
       ? {
           pluie: pluie ? echantillonner(pluie, bornes.south, bornes.west, pas, nLat, nLon) : undefined,
           periodePluie: e.periode,
-          villes: temperature ? temperaturesVilles(temperature) : [],
+          villes: temperature ? temperaturesVilles(temperature, france) : [],
           t: temperature ? echantillonner(temperature, bornes.south, bornes.west, pas, nLat, nLon) : undefined,
         }
       : {}),
@@ -212,11 +216,14 @@ export async function GET(req: Request) {
     return NextResponse.json({ erreur: 'Trop de requêtes. Réessayez dans une minute.' }, { status: 429, headers: { 'Retry-After': '60' } });
   }
   const url = new URL(req.url);
-  const modele: Modele = url.searchParams.get('modele') === 'gfs' ? 'gfs' : 'cep';
+  const demande = url.searchParams.get('modele');
+  const modele: Modele = demande === 'gfs' ? 'gfs' : demande === 'arpege' ? 'arpege' : 'cep';
   const complet = url.searchParams.get('complet') === '1';
   // Fronts : champs à 850 hPa (CEP et GFS).
   const avecFronts = url.searchParams.get('fronts') === '1';
   const avecJet = url.searchParams.get('jet') === '1';
+  // Page « France isobares » : mêmes grilles, températures des villes françaises.
+  const france = url.searchParams.get('zone') === 'france';
   try {
     const idx = await indexModele(modele);
     const h = url.searchParams.get('h');
@@ -229,10 +236,10 @@ export async function GET(req: Request) {
     const e = idx.echeances.find((x) => String(x.h) === h);
     if (!e || !cheminSur(e.fichier)) return NextResponse.json({ erreur: 'Échéance inconnue.' }, { status: 404 });
 
-    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}`;
+    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}|${france ? 'france' : ''}`;
     let grille = grilles.get(cle);
     if (!grille) {
-      grille = await grilleModele(modele, idx, e, complet, avecFronts, avecJet);
+      grille = await grilleModele(modele, idx, e, complet, avecFronts, avecJet, france);
       grilles.set(cle, grille);
       if (grilles.size > 40) grilles.delete(grilles.keys().next().value!);
     }

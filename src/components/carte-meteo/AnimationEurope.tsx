@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toCanvas } from 'html-to-image';
-import type { Cadre, GrilleEurope, ModeleEurope } from '@/lib/carte-meteo/isobares';
+import { CADRE_FRANCE, type Cadre, type GrilleEurope, type ModeleEurope } from '@/lib/carte-meteo/isobares';
 import { CarteEurope, NOM_MODELE, heureParis, parametresGrille, type StyleEurope } from './CartesEurope';
 import { libelleJour } from './CarteMeteo';
 
@@ -100,7 +100,7 @@ export default function AnimationEurope({
       const e = manquantes[i++];
       if (!e || controleur.signal.aborted) return;
       try {
-        const r = await fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${e.h}${parametresGrille(style, avecFronts)}`, { signal: controleur.signal });
+        const r = await fetch(`/api/carte-meteo/europe/?modele=${modele}&h=${e.h}${parametresGrille(style, avecFronts, cadre === CADRE_FRANCE)}`, { signal: controleur.signal });
         const json = (await r.json().catch(() => null)) as (GrilleEurope & { erreur?: string }) | null;
         if (!r.ok || !json?.p) throw new Error(json?.erreur ?? 'Grille indisponible.');
         setGrilles((m) => new Map(m).set(cle(e.h), json));

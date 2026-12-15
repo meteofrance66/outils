@@ -75,7 +75,7 @@ const RUBRIQUES: Rubrique[] = [
     titre: 'Animations',
     pages: ['/outils/carte-meteo/animations/', '/outils/animation-releves/', '/outils/pyrenees-orientales/#animation'].map(lien),
   },
-  { titre: 'Europe', pages: ['/outils/carte-meteo-info/?cartes=europe'].map(lien) },
+  { titre: 'Europe', pages: ['/outils/carte-meteo-info/?cartes=europe', '/outils/carte-meteo-info/?cartes=france-isobares'].map(lien) },
   { titre: 'Obs', pages: ['/outils/observations-en-direct/', '/outils/temperatures-en-direct/'].map(lien) },
   {
     titre: 'Bilan',
