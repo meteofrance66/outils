@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import CarteMeteo from './CarteMeteo';
 import CartesInfo from './CartesInfo';
 import DossierCartes from './DossierCartes';
@@ -16,6 +16,22 @@ const VUES: { id: Vue; libelle: string; aide: string }[] = [
 /** « Une carte au choix » : cartes de valeurs par thème (recherche), carte avec pictos et tous ses réglages, ou dossier complet d'une date et d'une période. */
 export default function CarteAuChoix({ aujourdhui }: { aujourdhui: string }) {
   const [vue, setVue] = useState<Vue>('infos');
+  // Le type de carte choisi est retrouvé en revenant sur la page (le temps de l'onglet).
+  useEffect(() => {
+    try {
+      const v = sessionStorage.getItem('carte-au-choix-vue');
+      if (v === 'infos' || v === 'pictos' || v === 'dossier') setVue(v);
+    } catch {
+      // stockage bloqué : vue par défaut
+    }
+  }, []);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('carte-au-choix-vue', vue);
+    } catch {
+      // stockage bloqué
+    }
+  }, [vue]);
   return (
     <div>
       <div role="group" aria-label="Type de carte" className="mb-3 flex flex-wrap gap-2 lg:flex-nowrap">

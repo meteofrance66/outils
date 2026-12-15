@@ -123,6 +123,8 @@ const libelleMoisCourt = (m: string) => {
 
 /** Carte figée de la page « Une carte au choix » : sauvegardée dans le navigateur (une seule carte figée à la fois). */
 const CLE_CARTE_FIGEE = 'carte-au-choix-figee-v1';
+/** Carte non figée : gardée le temps de l'onglet, pour la retrouver en revenant sur la page. */
+const CLE_CARTE_EN_COURS = 'carte-au-choix-en-cours-v1';
 
 /** « DU MAR. 3 NOV. 18 H AU MER. 4 NOV. 18 H » : fenêtre de N heures qui commence maintenant (heure de Paris, arrondie à l'heure) ; `depuis` : instant de départ (carte figée). */
 const fenetreDepuisMaintenant = (heures: number, depuis = Date.now()) => {
@@ -839,13 +841,14 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   useEffect(() => {
     if (!uneCarte) return;
     try {
-      const brut = localStorage.getItem(CLE_CARTE_FIGEE);
+      const brutFige = localStorage.getItem(CLE_CARTE_FIGEE);
+      const brut = brutFige ?? sessionStorage.getItem(CLE_CARTE_EN_COURS);
       const e = brut ? (JSON.parse(brut) as Record<string, unknown>) : null;
       if (e && typeof e.aujourdhui === 'string') {
         const prendre = <T,>(champ: string, appliquer: (valeur: T) => void) => {
           if (champ in e) appliquer(e[champ] as T);
         };
-        setAujourdhui(e.aujourdhui);
+        if (brutFige) setAujourdhui(e.aujourdhui);
         prendre<Mode>('mode', setMode);
         prendre<Niveau>('niveau', setNiveau);
         prendre<string>('region', setRegion);
@@ -880,8 +883,10 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
           setRetouchesCartes(r);
           setRetouchesRetablies(r);
         });
-        setFigeeLe(typeof e.figeeLe === 'string' ? e.figeeLe : null);
-        setFigee(true);
+        if (brutFige) {
+          setFigeeLe(typeof e.figeeLe === 'string' ? e.figeeLe : null);
+          setFigee(true);
+        }
       }
     } catch {
       // Sauvegarde illisible ou stockage bloqué : carte normale.
@@ -891,11 +896,11 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   }, []);
   // Tant que la carte est figée, tout ce qui la fait (données, réglages, retouches) est sauvegardé dans le navigateur, même page fermée.
   useEffect(() => {
-    if (!uneCarte || !figee) return;
+    if (!uneCarte || !restaure) return;
     const minuteur = setTimeout(() => {
       try {
-        localStorage.setItem(
-          CLE_CARTE_FIGEE,
+        (figee ? localStorage : sessionStorage).setItem(
+          figee ? CLE_CARTE_FIGEE : CLE_CARTE_EN_COURS,
           JSON.stringify({ aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans: mode === 'bilan' ? bilans : null, retouches: retouchesCartes, figeeLe })
         );
         setErreurFiger(null);
@@ -905,7 +910,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     }, 400);
     return () => clearTimeout(minuteur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [figee, aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans, retouchesCartes, figeeLe]);
+  }, [figee, restaure, aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans, retouchesCartes, figeeLe]);
   // ── Choix gardés d'une visite à l'autre (pages à plusieurs cartes) ────────────────────────────────────────────────────
   // Sans ça, revenir sur la page (retour arrière, autre onglet du menu puis retour) remettait tous les choix à zéro : danger, zone, modèle, jour…
   // Gardés dans l'onglet (sessionStorage), par page : ?cartes=alertes, ?cartes=europe… ont chacune leurs choix. Le lien du menu garde la main
