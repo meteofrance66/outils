@@ -264,6 +264,11 @@ export default function StudioVideo() {
   // ---------------------------------------------------------------------------------------------------------------------------
   // Aperçu
 
+  /** Fond d'écran de la vidéo (première image s'il s'agit d'un GIF ou d'une vidéo). */
+  const fondImage = (): Dessinable | null => {
+    const m = projet.fond ? medias.current.get(projet.fond) : undefined;
+    return m ? imageApercu(m, 0) : null;
+  };
   const contexteApercu = useCallback(
     (g = geometrie(L, H), enLecture = false): Contexte => {
       const utilisees = new Set<HTMLVideoElement>();
@@ -272,6 +277,7 @@ export default function StudioVideo() {
         plan,
         g,
         logo,
+        fond: fondImage(),
         media: (k, emplacement, tau) => {
           const s = plan[k];
           const nom = mediasScene(projet, s)[emplacement];
@@ -483,8 +489,8 @@ export default function StudioVideo() {
   useEffect(() => majPhotos(), [majPhotos]);
   const formatFonds = useRef(new Map<string, string>());
   const nomsBiblio = useMemo(
-    () => [...new Set([projet.couverture.media, projet.conclusion.media, ...projet.sequences.flatMap((s) => [s.media, s.media2])])].filter((n) => n.startsWith(PREFIXE_FOND) || n.startsWith(PREFIXE_PHOTO)),
-    [projet.couverture.media, projet.conclusion.media, projet.sequences],
+    () => [...new Set([projet.fond, projet.couverture.media, projet.conclusion.media, ...projet.sequences.flatMap((s) => [s.media, s.media2])])].filter((n) => n.startsWith(PREFIXE_FOND) || n.startsWith(PREFIXE_PHOTO)),
+    [projet.fond, projet.couverture.media, projet.conclusion.media, projet.sequences],
   );
   useEffect(() => {
     let actif = true;
@@ -522,6 +528,7 @@ export default function StudioVideo() {
   const manquants = useMemo(() => {
     const noms = new Set<string>();
     for (const s of plan) for (const n of mediasScene(projet, s)) if (n && !medias.current.has(n)) noms.add(n);
+    if (projet.fond && !medias.current.has(projet.fond)) noms.add(projet.fond);
     return [...noms];
   }, [plan, projet, versionMedias]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -698,7 +705,7 @@ export default function StudioVideo() {
       const g = geometrie(L, H);
       const t2 = creerTampons(W, Hh);
       const images = new Map<string, Dessinable | null>();
-      const c: Contexte = { projet, plan, g, logo, media: (k, e) => images.get(`${k}:${e}`) ?? null };
+      const c: Contexte = { projet, plan, g, logo, fond: fondImage(), media: (k, e) => images.get(`${k}:${e}`) ?? null };
       const nb = Math.max(1, Math.round(total * fps));
       for (let n = 0; n < nb; n++) {
         if (annulerExport.current) throw new Error('Export annulé.');
@@ -1505,6 +1512,19 @@ export default function StudioVideo() {
             </Champ>
             <Champ nom="Texte défilant (vide : aucun)">
               <input className={champ} value={projet.defilant} onChange={(e) => maj((p) => ({ ...p, defilant: e.target.value }))} />
+            </Champ>
+            <Champ nom="Fond d’écran de toute la vidéo">
+              <div className="grid gap-2">
+                {choixMedia(projet.fond, (v) => maj((p) => ({ ...p, fond: v })))}
+                <Bibliotheque key="fond" choisi={projet.fond} choisir={(v) => maj((p) => ({ ...p, fond: v }))} photos={photos} majPhotos={majPhotos} erreur={setErreur} />
+                {projet.fond && (
+                  <label className="flex items-center gap-2 text-xs">
+                    Assombrir le fond
+                    <input type="range" min={0} max={0.7} step={0.05} value={projet.fondVoile} onChange={(e) => maj((p) => ({ ...p, fondVoile: Number(e.target.value) }))} />
+                    {Math.round(projet.fondVoile * 100)} %
+                  </label>
+                )}
+              </div>
             </Champ>
             <Champ nom="Logo">
               <select className={champ} value={projet.logoId} onChange={(e) => maj((p) => ({ ...p, logoId: e.target.value }))}>

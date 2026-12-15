@@ -110,6 +110,10 @@ export interface ProjetStudio {
   /** Texte défilant sous le bandeau (vide : pas de défilement). */
   defilant: string;
   logoId: string;
+  /** Fond d'écran de toute la vidéo (nom d'un média : fichier, fond ou photo de la bibliothèque), vide : dégradé du style. */
+  fond: string;
+  /** Part de noir posée sur le fond d'écran (0 à 0,7) pour garder le bandeau et les cartes lisibles. */
+  fondVoile: number;
   fps: 25 | 30;
   qualite: 'hd' | '4k';
   couverture: CouvertureStudio;
@@ -151,6 +155,8 @@ export function projetVide(): ProjetStudio {
     titreFixe: '',
     defilant: '',
     logoId: 'aucun',
+    fond: '',
+    fondVoile: 0.25,
     fps: 30,
     qualite: 'hd',
     couverture: { actif: true, media: '', duree: 4, titre: 'La météo', sousTitre: 'Les dernières tendances météorologiques', periode: '', zone: '', narration: '' },
@@ -376,13 +382,20 @@ function dessinerDans(ctx: CanvasRenderingContext2D, d: Dessinable, x: number, y
   ctx.restore();
 }
 
-function fondTheme(ctx: CanvasRenderingContext2D, g: Geometrie, style: StyleBandeau) {
+function fondTheme(ctx: CanvasRenderingContext2D, g: Geometrie, style: StyleBandeau, fond?: Dessinable | null, voile = 0) {
   const [a, b] = THEMES[style].fond;
   const grad = ctx.createRadialGradient(g.L * 0.35, g.H * 0.3, 0, g.L * 0.5, g.H * 0.5, Math.hypot(g.L, g.H) * 0.7);
   grad.addColorStop(0, a);
   grad.addColorStop(1, b);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, g.L, g.H);
+  if (fond) {
+    dessinerDans(ctx, fond, 0, 0, g.L, g.H, true);
+    if (voile > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${Math.min(0.7, voile)})`;
+      ctx.fillRect(0, 0, g.L, g.H);
+    }
+  }
 }
 
 function cadreManquant(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, nom: string, u: number) {
@@ -478,6 +491,8 @@ export interface Contexte {
   plan: ScenePlan[];
   g: Geometrie;
   logo: (Dessinable & { fondBlanc?: boolean }) | null;
+  /** Fond d'écran de toute la vidéo (déjà décodé), null : dégradé du style. */
+  fond?: Dessinable | null;
   /** Image du média de la scène `k` (emplacement 0 ou 1) au temps local `tau`. */
   media: (k: number, emplacement: 0 | 1, tau: number) => Dessinable | null;
 }
@@ -486,7 +501,7 @@ function dessinerSequence(ctx: CanvasRenderingContext2D, c: Contexte, k: number,
   const { g, projet } = c;
   const s = projet.sequences[c.plan[k].rang];
   const z = g.zone;
-  fondTheme(ctx, g, projet.style);
+  fondTheme(ctx, g, projet.style, c.fond, projet.fondVoile);
   const m1 = c.media(k, 0, tau);
   const duree = c.plan[k].duree;
   // Côte à côte sans second fichier : la carte seule prend toute la place (au lieu d'un cadre vide à côté).
@@ -520,7 +535,7 @@ function dessinerCouverture(ctx: CanvasRenderingContext2D, c: Contexte, k: numbe
   const cv = projet.couverture;
   const duree = c.plan[k].duree;
   const m = c.media(k, 0, tau);
-  fondTheme(ctx, g, projet.style);
+  fondTheme(ctx, g, projet.style, c.fond, projet.fondVoile);
   // Léger zoom progressif sur la photo (effet Ken Burns).
   if (m) dessinerDans(ctx, m, 0, 0, g.L, g.H, true, 1 + 0.08 * borne(tau / Math.max(duree, 1)));
   const voile = ctx.createLinearGradient(0, g.H * 0.25, 0, g.H);
@@ -589,7 +604,7 @@ function dessinerCouverture(ctx: CanvasRenderingContext2D, c: Contexte, k: numbe
 function dessinerConclusion(ctx: CanvasRenderingContext2D, c: Contexte, k: number, tau: number) {
   const { g, projet } = c;
   const cc = projet.conclusion;
-  fondTheme(ctx, g, projet.style);
+  fondTheme(ctx, g, projet.style, c.fond, projet.fondVoile);
   const m = c.media(k, 0, tau);
   if (m) {
     dessinerDans(ctx, m, 0, 0, g.L, g.H, true, 1.04);
