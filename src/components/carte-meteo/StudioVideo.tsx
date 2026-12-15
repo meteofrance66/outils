@@ -35,7 +35,8 @@ import {
   type TransitionStudio,
   type Vigilance,
 } from '@/lib/carte-meteo/studio-video';
-import { LecteurVideo, chargerMedia, decoderAudio, imageApercu, liberer, tempsMedia, type MediaStudio } from '@/lib/carte-meteo/studio-medias';
+import { FONDS_BIBLIOTHEQUE, PREFIXE_FOND, PREFIXE_PHOTO, ajouterPhoto, dessinerFond, libelleMedia, lirePhoto, listerPhotos, supprimerPhoto, urlIllustration, type PhotoPerso } from '@/lib/carte-meteo/studio-bibliotheque';
+import { LecteurVideo, chargerMedia, mediaImage, decoderAudio, imageApercu, liberer, tempsMedia, type MediaStudio } from '@/lib/carte-meteo/studio-medias';
 
 const CLE_PROJET = 'studio-video:projet';
 const CLE_MODELES = 'studio-video:modeles';
@@ -50,7 +51,7 @@ interface VoixScene {
   buffer: AudioBuffer;
 }
 
-const champ = 'rounded border border-border bg-surface px-2 py-1 text-sm';
+const champ = 'min-w-0 rounded border border-border bg-surface px-2 py-1 text-sm';
 const bouton = 'rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-50';
 const boutonFort = 'rounded-lg bg-[#c8102e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#a50d1c] disabled:opacity-50';
 
@@ -408,6 +409,51 @@ export default function StudioVideo() {
     setVersionMedias((v) => v + 1);
   }
 
+  // Bibliothèque : fonds dessinés à la taille de la vidéo et photos gardées dans ce navigateur, chargés dès qu'un projet les utilise.
+  const [photos, setPhotos] = useState<PhotoPerso[]>([]);
+  const majPhotos = useCallback(() => {
+    void listerPhotos()
+      .then(setPhotos)
+      .catch(() => setPhotos([]));
+  }, []);
+  useEffect(() => majPhotos(), [majPhotos]);
+  const formatFonds = useRef(new Map<string, string>());
+  const nomsBiblio = useMemo(
+    () => [...new Set([projet.couverture.media, projet.conclusion.media, ...projet.sequences.flatMap((s) => [s.media, s.media2])])].filter((n) => n.startsWith(PREFIXE_FOND) || n.startsWith(PREFIXE_PHOTO)),
+    [projet.couverture.media, projet.conclusion.media, projet.sequences],
+  );
+  useEffect(() => {
+    let actif = true;
+    const cleFormat = `${L}x${H}`;
+    void (async () => {
+      let change = false;
+      for (const nom of nomsBiblio) {
+        try {
+          if (nom.startsWith(PREFIXE_FOND)) {
+            if (medias.current.has(nom) && formatFonds.current.get(nom) === cleFormat) continue;
+            const c = await dessinerFond(nom.slice(PREFIXE_FOND.length), L, H);
+            if (!actif) return;
+            medias.current.set(nom, mediaImage(nom, c, L, H));
+            formatFonds.current.set(nom, cleFormat);
+            change = true;
+          } else if (!medias.current.has(nom)) {
+            const photo = await lirePhoto(nom.slice(PREFIXE_PHOTO.length));
+            if (!photo || !actif) continue;
+            const bm = await createImageBitmap(photo.blob);
+            medias.current.set(nom, mediaImage(nom, bm, bm.width, bm.height, new File([photo.blob], photo.nom, { type: photo.blob.type })));
+            change = true;
+          }
+        } catch (e) {
+          if (actif) setErreur((e as Error).message);
+        }
+      }
+      if (change && actif) setVersionMedias((v) => v + 1);
+    })();
+    return () => {
+      actif = false;
+    };
+  }, [nomsBiblio, L, H]);
+
   const listeMedias = useMemo(() => [...medias.current.values()], [versionMedias]); // eslint-disable-line react-hooks/exhaustive-deps
   const manquants = useMemo(() => {
     const noms = new Set<string>();
@@ -672,10 +718,10 @@ export default function StudioVideo() {
   const choixMedia = (valeur: string, poser: (v: string) => void) => (
     <select className={`${champ} max-w-[16rem]`} value={valeur} onChange={(e) => poser(e.target.value)}>
       <option value="">(aucun)</option>
-      {valeur && !nomsMedias.includes(valeur) && <option value={valeur}>⚠ {valeur} (à ajouter)</option>}
+      {valeur && !nomsMedias.includes(valeur) && <option value={valeur}>⚠ {libelleMedia(valeur)} (à ajouter)</option>}
       {nomsMedias.map((n) => (
         <option key={n} value={n}>
-          {n}
+          {libelleMedia(n)}
         </option>
       ))}
     </select>
@@ -829,6 +875,157 @@ export default function StudioVideo() {
             </div>
           </div>
 
+          {/* Son et export, sous la vidéo */}
+          <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+            {/* Son */}
+            <section className="grid gap-2 rounded-xl border border-border bg-surface p-3 text-sm">
+              <h2 className="text-base font-bold">Son</h2>
+              <Champ nom="Voix off">
+                <select className={champ} value={projet.audio.mode} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, mode: e.target.value as ProjetStudio['audio']['mode'] } }))}>
+                  <option value="aucune">Aucune</option>
+                  <option value="fichier">Fichier enregistré (un seul, sur toute la vidéo)</option>
+                  <option value="synthese">Voix de synthèse (un texte par séquence)</option>
+                </select>
+              </Champ>
+              {projet.audio.mode === 'fichier' && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className={`${bouton} cursor-pointer`}>
+                    🎙️ {fichierVoix ? fichierVoix.nom : 'Choisir le fichier de voix'}
+                    <input type="file" accept="audio/*" className="hidden" onChange={(e) => void chargerSon(e.target.files?.[0], setFichierVoix)} />
+                  </label>
+                  <Champ nom="Départ après la couverture (s)">
+                    <input type="number" step={0.1} min={0} className={`${champ} w-20`} value={projet.audio.decalageFichier} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, decalageFichier: Math.max(0, Number(e.target.value) || 0) } }))} />
+                  </Champ>
+                  {fichierVoix && (
+                    <button
+                      className={bouton}
+                      onClick={() => {
+                        // Durées des séquences réparties pour finir avec la voix.
+                        const n = projet.sequences.length;
+                        if (!n) return;
+                        const cible = fichierVoix.buffer.duration + projet.audio.decalageFichier + 1;
+                        const actuel = projet.sequences.reduce((s, q) => s + q.duree, 0);
+                        maj((p) => ({ ...p, sequences: p.sequences.map((q) => ({ ...q, duree: Math.max(1, Math.round(((q.duree * cible) / actuel) * 10) / 10) })) }));
+                      }}
+                    >
+                      Caler les séquences sur la voix ({fichierVoix.buffer.duration.toFixed(1).replace('.', ',')} s)
+                    </button>
+                  )}
+                </div>
+              )}
+              {projet.audio.mode === 'synthese' && (
+                <div className="grid gap-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                    <Champ nom="Voix">
+                      <select className={champ} value={projet.audio.voixId} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, voixId: e.target.value } }))}>
+                        {VOIX_CHOIX.map(([id, nom]) => (
+                          <option key={id} value={id}>
+                            {nom}
+                          </option>
+                        ))}
+                        {voixPc && voixPc.length > 0 && (
+                          <optgroup label="Voix de ce PC (Chatterbox)">
+                            {voixPc.map((nom) => (
+                              <option key={nom} value={PREFIXE_VOIX_PC + nom}>
+                                {nom}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    </Champ>
+                    <Champ nom="Vitesse">
+                      <select className={champ} value={projet.audio.vitesse} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, vitesse: Number(e.target.value) } }))}>
+                        {[0.9, 1, 1.05, 1.1, 1.15, 1.2].map((v) => (
+                          <option key={v} value={v}>
+                            ×{String(v).replace('.', ',')}
+                          </option>
+                        ))}
+                      </select>
+                    </Champ>
+                  </div>
+                  <label className="flex items-center gap-1.5">
+                    <input type="checkbox" checked={projet.audio.calerSurVoix} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, calerSurVoix: e.target.checked } }))} /> Allonger les séquences pour laisser finir la voix
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button className={boutonFort} disabled={!!voixEnCours} onClick={() => void genererVoix()}>
+                      {voixEnCours ? `Génération ${voixEnCours}…` : '🎙️ Générer les voix'}
+                    </button>
+                    {voixPc === null && (
+                      <button className="text-xs text-muted underline" onClick={() => void chercherVoixPc()}>
+                        Chercher les voix de ce PC
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted">Le texte lu se saisit dans chaque séquence. Seules les voix modifiées sont régénérées.</p>
+                </div>
+              )}
+              <div className="grid gap-1.5">
+                <SonFichier nom="Musique de fond" son={musique} poser={setMusique} charger={(f) => void chargerSon(f, setMusique)} />
+                <SonFichier nom="Jingle d’ouverture" son={jingleDebut} poser={setJingleDebut} charger={(f) => void chargerSon(f, setJingleDebut)} />
+                <SonFichier nom="Jingle de fermeture" son={jingleFin} poser={setJingleFin} charger={(f) => void chargerSon(f, setJingleFin)} />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ['volumeVoix', 'Voix'],
+                    ['volumeMusique', 'Musique'],
+                    ['volumeJingle', 'Jingles'],
+                  ] as const
+                ).map(([cle, nom]) => (
+                  <label key={cle} className="text-xs">
+                    <span className="mb-0.5 block text-muted">
+                      {nom} {Math.round(projet.audio[cle] * 100)} %
+                    </span>
+                    <input type="range" min={0} max={1.5} step={0.05} value={projet.audio[cle]} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, [cle]: Number(e.target.value) } }))} className="w-full" />
+                  </label>
+                ))}
+              </div>
+            </section>
+
+            {/* Export */}
+            <section className="grid gap-2 rounded-xl border border-border bg-surface p-3 text-sm">
+              <h2 className="text-base font-bold">Export</h2>
+              <div className="flex flex-wrap items-end gap-3">
+                <Champ nom="Qualité">
+                  <select className={champ} value={projet.qualite} onChange={(e) => maj((p) => ({ ...p, qualite: e.target.value as 'hd' | '4k' }))}>
+                    <option value="hd">Full HD</option>
+                    <option value="4k">4K (plus long)</option>
+                  </select>
+                </Champ>
+                <Champ nom="Images / seconde">
+                  <select className={champ} value={projet.fps} onChange={(e) => maj((p) => ({ ...p, fps: Number(e.target.value) as 25 | 30 }))}>
+                    <option value={25}>25</option>
+                    <option value={30}>30</option>
+                  </select>
+                </Champ>
+              </div>
+              {exportEnCours ? (
+                <div className="flex items-center gap-3">
+                  <div className="h-2 flex-1 overflow-hidden rounded bg-surface-2">
+                    <div className="h-full bg-[#c8102e]" style={{ width: `${Math.round(progres * 100)}%` }} />
+                  </div>
+                  <span className="tabular-nums">{Math.round(progres * 100)} %</span>
+                  <button className={bouton} onClick={() => (annulerExport.current = true)}>
+                    Annuler
+                  </button>
+                </div>
+              ) : (
+                <button className={boutonFort} onClick={() => void exporterMp4()} disabled={plan.length === 0}>
+                  🎞️ Exporter la vidéo MP4 ({hms(total)})
+                </button>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button className={bouton} onClick={() => exporterImage(true)} disabled={exportEnCours}>
+                  🖼️ Miniature YouTube (1280×720)
+                </button>
+                <button className={bouton} onClick={() => exporterImage(false)} disabled={exportEnCours}>
+                  📷 Image affichée (PNG)
+                </button>
+              </div>
+            </section>
+          </div>
+
           {/* Fichiers */}
           <div className="mt-2 rounded-xl border border-dashed border-border bg-surface p-3 text-sm">
             <div className="flex flex-wrap items-center gap-3">
@@ -845,7 +1042,7 @@ export default function StudioVideo() {
                   <div key={m.nom} className="flex items-center gap-1.5 rounded border border-border px-1.5 py-1 text-xs">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={m.vignette} alt="" className="h-6 w-10 rounded object-cover" />
-                    <span className="max-w-[12rem] truncate">{m.nom}</span>
+                    <span className="max-w-[12rem] truncate">{libelleMedia(m.nom)}</span>
                     <span className="text-muted">{m.type === 'image' ? `${m.w}×${m.h}` : `${m.type === 'gif' ? 'GIF' : 'vidéo'} ${m.duree.toFixed(1)} s`}</span>
                     <button className="text-muted hover:text-danger" onClick={() => retirerMedia(m.nom)} title="Retirer">
                       ✕
@@ -870,6 +1067,7 @@ export default function StudioVideo() {
                   </label>
                 </div>
                 <Champ nom="Photo ou image de fond">{choixMedia(projet.couverture.media, (v) => maj((p) => ({ ...p, couverture: { ...p.couverture, media: v } })))}</Champ>
+                <Bibliotheque choisi={projet.couverture.media} choisir={(v) => maj((p) => ({ ...p, couverture: { ...p.couverture, media: v } }))} photos={photos} majPhotos={majPhotos} erreur={setErreur} />
                 <Champ nom="Grand titre">
                   <input className={champ} value={projet.couverture.titre} onChange={(e) => maj((p) => ({ ...p, couverture: { ...p.couverture, titre: e.target.value } }))} />
                 </Champ>
@@ -896,6 +1094,7 @@ export default function StudioVideo() {
                   </label>
                 </div>
                 <Champ nom="Image de fond (assombrie)">{choixMedia(projet.conclusion.media, (v) => maj((p) => ({ ...p, conclusion: { ...p.conclusion, media: v } })))}</Champ>
+                <Bibliotheque choisi={projet.conclusion.media} choisir={(v) => maj((p) => ({ ...p, conclusion: { ...p.conclusion, media: v } }))} photos={photos} majPhotos={majPhotos} erreur={setErreur} />
                 <Champ nom="Titre">
                   <input className={champ} value={projet.conclusion.titre} onChange={(e) => maj((p) => ({ ...p, conclusion: { ...p.conclusion, titre: e.target.value } }))} />
                 </Champ>
@@ -1061,153 +1260,6 @@ export default function StudioVideo() {
             </Champ>
           </section>
 
-          {/* Son */}
-          <section className="grid gap-2 rounded-xl border border-border bg-surface p-3 text-sm">
-            <h2 className="text-base font-bold">Son</h2>
-            <Champ nom="Voix off">
-              <select className={champ} value={projet.audio.mode} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, mode: e.target.value as ProjetStudio['audio']['mode'] } }))}>
-                <option value="aucune">Aucune</option>
-                <option value="fichier">Fichier enregistré (un seul, sur toute la vidéo)</option>
-                <option value="synthese">Voix de synthèse (un texte par séquence)</option>
-              </select>
-            </Champ>
-            {projet.audio.mode === 'fichier' && (
-              <div className="flex flex-wrap items-end gap-3">
-                <label className={`${bouton} cursor-pointer`}>
-                  🎙️ {fichierVoix ? fichierVoix.nom : 'Choisir le fichier de voix'}
-                  <input type="file" accept="audio/*" className="hidden" onChange={(e) => void chargerSon(e.target.files?.[0], setFichierVoix)} />
-                </label>
-                <Champ nom="Départ après la couverture (s)">
-                  <input type="number" step={0.1} min={0} className={`${champ} w-20`} value={projet.audio.decalageFichier} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, decalageFichier: Math.max(0, Number(e.target.value) || 0) } }))} />
-                </Champ>
-                {fichierVoix && (
-                  <button
-                    className={bouton}
-                    onClick={() => {
-                      // Durées des séquences réparties pour finir avec la voix.
-                      const n = projet.sequences.length;
-                      if (!n) return;
-                      const cible = fichierVoix.buffer.duration + projet.audio.decalageFichier + 1;
-                      const actuel = projet.sequences.reduce((s, q) => s + q.duree, 0);
-                      maj((p) => ({ ...p, sequences: p.sequences.map((q) => ({ ...q, duree: Math.max(1, Math.round(((q.duree * cible) / actuel) * 10) / 10) })) }));
-                    }}
-                  >
-                    Caler les séquences sur la voix ({fichierVoix.buffer.duration.toFixed(1).replace('.', ',')} s)
-                  </button>
-                )}
-              </div>
-            )}
-            {projet.audio.mode === 'synthese' && (
-              <div className="grid gap-2">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <Champ nom="Voix">
-                    <select className={champ} value={projet.audio.voixId} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, voixId: e.target.value } }))}>
-                      {VOIX_CHOIX.map(([id, nom]) => (
-                        <option key={id} value={id}>
-                          {nom}
-                        </option>
-                      ))}
-                      {voixPc && voixPc.length > 0 && (
-                        <optgroup label="Voix de ce PC (Chatterbox)">
-                          {voixPc.map((nom) => (
-                            <option key={nom} value={PREFIXE_VOIX_PC + nom}>
-                              {nom}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </Champ>
-                  <Champ nom="Vitesse">
-                    <select className={champ} value={projet.audio.vitesse} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, vitesse: Number(e.target.value) } }))}>
-                      {[0.9, 1, 1.05, 1.1, 1.15, 1.2].map((v) => (
-                        <option key={v} value={v}>
-                          ×{String(v).replace('.', ',')}
-                        </option>
-                      ))}
-                    </select>
-                  </Champ>
-                </div>
-                <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={projet.audio.calerSurVoix} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, calerSurVoix: e.target.checked } }))} /> Allonger les séquences pour laisser finir la voix
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button className={boutonFort} disabled={!!voixEnCours} onClick={() => void genererVoix()}>
-                    {voixEnCours ? `Génération ${voixEnCours}…` : '🎙️ Générer les voix'}
-                  </button>
-                  {voixPc === null && (
-                    <button className="text-xs text-muted underline" onClick={() => void chercherVoixPc()}>
-                      Chercher les voix de ce PC
-                    </button>
-                  )}
-                </div>
-                <p className="text-xs text-muted">Le texte lu se saisit dans chaque séquence. Seules les voix modifiées sont régénérées.</p>
-              </div>
-            )}
-            <div className="grid gap-1.5">
-              <SonFichier nom="Musique de fond" son={musique} poser={setMusique} charger={(f) => void chargerSon(f, setMusique)} />
-              <SonFichier nom="Jingle d’ouverture" son={jingleDebut} poser={setJingleDebut} charger={(f) => void chargerSon(f, setJingleDebut)} />
-              <SonFichier nom="Jingle de fermeture" son={jingleFin} poser={setJingleFin} charger={(f) => void chargerSon(f, setJingleFin)} />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ['volumeVoix', 'Voix'],
-                  ['volumeMusique', 'Musique'],
-                  ['volumeJingle', 'Jingles'],
-                ] as const
-              ).map(([cle, nom]) => (
-                <label key={cle} className="text-xs">
-                  <span className="mb-0.5 block text-muted">
-                    {nom} {Math.round(projet.audio[cle] * 100)} %
-                  </span>
-                  <input type="range" min={0} max={1.5} step={0.05} value={projet.audio[cle]} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, [cle]: Number(e.target.value) } }))} className="w-full" />
-                </label>
-              ))}
-            </div>
-          </section>
-
-          {/* Export */}
-          <section className="grid gap-2 rounded-xl border border-border bg-surface p-3 text-sm">
-            <h2 className="text-base font-bold">Export</h2>
-            <div className="flex flex-wrap items-end gap-3">
-              <Champ nom="Qualité">
-                <select className={champ} value={projet.qualite} onChange={(e) => maj((p) => ({ ...p, qualite: e.target.value as 'hd' | '4k' }))}>
-                  <option value="hd">Full HD</option>
-                  <option value="4k">4K (plus long)</option>
-                </select>
-              </Champ>
-              <Champ nom="Images / seconde">
-                <select className={champ} value={projet.fps} onChange={(e) => maj((p) => ({ ...p, fps: Number(e.target.value) as 25 | 30 }))}>
-                  <option value={25}>25</option>
-                  <option value={30}>30</option>
-                </select>
-              </Champ>
-            </div>
-            {exportEnCours ? (
-              <div className="flex items-center gap-3">
-                <div className="h-2 flex-1 overflow-hidden rounded bg-surface-2">
-                  <div className="h-full bg-[#c8102e]" style={{ width: `${Math.round(progres * 100)}%` }} />
-                </div>
-                <span className="tabular-nums">{Math.round(progres * 100)} %</span>
-                <button className={bouton} onClick={() => (annulerExport.current = true)}>
-                  Annuler
-                </button>
-              </div>
-            ) : (
-              <button className={boutonFort} onClick={() => void exporterMp4()} disabled={plan.length === 0}>
-                🎞️ Exporter la vidéo MP4 ({hms(total)})
-              </button>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button className={bouton} onClick={() => exporterImage(true)} disabled={exportEnCours}>
-                🖼️ Miniature YouTube (1280×720)
-              </button>
-              <button className={bouton} onClick={() => exporterImage(false)} disabled={exportEnCours}>
-                📷 Image affichée (PNG)
-              </button>
-            </div>
-          </section>
         </div>
       </div>
     </div>
@@ -1216,7 +1268,7 @@ export default function StudioVideo() {
 
 function Champ({ nom, children }: { nom: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1 text-sm">
+    <label className="grid min-w-0 gap-1 text-sm">
       <span className="font-medium">{nom}</span>
       {children}
     </label>
@@ -1251,6 +1303,114 @@ function SonFichier({ nom, son, poser, charger }: { nom: string; son: Son | null
         <button className="text-muted hover:text-danger" onClick={() => poser(null)} title="Retirer">
           ✕
         </button>
+      )}
+    </div>
+  );
+}
+
+function Bibliotheque({ choisi, choisir, photos, majPhotos, erreur }: { choisi: string; choisir: (nom: string) => void; photos: PhotoPerso[]; majPhotos: () => void; erreur: (e: string | null) => void }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [onglet, setOnglet] = useState<'fonds' | 'photos'>('fonds');
+  const vignette = (cle: string, actif: boolean, contenu: React.ReactNode, titre: string, retirer?: () => void) => (
+    <div key={cle} className="relative">
+      <button
+        type="button"
+        onClick={() => choisir(cle)}
+        title={titre}
+        className={`block w-full overflow-hidden rounded-lg border-2 text-left text-[11px] ${actif ? 'border-[#c8102e]' : 'border-border hover:border-muted'}`}
+      >
+        {contenu}
+        <span className="block truncate px-1 py-0.5">{titre}</span>
+      </button>
+      {retirer && (
+        <button type="button" className="absolute right-1 top-1 rounded bg-black/60 px-1 text-xs text-white hover:bg-danger" title="Retirer de la bibliothèque" onClick={retirer}>
+          ✕
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <div className="rounded-lg border border-border">
+      <button type="button" className="flex w-full items-center justify-between px-2 py-1.5 text-sm font-medium" onClick={() => setOuvert((o) => !o)}>
+        <span>📚 Piocher dans la bibliothèque</span>
+        <span className="text-muted">{ouvert ? '▲' : '▼'}</span>
+      </button>
+      {ouvert && (
+        <div className="border-t border-border p-2">
+          <div className="mb-2 flex gap-1.5">
+            {(
+              [
+                ['fonds', 'Fonds météo'],
+                ['photos', `Mes photos (${photos.length})`],
+              ] as const
+            ).map(([id, nom]) => (
+              <button key={id} type="button" onClick={() => setOnglet(id)} className={`rounded-full px-3 py-1 text-xs font-medium ${onglet === id ? 'bg-[#c8102e] text-white' : 'border border-border'}`}>
+                {nom}
+              </button>
+            ))}
+          </div>
+          {onglet === 'fonds' ? (
+            <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto">
+              {FONDS_BIBLIOTHEQUE.map((f) =>
+                vignette(
+                  PREFIXE_FOND + f.id,
+                  choisi === PREFIXE_FOND + f.id,
+                  <div className="flex aspect-video items-center justify-end pr-2" style={{ background: `linear-gradient(160deg, ${f.ciel[0]}, ${f.ciel[1]})` }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={urlIllustration(f)} alt="" className="h-[85%] w-auto drop-shadow" loading="lazy" />
+                  </div>,
+                  f.nom,
+                ),
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-2">
+              <label className="w-fit cursor-pointer rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface-2">
+                ➕ Ajouter des photos à ma bibliothèque
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const liste = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    erreur(null);
+                    let derniere = '';
+                    for (const f of liste) {
+                      try {
+                        derniere = (await ajouterPhoto(f)).nom;
+                      } catch (err) {
+                        erreur((err as Error).message);
+                      }
+                    }
+                    majPhotos();
+                    if (derniere) choisir(PREFIXE_PHOTO + derniere);
+                  }}
+                />
+              </label>
+              {photos.length === 0 ? (
+                <p className="text-xs text-muted">Vos photos restent dans ce navigateur et servent d’un projet à l’autre.</p>
+              ) : (
+                <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto">
+                  {photos.map((p) =>
+                    vignette(
+                      PREFIXE_PHOTO + p.nom,
+                      choisi === PREFIXE_PHOTO + p.nom,
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.vignette} alt="" className="aspect-video w-full object-cover" />,
+                      p.nom,
+                      () => {
+                        if (!window.confirm(`Retirer « ${p.nom} » de la bibliothèque ?`)) return;
+                        void supprimerPhoto(p.nom).then(majPhotos);
+                      },
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

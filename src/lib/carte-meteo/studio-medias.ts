@@ -201,3 +201,8 @@ export async function decoderAudio(f: File): Promise<AudioBuffer> {
     void ac.close();
   }
 }
+
+/** Média image fait d'un canevas ou d'une image déjà décodée (fonds et photos de la bibliothèque). */
+export function mediaImage(nom: string, source: CanvasImageSource, w: number, h: number, fichier?: File): MediaStudio {
+  return { nom, type: 'image', fichier: fichier ?? new File([], nom), w, h, duree: 0, image: source, vignette: vignette(source, w, h) };
+}

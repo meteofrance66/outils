@@ -52,6 +52,7 @@ const RUBRIQUES: Rubrique[] = [
   { titre: 'Cartes Alertes', rouge: true, href: '/outils/carte-meteo-info/?cartes=alertes', pages: [] },
   { titre: 'Alertes réseaux', rouge: true, href: '/outils/carte-meteo/carte-alerte/', pages: [] },
   { titre: 'Actu', rouge: true, href: '/outils/actu/', pages: [] },
+  { titre: 'Studio vidéo', rouge: true, href: '/outils/carte-meteo/studio-video/', pages: [] },
   {
     titre: 'PO',
     pages: [
