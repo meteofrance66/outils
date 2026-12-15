@@ -825,6 +825,20 @@ export default function StudioVideo() {
     localStorage.setItem(CLE_MODELES, JSON.stringify(liste));
     setInfo(`Modèle « ${nom} » enregistré dans ce navigateur.`);
   }
+  const [gererModeles, setGererModeles] = useState(false);
+  function sauverModeles(liste: { nom: string; projet: ProjetStudio }[]) {
+    setMesModeles(liste);
+    localStorage.setItem(CLE_MODELES, JSON.stringify(liste));
+  }
+  function renommerModele(nom: string) {
+    const nouveau = window.prompt('Nouveau nom du modèle :', nom)?.trim();
+    if (!nouveau || nouveau === nom) return;
+    if (mesModeles.some((m) => m.nom === nouveau) && !window.confirm(`Un modèle « ${nouveau} » existe déjà : le remplacer ?`)) return;
+    sauverModeles([...mesModeles.filter((m) => m.nom !== nouveau).map((m) => (m.nom === nom ? { nom: nouveau, projet: { ...m.projet, nom: nouveau } } : m))]);
+  }
+  function supprimerModele(nom: string) {
+    if (window.confirm(`Supprimer le modèle « ${nom} » ?`)) sauverModeles(mesModeles.filter((m) => m.nom !== nom));
+  }
   function appliquerModele(id: string) {
     if (!id) return;
     if (projet.sequences.some((s) => s.media) && !window.confirm('Remplacer les séquences actuelles par celles du modèle ?')) return;
@@ -901,6 +915,11 @@ export default function StudioVideo() {
         <button className={bouton} onClick={enregistrerModele}>
           💾 Enregistrer comme modèle
         </button>
+        {mesModeles.length > 0 && (
+          <button className={bouton} aria-pressed={gererModeles} onClick={() => setGererModeles((v) => !v)}>
+            🗂️ Gérer mes modèles ({mesModeles.length})
+          </button>
+        )}
         <button className={bouton} onClick={enregistrerProjet}>
           ⬇️ Projet (JSON)
         </button>
@@ -922,6 +941,27 @@ export default function StudioVideo() {
         </button>
       </div>
 
+      {gererModeles && mesModeles.length > 0 && (
+        <div className="rounded-xl border border-border bg-surface p-3 text-sm">
+          <h2 className="mb-2 font-bold">Mes modèles</h2>
+          <ul className="grid gap-1.5">
+            {mesModeles.map((m) => (
+              <li key={m.nom} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-48 flex-1 truncate font-medium">{m.nom}</span>
+                <button className={bouton} onClick={() => appliquerModele(`mien:${m.nom}`)}>
+                  Utiliser
+                </button>
+                <button className={bouton} onClick={() => renommerModele(m.nom)}>
+                  ✏️ Renommer
+                </button>
+                <button className={`${bouton} text-danger`} onClick={() => supprimerModele(m.nom)}>
+                  🗑️ Effacer
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {erreur && <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{erreur}</p>}
       {info && !erreur && <p className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted">{info}</p>}
 
@@ -1114,6 +1154,26 @@ export default function StudioVideo() {
                       </button>
                     )}
                   </div>
+                  <details className="rounded-lg border border-border p-2" open={projet.couverture.narration.trim() !== '' || projet.sequences.some((q) => q.narration.trim() !== '')}>
+                    <summary className="cursor-pointer font-medium">Textes lus par la voix (toutes les parties)</summary>
+                    <div className="mt-2 grid gap-2">
+                      {[
+                        ...(projet.couverture.actif ? [{ cle: 'couverture', titre: 'Couverture', valeur: projet.couverture.narration, poser: (v: string) => maj((p) => ({ ...p, couverture: { ...p.couverture, narration: v } })) }] : []),
+                        ...projet.sequences.map((q, i) => ({ cle: q.id, titre: `Séquence ${i + 1}${q.titre ? ` : ${q.titre}` : ''}`, valeur: q.narration, poser: (v: string) => majSeq(q.id, { narration: v }) })),
+                        ...(projet.conclusion.actif ? [{ cle: 'conclusion', titre: 'Conclusion', valeur: projet.conclusion.narration, poser: (v: string) => maj((p) => ({ ...p, conclusion: { ...p.conclusion, narration: v } })) }] : []),
+                      ].map((x) => {
+                        const mots = x.valeur.trim() ? x.valeur.trim().split(/\s+/).length : 0;
+                        return (
+                          <label key={x.cle} className="grid gap-1">
+                            <span className="text-xs font-medium">
+                              {x.titre} <span className="font-normal text-muted">({mots} mots, environ {Math.round(mots / (2.6 * projet.audio.vitesse))} s)</span>
+                            </span>
+                            <textarea className={champ} rows={3} value={x.valeur} onChange={(e) => x.poser(e.target.value)} placeholder="Ce que la voix off dit pendant cette partie" />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </details>
                   <p className="text-xs text-muted">Le texte lu se saisit dans chaque séquence, ou se rédige d’après les images et les durées. Seules les voix modifiées sont régénérées.</p>
                 </div>
               )}
