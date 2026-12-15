@@ -1,12 +1,11 @@
 'use client';
 
-import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZone from './SelecteurZone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HAUTEUR_ANIM, LARGEUR_ANIM, dessiner, vueAnimation, type Contour2D, type ModeAnimation } from '@/lib/carte-meteo/animation-meteo';
 import type { SeriesAnimation } from '@/lib/carte-meteo/sources';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 
-import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
 import { unirBoites } from '@/lib/carte-meteo/projection-france';
 import { BOITE_FRANCE, FICHIERS_CONTOURS, codesDeLaZone, useContours } from './CarteMeteo';
 
@@ -229,20 +228,7 @@ export default function AnimationsMeteo({ aujourdhui, modele, donnees, zoneIniti
             ))}
           </div>
         </fieldset>
-        <label className="text-sm font-medium">
-          <span className="mb-1 block">Zone</span>
-          <select value={zone} onChange={(e) => setZone(e.target.value)} className={selectBarre}>
-            <option value="france">France</option>
-            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
-            <optgroup label="Départements">
-              {CODES_DEPARTEMENTS.map((d) => (
-                <option key={d} value={`dep:${d}`}>
-                  {d} — {DEPARTEMENTS_FR[d] ?? d}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
+        <SelecteurZone valeur={zone} onChange={setZone} />
         <label className="text-sm font-medium">
           <span className="mb-1 block">Vitesse</span>
           <select value={vitesse} onChange={(e) => setVitesse(Number(e.target.value))} className={selectBarre}>

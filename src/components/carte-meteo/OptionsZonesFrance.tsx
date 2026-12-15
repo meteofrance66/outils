@@ -1,5 +1,5 @@
 import { ZONES_MENU, type GrandeZone } from '@/lib/carte-meteo/grandes-zones';
-import { ANCIENNES_REGIONS, NOM_ZONE_MEDITERRANEE, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
+import { ANCIENNES_REGIONS, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
 
 /**
  * Régions de France d'un menu de zone, présentées de la même façon partout : « Grandes zones » (avec le pourtour méditerranéen et la
@@ -23,7 +23,11 @@ export default function OptionsZonesFrance({ grandesZones = 'gz', prefixe = '', 
       )}
       {grandesZones === 'reg' && (
         <optgroup label="Grandes zones">
-          <option value={`${prefixe}${NOM_ZONE_MEDITERRANEE}`}>{NOM_ZONE_MEDITERRANEE}</option>
+          {zones.map((z) => (
+            <option key={z.id} value={`${prefixe}${z.nom}`}>
+              {z.nom}
+            </option>
+          ))}
         </optgroup>
       )}
       <optgroup label="Régions">

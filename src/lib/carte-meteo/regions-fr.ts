@@ -150,3 +150,11 @@ export function appartientARegion(code: string, region: string): boolean {
 
 /** Nom d'une région actuelle ou ancienne reconnu par `departementsDeLaRegion`. */
 export const estRegionConnue = (region: string) => REGIONS_FR.includes(region) || region in ZONES_HORS_REGION;
+
+/**
+ * Déclare une zone nommée (grande zone : Nord, Sud, NO, NE, SO, SE…) que les menus de zone proposent comme une région : sa valeur est
+ * alors son nom, comme celle d'une région, et `departementsDeLaRegion` / `appartientARegion` la comprennent.
+ */
+export function enregistrerZoneNommee(nom: string, departements: string[]): void {
+  ZONES_HORS_REGION[nom] = departements;
+}

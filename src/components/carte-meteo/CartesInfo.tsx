@@ -38,6 +38,7 @@ import CarteSynthese, { type RubriqueSynthese } from './CarteSynthese';
 import { MASQUES_FRANCE, NOM_ECHEANCE, nomEcheanceCarte, SECOURS, codesDeLaZone, libelleJour, normaliser } from './CarteMeteo';
 import CartesEurope from './CartesEurope';
 import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZonage from './SelecteurZonage';
 
 type Mode = 'prevision' | 'bilan' | 'climat' | 'europe' | 'france-isobares';
 
@@ -1448,14 +1449,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
             </select>
           </label>
           {mode === 'prevision' && niveau === 'france' && (
-            <label className={`text-sm font-medium ${uneCarte ? 'lg:col-span-2' : ''}`}>
-              <span className={`${legende} !text-orange-500`}>{uneCarte ? 'Zonage (864 zones)' : 'Zonage de la France (carte fine, 864 zones)'}</span>
-              <select value={zonageFin ? 'fin' : 'departements'} onChange={(e) => { setZonageFin(e.target.value === 'fin'); setErreur(null); setErreurCumuls(null); }} className={`${selectBarre} w-full !border-orange-500 !bg-orange-500/15 font-semibold ring-2 ring-orange-500`}>
-                <option value="departements">Par département</option>
-                <option value="fin">Fin : jusqu’à 864 zones · régions</option>
-              </select>
-              {zonageFin && <span className="mt-1 block text-xs font-normal text-muted">Jusqu’à 9 zones par département, colorées selon la commune de référence. Limites régionales visibles ; les données manquantes peuvent réduire le nombre de zones.</span>}
-            </label>
+            <SelecteurZonage fin={zonageFin} onChange={(fin) => { setZonageFin(fin); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (864 zones)' : 'Zonage de la France (carte fine, 864 zones)'} className={uneCarte ? 'lg:col-span-2' : ''} classeLibelle={`${legende} !text-orange-500`} />
           )}
           {uneCarte && mode === 'prevision' && carteEffective?.groupe === GROUPE_RISQUES && (() => {
             const base = carteEffective.id === 'orages' ? 'risque-orage' : carteEffective.id.replace(/-(periode|24h)$/, '');

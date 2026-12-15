@@ -1,6 +1,7 @@
 'use client';
 
-import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZone from './SelecteurZone';
+import SelecteurZonage from './SelecteurZonage';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { THEMES_PREVISION, type ThemePrevision } from '@/lib/carte-meteo/cartes-info';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
@@ -9,7 +10,7 @@ import { departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { CADRES, type GrilleEurope, type ModeleEurope } from '@/lib/carte-meteo/isobares';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { plageCourte } from '@/lib/carte-meteo/planche-champs';
-import { CODES_DEPARTEMENTS, ECHEANCE_MAX, MODELES, ajouterJours, type ModeleSource, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
+import { ECHEANCE_MAX, MODELES, ajouterJours, type ModeleSource, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
 import {
   NOMBRE_COMPARES,
   arrondiCarte,
@@ -64,6 +65,7 @@ const FIN_CEP_EUROPE = 10;
 /** « Dossier complet » : jet stream et isobares d'une date, pluie et rafales d'une période, comparaison des modèles, et la planche qui les résume. */
 export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const [zone, setZone] = useState('france');
+  const [zonageFin, setZonageFin] = useState(false);
   const [themeId, setThemeId] = useState('tempete');
   const [date, setDate] = useState(aujourdhui);
   const [debut, setDebut] = useState(aujourdhui);
@@ -89,7 +91,8 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
 
   // Modèles : ceux qui vont jusqu'au dernier jour de la période et qui sont publiés pour la zone.
   const proposes = useMemo(() => modelesDeLaPeriode(aujourdhui, fin, dep), [aujourdhui, fin, dep]);
-  const cleDe = (m: string) => `${m}|${zone}|${debut}|${fin}`;
+  const zonesFines = zonageFin && zone === 'france';
+  const cleDe = (m: string) => `${m}|${zone}${zonesFines ? '|fin' : ''}|${debut}|${fin}`;
   // Un modèle sans donnée cède sa place au suivant de la liste.
   const enErreur = proposes.filter((m) => {
     const r = reponses[cleDe(m)];
@@ -108,7 +111,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   useEffect(() => {
     if (!suivant) return;
     const controleur = new AbortController();
-    const requeteZone = zone === 'france' ? '' : dep ? `&dep=${dep}` : `&deps=${departementsDeLaRegion(zone.slice(4)).join(',')}`;
+    const requeteZone = zone === 'france' ? (zonesFines ? '&zones=9' : '') : dep ? `&dep=${dep}` : `&deps=${departementsDeLaRegion(zone.slice(4)).join(',')}`;
     // Court délai : pas de demande pour chaque date intermédiaire pendant un réglage.
     const minuteur = setTimeout(async () => {
       let reponse: Reponse;
@@ -119,13 +122,13 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
       } catch {
         reponse = { erreur: 'Connexion interrompue' };
       }
-      if (!controleur.signal.aborted) setReponses((x) => ({ ...x, [`${suivant}|${zone}|${debut}|${fin}`]: reponse }));
+      if (!controleur.signal.aborted) setReponses((x) => ({ ...x, [`${suivant}|${zone}${zonesFines ? '|fin' : ''}|${debut}|${fin}`]: reponse }));
     }, 250);
     return () => {
       clearTimeout(minuteur);
       controleur.abort();
     };
-  }, [suivant, zone, dep, debut, fin]);
+  }, [suivant, zone, zonesFines, dep, debut, fin]);
 
   const pointsDe = (m: ModeleSource): PointRecu[] | null => {
     const r = reponses[cleDe(m)];
@@ -331,6 +334,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
         key={`${theme.id}-${cleDe(principal)}`}
         theme={theme}
         zone={zone}
+        zonageFin={zonesFines}
         points={valeurs}
         sousTitre={sousTitrePeriode}
         logoId={logoId}
@@ -361,20 +365,8 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
         ))}
       </div>
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-4">
-        <label className="text-sm font-medium">
-          <span className="mb-1 block">Zone</span>
-          <select value={zone} onChange={(e) => setZone(e.target.value)} className={champ} data-dossier="zone">
-            <option value="france">France</option>
-            <optgroup label="Départements">
-              {CODES_DEPARTEMENTS.map((c) => (
-                <option key={c} value={`dep:${c}`}>
-                  {c} · {DEPARTEMENTS_FR[c]}
-                </option>
-              ))}
-            </optgroup>
-            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
-          </select>
-        </label>
+        <SelecteurZone valeur={zone} onChange={setZone} />
+        {zone === 'france' && <SelecteurZonage fin={zonageFin} onChange={setZonageFin} />}
         <label className="text-sm font-medium">
           <span className="mb-1 block">Date (jet stream, isobares)</span>
           <input type="date" value={date} min={aujourdhui} max={limite} onChange={(e) => valide(e.target.value) && setDate(e.target.value)} className={champ} data-dossier="date" />

@@ -1,6 +1,6 @@
 'use client';
 
-import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZone from './SelecteurZone';
 import { useMemo, useRef, useState } from 'react';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
@@ -213,14 +213,14 @@ export default function PlanchesTendances({ aujourdhui, modele, periodes, zones6
             )}
           </p>
         )}
-        <label className="text-sm font-medium">
-          <span className="mb-1 block">Zone</span>
-          <select value={region} onChange={(e) => setRegion(e.target.value)} className={selectBarre}>
-            <option value="">France</option>
-            {themeId === 'pluie' && zones66 && <option value="zones-66">Pyrénées-Orientales (10 zones)</option>}
-            <OptionsZonesFrance grandesZones="reg" />
-          </select>
-        </label>
+        <SelecteurZone
+          valeur={region}
+          onChange={setRegion}
+          valeurFrance=""
+          prefixeRegion=""
+          sansDepartement
+          supplements={themeId === 'pluie' && zones66 ? [{ valeur: 'zones-66', libelle: 'Pyrénées-Orientales (10 zones)' }] : []}
+        />
         <label className="flex items-center gap-2 pb-1.5 text-sm font-medium" title="Une valeur par région : la moyenne de ses départements (carte de France entière)">
           <input type="checkbox" checked={moyenneRegions} disabled={!!region} onChange={(e) => setMoyenneRegions(e.target.checked)} />
           Moyenne par région

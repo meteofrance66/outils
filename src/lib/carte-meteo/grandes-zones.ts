@@ -1,5 +1,5 @@
 import { COORDS_DEPARTEMENTS } from './departements-coords';
-import { departementsDeLaRegion } from './regions-fr';
+import { departementsDeLaRegion, enregistrerZoneNommee } from './regions-fr';
 
 /** Grandes zones de la France (tableaux et cartes) : id utilisé dans les zones « gz:<id> ». */
 export interface GrandeZone {
@@ -44,5 +44,8 @@ export const ZONES_QUARTS: GrandeZone[] = [
 export const ZONE_MEDITERRANEE = GRANDES_ZONES.find((z) => z.id === 'mediterranee')!;
 /** Grandes zones proposées dans les menus de zone : moitiés et quarts, puis le pourtour méditerranéen avec la Corse. */
 export const ZONES_MENU: GrandeZone[] = [...ZONES_QUARTS, ZONE_MEDITERRANEE];
+
+// Les grandes zones du menu sont aussi reconnues par leur nom, comme une région (« reg:Nord de la France »).
+ZONES_MENU.forEach((z) => enregistrerZoneNommee(z.nom, z.departements));
 
 export const grandeZone = (id: string) => [...GRANDES_ZONES, ...ZONES_QUARTS].find((z) => z.id === id);

@@ -1,6 +1,7 @@
 'use client';
 
-import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZone from './SelecteurZone';
+import SelecteurZonage from './SelecteurZonage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ordreRepartition } from '@/lib/carte-meteo/echantillonnage';
 import { exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
@@ -15,7 +16,7 @@ import { cheminPictoImage, estPictoImage, estPictoNeige } from '@/lib/carte-mete
 import { selonJeu, useJeuAlertes } from '@/lib/carte-meteo/jeu-alertes';
 import ChoixJeuAlertes from './ChoixJeuAlertes';
 import { angleFleche, couleurRafale } from '@/lib/carte-meteo/vent';
-import { CODES_DEPARTEMENTS, DUREES_TENDANCES, ECHEANCE_MAX, MODELES, ajouterJours, type ModeleMeteo, type ModeleSource, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
+import { DUREES_TENDANCES, ECHEANCE_MAX, MODELES, ajouterJours, type ModeleMeteo, type ModeleSource, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
 import { MATRICE_RELIEF, CREDITS_COUCHES, LIBELLES_COUCHES, coucheParDefaut, tuilesVisibles, type Couche } from '@/lib/carte-meteo/tuiles';
 import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { cellulesProximite } from '@/lib/carte-meteo/zonage-fin';
@@ -732,21 +733,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
             <option value={4}>À partir de J4</option>
           </select>
         </label>
-        <label className="text-sm font-medium">
-          <span className="mb-1 block">Zone</span>
-          <select value={zone} onChange={(e) => setZone(e.target.value)} className={selectBarre}>
-            <option value="france">France</option>
-            <option value="quarts">France en 4 zones : NO, NE, SO, SE (moyenne)</option>
-            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
-            <optgroup label="Départements">
-              {CODES_DEPARTEMENTS.map((d) => (
-                <option key={d} value={`dep:${d}`}>
-                  {d} — {DEPARTEMENTS_FR[d] ?? d}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
+        <SelecteurZone valeur={zone} onChange={setZone} supplements={[{ valeur: 'quarts', libelle: 'France en 4 zones : NO, NE, SO, SE (moyenne)' }]} />
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={avecTitre} onChange={(e) => setAvecTitre(e.target.checked)} />
           Afficher le titre « Tendance sur … jours : zone »
@@ -766,13 +753,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
           </label>
         )}
         {zone === 'france' && niveauDetail !== NIVEAU_QUATRE_PICTOS && (
-          <label className="text-sm font-medium">
-            <span className="mb-1 block text-orange-500">Zonage (carte fine, 864 zones)</span>
-            <select value={zonageFin ? 'fin' : 'departements'} onChange={(e) => setZonageFin(e.target.value === 'fin')} className={`${selectBarre} !border-orange-500 !bg-orange-500/15 font-semibold ring-2 ring-orange-500`}>
-              <option value="departements">Par département</option>
-              <option value="fin">Fin : jusqu’à 864 zones</option>
-            </select>
-          </label>
+          <SelecteurZonage fin={zonageFin} onChange={setZonageFin} />
         )}
         <label className="text-sm font-medium">
           <span className="mb-1 block">Style de fond</span>

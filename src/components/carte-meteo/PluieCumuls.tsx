@@ -1,6 +1,6 @@
 'use client';
 
-import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZone from './SelecteurZone';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFormatExport } from './FormatExport';
 import { placerSansChevauchement } from '@/lib/carte-meteo/placement';
@@ -281,19 +281,9 @@ export default function PluieCumuls({ departement }: { departement?: string }) {
     <section>
       <h2 className="text-2xl font-extrabold">Pluie tombée depuis 1 à 12 mois</h2>
       {!departement && (
-        <label className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium">
-          Zone
-          <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1.5">
-            <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
-            <optgroup label="Départements">
-              {CODES_DEPARTEMENTS.map((code) => (
-                <option key={code} value={`dep:${code}`}>
-                  {code} · {DEPARTEMENTS_FR[code]}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
+        <div className="mt-3">
+          <SelecteurZone valeur={zoneId} onChange={setZoneId} sansFrance />
+        </div>
       )}
       <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Durée du cumul">
         {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (

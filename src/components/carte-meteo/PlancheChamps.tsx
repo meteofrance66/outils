@@ -1,6 +1,6 @@
 'use client';
 
-import OptionsZonesFrance from './OptionsZonesFrance';
+import SelecteurZone from './SelecteurZone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
@@ -148,20 +148,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
       <div className="mt-4 flex flex-col gap-6 lg:flex-row">
         <div className="flex flex-col gap-4 lg:w-80">
           {!departement && (
-            <label className="text-sm font-medium">
-              <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Zone</span>
-              <select value={zoneId} onChange={(e) => setZoneId(e.target.value)} className="w-full rounded-lg border border-border bg-surface p-1.5 text-sm">
-                <option value="FR">France entière</option>
-                <OptionsZonesFrance grandesZones="reg" prefixe="reg:" />
-                <optgroup label="Départements">
-                  {Object.entries(DEPARTEMENTS_FR).map(([code, nom]) => (
-                    <option key={code} value={`dep:${code}`}>
-                      {code} · {nom}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
+            <SelecteurZone valeur={zoneId} onChange={setZoneId} valeurFrance="FR" />
           )}
           <div>
             <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-primary">Thème</span>
