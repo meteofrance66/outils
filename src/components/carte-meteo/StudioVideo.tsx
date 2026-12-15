@@ -40,6 +40,11 @@ import { LecteurVideo, chargerMedia, mediaImage, decoderAudio, imageApercu, libe
 
 const CLE_PROJET = 'studio-video:projet';
 const CLE_MODELES = 'studio-video:modeles';
+const ACCEPT_MEDIAS = 'image/png,image/jpeg,image/webp,image/svg+xml,image/gif,video/mp4,video/webm,.svg';
+/** Page du site où exporter la carte d'une séquence, d'après son titre. */
+function pageCarte(titre: string): string | null {
+  return /situation g[ée]n[ée]rale|jet.?stream/i.test(titre) ? '/outils/carte-meteo-info/?cartes=europe' : null;
+}
 const MENTIONS = ['MÉTÉO INFO', 'ACTUALITÉ MÉTÉO', 'MÉTÉO', 'MÉTÉO 66', 'POINT MÉTÉOROLOGIQUE'];
 
 interface Son {
@@ -359,44 +364,64 @@ export default function StudioVideo() {
   // ---------------------------------------------------------------------------------------------------------------------------
   // Fichiers importés
 
-  async function ajouterFichiers(liste: FileList | File[] | null, creerSequences = true) {
-    if (!liste) return;
+  /**
+   * Importe des fichiers. `cible` : la scène (et l'emplacement) qui reçoit le premier. Les autres vont dans les séquences sans image, à partir
+   * de celle qui est choisie, puis dans de nouvelles séquences. Un fichier qui manquait à un projet rouvert reprend sa place.
+   */
+  async function ajouterFichiers(liste: FileList | File[] | null, cible?: { cle: string; champ?: 'media' | 'media2' }) {
+    const fichiers = Array.from(liste ?? []);
+    if (!fichiers.length) return;
     setErreur(null);
     const erreurs: string[] = [];
-    const nouvelles: SequenceStudio[] = [];
-    const referencees = new Set([projet.couverture.media, projet.conclusion.media, ...projet.sequences.flatMap((s) => [s.media, s.media2])]);
-    for (const f of Array.from(liste)) {
+    const prets: MediaStudio[] = [];
+    for (const f of fichiers) {
       try {
+        // Même nom et même taille : fichier déjà importé. Même nom, autre contenu : numéroté.
         let nom = f.name;
-        const existant = medias.current.get(nom);
-        if (existant && existant.fichier.size !== f.size) {
-          let i = 2;
-          while (medias.current.has(`${f.name} (${i})`)) i++;
-          nom = `${f.name} (${i})`;
+        for (let n = 2; medias.current.has(nom) && medias.current.get(nom)!.fichier.size !== f.size; n++) nom = `${f.name} (${n})`;
+        let m = medias.current.get(nom);
+        if (!m) {
+          m = await chargerMedia(f, nom);
+          medias.current.set(nom, m);
         }
-        if (existant && existant.fichier.size === f.size) continue;
-        const m = await chargerMedia(f, nom);
-        medias.current.set(nom, m);
-        // Un fichier qui manquait à un projet rouvert reprend sa place ; sinon il devient une nouvelle séquence.
-        if (creerSequences && !referencees.has(nom)) {
-          const duree = m.type === 'image' ? 6 : Math.round(Math.min(15, Math.max(4, m.duree)) * 10) / 10;
-          nouvelles.push(nouvelleSequence({ media: nom, duree, titre: '', texte: '' }));
-        }
+        prets.push(m);
       } catch (e) {
         erreurs.push((e as Error).message);
       }
     }
-    if (nouvelles.length) {
-      setProjet((p) => {
-        // La séquence d'exemple vide (sans média) est remplacée par les fichiers.
-        const garder = p.sequences.filter((s) => s.media || s.titre !== 'Situation générale' || p.sequences.length > 1);
-        const seqs = [...garder, ...nouvelles];
-        if (garder.length === 0 && p.sequences[0]) {
-          seqs[0] = { ...seqs[0], titre: p.sequences[0].titre, texte: p.sequences[0].texte };
-        }
-        return { ...p, sequences: seqs };
-      });
-      setSelection(nouvelles[0].id);
+    const dureeDe = (m: MediaStudio) => Math.round(Math.min(15, Math.max(4, m.duree)) * 10) / 10;
+    const placer = (p: ProjetStudio): { projet: ProjetStudio; choix: string | null } => {
+      let q = p;
+      let choix: string | null = null;
+      let reste = prets;
+      if (cible && reste.length) {
+        const [m, ...suite] = reste;
+        reste = suite;
+        choix = cible.cle;
+        const champMedia = cible.champ ?? 'media';
+        if (cible.cle === 'couverture') q = { ...q, couverture: { ...q.couverture, media: m.nom } };
+        else if (cible.cle === 'conclusion') q = { ...q, conclusion: { ...q.conclusion, media: m.nom } };
+        else q = { ...q, sequences: q.sequences.map((s) => (s.id === cible.cle ? { ...s, [champMedia]: m.nom, ...(champMedia === 'media' && m.type !== 'image' ? { duree: dureeDe(m) } : {}) } : s)) };
+      }
+      const sequences = [...q.sequences];
+      const depart = Math.max(0, sequences.findIndex((s) => s.id === selection));
+      const ordre = sequences.map((_, k) => (k + depart) % sequences.length);
+      for (const m of reste) {
+        const utilises = new Set([q.couverture.media, q.conclusion.media, ...sequences.flatMap((s) => [s.media, s.media2])]);
+        if (utilises.has(m.nom)) continue;
+        const k = ordre.find((r) => !sequences[r].media || (sequences[r].cadrage === 'cote' && !sequences[r].media2));
+        if (k === undefined) sequences.push(nouvelleSequence({ media: m.nom, ...(m.type !== 'image' ? { duree: dureeDe(m) } : {}) }));
+        else if (!sequences[k].media) sequences[k] = { ...sequences[k], media: m.nom, ...(m.type !== 'image' ? { duree: dureeDe(m) } : {}) };
+        else sequences[k] = { ...sequences[k], media2: m.nom };
+        choix ??= sequences[k ?? sequences.length - 1].id;
+      }
+      return { projet: { ...q, sequences }, choix };
+    };
+    if (prets.length) {
+      const { choix } = placer(projet);
+      setProjet((p) => placer(p).projet);
+      // Les séquences créées ont un identifiant propre à chaque calcul : on ne choisit que celles qui existaient déjà.
+      if (choix && (cible || projet.sequences.some((s) => s.id === choix))) allerA(choix);
     }
     setVersionMedias((v) => v + 1);
     if (erreurs.length) setErreur(erreurs.join(' '));
@@ -831,9 +856,19 @@ export default function StudioVideo() {
                 const vign = vignetteDe(nom);
                 const actif = selection === s.cle;
                 const enCours = temps >= s.debut && temps < s.debut + s.duree;
+                const page = seq ? pageCarte(seq.titre) : null;
                 return (
-                  <button
+                  <div
                     key={s.cle}
+                    className="relative shrink-0"
+                    onDrop={(e) => {
+                      if (!e.dataTransfer.files.length) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void ajouterFichiers(e.dataTransfer.files, { cle: s.cle });
+                    }}
+                  >
+                  <button
                     draggable={!!seq}
                     onDragStart={(e) => {
                       if (!seq) return;
@@ -853,7 +888,7 @@ export default function StudioVideo() {
                     }}
                     onDragEnd={() => setGlisse(null)}
                     onClick={() => allerA(s.cle)}
-                    className={`relative shrink-0 overflow-hidden rounded-lg border-2 text-left text-xs ${actif ? 'border-[#c8102e]' : 'border-border'} ${enCours ? 'ring-2 ring-[#d4af37]' : ''}`}
+                    className={`relative block overflow-hidden rounded-lg border-2 text-left text-xs ${actif ? 'border-[#c8102e]' : 'border-border'} ${enCours ? 'ring-2 ring-[#d4af37]' : ''}`}
                     style={{ width: Math.max(96, Math.min(320, s.duree * 22)) }}
                     title={seq ? 'Glisser pour déplacer' : undefined}
                   >
@@ -867,6 +902,17 @@ export default function StudioVideo() {
                       {s.duree.toFixed(1)} s{seq ? ` · ${TRANSITIONS[seq.transition].split(' ')[0].toLowerCase()}` : ''}
                     </div>
                   </button>
+                  {!nom && (
+                    <AjoutFichier className="absolute left-1.5 top-1.5 cursor-pointer rounded bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-[#0b1a3a] hover:bg-white" titre="Choisir l’image, le GIF ou la vidéo de cette partie" ajouter={(f) => void ajouterFichiers(f, { cle: s.cle })}>
+                      ➕ Image
+                    </AjoutFichier>
+                  )}
+                  {page && (
+                    <a href={page} target="_blank" rel="noopener" className="absolute left-1.5 top-[34px] rounded bg-[#c8102e] px-1.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#a50d1c]" title="Ouvrir la page des cartes Europe dans un nouvel onglet">
+                      🗺️ Carte ↗
+                    </a>
+                  )}
+                  </div>
                 );
               })}
               <button onClick={ajouterSequence} className="w-24 shrink-0 rounded-lg border-2 border-dashed border-border text-sm text-muted hover:bg-surface-2">
@@ -951,6 +997,9 @@ export default function StudioVideo() {
                     <button className={boutonFort} disabled={!!voixEnCours} onClick={() => void genererVoix()}>
                       {voixEnCours ? `Génération ${voixEnCours}…` : '🎙️ Générer les voix'}
                     </button>
+                    <a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noopener noreferrer" className="rounded-lg border border-border bg-surface px-3 py-2 font-medium hover:border-primary">
+                      🎧 Voix ElevenLabs ↗
+                    </a>
                     {voixPc === null && (
                       <button className="text-xs text-muted underline" onClick={() => void chercherVoixPc()}>
                         Chercher les voix de ce PC
@@ -1031,9 +1080,13 @@ export default function StudioVideo() {
             <div className="flex flex-wrap items-center gap-3">
               <label className={`${boutonFort} cursor-pointer`}>
                 ➕ Ajouter des cartes, GIF, vidéos
-                <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,video/mp4,video/webm,.svg" className="hidden" onChange={(e) => void ajouterFichiers(e.target.files)} />
+                <input type="file" multiple accept={ACCEPT_MEDIAS} className="hidden" onChange={(e) => {
+                  const f = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  void ajouterFichiers(f);
+                }} />
               </label>
-              <span className="text-muted">ou glissez-les ici. Chaque fichier devient une séquence ; exportez les cartes des autres pages du site puis déposez-les.</span>
+              <span className="text-muted">ou glissez-les ici. Les fichiers remplissent d’abord les séquences sans image, dans l’ordre, puis en créent de nouvelles.</span>
             </div>
             {manquants.length > 0 && <p className="mt-2 text-danger">À ajouter pour ce projet : {manquants.join(', ')}</p>}
             {listeMedias.length > 0 && (
@@ -1124,6 +1177,17 @@ export default function StudioVideo() {
                   </div>
                 </div>
                 <Champ nom="Image, GIF ou vidéo">{choixMedia(seqChoisie.media, (v) => majSeq(seqChoisie.id, { media: v }))}</Champ>
+                <div className="flex flex-wrap items-center gap-2">
+                  <AjoutFichier className={`${boutonFort} cursor-pointer`} ajouter={(f) => void ajouterFichiers(f, { cle: seqChoisie.id })}>
+                    ➕ Ajouter une image
+                  </AjoutFichier>
+                  {pageCarte(seqChoisie.titre) && (
+                    <a href={pageCarte(seqChoisie.titre)!} target="_blank" rel="noopener" className={bouton}>
+                      🗺️ Ouvrir les cartes Europe ↗
+                    </a>
+                  )}
+                </div>
+                <Bibliotheque key={seqChoisie.id} choisi={seqChoisie.media} choisir={(v) => majSeq(seqChoisie.id, { media: v })} photos={photos} majPhotos={majPhotos} erreur={setErreur} />
                 <div className="grid grid-cols-2 gap-2">
                   <Champ nom="Affichage">
                     <select className={champ} value={seqChoisie.cadrage} onChange={(e) => majSeq(seqChoisie.id, { cadrage: e.target.value as Cadrage })}>
@@ -1144,7 +1208,14 @@ export default function StudioVideo() {
                     </select>
                   </Champ>
                 </div>
-                {seqChoisie.cadrage === 'cote' && <Champ nom="Second média (à droite, ou en bas en vertical)">{choixMedia(seqChoisie.media2, (v) => majSeq(seqChoisie.id, { media2: v }))}</Champ>}
+                {seqChoisie.cadrage === 'cote' && (
+                  <>
+                    <Champ nom="Second média (à droite, ou en bas en vertical)">{choixMedia(seqChoisie.media2, (v) => majSeq(seqChoisie.id, { media2: v }))}</Champ>
+                    <AjoutFichier className={`${bouton} w-fit cursor-pointer`} ajouter={(f) => void ajouterFichiers(f, { cle: seqChoisie.id, champ: 'media2' })}>
+                      ➕ Ajouter la seconde image
+                    </AjoutFichier>
+                  </>
+                )}
                 <Champ nom={projet.titreFixe ? 'Titre du bandeau (remplacé par le titre permanent)' : 'Titre du bandeau (vide : celui de la séquence précédente)'}>
                   <input className={champ} value={seqChoisie.titre} disabled={!!projet.titreFixe} onChange={(e) => majSeq(seqChoisie.id, { titre: e.target.value })} />
                 </Champ>
@@ -1263,6 +1334,25 @@ export default function StudioVideo() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Bouton qui ouvre le choix d'un fichier ; le même fichier peut être choisi deux fois de suite. */
+function AjoutFichier({ className, titre, ajouter, children }: { className: string; titre?: string; ajouter: (f: File[]) => void; children: React.ReactNode }) {
+  return (
+    <label className={className} title={titre}>
+      {children}
+      <input
+        type="file"
+        accept={ACCEPT_MEDIAS}
+        className="sr-only"
+        onChange={(e) => {
+          const f = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          ajouter(f);
+        }}
+      />
+    </label>
   );
 }
 

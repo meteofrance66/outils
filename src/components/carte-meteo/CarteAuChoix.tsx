@@ -3,15 +3,17 @@
 import { useState } from 'react';
 import CarteMeteo from './CarteMeteo';
 import CartesInfo from './CartesInfo';
+import DossierCartes from './DossierCartes';
 
-type Vue = 'infos' | 'pictos';
+type Vue = 'infos' | 'pictos' | 'dossier';
 
 const VUES: { id: Vue; libelle: string; aide: string }[] = [
   { id: 'infos', libelle: '🔎 Une carte par thème', aide: 'Valeurs sur la carte : températures, pluie, rafales, neige, orages, bilans…' },
   { id: 'pictos', libelle: '🌦️ Carte avec pictos', aide: 'Pictos, températures et rafales, avec tous les réglages de la page Pyrénées-Orientales' },
+  { id: 'dossier', libelle: '🗂️ Dossier complet', aide: 'Jet stream, isobares, pluie, rafales, comparaison des modèles et ce qu’il faut retenir' },
 ];
 
-/** « Une carte au choix » : cartes de valeurs par thème (recherche) ou carte avec pictos et tous ses réglages. */
+/** « Une carte au choix » : cartes de valeurs par thème (recherche), carte avec pictos et tous ses réglages, ou dossier complet d'une date et d'une période. */
 export default function CarteAuChoix({ aujourdhui }: { aujourdhui: string }) {
   const [vue, setVue] = useState<Vue>('infos');
   return (
@@ -23,7 +25,7 @@ export default function CarteAuChoix({ aujourdhui }: { aujourdhui: string }) {
             type="button"
             aria-pressed={vue === v.id}
             onClick={() => setVue(v.id)}
-            className={`min-w-64 flex-1 rounded-2xl border-2 px-4 py-2 text-left transition-colors ${vue === v.id ? 'border-primary bg-primary text-white' : 'border-primary/30 bg-primary/5 hover:bg-primary/10'}`}
+            className={`min-w-56 flex-1 rounded-2xl border-2 px-4 py-2 text-left transition-colors ${vue === v.id ? 'border-primary bg-primary text-white' : 'border-primary/30 bg-primary/5 hover:bg-primary/10'}`}
           >
             <span className="flex flex-wrap items-baseline gap-x-3">
               <strong className="whitespace-nowrap text-lg leading-snug">{v.libelle}</strong>
@@ -32,7 +34,9 @@ export default function CarteAuChoix({ aujourdhui }: { aujourdhui: string }) {
           </button>
         ))}
       </div>
-      {vue === 'infos' ? <CartesInfo aujourdhui={aujourdhui} uneCarte /> : <CarteMeteo aujourdhui={aujourdhui} initial={null} />}
+      {vue === 'infos' && <CartesInfo aujourdhui={aujourdhui} uneCarte />}
+      {vue === 'pictos' && <CarteMeteo aujourdhui={aujourdhui} initial={null} />}
+      {vue === 'dossier' && <DossierCartes aujourdhui={aujourdhui} />}
     </div>
   );
 }

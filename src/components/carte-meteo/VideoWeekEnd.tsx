@@ -3391,6 +3391,9 @@ export default function VideoWeekEnd({
             <button type="button" onClick={genererVoix} disabled={voixEnCours || soustitres.length === 0} className="rounded-lg border border-border bg-surface px-3 py-2 font-medium hover:border-primary disabled:opacity-60">
               {voixEnCours ? (voixId.startsWith(PREFIXE_VOIX_PC) ? 'Génération sur ce PC (environ 2 s par seconde de voix)…' : 'Génération de la voix…') : voixValide ? '🔄 Régénérer la voix' : '🎙️ Générer la voix'}
             </button>
+            <a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noopener noreferrer" className="rounded-lg border border-border bg-surface px-3 py-2 font-medium hover:border-primary">
+              🎧 Voix ElevenLabs ↗
+            </a>
             <span className="text-xs text-muted">
               {voixPc
                 ? `Voix Chatterbox de ce PC disponibles (${voixPc.length}) : calcul sur la carte graphique, gratuit.`
