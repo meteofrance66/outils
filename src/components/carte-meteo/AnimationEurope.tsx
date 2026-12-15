@@ -50,6 +50,7 @@ export default function AnimationEurope({
   style,
   fleches,
   avecFronts,
+  sansPluie = false,
 }: {
   modele: ModeleEurope;
   cadre: Cadre;
@@ -60,6 +61,7 @@ export default function AnimationEurope({
   style: StyleEurope;
   fleches: boolean;
   avecFronts: boolean;
+  sansPluie?: boolean;
 }) {
   const [pas, setPas] = useState<(typeof PAS)[number]>(6);
   const [duree, setDuree] = useState<(typeof DUREES)[number]>(5);
@@ -311,6 +313,7 @@ export default function AnimationEurope({
             style={style}
             fleches={fleches}
             avecFronts={avecFronts}
+            sansPluie={sansPluie}
           />
         ) : (
           <p className="text-sm text-muted">Pas d’échéance {NOM_MODELE[modele]} à animer dans le dernier passage.</p>

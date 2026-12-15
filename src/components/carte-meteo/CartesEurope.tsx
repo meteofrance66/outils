@@ -102,6 +102,8 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
   const [style, setStyle] = useState<StyleEurope>('sombre');
   const [fleches, setFleches] = useState(true);
   const [avecFronts, setAvecFronts] = useState(true);
+  /** Style sombre sans la pluie (isobares et températures seulement). */
+  const [sansPluie, setSansPluie] = useState(false);
   /** Une carte par jour, ou une animation qui fait défiler les échéances (isobares, pluie et fronts). */
   const [vue, setVue] = useState<'jours' | 'animation'>('jours');
   const [fond, setFond] = useState<{ cadre: Cadre; traces: { terres: string; frontieres: string } } | null>(null);
@@ -196,6 +198,12 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
           <input type="checkbox" checked={avecFronts} onChange={(e) => setAvecFronts(e.target.checked)} />
           Fronts (automatiques)
         </label>
+        {style === 'sombre' && (
+          <label className="flex items-center gap-2 pb-1.5 text-sm">
+            <input type="checkbox" checked={sansPluie} onChange={(e) => setSansPluie(e.target.checked)} />
+            Sans les pluies
+          </label>
+        )}
         {vue === 'jours' && (
         <label className="text-sm font-medium">
           <span className="mb-1 block text-sm font-medium">Heure</span>
@@ -241,12 +249,13 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
           style={style}
           fleches={fleches}
           avecFronts={avecFronts}
+          sansPluie={sansPluie}
         />
       )}
       {aJour && vue === 'jours' && (
         <div className="mt-6 grid grid-cols-1 gap-8 xl:grid-cols-2">
           {jours.map(({ n, date, echeance }) => (
-            <section key={`${modele}-${date}-${heureUtc}-${style}-${avecFronts}`} className="min-w-0">
+            <section key={`${modele}-${date}-${heureUtc}-${style}-${avecFronts}-${sansPluie}`} className="min-w-0">
               {echeance && (style !== 'jet' || echeance.jet) ? (
                 <CarteEurope
                   modele={modele}
@@ -260,8 +269,10 @@ export default function CartesEurope({ aujourdhui, logoId }: { aujourdhui: strin
                   style={style}
                   fleches={fleches}
                   avecFronts={avecFronts}
+                  sansPluie={sansPluie}
                 />
               ) : (
+
                 <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
                   <p className="font-bold text-text">
                     {nomEcheanceCarte(n, date)} ({date.split('-').reverse().join('/')})
@@ -289,6 +300,7 @@ export function CarteEurope({
   style,
   fleches,
   avecFronts,
+  sansPluie = false,
   modele,
   cadre,
   echeance,
@@ -310,6 +322,8 @@ export function CarteEurope({
   fleches: boolean;
   /** Fronts calculés (CEP). */
   avecFronts: boolean;
+  /** Style sombre sans la pluie (fond, légende et titre). */
+  sansPluie?: boolean;
   modele: ModeleEurope;
   cadre: Cadre;
   echeance: Echeance;
@@ -441,6 +455,7 @@ export function CarteEurope({
           continue;
         }
         if (sombre) {
+          if (sansPluie) continue;
           const mm = grille.pluie ? valeurEn(grille, grille.pluie, lon, lat) : null;
           const c = mm == null ? null : couleurPluie(mm);
           if (!c) continue;
@@ -458,7 +473,7 @@ export function CarteEurope({
         image.data[k + 3] = 255;
       }
     ctx.putImageData(image, 0, 0);
-  }, [grille, cadre, sombre, clair, jet]);
+  }, [grille, cadre, sombre, clair, jet, sansPluie]);
 
   // Couleurs conventionnelles des fronts sur tous les styles (froid bleu, chaud rouge, occlus violet), plus claires sur le
   // fond sombre où le bleu foncé et le violet se perdaient.
@@ -837,7 +852,7 @@ export function CarteEurope({
           <div className="cmap-titre cmap-titre-gauche" style={{ left: 28 }}>
             <div className="cmap-date">{titre}</div>
             <div className="cmap-sous-titre">
-              {jet ? 'JET STREAM (VENT À 300 HPA)' : sombre ? 'PRESSION, PLUIE ET TEMPÉRATURES' : clair ? 'TEMPÉRATURES ET PRESSION' : 'PRESSION ET ISOBARES'} · {heure.toUpperCase()} · {NOM_MODELE[modele]}
+              {jet ? 'JET STREAM (VENT À 300 HPA)' : sombre ? (sansPluie ? 'PRESSION ET TEMPÉRATURES' : 'PRESSION, PLUIE ET TEMPÉRATURES') : clair ? 'TEMPÉRATURES ET PRESSION' : 'PRESSION ET ISOBARES'} · {heure.toUpperCase()} · {NOM_MODELE[modele]}
             </div>
           </div>
           {jet ? (
@@ -864,7 +879,7 @@ export function CarteEurope({
                 ))}
               </ul>
             </div>
-          ) : sombre ? (
+          ) : sombre && sansPluie ? null : sombre ? (
             <div className="cinfo-encadre" style={{ left: 22, top: cadre.hauteur - 44 - (30 + PALIERS_PLUIE_EUROPE.length * 19), width: 170 }}>
               <div className="cinfo-encadre-titre">Pluie (mm en {grille?.periodePluie ?? 3} h)</div>
               <ul>
