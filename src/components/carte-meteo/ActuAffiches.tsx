@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
-import AnimationNeigePyrenees from './AnimationNeigePyrenees';
+import VideoNeigePyrenees from './VideoNeigePyrenees';
 import CarteRadar from './CarteRadar';
 import MeteoSemaine from './MeteoSemaine';
 
@@ -63,7 +63,7 @@ const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre 
  * aujourd'hui (température en direct, maxi et mini du jour), hier (maxi, mini, pluie, rafales, soleil) et le radar de la pluie
  * (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
  */
-export default function ActuAffiches({ aujourdhui }: { aujourdhui: string }) {
+export default function ActuAffiches() {
   const [choix, setChoix] = useState('direct');
   const [logoId, setLogoId] = useState('aucun');
   const visuel = TOUS.find((v) => v.id === choix) ?? TOUS[0];
@@ -109,7 +109,7 @@ export default function ActuAffiches({ aujourdhui }: { aujourdhui: string }) {
         </label>
       </div>
       {visuel.type === 'neige-pyrenees' ? (
-        <AnimationNeigePyrenees aujourdhui={aujourdhui} />
+        <VideoNeigePyrenees logoId={logoId} />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (

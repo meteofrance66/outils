@@ -857,32 +857,87 @@ export async function chargerSeriesAnimationVilles(modele: ModeleSource, debutIS
   return { t: reference, pasHeures: pas > 0 ? pas : 1, departements };
 }
 
-/** Départements des Pyrénées (Ariège, Haute-Garonne, Hautes-Pyrénées, Pyrénées-Atlantiques, Pyrénées-Orientales). */
-export const DEPARTEMENTS_PYRENEES = ['09', '31', '64', '65', '66'];
+/**
+ * Points de grille d'un massif pour la vidéo des chutes de neige : position et altitude du point du modèle, pluie (précipitations
+ * totales, mm par pas) et température (°C) de chaque pas, de minuit (heure de Paris) jusqu'à `jours` jours. Tous les points des
+ * départements, communes d'un même point comptées une fois. Le navigateur en déduit la neige à chaque altitude du relief.
+ */
+export interface PointsNeige {
+  modele: ModeleSource;
+  runTime: string;
+  /** Début de la période : minuit, heure de Paris (ISO UTC). */
+  debut: string;
+  /** Fin de chaque pas (ISO UTC). */
+  t: string[];
+  lat: number[];
+  lon: number[];
+  alt: number[];
+  /** Par point : précipitations de chaque pas (mm) et température à la fin du pas (°C). */
+  p: (number | null)[][];
+  tc: (number | null)[][];
+}
 
-/** Neige pas à pas des communes des Pyrénées (vallées et montagne), pour la vidéo des chutes de neige. */
-export async function chargerSeriesNeigePyrenees(modele: ModeleSource, debutISO: string, jours: number): Promise<SeriesAnimation> {
-  const resultats = await enParallele(DEPARTEMENTS_PYRENEES, CONCURRENCE, (dep) => extraitDepartement(modele, dep));
-  const debut = Date.parse(`${debutISO}T00:00:00Z`) - 2 * 3600_000;
-  const fin = debut + jours * 86_400_000;
-  let reference: string[] | null = null;
-  const departements: SeriesAnimation['departements'] = [];
-  const vus = new Set<string>();
-  for (const r of resultats) {
-    if (r.status === 'rejected') continue;
-    for (const v of [...r.value.montagne, ...r.value.villes]) {
-      if (vus.has(v.code)) continue;
-      vus.add(v.code);
-      if (!reference) reference = v.serie.t.filter((t) => Date.parse(t) > debut && Date.parse(t) <= fin);
-      const index = new Map(v.serie.t.map((t, k) => [t, k]));
-      const lire = (champ: (number | null)[]) => reference!.map((t) => champ[index.get(t) ?? -1] ?? null);
-      departements.push({ code: v.code, nom: v.nom, lat: v.lat, lon: v.lon, pluie: lire(v.serie.pluie), rafale: lire(v.serie.rafale), direction: lire(v.serie.direction), temp: lire(v.serie.temp), neige: lire(v.serie.neige) });
+const cacheNeige = new Map<string, { runTime: string; lu: number; donnees: Promise<PointsNeige> }>();
+
+export async function chargerPointsNeige(modele: ModeleSource, deps: string[], debutISO: string, jours: number): Promise<PointsNeige> {
+  const runTime = (await passageCourant(modele)) ?? '';
+  const cle = `${modele}|${deps.join(',')}|${debutISO}|${jours}`;
+  const connu = cacheNeige.get(cle);
+  if (connu && connu.runTime === runTime && Date.now() - connu.lu < 6 * 3600_000) return connu.donnees;
+  const donnees = (async () => {
+    // Minuit à Paris : 23 h ou 22 h UTC la veille (heure d'hiver ou d'été).
+    const midi = Date.parse(`${debutISO}T00:00:00Z`);
+    const debut = [3600_000, 7200_000].map((d) => midi - d).find((x) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(x)).startsWith('00')) ?? midi - 3600_000;
+    const fin = debut + jours * 86_400_000;
+    const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [] };
+    const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => {
+      const brut = (await (await recupererModele(modele, `/departements/${dep}.json`, 60_000, secoursEnPremier(modele, dep))).json()) as FichierDepartement | FichierIconEu;
+      if ('time' in brut || !brut.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
+      return brut;
+    });
+    const vus = new Set<string>();
+    for (const r of fichiers) {
+      if (r.status === 'rejected') continue;
+      const f = r.value;
+      const cols = f.columns.values;
+      const cP = cols.indexOf('precipitation_mm');
+      const cT = cols.indexOf('temperature_c');
+      if (cP < 0 || cT < 0) continue;
+      const etapes = f.forecast.filter(([t]) => Date.parse(t) > debut && Date.parse(t) <= fin);
+      if (!etapes.length) continue;
+      if (!sortie.t.length) sortie.t = etapes.map(([t]) => t);
+      const index = new Map(etapes.map(([t], k) => [t, k]));
+      const ids = new Set(f.communes.map((c) => c[6]).filter((id) => typeof id === 'number'));
+      for (const id of ids) {
+        const pt = f.points![id];
+        if (!pt) continue;
+        const cle = `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`;
+        if (vus.has(cle)) continue;
+        vus.add(cle);
+        const p: (number | null)[] = sortie.t.map(() => null);
+        const tc: (number | null)[] = sortie.t.map(() => null);
+        for (const [t, valeurs] of etapes) {
+          const k = index.get(t);
+          const j = k == null ? -1 : sortie.t.indexOf(t);
+          if (j < 0) continue;
+          const vp = valeurs[id]?.[cP];
+          const vt = valeurs[id]?.[cT];
+          p[j] = typeof vp === 'number' ? Math.round(vp * 10) / 10 : null;
+          tc[j] = typeof vt === 'number' ? Math.round(vt * 10) / 10 : null;
+        }
+        sortie.lat.push(Math.round(pt[1] * 1e4) / 1e4);
+        sortie.lon.push(Math.round(pt[2] * 1e4) / 1e4);
+        sortie.alt.push(Math.round(pt[3]));
+        sortie.p.push(p);
+        sortie.tc.push(tc);
+      }
     }
-  }
-  const t: string[] = reference ?? [];
-  if (!departements.length || t.length < 2) throw new Error(`${LIBELLES[modele]} : aucune donnée de neige pour les Pyrénées`);
-  const pas = (Date.parse(t[1]) - Date.parse(t[0])) / 3600_000;
-  return { t, pasHeures: pas > 0 ? pas : 1, departements };
+    if (sortie.t.length < 2 || sortie.lat.length < 10) throw new Error(`${LIBELLES[modele]} : aucune donnée pour la neige`);
+    return sortie;
+  })();
+  cacheNeige.set(cle, { runTime, lu: Date.now(), donnees });
+  donnees.catch(() => cacheNeige.delete(cle));
+  return donnees;
 }
 
 /** Prévisions des 96 départements pour un modèle et un jour (un point par département). */
