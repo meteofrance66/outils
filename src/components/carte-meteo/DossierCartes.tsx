@@ -391,7 +391,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
         <label className="text-sm font-medium">
           <span className="mb-1 block">Modèle (Europe)</span>
           <select value={modeleEurope} disabled={auDelaDuCep} onChange={(e) => setModeleEurope(e.target.value as ModeleEurope)} className={champ}>
-            {MODELES_EUROPE.filter((m) => m.id !== 'arpege').map((m) => (
+            {MODELES_EUROPE.filter((m) => m.id === 'cep' || m.id === 'gfs').map((m) => (
               <option key={m.id} value={m.id}>
                 {m.libelle}, {m.detail}
               </option>

@@ -45,12 +45,14 @@ interface Echeance {
 /** Heures de validité (UTC) proposées, affichées à l'heure de Paris. */
 const HEURES_UTC = [0, 6, 12, 18];
 const NOMBRE_JOURS = 16;
-export const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string }[] = [
+export const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string; /** Domaine limité à l'Europe de l'ouest : page France seulement. */ franceSeule?: boolean }[] = [
   { id: 'cep', libelle: 'CEP (ECMWF)', detail: 'jusqu’à J+10' },
   { id: 'gfs', libelle: 'GFS (NOAA)', detail: 'jusqu’à J+15' },
   { id: 'arpege', libelle: 'ARPEGE 0,25° (Météo-France)', detail: 'jusqu’à J+4, sans jet stream' },
+  { id: 'aifs', libelle: 'AIFS (ECMWF, IA)', detail: 'jusqu’à J+15, sans jet stream' },
+  { id: 'iconeu', libelle: 'ICON-EU (DWD)', detail: 'jusqu’à J+5, sans jet stream', franceSeule: true },
 ];
-export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS', arpege: 'ARPEGE' };
+export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS', arpege: 'ARPEGE', aifs: 'AIFS', iconeu: 'ICON-EU' };
 
 /** Classique : fond coloré selon la pression ; sombre : fond gris, pluie, isobares colorées et températures des villes. */
 export type StyleEurope = 'classique' | 'sombre' | 'clair' | 'jet';
@@ -164,7 +166,7 @@ export default function CartesEurope({ aujourdhui, logoId, zone = 'europe' }: { 
         <fieldset>
           <legend className="mb-1 block text-sm font-medium">Modèle</legend>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
-            {MODELES_EUROPE.map((m) => (
+            {MODELES_EUROPE.filter((m) => zone === 'france' || !m.franceSeule).map((m) => (
               <label key={m.id} className="text-sm">
                 <input
                   type="radio"

@@ -15,16 +15,19 @@ export const dynamic = 'force-dynamic';
  *     (GFS 0,25°, toutes les 3 h jusqu'à +120 h puis 6 h jusqu'à +360 h), branche data-europe.
  *   - ARPEGE : mêmes grilles (pression, température, pluie ; ni fronts ni jet stream), cadre identique, produites par
  *     scripts/update_arpege_europe.py du dépôt meteofrance66/ARPEGE-0.25, branche data-europe (ARPEGE 0,25°, toutes les 3 h jusqu'à +102 h).
- *   GET /api/carte-meteo/europe/?modele=cep|gfs|arpege                  → passage et échéances disponibles
+ *   GET /api/carte-meteo/europe/?modele=cep|gfs|arpege|aifs|iconeu                  → passage et échéances disponibles
  *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1][&jet=1] → grilles (× 10, régulières en latitude et longitude) ;
  *   ?jet=1 : vent à 300 hPa (jet stream, km/h), et pour le GFS ses composantes (flèches de direction).
  */
-type Modele = 'cep' | 'gfs' | 'arpege';
+type Modele = 'cep' | 'gfs' | 'arpege' | 'aifs' | 'iconeu';
 const SOURCES: Record<Modele, string> = {
   cep: 'https://raw.githubusercontent.com/meteofrance66/ECMWF/data',
   // Variable d'environnement : essais sur une copie locale des grilles.
   // ARPEGE 0,25° de Météo-France : grilles de scripts/update_arpege_europe.py (dépôt ARPEGE-0.25), pression réduite au niveau de la mer du paquet SP1, toutes les 3 h jusqu'à +102 h.
   arpege: 'https://raw.githubusercontent.com/meteofrance66/ARPEGE-0.25/data-europe',
+  // AIFS (ECMWF, IA) : update_aifs_europe.py du dépôt aifs, toutes les 6 h jusqu'à +360 h. ICON-EU (DWD) : update_icon_eu_europe.py, toutes les 3 h jusqu'à +120 h, domaine -23,5° à 62,5° E.
+  aifs: 'https://raw.githubusercontent.com/meteofrance66/aifs/data-europe',
+  iconeu: 'https://raw.githubusercontent.com/meteofrance66/ICON-EU-7-km/data-europe',
   gfs: (process.env.CARTE_EUROPE_GFS_SOURCE || 'https://raw.githubusercontent.com/meteofrance66/GFS/data-europe').replace(/\/$/, ''),
 };
 const INDEX_TTL_MS = 10 * 60_000;
@@ -217,7 +220,7 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   const demande = url.searchParams.get('modele');
-  const modele: Modele = demande === 'gfs' ? 'gfs' : demande === 'arpege' ? 'arpege' : 'cep';
+  const modele: Modele = demande === 'gfs' || demande === 'arpege' || demande === 'aifs' || demande === 'iconeu' ? demande : 'cep';
   const complet = url.searchParams.get('complet') === '1';
   // Fronts : champs à 850 hPa (CEP et GFS).
   const avecFronts = url.searchParams.get('fronts') === '1';
