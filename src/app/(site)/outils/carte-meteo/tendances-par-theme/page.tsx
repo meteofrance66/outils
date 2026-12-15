@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   alternates: { canonical: '/outils/carte-meteo/tendances-par-theme/' },
 };
 
-// Tous les modèles publiés pour toute la France (Harmonie 2 km ne couvre que le 66). Les modèles courts (AROME, Harmonie, ARPEGE) n'ont pas les cartes au-delà de leur échéance.
-const MODELES_LONGUE_ECHEANCE: ModeleSource[] = ['arome', 'harmonie', 'arpege', 'cep', 'gfs'];
+// Tous les modèles publiés pour toute la France (Harmonie 2 km, WRF et ICON-CH ne couvrent que certains départements). Les modèles courts (AROME, Harmonie, ARPEGE, ICON-EU…) n'ont pas les cartes au-delà de leur échéance.
+const MODELES_LONGUE_ECHEANCE: ModeleSource[] = ['arome', 'aromeifs', 'harmonie', 'arpege', 'arpege025', 'iconeu', 'icon', 'ukmo', 'cep', 'aifs', 'gfs'];
 
 export default async function PageTendancesParTheme({ searchParams }: { searchParams: Promise<{ modele?: string; zones?: string }> }) {
   const { modele: demande, zones: zonesDemandees } = await searchParams;

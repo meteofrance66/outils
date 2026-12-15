@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 const NOMBRE_DE_CARTES = 16;
-const MODELES_LONGUE_ECHEANCE: ModeleSource[] = ['cep', 'gfs'];
+const MODELES_LONGUE_ECHEANCE: ModeleSource[] = ['cep', 'aifs', 'gfs', 'icon', 'ukmo'];
 
 export default async function PageSeizeJours({ searchParams }: { searchParams: Promise<{ modele?: string }> }) {
   const { modele: demande } = await searchParams;
