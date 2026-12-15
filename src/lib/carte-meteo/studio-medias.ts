@@ -206,3 +206,23 @@ export async function decoderAudio(f: File): Promise<AudioBuffer> {
 export function mediaImage(nom: string, source: CanvasImageSource, w: number, h: number, fichier?: File): MediaStudio {
   return { nom, type: 'image', fichier: fichier ?? new File([], nom), w, h, duree: 0, image: source, vignette: vignette(source, w, h) };
 }
+
+/** Image d'un média (première image d'un GIF, image courante d'une vidéo) en JPEG base64 sans préfixe, pour la rédaction du texte par l'IA. */
+export function imagePourIA(m: MediaStudio, cote = 1280): string | null {
+  const source: CanvasImageSource | undefined = m.image ?? m.gif?.images[0] ?? m.video;
+  if (!source || m.w < 2 || m.h < 2) return null;
+  const e = Math.min(1, cote / Math.max(m.w, m.h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(m.w * e));
+  c.height = Math.max(1, Math.round(m.h * e));
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  try {
+    ctx.drawImage(source, 0, 0, c.width, c.height);
+  } catch {
+    return null;
+  }
+  return c.toDataURL('image/jpeg', 0.78).split(',')[1] ?? null;
+}

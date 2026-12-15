@@ -29,8 +29,11 @@ export class ErreurIA extends Error {
   }
 }
 
+/** Demande en plusieurs parties (texte et images, au format « chat completions » compatible OpenAI). */
+export type PartieDemande = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
 /** Texte rédigé par un fournisseur autre que Claude. Lève `ErreurIA` (statut HTTP à renvoyer) en cas d'échec. */
-export async function texteAutreFournisseur(f: Exclude<Fournisseur, 'anthropic'>, systeme: string, demande: string): Promise<string> {
+export async function texteAutreFournisseur(f: Exclude<Fournisseur, 'anthropic'>, systeme: string, demande: string | PartieDemande[]): Promise<string> {
   const def = AUTRES[f];
   const cle = process.env[def.cle];
   if (!cle) throw new ErreurIA('Le texte IA n’est pas encore activé sur ce serveur.', 503);

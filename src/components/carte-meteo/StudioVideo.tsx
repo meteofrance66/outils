@@ -37,7 +37,7 @@ import {
 } from '@/lib/carte-meteo/studio-video';
 import { FONDS_BIBLIOTHEQUE, PREFIXE_FOND, PREFIXE_PHOTO, ajouterPhoto, dessinerFond, libelleMedia, lirePhoto, listerPhotos, supprimerPhoto, urlIllustration, type PhotoPerso } from '@/lib/carte-meteo/studio-bibliotheque';
 import { fichiersGardes, garderFichier, oublierFichier } from '@/lib/carte-meteo/studio-medias-stockage';
-import { LecteurVideo, chargerMedia, mediaImage, decoderAudio, imageApercu, liberer, tempsMedia, type MediaStudio } from '@/lib/carte-meteo/studio-medias';
+import { LecteurVideo, chargerMedia, mediaImage, decoderAudio, imageApercu, imagePourIA, liberer, tempsMedia, type MediaStudio } from '@/lib/carte-meteo/studio-medias';
 
 const CLE_PROJET = 'studio-video:projet';
 const CLE_MODELES = 'studio-video:modeles';
@@ -713,6 +713,56 @@ export default function StudioVideo() {
     }
   }
 
+  // Texte de la voix off rédigé par l'IA d'après les images de chaque partie et sa durée (≈ 2,6 mots par seconde à la vitesse ×1).
+  const [redactionEnCours, setRedactionEnCours] = useState(false);
+  async function redigerNarrations() {
+    if (redactionEnCours) return;
+    const { scenes } = planifier(projet);
+    if (!scenes.length) return;
+    if (scenes.some((s) => texteNarration(projet, s.cle).trim()) && !window.confirm('Remplacer les textes de voix off déjà écrits ?')) return;
+    setErreur(null);
+    setInfo(null);
+    setRedactionEnCours(true);
+    try {
+      const motsParSeconde = 2.6 * projet.audio.vitesse;
+      const corps = scenes.map((sc) => {
+        const q = sc.type === 'sequence' ? projet.sequences[sc.rang] : null;
+        const noms = sc.type === 'couverture' ? [projet.couverture.media] : sc.type === 'conclusion' ? [projet.conclusion.media] : [q?.media ?? '', q?.media2 ?? ''];
+        const images = noms.flatMap((n) => {
+          const m = n && !n.startsWith(PREFIXE_FOND) ? medias.current.get(n) : undefined;
+          const i = m ? imagePourIA(m) : null;
+          return i ? [i] : [];
+        });
+        const utile = Math.max(0, sc.duree - DEBUT_VOIX - 0.6);
+        return {
+          cle: sc.cle,
+          type: sc.type,
+          titre: sc.type === 'couverture' ? projet.couverture.titre : sc.type === 'conclusion' ? projet.conclusion.titre : (q?.titre ?? ''),
+          texte: sc.type === 'couverture' ? projet.couverture.sousTitre : sc.type === 'conclusion' ? projet.conclusion.texte : (q?.texte ?? ''),
+          duree: sc.duree,
+          mots: Math.max(5, Math.round(utile * motsParSeconde)),
+          images,
+        };
+      });
+      const contexte = [projet.nom, projet.mention, projet.region, projet.couverture.periode, projet.couverture.zone].filter(Boolean).join(', ');
+      const rep = await fetch('/api/carte-meteo/studio-narration/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contexte, scenes: corps }) });
+      const json = (await rep.json().catch(() => null)) as { narrations?: Record<string, string>; erreur?: string } | null;
+      if (!rep.ok || !json?.narrations) throw new Error(json?.erreur ?? 'Rédaction impossible pour le moment.');
+      const n = json.narrations;
+      maj((p) => ({
+        ...p,
+        couverture: n.couverture ? { ...p.couverture, narration: n.couverture } : p.couverture,
+        conclusion: n.conclusion ? { ...p.conclusion, narration: n.conclusion } : p.conclusion,
+        sequences: p.sequences.map((s) => (n[s.id] ? { ...s, narration: n[s.id] } : s)),
+      }));
+      setInfo('Texte de la voix off rédigé : relisez-le, corrigez-le si besoin, puis générez les voix.');
+    } catch (e) {
+      setErreur((e as Error).message || 'Rédaction impossible pour le moment.');
+    } finally {
+      setRedactionEnCours(false);
+    }
+  }
+
   function enregistrerProjet() {
     telechargerBlob(new Blob([JSON.stringify(projet, null, 2)], { type: 'application/json' }), `projet-${slug(projet.nom)}.json`);
   }
@@ -1011,6 +1061,9 @@ export default function StudioVideo() {
                     <input type="checkbox" checked={projet.audio.calerSurVoix} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, calerSurVoix: e.target.checked } }))} /> Allonger les séquences pour laisser finir la voix
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button className={bouton} disabled={redactionEnCours || !!voixEnCours} onClick={() => void redigerNarrations()} title="Lit les images de chaque partie et écrit un texte adapté à sa durée">
+                      {redactionEnCours ? 'Rédaction en cours…' : '✍️ Rédiger le texte (IA)'}
+                    </button>
                     <button className={boutonFort} disabled={!!voixEnCours} onClick={() => void genererVoix()}>
                       {voixEnCours ? `Génération ${voixEnCours}…` : '🎙️ Générer les voix'}
                     </button>
@@ -1023,7 +1076,7 @@ export default function StudioVideo() {
                       </button>
                     )}
                   </div>
-                  <p className="text-xs text-muted">Le texte lu se saisit dans chaque séquence. Seules les voix modifiées sont régénérées.</p>
+                  <p className="text-xs text-muted">Le texte lu se saisit dans chaque séquence, ou se rédige d’après les images et les durées. Seules les voix modifiées sont régénérées.</p>
                 </div>
               )}
               <div className="grid gap-1.5">
