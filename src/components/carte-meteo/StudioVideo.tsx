@@ -743,6 +743,19 @@ export default function StudioVideo() {
 
   // Texte de la voix off rédigé par l'IA d'après les images de chaque partie et sa durée (≈ 2,6 mots par seconde à la vitesse ×1).
   const [redactionEnCours, setRedactionEnCours] = useState(false);
+  /** Débit réel de la voix choisie (mots par seconde) mesuré sur les voix déjà générées ; à défaut, 2,6 mots par seconde à la vitesse ×1. */
+  const motsParSeconde = useMemo(() => {
+    let mots = 0;
+    let duree = 0;
+    for (const [cle, v] of Object.entries(voix)) {
+      const texte = texteNarration(projet, cle).trim();
+      if (texte && v.signature === signatureVoix(texte)) {
+        mots += texte.split(/\s+/).length;
+        duree += v.buffer.duration;
+      }
+    }
+    return mots >= 15 && duree > 0 ? mots / duree : 2.6 * projet.audio.vitesse;
+  }, [voix, projet, signatureVoix]);
   async function redigerNarrations() {
     if (redactionEnCours) return;
     const { scenes } = planifier(projet);
@@ -752,7 +765,6 @@ export default function StudioVideo() {
     setInfo(null);
     setRedactionEnCours(true);
     try {
-      const motsParSeconde = 2.6 * projet.audio.vitesse;
       // Le serveur refuse les demandes de plus d'environ 1 Mo : les images sont réduites jusqu'à tenir dans 900 Ko au total.
       let cote = 1100;
       let qualite = 0.72;
@@ -764,7 +776,7 @@ export default function StudioVideo() {
           const i = m ? imagePourIA(m, cote, qualite) : null;
           return i ? [i] : [];
         });
-        const utile = Math.max(0, sc.duree - DEBUT_VOIX - 0.6);
+        const utile = Math.max(0, sc.duree - DEBUT_VOIX - 0.25);
         return {
           cle: sc.cle,
           type: sc.type,
@@ -1155,7 +1167,13 @@ export default function StudioVideo() {
                     )}
                   </div>
                   <details className="rounded-lg border border-border p-2" open={projet.couverture.narration.trim() !== '' || projet.sequences.some((q) => q.narration.trim() !== '')}>
-                    <summary className="cursor-pointer font-medium">Textes lus par la voix (toutes les parties)</summary>
+                    <summary className="cursor-pointer font-medium">
+                      Textes lus par la voix (toutes les parties)
+                      {(() => {
+                        const mots = [projet.couverture.actif ? projet.couverture.narration : '', ...projet.sequences.map((q) => q.narration), projet.conclusion.actif ? projet.conclusion.narration : ''].reduce((n, t) => n + (t.trim() ? t.trim().split(/\s+/).length : 0), 0);
+                        return mots ? <span className="font-normal text-muted"> : environ {Math.round(mots / motsParSeconde)} s de voix pour {Math.round(total)} s de vidéo</span> : null;
+                      })()}
+                    </summary>
                     <div className="mt-2 grid gap-2">
                       {[
                         ...(projet.couverture.actif ? [{ cle: 'couverture', titre: 'Couverture', valeur: projet.couverture.narration, poser: (v: string) => maj((p) => ({ ...p, couverture: { ...p.couverture, narration: v } })) }] : []),
@@ -1166,7 +1184,7 @@ export default function StudioVideo() {
                         return (
                           <label key={x.cle} className="grid gap-1">
                             <span className="text-xs font-medium">
-                              {x.titre} <span className="font-normal text-muted">({mots} mots, environ {Math.round(mots / (2.6 * projet.audio.vitesse))} s)</span>
+                              {x.titre} <span className="font-normal text-muted">({mots} mots, environ {Math.round(mots / motsParSeconde)} s)</span>
                             </span>
                             <textarea className={champ} rows={3} value={x.valeur} onChange={(e) => x.poser(e.target.value)} placeholder="Ce que la voix off dit pendant cette partie" />
                           </label>
