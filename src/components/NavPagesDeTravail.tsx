@@ -40,6 +40,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/carte-meteo/video/?zone=66&type=tendance', libelle: '📈 Vidéo TikTok tendance : Pyrénées-Orientales' },
       { href: '/outils/carte-meteo/video/?zone=66&type=cartes', libelle: '🎨 Vidéo TikTok cartes en couleurs : Pyrénées-Orientales' },
       { href: '/outils/pyrenees-orientales/#planche-champs', libelle: '🎨 Cartes en couleurs (image) : Pyrénées-Orientales' },
+      { href: '/outils/carte-meteo/studio-video/', libelle: '🎞️ Studio vidéo (montage)' },
       { href: '/outils/carte-meteo/carte-alerte/', libelle: '🚨 Alertes réseaux' },
     ],
   },

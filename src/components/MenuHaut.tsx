@@ -98,6 +98,7 @@ const RUBRIQUES: Rubrique[] = [
       '/outils/carte-meteo/video/?zone=66&type=alerte',
       '/outils/carte-meteo/video/?zone=66&type=tendance',
       '/outils/carte-meteo/video/?zone=66&type=cartes',
+      '/outils/carte-meteo/studio-video/',
       '/outils/carte-meteo/carte-alerte/',
     ].map(lien),
   },

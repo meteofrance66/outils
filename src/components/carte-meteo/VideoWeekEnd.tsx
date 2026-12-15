@@ -1,5 +1,6 @@
 'use client';
 
+import { PREFIXE_VOIX_PC, VOIX_CHOIX, VOIX_PC_URL } from '@/lib/carte-meteo/voix-choix';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { LOGOS_PRESETS, logoParDefaut } from '@/lib/carte-meteo/logos';
@@ -1077,19 +1078,6 @@ const VIOLET_ALERTE = '#33217f';
 const ROSE_LEGENDE = '#ff2d55';
 /** Silence avant le début de la voix de synthèse (s). */
 const VOIX_SILENCE = 0.3;
-const VOIX_CHOIX = [
-  // ElevenLabs : clé ElevenLabs du serveur d'abord, puis crédit OpenRouter. Les voix Azure (denise, henri…) restent acceptées
-  // par la route mais ne sont plus proposées (abonnement Azure suspendu).
-  ['el-liam', 'Liam (homme, jeune, dynamique)'],
-  ['el-daniel', 'Daniel (homme, présentateur)'],
-  ['el-brian', 'Brian (homme, grave)'],
-  ['el-jessica', 'Jessica (femme, jeune, dynamique)'],
-  ['el-sarah', 'Sarah (femme)'],
-  ['el-matilda', 'Matilda (femme, posée)'],
-] as const;
-/** Service de voix Chatterbox lancé sur le PC de l'utilisateur (carte graphique) : la page l'appelle directement, sans passer par le serveur. */
-const VOIX_PC_URL = 'http://127.0.0.1:5123/voix';
-const PREFIXE_VOIX_PC = 'pc:';
 
 /**
  * Bandeau de texte « flash météo » : rectangle plein aux coins arrondis, texte en majuscules centré sur une ou plusieurs lignes, réduit jusqu'à tenir
