@@ -150,7 +150,7 @@ export function projetVide(): ProjetStudio {
     region: STYLES_BANDEAU.info.region,
     titreFixe: '',
     defilant: '',
-    logoId: 'alertesmeteo-transparent',
+    logoId: 'aucun',
     fps: 30,
     qualite: 'hd',
     couverture: { actif: true, media: '', duree: 4, titre: 'La météo', sousTitre: 'Les dernières tendances météorologiques', periode: '', zone: '', narration: '' },
