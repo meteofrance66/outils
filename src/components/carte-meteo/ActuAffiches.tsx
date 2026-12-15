@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
+import AnimationNeigePyrenees from './AnimationNeigePyrenees';
 import CarteRadar from './CarteRadar';
 import MeteoSemaine from './MeteoSemaine';
 
@@ -13,7 +14,8 @@ type Visuel =
   | { id: string; type: 'jour'; mode: ModeTemperature }
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
   | { id: string; type: 'radar' }
-  | { id: string; type: 'semaine' };
+  | { id: string; type: 'semaine' }
+  | { id: string; type: 'neige-pyrenees' };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
 /** Toutes les affiches, rangées par moment : un clic = une affiche. */
@@ -48,6 +50,11 @@ const LIGNES: Ligne[] = [
     couleur: '#10b981',
     visuels: [{ id: 'radar', type: 'radar', icone: '📡', libelle: 'Pluie en direct' }],
   },
+  {
+    titre: 'Vidéo',
+    couleur: '#ec4899',
+    visuels: [{ id: 'neige-pyrenees', type: 'neige-pyrenees', icone: '🎬', libelle: 'Chutes de neige sur les Pyrénées' }],
+  },
 ];
 const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
 
@@ -56,7 +63,7 @@ const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre 
  * aujourd'hui (température en direct, maxi et mini du jour), hier (maxi, mini, pluie, rafales, soleil) et le radar de la pluie
  * (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
  */
-export default function ActuAffiches() {
+export default function ActuAffiches({ aujourdhui }: { aujourdhui: string }) {
   const [choix, setChoix] = useState('direct');
   const [logoId, setLogoId] = useState('aucun');
   const visuel = TOUS.find((v) => v.id === choix) ?? TOUS[0];
@@ -77,7 +84,7 @@ export default function ActuAffiches() {
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -101,7 +108,9 @@ export default function ActuAffiches() {
           </select>
         </label>
       </div>
-      {visuel.type === 'semaine' ? (
+      {visuel.type === 'neige-pyrenees' ? (
+        <AnimationNeigePyrenees aujourdhui={aujourdhui} />
+      ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (
         <CarteRadar logoId={logoId} nomFichier="radar-pluie" />

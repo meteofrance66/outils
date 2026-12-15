@@ -814,7 +814,7 @@ export interface SeriesAnimation {
   t: string[];
   pasHeures: number;
   /** Par département (sa préfecture) : pluie du pas (mm), rafale (km/h) et direction d'où vient le vent (degrés), alignées sur `t`. */
-  departements: { code: string; nom: string; lat: number; lon: number; pluie: (number | null)[]; rafale: (number | null)[]; direction: (number | null)[]; /** Température (°C) alignée sur `t`. */ temp?: (number | null)[] }[];
+  departements: { code: string; nom: string; lat: number; lon: number; pluie: (number | null)[]; rafale: (number | null)[]; direction: (number | null)[]; /** Température (°C) alignée sur `t`. */ temp?: (number | null)[]; /** Neige fraîche du pas (cm, environ 1 cm par mm d'eau), alignée sur `t`. */ neige?: (number | null)[] }[];
 }
 
 /** Pluie et vent des 96 départements de minuit (heure de Paris, environ) de `debutISO` jusqu'à `jours` jours plus tard. */
@@ -851,10 +851,38 @@ export async function chargerSeriesAnimationVilles(modele: ModeleSource, debutIS
   const departements = extrait.villes.map((v) => {
     const index = new Map(v.serie.t.map((t, k) => [t, k]));
     const lire = (champ: (number | null)[]) => reference.map((t) => champ[index.get(t) ?? -1] ?? null);
-    return { code: v.code, nom: v.nom, lat: v.lat, lon: v.lon, pluie: lire(v.serie.pluie), rafale: lire(v.serie.rafale), direction: lire(v.serie.direction), temp: lire(v.serie.temp) };
+    return { code: v.code, nom: v.nom, lat: v.lat, lon: v.lon, pluie: lire(v.serie.pluie), rafale: lire(v.serie.rafale), direction: lire(v.serie.direction), temp: lire(v.serie.temp), neige: lire(v.serie.neige) };
   });
   const pas = (Date.parse(reference[1]) - Date.parse(reference[0])) / 3600_000;
   return { t: reference, pasHeures: pas > 0 ? pas : 1, departements };
+}
+
+/** Départements des Pyrénées (Ariège, Haute-Garonne, Hautes-Pyrénées, Pyrénées-Atlantiques, Pyrénées-Orientales). */
+export const DEPARTEMENTS_PYRENEES = ['09', '31', '64', '65', '66'];
+
+/** Neige pas à pas des communes des Pyrénées (vallées et montagne), pour la vidéo des chutes de neige. */
+export async function chargerSeriesNeigePyrenees(modele: ModeleSource, debutISO: string, jours: number): Promise<SeriesAnimation> {
+  const resultats = await enParallele(DEPARTEMENTS_PYRENEES, CONCURRENCE, (dep) => extraitDepartement(modele, dep));
+  const debut = Date.parse(`${debutISO}T00:00:00Z`) - 2 * 3600_000;
+  const fin = debut + jours * 86_400_000;
+  let reference: string[] | null = null;
+  const departements: SeriesAnimation['departements'] = [];
+  const vus = new Set<string>();
+  for (const r of resultats) {
+    if (r.status === 'rejected') continue;
+    for (const v of [...r.value.montagne, ...r.value.villes]) {
+      if (vus.has(v.code)) continue;
+      vus.add(v.code);
+      if (!reference) reference = v.serie.t.filter((t) => Date.parse(t) > debut && Date.parse(t) <= fin);
+      const index = new Map(v.serie.t.map((t, k) => [t, k]));
+      const lire = (champ: (number | null)[]) => reference!.map((t) => champ[index.get(t) ?? -1] ?? null);
+      departements.push({ code: v.code, nom: v.nom, lat: v.lat, lon: v.lon, pluie: lire(v.serie.pluie), rafale: lire(v.serie.rafale), direction: lire(v.serie.direction), temp: lire(v.serie.temp), neige: lire(v.serie.neige) });
+    }
+  }
+  const t: string[] = reference ?? [];
+  if (!departements.length || t.length < 2) throw new Error(`${LIBELLES[modele]} : aucune donnée de neige pour les Pyrénées`);
+  const pas = (Date.parse(t[1]) - Date.parse(t[0])) / 3600_000;
+  return { t, pasHeures: pas > 0 ? pas : 1, departements };
 }
 
 /** Prévisions des 96 départements pour un modèle et un jour (un point par département). */

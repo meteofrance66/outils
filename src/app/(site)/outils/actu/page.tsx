@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ActuAffiches from '@/components/carte-meteo/ActuAffiches';
 import QualiteAir from '@/components/pollution/QualiteAir';
+import { aujourdhuiParis } from '@/lib/carte-meteo/previsions-modeles';
 
 export const metadata: Metadata = {
   title: 'Actu : affiches des températures et radar de la pluie, prêts pour les réseaux',
@@ -9,6 +10,8 @@ export const metadata: Metadata = {
     "Visuels de l'actualité météo à publier : affiches des relevés (températures en direct, maxi et mini du jour ; maxi, mini, pluie, rafales et soleil d'hier) et radar de la pluie en image, vidéo MP4 et GIF animé, pour la France, une région ou un département, aux formats 4:5, 16:9, 9:16 et presse imprimée.",
   alternates: { canonical: '/outils/actu/' },
 };
+
+export const dynamic = 'force-dynamic';
 
 export default function PageActu() {
   return (
@@ -23,7 +26,7 @@ export default function PageActu() {
         </Link>
       </p>
       <div className="mt-6">
-        <ActuAffiches />
+        <ActuAffiches aujourdhui={aujourdhuiParis()} />
       </div>
       <h2 id="qualite-air" className="mt-12 text-2xl font-extrabold">
         Qualité de l’air : hier, aujourd’hui et demain

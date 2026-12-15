@@ -2,7 +2,7 @@ import type { SeriesAnimation } from './sources';
 import { angleFleche } from './vent';
 import { ajusterVue, versEcran, versMonde, type Vue } from './projection-france';
 
-export type ModeAnimation = 'pluie' | 'vent' | 'pluie-vent' | 'temperature';
+export type ModeAnimation = 'pluie' | 'vent' | 'pluie-vent' | 'temperature' | 'neige';
 
 export const LARGEUR_ANIM = 1280;
 export const HAUTEUR_ANIM = 720;
@@ -22,6 +22,17 @@ export const NIVEAUX_PLUIE: Niveau[] = [
   { min: 1, fond: '#1d4ed8', libelle: '1 à 2 mm/h' },
   { min: 0.5, fond: '#3b82f6', libelle: '0,5 à 1 mm/h' },
   { min: 0.1, fond: '#8ec5fb', libelle: '0,1 à 0,5 mm/h' },
+];
+
+/** Neige fraîche cumulée depuis le début de l'animation (cm). */
+export const NIVEAUX_NEIGE: Niveau[] = [
+  { min: 50, fond: '#4a148c', libelle: '50 cm et plus' },
+  { min: 30, fond: '#8e24aa', libelle: '30 à 50 cm' },
+  { min: 20, fond: '#d81b60', libelle: '20 à 30 cm' },
+  { min: 10, fond: '#1565c0', libelle: '10 à 20 cm' },
+  { min: 5, fond: '#42a5f5', libelle: '5 à 10 cm' },
+  { min: 2, fond: '#90caf9', libelle: '2 à 5 cm' },
+  { min: 0.5, fond: '#e3f2fd', libelle: '0,5 à 2 cm' },
 ];
 
 /** Rafales (km/h), mêmes couleurs que les cartes. */
@@ -136,10 +147,11 @@ export function dessiner({ ctx, echelle, contours, vue, donnees, i, n, mode, mod
   const parCode = new Map(donnees.departements.map((d) => [d.code, d]));
   const pas = donnees.pasHeures;
   const surTemp = mode === 'temperature';
+  const surNeige = mode === 'neige';
   const surPluie = mode === 'pluie' || mode === 'pluie-vent';
   const valeurDe = (d: SeriesAnimation['departements'][number]) =>
-    surTemp ? (d.temp?.[i] ?? null) : surPluie ? (d.pluie[i] == null ? null : (d.pluie[i] as number) / pas) : d.rafale[i];
-  const niveauxCarte = surTemp ? NIVEAUX_TEMP : surPluie ? NIVEAUX_PLUIE : NIVEAUX_VENT;
+    surNeige ? (d.neige ? d.neige.slice(0, i + 1).reduce<number>((s, v) => s + (v ?? 0), 0) : null) : surTemp ? (d.temp?.[i] ?? null) : surPluie ? (d.pluie[i] == null ? null : (d.pluie[i] as number) / pas) : d.rafale[i];
+  const niveauxCarte = surNeige ? NIVEAUX_NEIGE : surTemp ? NIVEAUX_TEMP : surPluie ? NIVEAUX_PLUIE : NIVEAUX_VENT;
 
   ctx.save();
   ctx.translate(vue.tx, vue.ty);
@@ -226,7 +238,7 @@ export function dessiner({ ctx, echelle, contours, vue, donnees, i, n, mode, mod
   ctx.fillStyle = '#0b2a4a';
   ctx.font = `36px ${POLICE}`;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(mode === 'temperature' ? 'TEMPÉRATURES : ANIMATION DES PRÉVISIONS' : mode === 'pluie' ? 'PLUIE : ANIMATION DES PRÉVISIONS' : mode === 'vent' ? 'RAFALES : ANIMATION DES PRÉVISIONS' : 'PLUIE ET VENT : ANIMATION DES PRÉVISIONS', 42, 50);
+  ctx.fillText(mode === 'neige' ? 'NEIGE : CUMUL DES PRÉVISIONS' : mode === 'temperature' ? 'TEMPÉRATURES : ANIMATION DES PRÉVISIONS' : mode === 'pluie' ? 'PLUIE : ANIMATION DES PRÉVISIONS' : mode === 'vent' ? 'RAFALES : ANIMATION DES PRÉVISIONS' : 'PLUIE ET VENT : ANIMATION DES PRÉVISIONS', 42, 50);
   ctx.fillStyle = '#2563a8';
   ctx.font = `20px ${POLICE}`;
   ctx.fillText(`${nomZone} · PRÉVISION ${modele}`, 42, 73);
@@ -243,6 +255,7 @@ export function dessiner({ ctx, echelle, contours, vue, donnees, i, n, mode, mod
   let y = 170;
   if (surPluie) y = legende(ctx, 900, y, `PLUIE (mm par heure)`, NIVEAUX_PLUIE);
   if (surTemp) legende(ctx, 900, y, 'TEMPÉRATURE (°C)', NIVEAUX_TEMP);
+  if (surNeige) legende(ctx, 900, y, 'NEIGE CUMULÉE (cm)', NIVEAUX_NEIGE);
   if (mode === 'vent' || mode === 'pluie-vent') legende(ctx, 900, y + (surPluie ? 8 : 0), 'RAFALES + FLÈCHES', NIVEAUX_VENT);
 
   // Barre de progression et pied
