@@ -489,7 +489,9 @@ function dessinerSequence(ctx: CanvasRenderingContext2D, c: Contexte, k: number,
   fondTheme(ctx, g, projet.style);
   const m1 = c.media(k, 0, tau);
   const duree = c.plan[k].duree;
-  if (s.cadrage === 'cote') {
+  // Côte à côte sans second fichier : la carte seule prend toute la place (au lieu d'un cadre vide à côté).
+  const coteSeule = s.cadrage === 'cote' && !s.media2 && !!m1;
+  if (s.cadrage === 'cote' && !coteSeule) {
     const ecart = 16 * g.u;
     const m2 = c.media(k, 1, tau);
     const pad = 24 * g.u;
@@ -507,7 +509,7 @@ function dessinerSequence(ctx: CanvasRenderingContext2D, c: Contexte, k: number,
       else cadreManquant(ctx, z.x + w + ecart, z.y, w + 2 * pad, z.h, s.media2, g.u);
     }
   } else if (m1) {
-    if (s.cadrage === 'ajuste') dessinerDans(ctx, m1, z.x, z.y, z.w, z.h, false);
+    if (s.cadrage === 'ajuste' || coteSeule) dessinerDans(ctx, m1, z.x, z.y, z.w, z.h, false);
     else dessinerDans(ctx, m1, z.x, z.y, z.w, z.h, true, s.cadrage === 'zoom' ? 1 + 0.12 * borne(tau / duree) : 1);
   } else cadreManquant(ctx, z.x, z.y, z.w, z.h, s.media, g.u);
   if (c.logo) dessinerLogo(ctx, c.logo, g.L - 28 * g.u, 26 * g.u, (g.portrait ? 110 : 95) * g.u, true);
