@@ -1237,6 +1237,9 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
               )}
             </div>
           </fieldset>
+          {mode === 'prevision' && niveau === 'france' && (
+            <SelecteurZonage fin={zonageFin} onChange={(fin) => { setZonageFin(fin); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (864 zones)' : 'Zonage de la France (carte fine, 864 zones)'} className={uneCarte ? 'lg:col-span-2' : ''} classeLibelle={`${legende} !text-orange-500`} />
+          )}
           {mode === 'prevision' && (
             <>
               <fieldset className={uneCarte ? 'lg:col-span-5' : undefined}>
@@ -1448,9 +1451,6 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
               ))}
             </select>
           </label>
-          {mode === 'prevision' && niveau === 'france' && (
-            <SelecteurZonage fin={zonageFin} onChange={(fin) => { setZonageFin(fin); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (864 zones)' : 'Zonage de la France (carte fine, 864 zones)'} className={uneCarte ? 'lg:col-span-2' : ''} classeLibelle={`${legende} !text-orange-500`} />
-          )}
           {uneCarte && mode === 'prevision' && carteEffective?.groupe === GROUPE_RISQUES && (() => {
             const base = carteEffective.id === 'orages' ? 'risque-orage' : carteEffective.id.replace(/-(periode|24h)$/, '');
             const idDe = (d: 'jour' | 'periode' | '24h') => (d === 'jour' ? (base === 'risque-orage' ? 'orages' : base) : `${base}${d === 'periode' ? '-periode' : '-24h'}`);
