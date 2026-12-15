@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
+import QualiteAir from '@/components/pollution/QualiteAir';
 import VideoNeigePyrenees from './VideoNeigePyrenees';
 import CarteRadar from './CarteRadar';
 import MeteoSemaine from './MeteoSemaine';
@@ -15,6 +16,7 @@ type Visuel =
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
+  | { id: string; type: 'air' }
   | { id: string; type: 'neige-pyrenees' };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
@@ -51,6 +53,11 @@ const LIGNES: Ligne[] = [
     visuels: [{ id: 'radar', type: 'radar', icone: '📡', libelle: 'Pluie en direct' }],
   },
   {
+    titre: 'Air',
+    couleur: '#0ea5e9',
+    visuels: [{ id: 'air', type: 'air', icone: '🍃', libelle: 'Qualité de l’air' }],
+  },
+  {
     titre: 'Vidéo',
     couleur: '#ec4899',
     visuels: [{ id: 'neige-pyrenees', type: 'neige-pyrenees', icone: '🎬', libelle: 'Chutes de neige sur les Pyrénées' }],
@@ -60,7 +67,7 @@ const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre 
 
 /**
  * Actu : les visuels prêts à publier sur les réseaux, tous dans un seul menu rangé par moment :
- * aujourd'hui (température en direct, maxi et mini du jour), hier (maxi, mini, pluie, rafales, soleil) et le radar de la pluie
+ * aujourd'hui (température en direct, maxi et mini du jour), hier (maxi, mini, pluie, rafales, soleil), la qualité de l'air, le radar de la pluie
  * (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
  */
 export default function ActuAffiches() {
@@ -84,7 +91,7 @@ export default function ActuAffiches() {
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -108,7 +115,16 @@ export default function ActuAffiches() {
           </select>
         </label>
       </div>
-      {visuel.type === 'neige-pyrenees' ? (
+      {visuel.type === 'air' ? (
+        <>
+          <p className="mb-3 max-w-3xl text-sm text-muted">
+            Indice ATMO officiel de chaque commune, publié vers 11 h par les observatoires régionaux de la qualité de l&apos;air (AASQA) via Atmo
+            France, pour hier, aujourd&apos;hui et demain ; ou prévision sur 4 jours d&apos;après Copernicus (CAMS, ensemble des modèles européens), plus
+            la veille, classée avec les mêmes seuils, de « Bon » à « Extrêmement mauvais ».
+          </p>
+          <QualiteAir />
+        </>
+      ) : visuel.type === 'neige-pyrenees' ? (
         <VideoNeigePyrenees logoId={logoId} />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />

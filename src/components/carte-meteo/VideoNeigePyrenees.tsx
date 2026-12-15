@@ -30,9 +30,9 @@ import { useTerres } from './FondStyle';
 const DEPS = ['64', '65', '31', '09', '11', '66'];
 const MODELES = [
   { id: 'arome', libelle: 'AROME', complet: 'AROME (Météo-France)', jours: 2 },
-  { id: 'arpege', libelle: 'ARPEGE', complet: 'ARPEGE (Météo-France)', jours: 4 },
-  { id: 'cep', libelle: 'CEP', complet: 'CEP (ECMWF)', jours: 5 },
-  { id: 'gfs', libelle: 'GFS', complet: 'GFS (NOAA)', jours: 5 },
+  { id: 'arpege', libelle: 'ARPEGE', complet: 'ARPEGE (Météo-France)', jours: 5 },
+  { id: 'cep', libelle: 'CEP', complet: 'CEP (ECMWF)', jours: 7 },
+  { id: 'gfs', libelle: 'GFS', complet: 'GFS (NOAA)', jours: 7 },
 ] as const;
 const FORMATS: { id: IdFormat; libelle: string }[] = [
   { id: '4x5', libelle: '4:5 · Facebook / Instagram' },
@@ -97,7 +97,7 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
     if (donnees?.modele === modele) return;
     const controleur = new AbortController();
     setErreur(null);
-    fetch(`/api/carte-meteo/neige-massif/?massif=pyrenees&modele=${modele}&v=2`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/neige-massif/?massif=pyrenees&modele=${modele}&v=3`, { signal: controleur.signal })
       .then((r) => (r.ok ? (r.json() as Promise<PointsNeige>) : Promise.reject(new Error('Prévisions de neige indisponibles pour le moment.'))))
       .then((d) => setDonnees({ modele, d }))
       .catch((e: Error) => {
@@ -108,7 +108,7 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
     return () => controleur.abort();
   }, [modele, donnees?.modele]);
   const points = donnees?.modele === modele ? donnees.d : null;
-  const joursMax = points ? Math.max(1, Math.min(infoModele.jours, Math.floor((Date.parse(points.t[points.t.length - 1]) - Date.parse(points.t[0])) / 86_400_000 + 0.2))) : infoModele.jours;
+  const joursMax = points ? Math.max(1, Math.min(infoModele.jours, Math.floor((Date.parse(points.t[points.t.length - 1]) - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : infoModele.jours;
   const joursRetenus = Math.min(jours, joursMax);
 
   // Calculs lourds, par étapes : géométrie et relief ombré (format), champ de neige (données), fond, textes.
@@ -241,7 +241,7 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Durée</legend>
           <div className="flex flex-wrap gap-1.5">
-            {[1, 2, 3, 4, 5].map((j) => (
+            {[1, 2, 3, 4, 5, 6, 7].map((j) => (
               <button key={j} type="button" aria-pressed={j === joursRetenus} disabled={j > joursMax} onClick={() => setJours(j)} className={`${bouton(j === joursRetenus)} disabled:opacity-40`}>
                 {j} jour{j > 1 ? 's' : ''}
               </button>

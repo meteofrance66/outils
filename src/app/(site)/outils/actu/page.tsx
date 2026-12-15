@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import ActuAffiches from '@/components/carte-meteo/ActuAffiches';
-import QualiteAir from '@/components/pollution/QualiteAir';
 
 export const metadata: Metadata = {
   title: 'Actu : affiches des températures et radar de la pluie, prêts pour les réseaux',
@@ -24,17 +23,6 @@ export default function PageActu() {
       </p>
       <div className="mt-6">
         <ActuAffiches />
-      </div>
-      <h2 id="qualite-air" className="mt-12 text-2xl font-extrabold">
-        Qualité de l’air : hier, aujourd’hui et demain
-      </h2>
-      <p className="mt-2 max-w-3xl text-muted">
-        Indice ATMO officiel de chaque commune, publié vers 11 h par les observatoires régionaux de la qualité de l&apos;air (AASQA) via Atmo France, pour
-        hier, aujourd&apos;hui et demain ; ou prévision sur 4 jours d&apos;après Copernicus (CAMS, ensemble des modèles européens), plus la veille, classée avec les mêmes seuils, de
-        « Bon » à « Extrêmement mauvais ».
-      </p>
-      <div className="mt-4">
-        <QualiteAir />
       </div>
       <p className="mt-8 max-w-3xl text-muted">
         Les affiches reprennent les relevés des stations Météo-France : aujourd&apos;hui (température en direct, maxi et mini du jour) et hier

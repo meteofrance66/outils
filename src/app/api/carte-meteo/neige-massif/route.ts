@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   const demande = url.searchParams.get('modele');
   const modele: ModeleSource = estModele(demande) && MODELES_NEIGE.includes(demande as ModeleSource) ? (demande as ModeleSource) : 'cep';
   try {
-    const donnees = await chargerPointsNeige(modele, deps, aujourdhuiParis(), 5);
+    const donnees = await chargerPointsNeige(modele, deps, aujourdhuiParis(), 7);
     return NextResponse.json(donnees, { headers: { 'Cache-Control': 'public, max-age=600' } });
   } catch (e) {
     console.error('Neige du massif indisponible', modele, e);

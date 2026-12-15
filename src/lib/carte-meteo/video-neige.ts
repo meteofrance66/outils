@@ -75,10 +75,10 @@ const VILLES_PYRENEES: [string, number, number][] = [
   ['Foix', 42.965, 1.607], ['Carcassonne', 43.213, 2.351], ['Saint-Gaudens', 43.108, 0.723], ['Andorre-la-Vieille', 42.507, 1.522],
   ['Pampelune', 42.812, -1.645], ['Huesca', 42.136, -0.408], ['Lourdes', 43.095, -0.046],
 ];
-/** Cadre de la carte : la chaîne des Pyrénées, du Pays basque à la Méditerranée. */
+/** Cadre de la carte : la chaîne des Pyrénées, du Pays basque à la Méditerranée, centrée sur les crêtes (42,8° N). */
 export const BOITE_PYRENEES: Boite = (() => {
-  const no = versMonde(43.5, -1.68);
-  const se = versMonde(42.38, 3.12);
+  const no = versMonde(43.15, -1.35);
+  const se = versMonde(42.45, 3.08);
   return { minX: no.x, minY: no.y, maxX: se.x, maxY: se.y };
 })();
 
@@ -209,15 +209,17 @@ function ombrage(g: Geometrie, reliefs: Relief[]): Float32Array {
 
 /**
  * Calcule le champ : points du modèle → grille grossière (noyau gaussien à la taille de la maille du modèle) → chaque pixel, dont la
- * température est ramenée à son altitude. `jours` : durée retenue à partir du premier pas.
+ * température est ramenée à son altitude. `jours` : durée retenue à partir de minuit (heure de Paris) le premier jour.
  */
 export function calculerChamp(g: Geometrie, donnees: PointsNeige, reliefs: Relief[], contours: ContourDep[], deps: string[], jours: number, ombreFond: Float32Array): Champ {
   const { L, H, vue, ratio } = g;
   const tous = donnees.t.map((t) => Date.parse(t));
   const pas0 = tous.length > 1 ? tous[1] - tous[0] : 3600_000;
-  // Départ : minuit à Paris (donné par le serveur), sinon un pas avant le premier.
-  const depart = donnees.debut ? Math.min(Date.parse(donnees.debut), tous[0] - 60_000) : tous[0] - pas0;
-  const n = tous.filter((t) => t <= depart + jours * 86_400_000 + 60_000).length;
+  // Départ : minuit à Paris (donné par le serveur) ; un passage parti plus tard dans la journée (12 h UTC)
+  // ne commence qu'un pas avant sa première échéance. La fin est comptée en jours entiers depuis minuit.
+  const minuit = donnees.debut ? Date.parse(donnees.debut) : tous[0] - pas0;
+  const depart = Math.max(minuit, Math.min(tous[0] - pas0, tous[0] - 60_000));
+  const n = tous.filter((t) => t <= minuit + jours * 86_400_000 + 60_000).length;
   const instants = [depart, ...tous.slice(0, n)];
 
   // Départements du massif : masque des pixels actifs.
@@ -825,9 +827,13 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const { ratio } = g;
   const d = dureesVideo(scene.jours);
   const n = champ.cumuls.length - 1;
-  const tau = Math.max(0, Math.min(1, (s - d.debut) / d.animation)) * n;
-  const k = Math.min(n - 1, Math.floor(tau));
-  const f = tau - k;
+  // Temps régulier : une heure dure autant à l'écran, que les échéances soient de 1, 3 ou 6 h.
+  const ins = champ.instants;
+  const cible = ins[0] + (ins[n] - ins[0]) * Math.max(0, Math.min(1, (s - d.debut) / d.animation));
+  let k = 0;
+  while (k < n - 1 && ins[k + 1] <= cible) k++;
+  const f = Math.max(0, Math.min(1, (cible - ins[k]) / (ins[k + 1] - ins[k] || 1)));
+  const tau = k + f;
   const ca = champ.cumuls[k];
   const cb = champ.cumuls[k + 1];
 
@@ -1014,7 +1020,7 @@ export function textesAuto(champ: Champ, modeleLibelle: string): { titre: string
   const jour = (ms: number, long = true) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', ...(long ? { day: 'numeric', month: 'long' } : {}) }).format(new Date(ms));
   const debut = champ.instants[0];
   const fin = champ.instants[n];
-  const titre = max >= 100 ? 'Plus d’[1 m] de neige en altitude' : max >= 2 ? `Jusqu’à [${max} cm] de neige en altitude` : max >= 1 ? 'Quelques [centimètres] de neige en altitude' : 'Pas de neige notable sur les Pyrénées';
+  const titre = max >= 100 ? 'Plus de [1 m] de neige en altitude' : max >= 2 ? `Jusqu’à [${max} cm] de neige en altitude` : max >= 1 ? 'Quelques [centimètres] de neige en altitude' : 'Pas de neige notable sur les Pyrénées';
   const h = (ms: number) => heureParis(new Date(ms).toISOString()).replace(/h00$/, 'h');
   // Fin à minuit : « jeudi 24h » plutôt que « vendredi 0h ».
   const finTexte = h(fin) === '0h' ? `${jour(fin - 3600_000, false)} 24h` : `${jour(fin, false)} ${h(fin)}`;
