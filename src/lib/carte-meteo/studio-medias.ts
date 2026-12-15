@@ -208,7 +208,7 @@ export function mediaImage(nom: string, source: CanvasImageSource, w: number, h:
 }
 
 /** Image d'un média (première image d'un GIF, image courante d'une vidéo) en JPEG base64 sans préfixe, pour la rédaction du texte par l'IA. */
-export function imagePourIA(m: MediaStudio, cote = 1280): string | null {
+export function imagePourIA(m: MediaStudio, cote = 1280, qualite = 0.78): string | null {
   const source: CanvasImageSource | undefined = m.image ?? m.gif?.images[0] ?? m.video;
   if (!source || m.w < 2 || m.h < 2) return null;
   const e = Math.min(1, cote / Math.max(m.w, m.h));
@@ -224,5 +224,5 @@ export function imagePourIA(m: MediaStudio, cote = 1280): string | null {
   } catch {
     return null;
   }
-  return c.toDataURL('image/jpeg', 0.78).split(',')[1] ?? null;
+  return c.toDataURL('image/jpeg', qualite).split(',')[1] ?? null;
 }

@@ -41,6 +41,7 @@ import { LecteurVideo, chargerMedia, mediaImage, decoderAudio, imageApercu, imag
 
 const CLE_PROJET = 'studio-video:projet';
 const CLE_MODELES = 'studio-video:modeles';
+const CLE_VOIX_PC_DEFAUT = 'studio-video:voix-pc-defaut';
 const ACCEPT_MEDIAS = 'image/png,image/jpeg,image/webp,image/svg+xml,image/gif,video/mp4,video/webm,.svg';
 /** Page du site où exporter la carte d'une séquence, d'après son titre. */
 function pageCarte(titre: string): string | null {
@@ -198,7 +199,17 @@ export default function StudioVideo() {
   const chercherVoixPc = useCallback(async () => {
     try {
       const rep = await fetch(VOIX_PC_URL, { signal: AbortSignal.timeout(3000) });
-      setVoixPc(((await rep.json()) as { voix?: string[] }).voix ?? []);
+      const voix = ((await rep.json()) as { voix?: string[] }).voix ?? [];
+      setVoixPc(voix);
+      // Le service de voix de ce PC est détecté : sa première voix devient la voix par défaut (une seule fois, pour laisser un autre choix ensuite).
+      try {
+        if (voix.length && !localStorage.getItem(CLE_VOIX_PC_DEFAUT)) {
+          localStorage.setItem(CLE_VOIX_PC_DEFAUT, '1');
+          setProjet((p) => (p.audio.voixId.startsWith(PREFIXE_VOIX_PC) ? p : { ...p, audio: { ...p.audio, voixId: PREFIXE_VOIX_PC + voix[0] } }));
+        }
+      } catch {
+        /* stockage bloqué : voix inchangée */
+      }
     } catch {
       setVoixPc(null);
     }
@@ -742,12 +753,15 @@ export default function StudioVideo() {
     setRedactionEnCours(true);
     try {
       const motsParSeconde = 2.6 * projet.audio.vitesse;
-      const corps = scenes.map((sc) => {
+      // Le serveur refuse les demandes de plus d'environ 1 Mo : les images sont réduites jusqu'à tenir dans 900 Ko au total.
+      let cote = 1100;
+      let qualite = 0.72;
+      const construire = () => scenes.map((sc) => {
         const q = sc.type === 'sequence' ? projet.sequences[sc.rang] : null;
         const noms = sc.type === 'couverture' ? [projet.couverture.media] : sc.type === 'conclusion' ? [projet.conclusion.media] : [q?.media ?? '', q?.media2 ?? ''];
         const images = noms.flatMap((n) => {
           const m = n && !n.startsWith(PREFIXE_FOND) ? medias.current.get(n) : undefined;
-          const i = m ? imagePourIA(m) : null;
+          const i = m ? imagePourIA(m, cote, qualite) : null;
           return i ? [i] : [];
         });
         const utile = Math.max(0, sc.duree - DEBUT_VOIX - 0.6);
@@ -761,9 +775,16 @@ export default function StudioVideo() {
           images,
         };
       });
+      let corps = construire();
+      while (JSON.stringify(corps).length > 900_000 && cote > 420) {
+        cote = Math.round(cote * 0.82);
+        qualite = Math.max(0.5, qualite - 0.04);
+        corps = construire();
+      }
       const contexte = [projet.nom, projet.mention, projet.region, projet.couverture.periode, projet.couverture.zone].filter(Boolean).join(', ');
       const rep = await fetch('/api/carte-meteo/studio-narration/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contexte, scenes: corps }) });
       const json = (await rep.json().catch(() => null)) as { narrations?: Record<string, string>; erreur?: string } | null;
+      if (rep.status === 413) throw new Error('Trop d’images pour une seule demande. Réduisez le nombre de séquences ou rédigez en deux fois.');
       if (!rep.ok || !json?.narrations) throw new Error(json?.erreur ?? 'Rédaction impossible pour le moment.');
       const n = json.narrations;
       maj((p) => ({
