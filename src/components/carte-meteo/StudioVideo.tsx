@@ -48,6 +48,7 @@ function pageCarte(titre: string): string | null {
 }
 const MENTIONS = ['MÉTÉO INFO', 'ACTUALITÉ MÉTÉO', 'MÉTÉO', 'MÉTÉO 66', 'POINT MÉTÉOROLOGIQUE'];
 
+type RoleSon = 'voix' | 'musique' | 'debut' | 'fin';
 interface Son {
   nom: string;
   buffer: AudioBuffer;
@@ -142,6 +143,16 @@ export default function StudioVideo() {
     void (async () => {
       let recharge = false;
       for (const { nom, fichier } of await fichiersGardes()) {
+        if (nom.startsWith('son:')) {
+          const role = nom.slice(4) as RoleSon;
+          try {
+            const buffer = await decoderAudio(fichier);
+            ({ voix: setFichierVoix, musique: setMusique, debut: setJingleDebut, fin: setJingleFin })[role]?.({ nom: fichier.name, buffer });
+          } catch {
+            /* son devenu illisible */
+          }
+          continue;
+        }
         if (medias.current.has(nom)) continue;
         try {
           medias.current.set(nom, await chargerMedia(fichier, nom));
@@ -585,11 +596,17 @@ export default function StudioVideo() {
     }
   }
 
-  async function chargerSon(f: File | undefined, poser: (s: Son | null) => void) {
+  /** Voix enregistrée, musique et jingles : gardés dans le navigateur (« son:… ») pour être retrouvés à la réouverture. */
+  const poserSon = (role: RoleSon) => (s: Son | null) => {
+    ({ voix: setFichierVoix, musique: setMusique, debut: setJingleDebut, fin: setJingleFin })[role](s);
+    if (!s) void oublierFichier(`son:${role}`);
+  };
+  async function chargerSon(f: File | undefined, role: RoleSon) {
     if (!f) return;
     setErreur(null);
     try {
-      poser({ nom: f.name, buffer: await decoderAudio(f) });
+      poserSon(role)({ nom: f.name, buffer: await decoderAudio(f) });
+      void garderFichier(`son:${role}`, f);
     } catch (e) {
       setErreur((e as Error).message);
     }
@@ -1004,7 +1021,7 @@ export default function StudioVideo() {
                 <div className="flex flex-wrap items-end gap-3">
                   <label className={`${bouton} cursor-pointer`}>
                     🎙️ {fichierVoix ? fichierVoix.nom : 'Choisir le fichier de voix'}
-                    <input type="file" accept="audio/*" className="hidden" onChange={(e) => void chargerSon(e.target.files?.[0], setFichierVoix)} />
+                    <input type="file" accept="audio/*" className="hidden" onChange={(e) => void chargerSon(e.target.files?.[0], 'voix')} />
                   </label>
                   <Champ nom="Départ après la couverture (s)">
                     <input type="number" step={0.1} min={0} className={`${champ} w-20`} value={projet.audio.decalageFichier} onChange={(e) => maj((p) => ({ ...p, audio: { ...p.audio, decalageFichier: Math.max(0, Number(e.target.value) || 0) } }))} />
@@ -1080,9 +1097,9 @@ export default function StudioVideo() {
                 </div>
               )}
               <div className="grid gap-1.5">
-                <SonFichier nom="Musique de fond" son={musique} poser={setMusique} charger={(f) => void chargerSon(f, setMusique)} />
-                <SonFichier nom="Jingle d’ouverture" son={jingleDebut} poser={setJingleDebut} charger={(f) => void chargerSon(f, setJingleDebut)} />
-                <SonFichier nom="Jingle de fermeture" son={jingleFin} poser={setJingleFin} charger={(f) => void chargerSon(f, setJingleFin)} />
+                <SonFichier nom="Musique de fond" son={musique} poser={poserSon('musique')} charger={(f) => void chargerSon(f, 'musique')} />
+                <SonFichier nom="Jingle d’ouverture" son={jingleDebut} poser={poserSon('debut')} charger={(f) => void chargerSon(f, 'debut')} />
+                <SonFichier nom="Jingle de fermeture" son={jingleFin} poser={poserSon('fin')} charger={(f) => void chargerSon(f, 'fin')} />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {(
