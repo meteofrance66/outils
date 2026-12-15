@@ -7,7 +7,7 @@ import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { CADRES, type GrilleEurope, type ModeleEurope } from '@/lib/carte-meteo/isobares';
-import { LOGOS_PRESETS, logoParDefaut } from '@/lib/carte-meteo/logos';
+import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { plageCourte } from '@/lib/carte-meteo/planche-champs';
 import { CODES_DEPARTEMENTS, ECHEANCE_MAX, MODELES, ajouterJours, type ModeleSource, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
 import {
@@ -49,19 +49,28 @@ const COMPARABLES: { id: string; libelle: string; theme: ThemePrevision; titre: 
   { id: 'tmax', libelle: '🌡️ Maximales', theme: themeDe('tmax-periode'), titre: 'TEMPÉRATURES MAXIMALES : LES MODÈLES COMPARÉS' },
   { id: 'tmin', libelle: '❄️ Minimales', theme: themeDe('tmin-periode'), titre: 'TEMPÉRATURES MINIMALES : LES MODÈLES COMPARÉS' },
 ];
+/** Thèmes du dossier : les cartes de la période, la grandeur comparée entre modèles et le texte « à retenir » changent avec le thème. */
+const THEMES_DOSSIER: { id: string; libelle: string; cartes: ThemePrevision[]; comparaison: string }[] = [
+  { id: 'tempete', libelle: '🌪️ Tempête', cartes: [RAFALES, themeDe('risque-tempete-periode'), PLUIE], comparaison: 'rafales' },
+  { id: 'orages', libelle: '⛈️ Orages', cartes: [themeDe('orages'), PLUIE, RAFALES], comparaison: 'pluie' },
+  { id: 'canicules', libelle: '🔥 Canicules', cartes: [themeDe('tmax-periode'), themeDe('tmin-periode'), themeDe('risque-chaleur-periode')], comparaison: 'tmax' },
+  { id: 'pluies', libelle: '🌧️ Fortes pluies', cartes: [PLUIE, themeDe('risque-pluie-periode'), RAFALES], comparaison: 'pluie' },
+  { id: 'froid', libelle: '🥶 Vagues de froid', cartes: [themeDe('tmin-periode'), themeDe('tmax-periode'), themeDe('risque-froid-periode')], comparaison: 'tmin' },
+];
 const infos = (m: string) => MODELES.find((x) => x.id === m)!;
 /** Dernière échéance (J+n) du CEP sur les cartes Europe ; au-delà, GFS. */
 const FIN_CEP_EUROPE = 10;
 
 /** « Dossier complet » : jet stream et isobares d'une date, pluie et rafales d'une période, comparaison des modèles, et la planche qui les résume. */
 export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
-  const [zone, setZone] = useState('dep:66');
+  const [zone, setZone] = useState('france');
+  const [themeId, setThemeId] = useState('tempete');
   const [date, setDate] = useState(aujourdhui);
   const [debut, setDebut] = useState(aujourdhui);
   const [fin, setFin] = useState(ajouterJours(aujourdhui, 2));
   const [principalChoisi, setPrincipal] = useState<ModeleSource | null>(null);
   const [comparesChoisis, setCompares] = useState<ModeleSource[] | null>(null);
-  const [grandeur, setGrandeur] = useState('pluie');
+  const [grandeur, setGrandeur] = useState('rafales');
   const [logoChoisi, setLogo] = useState<string | null>(null);
   const [modeleEuropeChoisi, setModeleEurope] = useState<ModeleEurope>('cep');
   const [reponses, setReponses] = useState<Record<string, Reponse>>({});
@@ -70,8 +79,8 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const dep = zone.startsWith('dep:') ? zone.slice(4) : null;
   const codes = useMemo(() => codesDeLaZone(zone), [zone]);
   const limite = ajouterJours(aujourdhui, ECHEANCE_MAX.cep);
-  const logoZone = logoParDefaut(codes).id;
-  const logoId = logoChoisi ?? (logoZone === 'aucun' ? 'alertesmeteo' : logoZone);
+  // Sans logo par défaut ; le choix reste libre dans la liste.
+  const logoId = logoChoisi ?? 'aucun';
   const nomZone = zone === 'france' ? 'France' : dep ? `${DEPARTEMENTS_FR[dep]} (${dep})` : zone.slice(4);
   const centre = useMemo(() => {
     const l = codes.map((c) => COORDS_DEPARTEMENTS[c]).filter(Boolean);
@@ -198,6 +207,10 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const recus = pointsDe(principal);
   const pluie = versPoints(PLUIE, recus);
   const rafales = versPoints(RAFALES, recus);
+  const themeDossier = THEMES_DOSSIER.find((t) => t.id === themeId)!;
+  const utilise = (id: string) => themeDossier.cartes.some((t) => t.id === id);
+  const tmax = utilise('tmax-periode') ? versPoints(themeDe('tmax-periode'), recus) : [];
+  const tmin = utilise('tmin-periode') ? versPoints(themeDe('tmin-periode'), recus) : [];
   const finPrincipal = finDe(principal);
   const plage = debut === fin ? libelleJour(debut).replace(/ \d{4}$/, '') : plageCourte(debut, fin);
   const sousTitrePeriode = `${plage}${finPrincipal ? ` (JUSQU’AU ${jourEcrit(finPrincipal.date).toUpperCase()} À ${finPrincipal.heure}h)` : ''} · ${infos(principal).libelle}`;
@@ -226,7 +239,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
     return lieu ? [{ unite, lieu: lieu.nom, valeurs: l.map((m, i) => ({ modele: m.libelle, valeur: tables[i].get(lieu.code)! })) }] : [];
   };
   const classer = (l: PointInfo[]) => [...l].sort((a, b) => b.valeur - a.valeur).map((p) => ({ lieu: p.nom, valeur: p.valeur }));
-  const comparaisons = enAttente.length ? [] : [...comparaisonDe(PLUIE, 'mm'), ...comparaisonDe(RAFALES, 'km/h')];
+  const comparaisons = enAttente.length ? [] : [...(utilise('pluie-periode') ? comparaisonDe(PLUIE, 'mm') : []), ...(utilise('rafales-periode') ? comparaisonDe(RAFALES, 'km/h') : [])];
   const europe = useMemo(() => (grilleIsobares ? situationEurope(grilleIsobares, centre) : null), [grilleIsobares, centre]);
   const jet = useMemo(() => (grilleJet ? situationJet(grilleJet, centre) : null), [grilleJet, centre]);
   const messageEurope =
@@ -239,8 +252,10 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
     modelePrincipal: infos(principal).libelle,
     europe,
     jet,
-    pluie: classer(pluie),
-    vent: classer(rafales),
+    pluie: utilise('pluie-periode') ? classer(pluie) : [],
+    vent: utilise('rafales-periode') ? classer(rafales) : [],
+    tmax: classer(tmax),
+    tmin: classer(tmin).reverse(),
     finModele: finPrincipal ? `${jourEcrit(finPrincipal.date)} à ${finPrincipal.heure}h` : null,
     comparaisons,
   });
@@ -250,8 +265,10 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
     const rubrique = (nom: string, unite: string, classement: { lieu: string; valeur: number }[]): RubriqueTexte[] =>
       classement.length ? [{ nom: nom.slice(0, 60), unite, sens: 'plus hautes', classement: classement.map((c) => ({ ...c, lieu: c.lieu.slice(0, 60) })) }] : [];
     const rubriques = [
-      ...rubrique('Cumuls de pluie sur la période', 'mm', classer(pluie).slice(0, 6)),
-      ...rubrique('Rafales maximales sur la période', 'km/h', classer(rafales).slice(0, 6)),
+      ...(utilise('pluie-periode') ? rubrique('Cumuls de pluie sur la période', 'mm', classer(pluie).slice(0, 6)) : []),
+      ...(utilise('rafales-periode') ? rubrique('Rafales maximales sur la période', 'km/h', classer(rafales).slice(0, 6)) : []),
+      ...rubrique('Températures maximales sur la période', '°C', classer(tmax).slice(0, 6)),
+      ...(tmin.length ? [{ nom: 'Températures minimales sur la période', unite: '°C', sens: 'plus basses' as const, classement: classer(tmin).reverse().slice(0, 6).map((c) => ({ ...c, lieu: c.lieu.slice(0, 60) })) }] : []),
       ...rubrique('Pression au niveau de la mer', 'hPa', [
         ...(europe?.pression != null ? [{ lieu: `sur la zone ${nomZone}`, valeur: europe.pression }] : []),
         ...(europe?.anticyclone ? [{ lieu: `anticyclone ${europe.anticyclone.lieu}`, valeur: europe.anticyclone.hpa }] : []),
@@ -262,7 +279,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
     ];
     if (rubriques.length === 0) return null;
     return {
-      type: 'Prévision : synthèse de plusieurs cartes (pression, jet stream, pluie, rafales, comparaison des modèles)',
+      type: `Prévision, dossier « ${themeDossier.libelle.replace(/^\S+\s/, '')} » : synthèse de plusieurs cartes (pression, jet stream, cartes du thème, comparaison des modèles)`,
       titre: 'Ce qu’il faut retenir',
       periode: `${periodeEcrite(debut, fin)} ; pression et jet stream : ${jourEcrit(date)}`,
       zone: nomZone,
@@ -326,6 +343,23 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
 
   return (
     <AffichageContexte.Provider value={AFFICHAGE}>
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Thème du dossier">
+        <span className="text-sm font-medium">Thème :</span>
+        {THEMES_DOSSIER.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={themeId === t.id}
+            onClick={() => {
+              setThemeId(t.id);
+              setGrandeur(t.comparaison);
+            }}
+            className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${themeId === t.id ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}
+          >
+            {t.libelle}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-4">
         <label className="text-sm font-medium">
           <span className="mb-1 block">Zone</span>
@@ -379,7 +413,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
           />
         </label>
         <label className="text-sm font-medium">
-          <span className="mb-1 block">Modèle (pluie, rafales)</span>
+          <span className="mb-1 block">Modèle (cartes du thème)</span>
           <select value={principal} onChange={(e) => setPrincipal(e.target.value as ModeleSource)} className={champ}>
             {proposes.map((m) => (
               <option key={m} value={m}>
@@ -427,12 +461,15 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
       <div className="mt-6 grid grid-cols-1 gap-8 xl:grid-cols-2">
         <Bloc titre="1. Jet stream">{carteEurope('jet')}</Bloc>
         <Bloc titre="2. Europe : isobares">{carteEurope('sombre')}</Bloc>
-        <Bloc titre="3. Cumuls de pluie sur la période">{cartePeriode(PLUIE, pluie)}</Bloc>
-        <Bloc titre="4. Rafales maximales sur la période">{cartePeriode(RAFALES, rafales)}</Bloc>
+        {themeDossier.cartes.map((t, i) => (
+          <Bloc key={t.id} titre={`${3 + i}. ${t.court}`}>
+            {cartePeriode(t, versPoints(t, recus))}
+          </Bloc>
+        ))}
       </div>
 
       <div className="mt-8">
-        <Bloc titre="5. Comparaison des modèles">
+        <Bloc titre={`${3 + themeDossier.cartes.length}. Comparaison des modèles`}>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {COMPARABLES.map((c) => (
               <button
@@ -479,10 +516,10 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
       </div>
 
       <div className="mt-8">
-        <Bloc titre="6. Ce qu’il faut retenir">
+        <Bloc titre={`${4 + themeDossier.cartes.length}. Ce qu’il faut retenir`}>
           {!complet && <p className="mb-2 text-sm text-muted">Le texte se complète à mesure que les cartes arrivent.</p>}
           <PlancheRetenir
-            cle={[zone, date, debut, fin, principal, compares.join(','), modeleEurope].join('|')}
+            cle={[themeId, zone, date, debut, fin, principal, compares.join(','), modeleEurope].join('|')}
             points={points}
             sousTitre={`${nomZone} · ${periodeEcrite(debut, fin)}`}
             source={`Prévisions : ${infos(principal).libelle} ; pression et jet stream : ${NOM_MODELE[modeleEurope]}`}

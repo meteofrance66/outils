@@ -184,7 +184,7 @@ export interface ComparaisonTexte {
   valeurs: { modele: string; valeur: number }[];
 }
 
-export type IdPoint = 'europe' | 'jet' | 'pluie' | 'vent' | 'modeles';
+export type IdPoint = 'europe' | 'jet' | 'pluie' | 'vent' | 'tmax' | 'tmin' | 'modeles';
 export interface PointRetenu {
   id: IdPoint;
   icone: string;
@@ -230,6 +230,9 @@ export interface DonneesRetenir {
   /** Classements du modèle principal, de la plus forte valeur à la plus faible (déjà arrondies). */
   pluie: PointTexte[];
   vent: PointTexte[];
+  /** Températures maximales (de la plus chaude) et minimales (de la plus froide) du modèle principal, si le thème du dossier les montre. */
+  tmax?: PointTexte[];
+  tmin?: PointTexte[];
   /** Fin réelle du modèle principal s'il ne couvre pas toute la période : « jeudi 17 décembre à 13h ». */
   finModele: string | null;
   comparaisons: ComparaisonTexte[];
@@ -282,8 +285,17 @@ export function pointsARetenir(d: DonneesRetenir): PointRetenu[] {
     points.push({ id: 'vent', icone: '🚩', titre: 'Vent', texte: texte + (d.pluie.length ? '' : jusqua) });
   }
 
+  if (d.tmax?.length) {
+    const t = d.tmax;
+    points.push({ id: 'tmax', icone: '🌡️', titre: 'Maximales', texte: `${majuscule(periode)}, les maximales les plus élevées : ${citer(t.slice(0, 3), '°C')}.${t[0].valeur >= 35 ? ' Chaleur forte : 35 °C et plus.' : t[0].valeur >= 30 ? ' Il fait très chaud : 30 °C et plus.' : ''}${d.pluie.length || d.vent.length ? '' : jusqua}` });
+  }
+  if (d.tmin?.length) {
+    const t = d.tmin;
+    points.push({ id: 'tmin', icone: '❄️', titre: 'Minimales', texte: `${majuscule(periode)}, les minimales les plus basses : ${citer(t.slice(0, 3), '°C')}.${t[0].valeur <= -10 ? ' Froid intense : -10 °C et moins.' : t[0].valeur <= 0 ? ' Il gèle : 0 °C et moins.' : ''}` });
+  }
+
   const comparaisons = d.comparaisons.filter((c) => c.valeurs.length >= 2);
   if (comparaisons.length) points.push({ id: 'modeles', icone: '⚖️', titre: 'Accord des modèles', texte: comparaisons.map(phraseComparaison).join(' ') });
   // Espace insécable entre le nombre et l'unité : « 80 km/h » ne se coupe pas en fin de ligne.
-  return points.map((p) => ({ ...p, texte: p.texte.replace(/(\d) (mm|km\/h|hPa|m)(?![\p{L}])/gu, '$1\u00a0$2') }));
+  return points.map((p) => ({ ...p, texte: p.texte.replace(/(\d) (mm|km\/h|hPa|m|°C)(?![\p{L}])/gu, '$1\u00a0$2') }));
 }
