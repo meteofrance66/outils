@@ -46,7 +46,7 @@ export const VILLES_EUROPE: [string, number, number][] = [
 ];
 
 /** Modèles proposés : CEP (ECMWF, jusqu'à J+10) et GFS (NOAA, jusqu'à J+15). */
-export type ModeleEurope = 'cep' | 'gfs' | 'arpege' | 'aifs' | 'iconeu';
+export type ModeleEurope = 'cep' | 'gfs' | 'arpege' | 'aifs' | 'iconeu' | 'icon' | 'ukmo';
 
 const RAD = Math.PI / 180;
 const merc = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2));
@@ -76,7 +76,7 @@ export const VILLES_FRANCE: [string, number, number][] = [
   ['Brive', 45.16, 1.53], ['Le Mans', 48.0, 0.2], ['Nîmes', 43.84, 4.36], ['Genève', 46.2, 6.14], ['Bruxelles', 50.85, 4.35], ['Londres', 51.51, -0.13],
   ['Barcelone', 41.39, 2.17], ['Madrid', 40.42, -3.7], ['Milan', 45.46, 9.19], ['Francfort', 50.11, 8.68], ['Saint-Sébastien', 43.32, -1.98], ['Jersey', 49.19, -2.11],
 ];
-export const CADRES: Record<ModeleEurope, Cadre> = { cep: CADRE_EUROPE, gfs: CADRE_EUROPE, arpege: CADRE_EUROPE, aifs: CADRE_EUROPE, iconeu: CADRE_EUROPE };
+export const CADRES: Record<ModeleEurope, Cadre> = { cep: CADRE_EUROPE, gfs: CADRE_EUROPE, arpege: CADRE_EUROPE, aifs: CADRE_EUROPE, iconeu: CADRE_EUROPE, icon: CADRE_EUROPE, ukmo: CADRE_EUROPE };
 const echelle = (c: Cadre) => c.largeur / ((c.est - c.ouest) * RAD);
 const yNord = (c: Cadre) => merc(c.sud) + c.hauteur / echelle(c);
 /** Latitude du bord nord du cadre. */

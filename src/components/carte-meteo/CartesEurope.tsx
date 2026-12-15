@@ -50,9 +50,11 @@ export const MODELES_EUROPE: { id: ModeleEurope; libelle: string; detail: string
   { id: 'gfs', libelle: 'GFS (NOAA)', detail: 'jusqu’à J+15' },
   { id: 'arpege', libelle: 'ARPEGE 0,25° (Météo-France)', detail: 'jusqu’à J+4, sans jet stream' },
   { id: 'aifs', libelle: 'AIFS (ECMWF, IA)', detail: 'jusqu’à J+15, sans jet stream' },
+  { id: 'icon', libelle: 'ICON global (DWD)', detail: 'jusqu’à J+7, sans jet stream' },
+  { id: 'ukmo', libelle: 'UKMO (Met Office)', detail: 'jusqu’à J+7, sans jet stream' },
   { id: 'iconeu', libelle: 'ICON-EU (DWD)', detail: 'jusqu’à J+5, sans jet stream', franceSeule: true },
 ];
-export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS', arpege: 'ARPEGE', aifs: 'AIFS', iconeu: 'ICON-EU' };
+export const NOM_MODELE: Record<ModeleEurope, string> = { cep: 'CEP', gfs: 'GFS', arpege: 'ARPEGE', aifs: 'AIFS', iconeu: 'ICON-EU', icon: 'ICON global', ukmo: 'UKMO' };
 
 /** Classique : fond coloré selon la pression ; sombre : fond gris, pluie, isobares colorées et températures des villes. */
 export type StyleEurope = 'classique' | 'sombre' | 'clair' | 'jet';
