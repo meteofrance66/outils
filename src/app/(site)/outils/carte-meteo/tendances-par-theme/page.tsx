@@ -19,7 +19,7 @@ const MODELES_LONGUE_ECHEANCE: ModeleSource[] = ['arome', 'aromeifs', 'harmonie'
 
 export default async function PageTendancesParTheme({ searchParams }: { searchParams: Promise<{ modele?: string; zones?: string }> }) {
   const { modele: demande, zones: zonesDemandees } = await searchParams;
-  const nbZones = [2, 3, 4, 5, 6, 7, 8].includes(Number(zonesDemandees)) ? Number(zonesDemandees) : 0;
+  const nbZones = [2, 3, 4, 5, 6, 7, 8, 9].includes(Number(zonesDemandees)) ? Number(zonesDemandees) : 0;
   const modele: ModeleSource = estModele(demande ?? null) && MODELES_LONGUE_ECHEANCE.includes(demande as ModeleSource) ? (demande as ModeleSource) : 'cep';
   const infos = MODELES.find((m) => m.id === modele)!;
   const aujourdhui = aujourdhuiParis();
@@ -69,7 +69,7 @@ export default async function PageTendancesParTheme({ searchParams }: { searchPa
 
       <nav aria-label="Découpage en zones" className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">Zones par département (pluie, rafales, maxi, mini, neige) :</span>
-        {[0, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+        {[0, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
           <Link
             key={n}
             prefetch={false}
@@ -77,7 +77,7 @@ export default async function PageTendancesParTheme({ searchParams }: { searchPa
             aria-current={n === nbZones ? 'page' : undefined}
             className={`rounded-full border px-3 py-1 font-semibold ${n === nbZones ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`}
           >
-            {n ? `${n} zones (≈ ${Math.round((n * CODES_DEPARTEMENTS.length) / 10) * 10} sur la France)` : 'Départements'}
+            {n === 9 ? 'Zonage de la France (carte fine, 864 zones)' : n ? `${n} zones (≈ ${Math.round((n * CODES_DEPARTEMENTS.length) / 10) * 10} sur la France)` : 'Départements'}
           </Link>
         ))}
       </nav>
