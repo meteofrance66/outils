@@ -7,7 +7,7 @@ import { tailleExport } from '@/lib/carte-meteo/formats-export';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
 import { MODELES, type ModeleMeteo } from '@/lib/carte-meteo/previsions-modeles';
-import { horsZone, infoModeleVideo, nomCompletModele } from '@/lib/carte-meteo/modeles-video';
+import { horsZone, infoModeleVideo, nomCompletModele, texteRun } from '@/lib/carte-meteo/modeles-video';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import type { PointsNeige } from '@/lib/carte-meteo/sources';
 import { capturerCalqueTexte } from '@/lib/carte-meteo/ExportJpg';
@@ -181,7 +181,9 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const joursMax = points ? Math.max(1, Math.min(JOURS_MAX, Math.floor((dernier - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : JOURS_MAX;
   const joursRetenus = Math.min(jours, joursMax);
   // « Modèle CEP (ECMWF) », ou « Moyenne de 12 modèles » (leur liste est écrite sous les boutons : trop longue pour l'image).
-  const moyennes = points?.modeles?.map((m) => infoModeleVideo(m).libelle).join(', ');
+  const moyennes = points?.modeles?.map((m) => `${infoModeleVideo(m).libelle}${points.runs?.[m] ? ` (${texteRun(points.runs[m], true)})` : ''}`).join(', ');
+  // Passage (run) du modèle choisi.
+  const run = points && modele !== 'moyenne' ? texteRun(points.runTime) : null;
   const sourceModele = modele === 'moyenne' ? (points?.modeles ? `Moyenne de ${points.modeles.length} modèles` : 'Moyenne des modèles') : `Modèle ${nomCompletModele(modele)}`;
 
   // Calculs lourds, par étapes : géométrie et relief ombré (format), champ de neige (données), fond, textes.
@@ -199,8 +201,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
   const dessus = useMemo(
-    () => (auto && placement && policePrete ? dessinerDessus(g, hab, terres, contoursCarte, placement, { titre, sousTitre, source: auto.source }, logo, grandeur) : null),
-    [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, grandeur]
+    () => (auto && placement && champ && policePrete ? dessinerDessus(g, hab, terres, contoursCarte, placement, { titre, sousTitre, source: auto.source }, logo, champ) : null),
+    [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, champ]
   );
   const flocons = useMemo(() => (champ ? creerFlocons(champ, g.ratio) : []), [champ, g.ratio]);
   const pluie = useMemo(() => (champ ? creerPluie(champ, g.ratio) : null), [champ, g.ratio]);
@@ -398,6 +400,16 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
               );
             })}
           </div>
+          {run && (
+            <p className="mt-1.5 text-sm">
+              <strong>Run {infoModeleVideo(modele).libelle}</strong> : {run}.
+            </p>
+          )}
+          {modele === 'moyenne' && moyennes && (
+            <p className="mt-1.5 text-sm">
+              <strong>Runs de la moyenne</strong> : {moyennes}.
+            </p>
+          )}
           {raison && (
             <p className="mt-1.5 text-sm font-medium text-danger">
               {infoModeleVideo(modeleChoisi).libelle} {raison} : la vidéo utilise le CEP.
@@ -417,7 +429,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
               {infoModeleVideo(modele).libelle} : prévisions jusqu’à {jourEtHeure(dernier)}, soit {joursMax} jour{joursMax > 1 ? 's' : ''} au plus. Pour 7 jours : CEP, GFS, AIFS, ICON ou UKMO.
             </p>
           )}
-          {modele === 'moyenne' && moyennes && <p className="mt-1 text-xs text-muted">Moyenne de : {moyennes}. Les modèles à courte échéance ne comptent que sur les jours qu’ils couvrent.</p>}
+          {modele === 'moyenne' && moyennes && <p className="mt-1 text-xs text-muted">Les modèles à courte échéance ne comptent que sur les jours qu’ils couvrent.</p>}
         </fieldset>
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Durée</legend>

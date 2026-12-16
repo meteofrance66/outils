@@ -929,6 +929,8 @@ export interface PointsNeige {
   modele: ModeleMeteo;
   /** « Moyenne des modèles » : ceux qui y sont entrés. */
   modeles?: ModeleSource[];
+  /** « Moyenne des modèles » : passage (runTime) de chacun. */
+  runs?: Partial<Record<ModeleSource, string>>;
   runTime: string;
   /** Début de la période : minuit, heure de Paris (ISO UTC). */
   debut: string;
@@ -1053,7 +1055,7 @@ export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string
     });
     return { modele, d, t, departs, proche };
   });
-  const sortie: PointsNeige = { modele: 'moyenne', modeles: [], runTime: lus.map((l) => l.d.runTime).join(' '), debut: base.debut, t: [], lat: base.lat, lon: base.lon, alt: base.alt, p: base.lat.map(() => []), tc: base.lat.map(() => []) };
+  const sortie: PointsNeige = { modele: 'moyenne', modeles: [], runs: Object.fromEntries(lus.map((l) => [l.modele, l.d.runTime])), runTime: lus.map((l) => l.d.runTime).join(' '), debut: base.debut, t: [], lat: base.lat, lon: base.lon, alt: base.alt, p: base.lat.map(() => []), tc: base.lat.map(() => []) };
   const entres = new Set<ModeleSource>();
   for (const fin of fins) {
     const depart = fin - PAS;

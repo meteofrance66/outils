@@ -25,12 +25,15 @@ const NEIGE_SOUS = 0.5;
 const fractionNeige = (t: number) => (t <= NEIGE_SOUS ? 1 : t >= PLUIE_DES ? 0 : (PLUIE_DES - t) / (PLUIE_DES - NEIGE_SOUS));
 
 type Rvb = [number, number, number];
-/** Paliers d'une légende et leurs couleurs, avec la table de couleurs au pas de 0,25 jusqu'au dernier palier. */
-interface Palette {
+/** Paliers d'une légende et leurs couleurs, avec la table de couleurs (TABLE teintes de 0 au dernier palier). */
+export interface Palette {
   paliers: number[];
   couleurs: Rvb[];
   table: Uint8ClampedArray;
 }
+const TABLE = 1024;
+/** Indice (× 3) de la couleur d'un cumul dans la table de la palette. */
+const caseTable = (p: Palette, v: number) => Math.min(TABLE - 1, Math.round((v / p.paliers[p.paliers.length - 1]) * (TABLE - 1))) * 3;
 function couleurDe(paliers: number[], couleurs: Rvb[], v: number): Rvb {
   const dernier = paliers.length - 1;
   if (v >= paliers[dernier]) return couleurs[dernier];
@@ -43,26 +46,49 @@ function couleurDe(paliers: number[], couleurs: Rvb[], v: number): Rvb {
   return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f)];
 }
 function palette(paliers: number[], couleurs: Rvb[]): Palette {
-  const n = paliers[paliers.length - 1] * 4;
-  const table = new Uint8ClampedArray((n + 1) * 3);
-  for (let i = 0; i <= n; i++) table.set(couleurDe(paliers, couleurs, i / 4), i * 3);
+  const fin = paliers[paliers.length - 1];
+  const table = new Uint8ClampedArray(TABLE * 3);
+  for (let i = 0; i < TABLE; i++) table.set(couleurDe(paliers, couleurs, (i / (TABLE - 1)) * fin), i * 3);
   return { paliers, couleurs, table };
 }
-/** Neige fraîche (cm) : du voile de neige au violet des très gros cumuls. */
-const NEIGE = palette(
-  [1, 5, 10, 20, 30, 50, 70, 100, 120, 150, 200],
-  [[212, 228, 247], [174, 203, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [141, 27, 103], [109, 20, 82], [66, 9, 52]],
-);
+/** Neige fraîche (cm) : du voile de neige au violet des très gros cumuls (onze teintes, du plus faible au plus fort). */
+const RAMPE_NEIGE: Rvb[] = [[202, 222, 247], [170, 200, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [141, 27, 103], [109, 20, 82], [66, 9, 52]];
 /** Pluie (mm) de la carte « pluie / neige » : du turquoise au vert d'eau profond, puis or, orange et rouge, distincts de la neige. */
-const PLUIE = palette(
-  [1, 5, 10, 20, 30, 50, 70, 100, 150, 200, 300],
-  [[200, 244, 236], [142, 229, 219], [80, 208, 203], [34, 180, 184], [14, 148, 160], [10, 114, 134], [242, 206, 74], [247, 163, 40], [240, 108, 42], [216, 54, 60], [146, 24, 66]],
-);
+const RAMPE_PLUIE: Rvb[] = [[200, 244, 236], [142, 229, 219], [80, 208, 203], [34, 180, 184], [14, 148, 160], [10, 114, 134], [242, 206, 74], [247, 163, 40], [240, 108, 42], [216, 54, 60], [146, 24, 66]];
 /** Total des précipitations (mm) : de l'eau claire au bleu roi, puis indigo, violet, magenta, corail et or. */
-const TOTAL = palette(
+const RAMPE_TOTAL: Rvb[] = [[222, 244, 255], [168, 222, 255], [104, 190, 250], [46, 150, 235], [32, 106, 210], [52, 72, 180], [104, 62, 180], [160, 50, 166], [214, 48, 130], [244, 88, 82], [255, 182, 56]];
+/** Teinte à la position f (0 à 1) d'une rampe de couleurs régulièrement réparties. */
+function teinte(rampe: Rvb[], f: number): Rvb {
+  const x = Math.max(0, Math.min(1, f)) * (rampe.length - 1);
+  const i = Math.min(rampe.length - 2, Math.floor(x));
+  const u = x - i;
+  return [0, 1, 2].map((c) => Math.round(rampe[i][c] + (rampe[i + 1][c] - rampe[i][c]) * u)) as Rvb;
+}
+/**
+ * Échelles possibles (cm ou mm), de la plus courte à la plus longue : chaque vidéo prend la première qui contient son plus fort cumul,
+ * pour que toute la rampe de couleurs serve (20 cm de neige ne restent pas dans les bleus pâles d'une échelle qui va à 200).
+ */
+const ECHELLES: number[][] = [
+  [1, 2, 3, 4, 5],
+  [1, 2, 3, 4, 5, 6, 8, 10],
+  [1, 2, 3, 5, 7, 10, 12, 15],
+  [1, 2, 4, 6, 8, 10, 12, 15, 20],
+  [1, 2, 5, 8, 10, 12, 15, 20, 25, 30],
+  [1, 2, 5, 10, 15, 20, 25, 30, 40, 50],
+  [1, 5, 10, 15, 20, 30, 40, 50, 60, 70],
+  [1, 5, 10, 20, 30, 40, 50, 60, 80, 100],
+  [1, 5, 10, 20, 30, 50, 70, 100, 120, 150],
+  [1, 5, 10, 20, 30, 50, 70, 100, 120, 150, 200],
   [1, 5, 10, 20, 30, 50, 70, 100, 150, 200, 300],
-  [[222, 244, 255], [168, 222, 255], [104, 190, 250], [46, 150, 235], [32, 106, 210], [52, 72, 180], [104, 62, 180], [160, 50, 166], [214, 48, 130], [244, 88, 82], [255, 182, 56]],
-);
+  [1, 10, 20, 30, 50, 70, 100, 150, 200, 300, 400, 500],
+];
+/** Échelle adaptée au plus fort cumul de la vidéo : le dernier palier (« >20 ») atteint ou dépasse 85 % de ce cumul. */
+export function paletteAdaptee(rampe: Rvb[], maximum: number): Palette {
+  const paliers = ECHELLES.find((e) => e[e.length - 1] >= maximum * 0.85) ?? ECHELLES[ECHELLES.length - 1];
+  return palette(paliers, paliers.map((_, i) => teinte(rampe, i / (paliers.length - 1))));
+}
+/** Échelle de la pluie par défaut (celle des affiches). */
+const PLUIE = paletteAdaptee(RAMPE_PLUIE, 300);
 /** Couleur d'un cumul, en dégradé entre les paliers ; null sous 1 (cm ou mm). */
 const couleurCumul = (p: Palette, v: number): Rvb | null => (v >= 1 ? couleurDe(p.paliers, p.couleurs, v) : null);
 
@@ -102,6 +128,36 @@ function altitudeMonde(reliefs: Relief[], wx: number, wy: number): number {
     const l = r.largeur * 4;
     const d = r.data;
     return ((d[o] * (1 - fu) + d[o + 4] * fu) * (1 - fv) + (d[o + l] * (1 - fu) + d[o + l + 4] * fu) * fv) * r.pas;
+  }
+  return 0;
+}
+/**
+ * Altitude retenue pour la neige : celle du relief fin s'il couvre le point ; sur le relief de la France (un pixel monde ≈ 1 km, moyenne
+ * des altitudes), la plus haute des quatre cases voisines, car la moyenne rabote les crêtes (mont Lozère à 1 500 m au lieu de 1 699 m) et
+ * la neige qui ne tombe que sur les sommets disparaissait.
+ */
+function altitudeNeige(reliefs: Relief[], wx: number, wy: number): number {
+  for (const r of reliefs) {
+    const u = (wx - r.x0) * r.parPixelMonde - 0.5;
+    const v = (wy - r.y0) * r.parPixelMonde - 0.5;
+    if (u < 0 || v < 0 || u >= r.largeur - 1 || v >= r.hauteur - 1) continue;
+    if (r.parPixelMonde >= 2) return altitudeMonde([r], wx, wy);
+    // Relief des crêtes (plus haute des cases 2 × 2), interpolé entre ses points pour ne pas dessiner de carrés.
+    const d = r.data;
+    const crete = (i: number, j: number) => {
+      const ic = Math.max(0, Math.min(r.largeur - 2, i));
+      const jc = Math.max(0, Math.min(r.hauteur - 2, j));
+      const o = (jc * r.largeur + ic) * 4;
+      const l = r.largeur * 4;
+      return Math.max(d[o], d[o + 4], d[o + l], d[o + l + 4]);
+    };
+    const uu = u - 0.5;
+    const vv = v - 0.5;
+    const i = Math.floor(uu);
+    const j = Math.floor(vv);
+    const fu = uu - i;
+    const fv = vv - j;
+    return ((crete(i, j) * (1 - fu) + crete(i + 1, j) * fu) * (1 - fv) + (crete(i, j + 1) * (1 - fu) + crete(i + 1, j + 1) * fu) * fv) * r.pas;
   }
   return 0;
 }
@@ -164,6 +220,8 @@ export interface Champ {
   stations: { nom: string; x: number; y: number; simple: boolean; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[] }[];
   /** Ombrage de toute l'affiche (fond de carte). */
   ombreFond: Float32Array;
+  /** Échelles adaptées aux plus forts cumuls de la vidéo : neige ou total, et pluie de la carte « pluie / neige ». */
+  palettes: { principale: Palette; pluie: Palette | null };
 }
 
 /** Ombrage (éclairage du nord-ouest) de chaque pixel de sortie, d'après le relief. */
@@ -251,7 +309,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       if (a < 0) continue;
       px[a] = x + i + 0.5;
       py[a] = y + j + 0.5;
-      zp[a] = altitudeMonde(reliefs, (x + i + 0.5 - vue.tx * ratio) / echelle, (y + j + 0.5 - vue.ty * ratio) / echelle);
+      zp[a] = altitudeNeige(reliefs, (x + i + 0.5 - vue.tx * ratio) / echelle, (y + j + 0.5 - vue.ty * ratio) / echelle);
       ombre[a] = ombreFond[(y + j) * L + (x + i)] ?? 0.71;
     }
 
@@ -408,7 +466,15 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     const garder = (serie: number[]) => gardes.map((i) => serie[i]);
     return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas) };
   });
-  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond };
+  // Échelles : du plus fort cumul final, sur la carte comme dans les bulles.
+  const fin = cumuls.length - 1;
+  const plusFort = (serie: Uint16Array | undefined, ...bulles: number[]) => Math.max(serie ? maximum(serie) : 0, ...bulles.map((v) => Math.round(v)));
+  const neigeMax = plusFort(cumuls[fin], ...stations.flatMap((s) => [s.haut[fin], s.bas[fin]]));
+  const palettes = {
+    principale: paletteAdaptee(grandeur === 'total' ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
+    pluie: pluies ? paletteAdaptee(RAMPE_PLUIE, plusFort(pluies[fin], ...stations.flatMap((s) => [s.pluieHaut[fin], s.pluieBas[fin]]))) : null,
+  };
+  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes };
 }
 
 /** Ombrage de tout le fond : à calculer une fois par format. */
@@ -624,8 +690,9 @@ function lignesTexte(ctx: CanvasRenderingContext2D, texte: string, largeur: numb
 }
 
 /** Calque du dessus (fixe) : limites des départements, frontières, villes, en-tête (marque, titre, sous-titre), légende et source. */
-export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige, contours: ContourDep[], placement: Placement, textes: Textes, logo: HTMLImageElement | null, grandeur: GrandeurVideo): HTMLCanvasElement {
+export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige, contours: ContourDep[], placement: Placement, textes: Textes, logo: HTMLImageElement | null, champ: Champ): HTMLCanvasElement {
   const { L, H, vue, ratio, mise } = g;
+  const { grandeur, palettes } = champ;
   const c = document.createElement('canvas');
   c.width = L;
   c.height = H;
@@ -731,14 +798,21 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   const W = P.legende;
   if (grandeur === 'pluie-neige') {
     const w = (W - 26) / 2;
-    const repartis = [0, 2, 4, 6, 8, 10];
-    dessinerEchelle(ctx, hab, PLUIE, repartis, P.x, bas, w, 'PLUIE (mm)');
-    dessinerEchelle(ctx, hab, NEIGE, repartis, P.x + w + 26, bas, w, 'NEIGE FRAÎCHE (cm)');
+    dessinerEchelle(ctx, hab, palettes.pluie ?? PLUIE, reperesRepartis(palettes.pluie ?? PLUIE, 6), P.x, bas, w, 'PLUIE (mm)');
+    dessinerEchelle(ctx, hab, palettes.principale, reperesRepartis(palettes.principale, 6), P.x + w + 26, bas, w, 'NEIGE FRAÎCHE (cm)');
   } else {
-    const p = grandeur === 'total' ? TOTAL : NEIGE;
+    const p = palettes.principale;
     dessinerEchelle(ctx, hab, p, p.paliers.map((_, k) => k), P.x, bas, W, grandeur === 'total' ? 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)' : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)');
   }
   return c;
+}
+
+/** Repères écrits d'une légende en demi-largeur : tous jusqu'à `n` paliers, sinon un sur deux, et toujours le dernier. */
+function reperesRepartis(p: Palette, n: number): number[] {
+  const m = p.paliers.length;
+  if (m <= n) return p.paliers.map((_, k) => k);
+  const pairs = p.paliers.map((_, k) => k).filter((k) => k % 2 === 0);
+  return pairs[pairs.length - 1] === m - 1 ? pairs : [...pairs, m - 1];
 }
 
 /**
@@ -908,7 +982,10 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const pa = champ.pluies?.[k];
   const pb = champ.pluies?.[k + 1];
   const total = champ.grandeur === 'total';
-  const principale = total ? TOTAL : NEIGE;
+  const principale = champ.palettes.principale;
+  const palPluie = champ.palettes.pluie ?? PLUIE;
+  /** La neige n'a pas de filets entre ses classes (pluie et total seulement). */
+  const palNeige = total ? null : principale;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(fond, 0, 0);
@@ -934,18 +1011,18 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const pluie = (pa[a] + (pb[a] - pa[a]) * f) / 100;
       if (pluie > v) {
         v = pluie;
-        pal = PLUIE;
+        pal = palPluie;
       }
     }
     if (v < 0.6) continue;
-    const t = Math.min(pal.table.length / 3 - 1, Math.round(v * 4)) * 3;
+    const t = caseTable(pal, v);
     const m = 1 + 0.6 * (ombre[a] - 0.71);
     const o = i * 4;
     px[o] = pal.table[t] * m;
     px[o + 1] = pal.table[t + 1] * m;
     px[o + 2] = pal.table[t + 2] * m;
     px[o + 3] = Math.round(240 * Math.min(1, (v - 0.6) / 0.4));
-    if (pal !== NEIGE) {
+    if (pal !== palNeige) {
       let c = 0;
       while (c < pal.paliers.length && v >= pal.paliers[c]) c++;
       classes[i] = c;
@@ -1036,12 +1113,12 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   /** Valeur d'une ligne de bulle : en « pluie / neige », ce qui domine à cet endroit. */
   const lecture = (principal: number[], pluie: number[], simple: boolean): { v: number; unite: 'cm' | 'mm'; pal: Palette } => {
     const a = enCours(principal);
-    if (total) return { v: Math.round(a), unite: 'mm', pal: TOTAL };
+    if (total) return { v: Math.round(a), unite: 'mm', pal: principale };
     // Une ville ou un sommet n'a qu'une valeur : la neige y est lue sur « haut » (= « bas »).
     const b = champ.grandeur === 'pluie-neige' ? enCours(pluie) : 0;
     // Une ville restée au sec affiche « 0 mm » plutôt que « 0 cm » de neige.
     const pleut = b > a || (simple && champ.grandeur === 'pluie-neige' && Math.round(a) === 0);
-    return pleut ? { v: Math.round(b), unite: 'mm', pal: PLUIE } : { v: Math.round(a), unite: 'cm', pal: NEIGE };
+    return pleut ? { v: Math.round(b), unite: 'mm', pal: palPluie } : { v: Math.round(a), unite: 'cm', pal: principale };
   };
   for (const p of placement.stations) {
     const st = champ.stations[p.indice];
