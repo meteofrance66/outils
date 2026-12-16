@@ -23,7 +23,7 @@ export const DEPOT_MODELE: Record<ModeleSource, string> = {
 };
 
 /** Dépôts dont le run est lancé par GitHub Actions ; les autres tournent sur le VPS. */
-const LANCES_PAR_GITHUB = new Set(['gfs', 'ecmwf', 'harmonie']);
+const LANCES_PAR_GITHUB = new Set(['gfs', 'ecmwf']);
 
 export const lancePar = (modele: ModeleSource): 'GitHub' | 'VPS' => (LANCES_PAR_GITHUB.has(DEPOT_MODELE[modele]) ? 'GitHub' : 'VPS');
 

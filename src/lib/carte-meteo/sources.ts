@@ -20,9 +20,11 @@ import { CODES_DEPARTEMENTS, MODELES_MOYENNE, MODELES_MOYENNE_FRANCE, ajouterJou
  */
 const BASES: Record<ModeleSource, string> = {
   arome: 'https://raw.githubusercontent.com/meteofrance66/arome-meteofrance/data',
-  harmonie: 'https://raw.githubusercontent.com/meteofrance66/harmonie/data',
-  harmonie2km: 'https://raw.githubusercontent.com/meteofrance66/harmonie-dmi-2km/data',
-  arpege: 'https://raw.githubusercontent.com/meteofrance66/arpege-meteo-france/data',
+  // harmonie, harmonie2km et iconeu sont calculés sur le VPS3.1 et servis par data.alertes-meteo.com (les dépôts GitHub
+  // du même nom ne sont pas tenus à jour au même rythme : ne pas y revenir).
+  harmonie: 'https://data.alertes-meteo.com/modeles/harmonie',
+  harmonie2km: 'https://data.alertes-meteo.com/modeles/harmonie-dmi-2km',
+  arpege:'https://raw.githubusercontent.com/meteofrance66/arpege-meteo-france/data',
   cep: 'https://raw.githubusercontent.com/meteofrance66/ECMWF/data',
   gfs: 'https://raw.githubusercontent.com/meteofrance66/GFS/data',
   aromeifs: 'https://data.alertes-meteo.com/modeles/AROME-IFS-2.5-km',
@@ -30,7 +32,7 @@ const BASES: Record<ModeleSource, string> = {
   icon: 'https://data.alertes-meteo.com/modeles/ICON-GLOBAL-13-km',
   ukmo: 'https://data.alertes-meteo.com/modeles/UKMO-GLOBAL-10-km',
   aifs: 'https://raw.githubusercontent.com/meteofrance66/aifs/data',
-  iconeu: 'https://raw.githubusercontent.com/meteofrance66/ICON-EU-7-km/data',
+  iconeu: 'https://data.alertes-meteo.com/modeles/ICON-EU-7-km',
   iconch1: 'https://raw.githubusercontent.com/meteofrance66/ICON-CH-MeteoSwiss/data-ch1',
   iconch2: 'https://raw.githubusercontent.com/meteofrance66/ICON-CH-MeteoSwiss/data-ch2',
   wrf: 'https://gitlab.com/alertes-meteo-group/WRF-MeteoGalicia-12-km/-/raw/data',
