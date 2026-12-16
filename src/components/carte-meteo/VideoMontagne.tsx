@@ -6,6 +6,8 @@ import { HABILLAGES, MISES, type IdFormat, type IdHabillage } from '@/lib/carte-
 import { tailleExport } from '@/lib/carte-meteo/formats-export';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
+import { MODELES, type ModeleMeteo } from '@/lib/carte-meteo/previsions-modeles';
+import { horsZone, infoModeleVideo, nomCompletModele } from '@/lib/carte-meteo/modeles-video';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import type { PointsNeige } from '@/lib/carte-meteo/sources';
 import { capturerCalqueTexte } from '@/lib/carte-meteo/ExportJpg';
@@ -30,17 +32,13 @@ import {
   type Relief,
   type Scene,
 } from '@/lib/carte-meteo/video-neige';
+import { creerPluie } from '@/lib/carte-meteo/video-pluie';
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 import TexteSurCarte from './TexteSurCarte';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import { preparerPisteSon } from '@/lib/carte-meteo/video-musique';
-const MODELES = [
-  { id: 'arome', libelle: 'AROME', complet: 'AROME (Météo-France)', jours: 2 },
-  { id: 'arpege', libelle: 'ARPEGE', complet: 'ARPEGE (Météo-France)', jours: 5 },
-  { id: 'cep', libelle: 'CEP', complet: 'CEP (ECMWF)', jours: 7 },
-  { id: 'gfs', libelle: 'GFS', complet: 'GFS (NOAA)', jours: 7 },
-] as const;
+const JOURS_MAX = 7;
 const FORMATS: { id: IdFormat; libelle: string }[] = [
   { id: '4x5', libelle: '4:5 · Facebook / Instagram' },
   { id: '9x16', libelle: '9:16 · Stories / TikTok' },
@@ -49,6 +47,8 @@ const FORMATS: { id: IdFormat; libelle: string }[] = [
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 const champTexte = 'w-full rounded-lg border border-border bg-surface p-1.5 text-sm';
 const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+
+const jourEtHeure = (ms: number) => `${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(ms)} ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(ms)}`;
 
 /** Relief chargé une seule fois par page, d'une zone et d'une vidéo à l'autre. */
 const reliefsCharges = new Map<string, Promise<Relief>>();
@@ -63,13 +63,13 @@ const relief = (nom: string) => {
 };
 const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication: string }> = {
   neige: { fichier: 'neige', aria: 'Vidéo des chutes de neige', explication: 'Neige fraîche prévue' },
-  'pluie-neige': { fichier: 'pluie-neige', aria: 'Vidéo de la pluie et de la neige', explication: 'Pluie (en vert) et neige fraîche (du bleu au violet) prévues : la couleur est celle de ce qui domine à chaque endroit. Neige' },
+  'pluie-neige': { fichier: 'pluie-neige', aria: 'Vidéo de la pluie et de la neige', explication: 'Pluie (turquoise, puis jaune et rouge quand elle est forte) et neige fraîche (du bleu au violet) prévues : la couleur est celle de ce qui domine à chaque endroit' },
   total: { fichier: 'precipitations', aria: 'Vidéo du total des précipitations', explication: 'Total des précipitations prévues, pluie et neige comptées en eau' },
 };
 
 /**
- * Vidéo de montagne (Pyrénées, Alpes, ou Pyrénées-Orientales avec l'Aude et l'Ariège), dans le style des affiches : la neige, la pluie et
- * la neige, ou le total des précipitations s'accumulent heure après heure, suivant le relief, avec les stations de ski (ou les villes).
+ * Vidéo de neige et de pluie (massifs, Pyrénées-Orientales, pourtour méditerranéen), dans le style des affiches : la neige, la pluie et
+ * la neige, ou le total des précipitations s'accumulent heure après heure, suivant le relief, avec les stations de ski, villes et sommets.
  * Export en MP4 (avec une musique au choix) et en JPG, avec le texte posé sur la carte.
  */
 export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?: string; grandeur: GrandeurVideo }) {
@@ -88,7 +88,10 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   };
   const zone = zoneNeige(zoneId);
   const info = INFOS[grandeur];
-  const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('cep');
+  const [modeleChoisi, setModele] = useState<ModeleMeteo>('cep');
+  // Modèle qui ne couvre pas la zone : la vidéo passe au CEP, et la page dit pourquoi.
+  const raison = horsZone(modeleChoisi, zone.deps);
+  const modele: ModeleMeteo = raison ? 'cep' : modeleChoisi;
   const [jours, setJours] = useState(3);
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
@@ -115,7 +118,6 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const terres = useTerres(true);
   const hab = HABILLAGES[habillageId];
   const mise = MISES.find((m) => m.id === formatId)!;
-  const infoModele = MODELES.find((m) => m.id === modele)!;
 
   useEffect(() => {
     let actif = true;
@@ -159,8 +161,13 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     if (donnees?.cle === cle) return;
     const controleur = new AbortController();
     setErreur(null);
-    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}&v=3`, { signal: controleur.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<PointsNeige>) : Promise.reject(new Error('Prévisions indisponibles pour le moment.'))))
+    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}&v=4`, { signal: controleur.signal })
+      .then(async (r) => {
+        if (r.ok) return (await r.json()) as PointsNeige;
+        // Le serveur explique pourquoi (modèle arrêté, rien publié pour la zone…).
+        const corps = (await r.json().catch(() => null)) as { erreur?: string } | null;
+        throw new Error(corps?.erreur ?? 'Prévisions indisponibles pour le moment.');
+      })
       .then((d) => setDonnees({ cle, d }))
       .catch((e: Error) => {
         if (e.name === 'AbortError') return;
@@ -170,8 +177,12 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     return () => controleur.abort();
   }, [cle, zone.id, modele, donnees?.cle]);
   const points = donnees?.cle === cle ? donnees.d : null;
-  const joursMax = points ? Math.max(1, Math.min(infoModele.jours, Math.floor((Date.parse(points.t[points.t.length - 1]) - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : infoModele.jours;
+  const dernier = points ? Date.parse(points.t[points.t.length - 1]) : 0;
+  const joursMax = points ? Math.max(1, Math.min(JOURS_MAX, Math.floor((dernier - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : JOURS_MAX;
   const joursRetenus = Math.min(jours, joursMax);
+  // « Modèle CEP (ECMWF) », ou « Moyenne de 12 modèles » (leur liste est écrite sous les boutons : trop longue pour l'image).
+  const moyennes = points?.modeles?.map((m) => infoModeleVideo(m).libelle).join(', ');
+  const sourceModele = modele === 'moyenne' ? (points?.modeles ? `Moyenne de ${points.modeles.length} modèles` : 'Moyenne des modèles') : `Modèle ${nomCompletModele(modele)}`;
 
   // Calculs lourds, par étapes : géométrie et relief ombré (format), champ de neige (données), fond, textes.
   const largeurSortie = tailleExport(formatId).largeur;
@@ -183,7 +194,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     [g, zone, grandeur, points, reliefs, ombre, contoursCarte, joursRetenus]
   );
   const fond = useMemo(() => (ombre && contoursCarte.length && terres.anneaux.length ? dessinerFond(g, hab, terres, contoursCarte, ombre) : null), [g, hab, terres, contoursCarte, ombre]);
-  const auto = useMemo(() => (champ ? textesAuto(champ, infoModele.complet, zone) : null), [champ, infoModele.complet, zone]);
+  const auto = useMemo(() => (champ ? textesAuto(champ, sourceModele, zone) : null), [champ, sourceModele, zone]);
   const placement = useMemo(() => (champ ? placer(g, champ, formatId === '16x9' ? 9 : 8, zone.villes) : null), [g, champ, formatId, zone]);
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
@@ -192,16 +203,22 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, grandeur]
   );
   const flocons = useMemo(() => (champ ? creerFlocons(champ, g.ratio) : []), [champ, g.ratio]);
+  const pluie = useMemo(() => (champ ? creerPluie(champ, g.ratio) : null), [champ, g.ratio]);
   const scene: Scene | null = useMemo(
-    () => (champ && fond && dessus && placement ? { g, hab, champ, fond, dessus, placement, flocons, jours: joursRetenus } : null),
-    [g, hab, champ, fond, dessus, placement, flocons, joursRetenus]
+    () => (champ && fond && dessus && placement && pluie ? { g, hab, champ, fond, dessus, placement, flocons, pluie, jours: joursRetenus } : null),
+    [g, hab, champ, fond, dessus, placement, flocons, pluie, joursRetenus]
   );
   const duree = dureesVideo(joursRetenus).total;
 
   // Lecture : une image par rafraîchissement de l'écran (à l'arrêt, l'image du moment choisi).
   useEffect(() => {
-    if (!scene || !canvasRef.current) return;
+    if (!canvasRef.current) return;
     const c = canvasRef.current;
+    // Sans données (modèle indisponible, chargement) : pas de carte d'un autre modèle laissée à l'écran.
+    if (!scene) {
+      c.getContext('2d')!.clearRect(0, 0, c.width, c.height);
+      return;
+    }
     if (c.width !== g.L) c.width = g.L;
     if (c.height !== g.H) c.height = g.H;
     const ctx = c.getContext('2d')!;
@@ -296,31 +313,53 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const donneesTexte = (): CarteTexte | null => {
     if (!champ) return null;
     const n = champ.cumuls.length - 1;
-    const rubrique = (nom: string, unite: string, serie: (s: Champ['stations'][number]) => number[]): RubriqueTexte => ({
+    type Station = Champ['stations'][number];
+    const rubrique = (nom: string, unite: string, liste: Station[], serie: (s: Station) => number[]): RubriqueTexte => ({
       nom,
       unite,
       sens: 'plus hautes',
-      // Les lieux sans rien ne sont pas classés (« 0 cm à… » n'apprend rien).
-      classement: champ.stations.map((s) => ({ lieu: s.nom, valeur: Math.round(serie(s)[n]) })).filter((l) => l.valeur > 0).sort((a, b) => b.valeur - a.valeur).slice(0, 8),
+      // Les lieux sans rien ne sont pas classés (« 0 cm à… » n'apprend rien). « au mont Aigoual » : « Le mont Aigoual ».
+      classement: liste.map((s) => ({ lieu: s.a?.startsWith('au ') ? `Le ${s.a.slice(3)}` : s.nom, valeur: Math.round(serie(s)[n]) })).filter((l) => l.valeur > 0).sort((a, b) => b.valeur - a.valeur).slice(0, 8),
     });
+    const ski = champ.stations.filter((s) => !s.simple);
+    const lieux = champ.stations.filter((s) => s.simple);
     // La zone est déjà nommée à part : le titre la perd (« PYRÉNÉES : … »).
     const court = titre.replace(/[[\]]/g, '');
     const titreSansZone = court.startsWith(zone.titre) && court.includes(':') ? court.slice(court.indexOf(':') + 1).trim() : court;
     return {
-      type: `Prévision du modèle ${infoModele.complet} : ${grandeur === 'neige' ? 'neige fraîche cumulée en montagne' : grandeur === 'total' ? 'total des précipitations (pluie et neige en eau)' : 'pluie et neige cumulées en montagne'}`,
+      type: `Prévision (${sourceModele}) : ${grandeur === 'neige' ? 'neige fraîche cumulée en montagne' : grandeur === 'total' ? 'total des précipitations (pluie et neige en eau)' : 'pluie et neige cumulées en montagne'}`,
       titre: titreSansZone,
       periode: periodeChamp(champ),
       zone: zone.nom,
-      source: `Modèle ${infoModele.complet}, calcul Alertes-Météo`,
+      source: `${sourceModele}, calcul Alertes-Météo`,
       rubriques: (
         grandeur === 'total'
-          ? [rubrique('Total des précipitations', 'mm', (s) => s.haut)]
+          ? [rubrique('Total des précipitations', 'mm', champ.stations, (s) => s.haut)]
           : grandeur === 'neige'
-            ? [rubrique('Neige fraîche en haut des domaines skiables', 'cm', (s) => s.haut), rubrique('Neige fraîche en bas des domaines skiables', 'cm', (s) => s.bas)]
-            : [rubrique('Neige fraîche en haut des domaines skiables', 'cm', (s) => s.haut), rubrique('Pluie en bas des domaines skiables', 'mm', (s) => s.pluieBas)]
+            ? [
+                rubrique('Neige fraîche en haut des domaines skiables', 'cm', ski, (s) => s.haut),
+                rubrique('Neige fraîche en bas des domaines skiables', 'cm', ski, (s) => s.bas),
+                rubrique('Neige fraîche sur les sommets', 'cm', lieux, (s) => s.haut),
+              ]
+            : [
+                rubrique('Pluie dans les villes', 'mm', lieux, (s) => s.pluieHaut),
+                rubrique('Neige fraîche en haut des domaines skiables', 'cm', ski, (s) => s.haut),
+                rubrique('Pluie en bas des domaines skiables', 'mm', ski, (s) => s.pluieBas),
+                rubrique('Neige fraîche sur les sommets et les villes', 'cm', lieux, (s) => s.haut),
+              ]
       ).filter((r) => r.classement.length),
     };
   };
+
+  // Modèles qui ne couvrent pas la zone, regroupés par raison.
+  const indisponibles: { pourquoi: string; noms: string[] }[] = [];
+  for (const m of MODELES) {
+    const pourquoi = horsZone(m.id, zone.deps);
+    if (!pourquoi) continue;
+    const connu = indisponibles.find((x) => x.pourquoi === pourquoi);
+    if (connu) connu.noms.push(m.libelle);
+    else indisponibles.push({ pourquoi, noms: [m.libelle] });
+  }
 
   const facteur = Math.min(largeurColonne, formatId === '16x9' ? 1000 : formatId === '9x16' ? 420 : 640) / mise.L;
   const pret = !!scene;
@@ -347,15 +386,38 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             ))}
           </div>
         </fieldset>
-        <fieldset>
+        <fieldset className="w-full">
           <legend className="mb-1 text-sm font-medium">Modèle</legend>
           <div className="flex flex-wrap gap-1.5">
-            {MODELES.map((m) => (
-              <button key={m.id} type="button" aria-pressed={m.id === modele} onClick={() => setModele(m.id)} className={bouton(m.id === modele)}>
-                {m.libelle}
-              </button>
-            ))}
+            {MODELES.map((m) => {
+              const pourquoi = horsZone(m.id, zone.deps);
+              return (
+                <button key={m.id} type="button" aria-pressed={m.id === modele} disabled={!!pourquoi} title={pourquoi ? `${m.libelle} ${pourquoi}` : m.fournisseur} onClick={() => setModele(m.id)} className={`${bouton(m.id === modele)} disabled:opacity-40`}>
+                  {m.libelle}
+                </button>
+              );
+            })}
           </div>
+          {raison && (
+            <p className="mt-1.5 text-sm font-medium text-danger">
+              {infoModeleVideo(modeleChoisi).libelle} {raison} : la vidéo utilise le CEP.
+            </p>
+          )}
+          {indisponibles.length > 0 && (
+            <ul className="mt-1.5 text-xs text-muted">
+              {indisponibles.map((x) => (
+                <li key={x.pourquoi}>
+                  Non disponible ici : <strong>{x.noms.join(', ')}</strong> ({x.noms.length > 1 ? x.pourquoi.replace(/^n’est publié/, 'ne sont publiés').replace(/^ne couvre/, 'ne couvrent') : x.pourquoi}).
+                </li>
+              ))}
+            </ul>
+          )}
+          {points && joursMax < JOURS_MAX && (
+            <p className="mt-1 text-xs text-muted">
+              {infoModeleVideo(modele).libelle} : prévisions jusqu’à {jourEtHeure(dernier)}, soit {joursMax} jour{joursMax > 1 ? 's' : ''} au plus. Pour 7 jours : CEP, GFS, AIFS, ICON ou UKMO.
+            </p>
+          )}
+          {modele === 'moyenne' && moyennes && <p className="mt-1 text-xs text-muted">Moyenne de : {moyennes}. Les modèles à courte échéance ne comptent que sur les jours qu’ils couvrent.</p>}
         </fieldset>
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Durée</legend>
@@ -443,9 +505,9 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
         </div>
       </div>
       <p className="mt-2 text-xs text-muted">
-        {info.explication} par le modèle {infoModele.complet}, recalculée pour chaque pixel selon l&apos;altitude du relief : la pluie et la température des points du
+        {info.explication}. {sourceModele}. Les valeurs sont recalculées pour chaque pixel selon l&apos;altitude du relief : la pluie et la température des points du
         modèle sont interpolées, la température ramenée à l&apos;altitude (0,6 °C par 100 m) ; il neige sous 0,5 °C, il pleut au-dessus de 2 °C, avec un mélange entre les
-        deux. 1 mm d&apos;eau = 1 cm de neige (neige fraîche, sans tassement ni fonte). {grandeur === 'total' ? 'Bulles : cumul prévu dans la ville.' : 'Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable.'} Calcul
+        deux. 1 mm d&apos;eau = 1 cm de neige (neige fraîche, sans tassement ni fonte). {grandeur === 'total' ? 'Bulles : cumul prévu dans la ville.' : 'Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable, ou dans la ville et au sommet indiqués (goutte : pluie, flocon : neige).'} Calcul
         Alertes-Météo, pas une prévision officielle de Météo-France.
       </p>
     </div>

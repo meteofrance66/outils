@@ -4,12 +4,14 @@ import type { ZoneNeige } from './zones-neige';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
 import { aLieu, heureParis, typographieFr } from './affiche-textes';
 import { segmentTouche, traitsGenes } from './traits';
+import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
 
 /**
  * Vidéos de montagne, dans le style des affiches Alertes-Météo : la neige fraîche, la pluie et la neige, ou le total des précipitations
  * s'accumulent au fil des heures, pixel par pixel selon l'altitude du relief (pluie et température des points du modèle, température
  * ramenée à l'altitude du pixel : 0,6 °C par 100 m ; neige sous 0,5 °C, pluie au-dessus de 2 °C, mélange entre les deux ; 1 mm d'eau =
- * 1 cm de neige), avec le haut et le bas des stations de ski (ou des villes), des flocons là où il neige et des gouttes là où il pleut.
+ * 1 cm de neige), avec le haut et le bas des stations de ski (ou des villes et sommets), des flocons là où il neige et, là où il
+ * pleut, des nuages, des averses et des ronds d'impact (video-pluie.ts).
  * Zones : voir zones-neige.ts.
  */
 
@@ -51,15 +53,15 @@ const NEIGE = palette(
   [1, 5, 10, 20, 30, 50, 70, 100, 120, 150, 200],
   [[212, 228, 247], [174, 203, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [141, 27, 103], [109, 20, 82], [66, 9, 52]],
 );
-/** Pluie (mm) de la carte « pluie / neige » : des verts, puis jaune, orange et rouge, bien distincts des bleus et violets de la neige. */
+/** Pluie (mm) de la carte « pluie / neige » : du turquoise au vert d'eau profond, puis or, orange et rouge, distincts de la neige. */
 const PLUIE = palette(
   [1, 5, 10, 20, 30, 50, 70, 100, 150, 200, 300],
-  [[214, 240, 190], [176, 225, 150], [134, 207, 112], [88, 184, 82], [52, 156, 70], [30, 122, 66], [200, 196, 48], [240, 164, 32], [236, 112, 28], [212, 56, 32], [150, 24, 28]],
+  [[200, 244, 236], [142, 229, 219], [80, 208, 203], [34, 180, 184], [14, 148, 160], [10, 114, 134], [242, 206, 74], [247, 163, 40], [240, 108, 42], [216, 54, 60], [146, 24, 66]],
 );
-/** Total des précipitations (mm) : bleus, vert, jaune, orange, rouge, violet. */
+/** Total des précipitations (mm) : de l'eau claire au bleu roi, puis indigo, violet, magenta, corail et or. */
 const TOTAL = palette(
   [1, 5, 10, 20, 30, 50, 70, 100, 150, 200, 300],
-  [[212, 236, 251], [166, 212, 244], [109, 180, 234], [60, 141, 220], [42, 98, 196], [47, 158, 110], [140, 198, 63], [255, 210, 63], [247, 140, 30], [224, 38, 46], [142, 27, 142]],
+  [[222, 244, 255], [168, 222, 255], [104, 190, 250], [46, 150, 235], [32, 106, 210], [52, 72, 180], [104, 62, 180], [160, 50, 166], [214, 48, 130], [244, 88, 82], [255, 182, 56]],
 );
 /** Couleur d'un cumul, en dégradé entre les paliers ; null sous 1 (cm ou mm). */
 const couleurCumul = (p: Palette, v: number): Rvb | null => (v >= 1 ? couleurDe(p.paliers, p.couleurs, v) : null);
@@ -155,8 +157,11 @@ export interface Champ {
   pluies: Uint16Array[] | null;
   /** Instants : départ puis fin de chaque pas (ms). */
   instants: number[];
-  /** Stations (ou villes) : cumul en haut et en bas du domaine, à chaque instant (neige ou total ; et pluie pour « pluie / neige »). */
-  stations: { nom: string; x: number; y: number; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[] }[];
+  /**
+   * Stations (cumul en haut et en bas du domaine) ou villes et sommets (`simple` : une seule altitude), à chaque instant (neige ou
+   * total ; et pluie pour « pluie / neige »).
+   */
+  stations: { nom: string; x: number; y: number; simple: boolean; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[] }[];
   /** Ombrage de toute l'affiche (fond de carte). */
   ombreFond: Float32Array;
 }
@@ -205,7 +210,11 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   const minuit = donnees.debut ? Date.parse(donnees.debut) : tous[0] - pas0;
   const depart = Math.max(minuit, Math.min(tous[0] - pas0, tous[0] - 60_000));
   const n = tous.filter((t) => t <= minuit + jours * 86_400_000 + 60_000).length;
-  const instants = [depart, ...tous.slice(0, n)];
+  // Séries horaires longues (ICON, UKMO…) : une image gardée tous les quelques pas, pour ne pas saturer la mémoire du navigateur.
+  const tous_les = Math.max(1, Math.ceil(n / 60));
+  const gardes = [0, ...Array.from({ length: n }, (_, k) => k + 1).filter((i) => i % tous_les === 0 || i === n)];
+  const departEtPas = [depart, ...tous.slice(0, n)];
+  const instants = gardes.map((i) => departEtPas[i]);
 
   // Départements de la zone : masque des pixels actifs.
   const choisis = contours.filter((c) => zone.deps.includes(c.code));
@@ -255,30 +264,34 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     ptx[k] = p.x;
     pty[k] = p.y;
   }
-  const cellule = 24;
+  // Écart typique entre points voisins, cherché partout : sur une petite zone, les points des modèles grossiers (CEP, GFS…) sont
+  // très espacés à l'écran.
+  const distancesNN: number[] = [];
+  for (let k = 0; k < np; k += Math.max(1, Math.floor(np / 400))) {
+    let m = Infinity;
+    for (let o = 0; o < np; o++) if (o !== k) m = Math.min(m, (ptx[o] - ptx[k]) ** 2 + (pty[o] - pty[k]) ** 2);
+    if (Number.isFinite(m)) distancesNN.push(Math.sqrt(m));
+  }
+  distancesNN.sort((a, b) => a - b);
+  const sigma = Math.max(3, (distancesNN[Math.floor(distancesNN.length / 2)] ?? 20) * 0.9);
+  const rayon = sigma * 3;
+  // Poids qui tombe à zéro au bord du rayon : aucune marche quand un point entre ou sort.
+  const plancher = Math.exp(-(rayon * rayon) / (2 * sigma * sigma));
+  const cellule = Math.max(24, sigma);
   const casiers = new Map<number, number[]>();
   const cleCasier = (cx: number, cy: number) => cx * 100003 + cy;
   for (let k = 0; k < np; k++) {
     const cle = cleCasier(Math.floor(ptx[k] / cellule), Math.floor(pty[k] / cellule));
     (casiers.get(cle) ?? casiers.set(cle, []).get(cle)!).push(k);
   }
-  const voisins = (cx: number, cy: number, rayon: number) => {
-    const r = Math.ceil(rayon / cellule);
+  const voisins = (cx: number, cy: number, portee: number) => {
+    const r = Math.ceil(portee / cellule);
     const bx = Math.floor(cx / cellule);
     const by = Math.floor(cy / cellule);
     const liste: number[] = [];
     for (let i = bx - r; i <= bx + r; i++) for (let j = by - r; j <= by + r; j++) liste.push(...(casiers.get(cleCasier(i, j)) ?? []));
     return liste;
   };
-  const distancesNN: number[] = [];
-  for (let k = 0; k < np; k += Math.max(1, Math.floor(np / 400))) {
-    let m = Infinity;
-    for (const o of voisins(ptx[k], pty[k], cellule * 4)) if (o !== k) m = Math.min(m, Math.hypot(ptx[o] - ptx[k], pty[o] - pty[k]));
-    if (Number.isFinite(m)) distancesNN.push(m);
-  }
-  distancesNN.sort((a, b) => a - b);
-  const sigma = Math.max(3, (distancesNN[Math.floor(distancesNN.length / 2)] ?? 20) * 0.9);
-  const rayon = sigma * 2.6;
 
   /** Poids normalisés des points autour d'un endroit (au moins le plus proche). */
   const poidsDe = (cx: number, cy: number): [number[], number[]] => {
@@ -294,7 +307,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       }
       if (d2 > rayon * rayon) continue;
       ids.push(k);
-      ws.push(Math.exp(-d2 / (2 * sigma * sigma)));
+      ws.push(Math.exp(-d2 / (2 * sigma * sigma)) - plancher);
     }
     if (!ids.length && proche >= 0) return [[proche], [1]];
     return [ids, ws];
@@ -362,12 +375,19 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       cumul[a] += p * neige;
       if (cumulPluie) cumulPluie[a] += p * (1 - neige);
     }
-    cumuls.push(figer(cumul));
-    if (cumulPluie) pluies!.push(figer(cumulPluie));
+    if ((k + 1) % tous_les === 0 || k === n - 1) {
+      cumuls.push(figer(cumul));
+      if (cumulPluie) pluies!.push(figer(cumulPluie));
+    }
   }
 
-  // Stations (haut et bas du domaine) ou villes (total des précipitations), au point même.
-  const points = grandeur === 'total' ? zone.lieux.map(([nom, lat, lon]) => ({ nom, lat, lon, bas: 0, haut: 0 })) : zone.stations;
+  // Stations (haut et bas du domaine), villes et sommets, au point même.
+  const points: ZoneNeige['stations'] =
+    grandeur === 'total'
+      ? zone.lieux.map(([nom, lat, lon]) => ({ nom, lat, lon, bas: 0, haut: 0, simple: true }))
+      : grandeur === 'pluie-neige'
+        ? (zone.stationsPluie ?? zone.stations)
+        : zone.stations;
   const stations = points.map((station) => {
     const p = versSortie(g, station.lat, station.lon);
     const [ids, ws] = poidsDe(p.x, p.y);
@@ -385,7 +405,8 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       pluieHaut.push(pluieHaut[k] + eau * (1 - nh));
       pluieBas.push(pluieBas[k] + eau * (1 - nbas));
     }
-    return { nom: station.nom, x: p.x, y: p.y, haut, bas, pluieHaut, pluieBas };
+    const garder = (serie: number[]) => gardes.map((i) => serie[i]);
+    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas) };
   });
   return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond };
 }
@@ -475,20 +496,21 @@ export interface Placement {
 /** Place les bulles des stations (près de leur station, sans se toucher, dans le cadre) puis les noms de villes. Coordonnées logiques. */
 export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZone: ZoneNeige['villes']): Placement {
   const cadre = g.mise.cadre;
-  // Total des précipitations : une seule valeur, bulle moins haute.
-  const BH = champ.grandeur === 'total' ? 40 : 52;
   const pris: Rect[] = [];
   const stations: Placement['stations'] = [];
   const marqueurs = champ.stations.map((s) => ({ x: s.x / g.ratio, y: s.y / g.ratio }));
   for (const m of marqueurs) pris.push({ x: m.x - 7, y: m.y - 7, w: 14, h: 12 });
-  // La station au plus fort cumul d'abord (celle du sous-titre), puis dans l'ordre de la zone.
+  // La station au plus fort cumul d'abord (celle du sous-titre), puis la plus arrosée, puis dans l'ordre de la zone.
   const n = champ.cumuls.length - 1;
-  const meilleure = champ.stations.reduce((a, s, i) => (s.haut[n] > champ.stations[a].haut[n] ? i : a), 0);
-  const ordre = [meilleure, ...champ.stations.map((_, i) => i).filter((i) => i !== meilleure)];
+  const premiere = (valeur: (s: Champ['stations'][number]) => number) => champ.stations.reduce((a, s, i) => (valeur(s) > valeur(champ.stations[a]) ? i : a), 0);
+  const prioritaires = [premiere((s) => s.haut[n]), ...(champ.grandeur === 'pluie-neige' ? [premiere((s) => s.pluieBas[n])] : [])];
+  const ordre = [...new Set([...prioritaires, ...champ.stations.map((_, i) => i)])];
   const traits: { ancre: { x: number; y: number }; marqueur: { x: number; y: number }; rect: Rect }[] = [];
   ordre.forEach((indice) => {
     if (stations.length >= maxStations) return;
     const m = marqueurs[indice];
+    // Ville ou sommet : une seule valeur, bulle moins haute.
+    const BH = champ.stations[indice].simple ? 40 : 52;
     if (m.x < cadre.gauche + 10 || m.x > cadre.droite - 10 || m.y < cadre.haut + 10 || m.y > cadre.bas - 10) return;
     // Le nom sous la bulle peut être plus large qu'elle : la place réservée en tient compte.
     const large = Math.max(BW, Math.ceil(champ.stations[indice].nom.length * 7.8) + 6);
@@ -861,8 +883,12 @@ export interface Scene {
   dessus: HTMLCanvasElement;
   placement: Placement;
   flocons: Flocon[];
+  pluie: Pluie;
   jours: number;
 }
+
+/** Classe de pluie de chaque pixel (pour les filets entre deux classes), réutilisée d'une image à l'autre. */
+const classesPluie = new WeakMap<Champ, Uint8Array>();
 
 /** Dessine l'image de l'instant `s` (secondes depuis le début de la vidéo) sur un contexte à la taille de sortie. */
 export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: number, calque: HTMLCanvasElement) {
@@ -896,6 +922,9 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const cc = calque.getContext('2d')!;
   const image = cc.createImageData(w, h);
   const px = image.data;
+  let classes = classesPluie.get(champ);
+  if (classes) classes.fill(0);
+  else classesPluie.set(champ, (classes = new Uint8Array(w * h)));
   for (let i = 0; i < w * h; i++) {
     const a = indice[i];
     if (a < 0) continue;
@@ -916,53 +945,61 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     px[o + 1] = pal.table[t + 1] * m;
     px[o + 2] = pal.table[t + 2] * m;
     px[o + 3] = Math.round(240 * Math.min(1, (v - 0.6) / 0.4));
+    if (pal !== NEIGE) {
+      let c = 0;
+      while (c < pal.paliers.length && v >= pal.paliers[c]) c++;
+      classes[i] = c;
+    }
+  }
+  // Filets blancs entre deux classes de pluie : la carte se lit comme des courbes de niveau.
+  for (let i = 0; i < w * h; i++) {
+    const c = classes[i];
+    if (!c) continue;
+    const autre = (j: number) => j < w * h && classes[j] > 0 && classes[j] !== c;
+    if (!autre(i + 1) && !autre(i + 2) && !autre(i + w) && !autre(i + 2 * w)) continue;
+    const o = i * 4;
+    for (let q = o; q < o + 3; q++) px[q] += (255 - px[q]) * 0.7;
   }
   cc.putImageData(image, 0, 0);
   ctx.drawImage(calque, champ.x, champ.y);
+
+  // Intensités de l'instant (mm/h, ou cm/h pour la neige), lissées d'un pas au suivant.
+  const k2 = Math.min(n - 1, k + 1);
+  const heuresDe = (j: number) => Math.max(1, (ins[j + 1] - ins[j]) / 3600_000);
+  const h1 = heuresDe(k);
+  const h2 = heuresDe(k2);
+  const taux = (serie: Uint16Array[], a: number) => (((serie[k + 1][a] - serie[k][a]) / h1) * (1 - f) + ((serie[k2 + 1][a] - serie[k2][a]) / h2) * f) / 100;
+  const neigeA = (a: number) => (total ? 0 : taux(champ.cumuls, a));
+  const pluieA = (a: number) => (total ? taux(champ.cumuls, a) : champ.pluies ? taux(champ.pluies, a) : 0);
+  // La neige seule garde ses flocons ; la pluie ajoute nuages (sous les noms), averses et impacts.
+  const avecPluie = champ.grandeur !== 'neige' && tau < n;
+  if (avecPluie) dessinerNuages(ctx, scene.pluie, champ, (a) => neigeA(a) + pluieA(a), s, ratio);
   ctx.drawImage(dessus, 0, 0);
 
-  // Flocons là où il neige à cet instant, gouttes là où il pleut ; d'autant plus visibles que cela tombe fort.
-  if (tau < n) {
-    const heures = Math.max(1, (champ.instants[k + 1] - champ.instants[k]) / 3600_000);
+  if (avecPluie) dessinerAverses(ctx, scene.pluie, champ, (a) => (pluieA(a) >= neigeA(a) ? pluieA(a) : 0), s, ratio);
+
+  // Flocons là où il neige à cet instant, d'autant plus visibles que la neige tombe fort.
+  if (tau < n && !total) {
+    const { w: lc, h: hc } = champ;
     const sombre = hab.id === 'marine';
-    /** Pixel actif à cet endroit du champ, ou −1. */
-    const actif = (xx: number, yy: number) => (xx >= 0 && xx < w ? indice[Math.floor(yy) * w + Math.floor(xx)] : -1);
-    const tauxPrincipal = (a: number) => (cb[a] - ca[a]) / 100 / heures;
-    const tauxPluie = (a: number) => (total ? tauxPrincipal(a) : pa && pb ? (pb[a] - pa[a]) / 100 / heures : 0);
     ctx.lineCap = 'round';
     for (const fl of flocons) {
       const xx = fl.x + fl.amplitude * Math.sin(fl.phase + s * 1.3);
-      if (!total) {
-        const yy = (fl.y + fl.vitesse * s) % h;
-        const a = actif(xx, yy);
-        if (a >= 0 && tauxPrincipal(a) >= 0.03 && tauxPrincipal(a) >= tauxPluie(a)) {
-          ctx.globalAlpha = Math.min(1, 0.45 + tauxPrincipal(a) / 0.5);
-          ctx.beginPath();
-          ctx.arc(champ.x + xx, champ.y + yy, fl.r, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
-          ctx.fill();
-          if (!sombre) {
-            ctx.strokeStyle = 'rgba(30,60,130,0.6)';
-            ctx.lineWidth = 0.8 * ratio;
-            ctx.stroke();
-          }
-          continue;
-        }
-        if (!pa) continue;
-      }
-      // Gouttes : plus rapides que les flocons, presque droites.
-      const yy = (fl.y + fl.vitesse * 3.2 * s) % h;
-      const a = actif(fl.x, yy);
+      const yy = (fl.y + fl.vitesse * s) % hc;
+      const a = xx >= 0 && xx < lc ? indice[Math.floor(yy) * lc + Math.floor(xx)] : -1;
       if (a < 0) continue;
-      const taux = tauxPluie(a);
-      if (taux < 0.05 || (!total && tauxPrincipal(a) > taux)) continue;
-      ctx.globalAlpha = Math.min(0.9, 0.35 + taux / 2);
+      const neige = neigeA(a);
+      if (neige < 0.03 || neige < pluieA(a)) continue;
+      ctx.globalAlpha = Math.min(1, 0.45 + neige / 0.5);
       ctx.beginPath();
-      ctx.moveTo(champ.x + fl.x, champ.y + yy);
-      ctx.lineTo(champ.x + fl.x - 2 * ratio, champ.y + yy + (5 + fl.r / ratio) * ratio);
-      ctx.strokeStyle = sombre ? '#cfe3ff' : '#1d4f9c';
-      ctx.lineWidth = 1.4 * ratio;
-      ctx.stroke();
+      ctx.arc(champ.x + xx, champ.y + yy, fl.r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      if (!sombre) {
+        ctx.strokeStyle = 'rgba(30,60,130,0.6)';
+        ctx.lineWidth = 0.8 * ratio;
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -982,7 +1019,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.beginPath();
-    if (total) ctx.arc(mx, my, 4.6, 0, Math.PI * 2);
+    if (st.simple) ctx.arc(mx, my, 4.6, 0, Math.PI * 2);
     else {
       ctx.moveTo(mx, my - 6.5);
       ctx.lineTo(mx + 6, my + 4);
@@ -997,16 +1034,19 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   }
   const enCours = (serie: number[]) => serie[k] + (serie[k + 1] - serie[k]) * f;
   /** Valeur d'une ligne de bulle : en « pluie / neige », ce qui domine à cet endroit. */
-  const lecture = (principal: number[], pluie: number[]): { v: number; unite: 'cm' | 'mm'; pal: Palette } => {
+  const lecture = (principal: number[], pluie: number[], simple: boolean): { v: number; unite: 'cm' | 'mm'; pal: Palette } => {
     const a = enCours(principal);
     if (total) return { v: Math.round(a), unite: 'mm', pal: TOTAL };
+    // Une ville ou un sommet n'a qu'une valeur : la neige y est lue sur « haut » (= « bas »).
     const b = champ.grandeur === 'pluie-neige' ? enCours(pluie) : 0;
-    return b > a ? { v: Math.round(b), unite: 'mm', pal: PLUIE } : { v: Math.round(a), unite: 'cm', pal: NEIGE };
+    // Une ville restée au sec affiche « 0 mm » plutôt que « 0 cm » de neige.
+    const pleut = b > a || (simple && champ.grandeur === 'pluie-neige' && Math.round(a) === 0);
+    return pleut ? { v: Math.round(b), unite: 'mm', pal: PLUIE } : { v: Math.round(a), unite: 'cm', pal: NEIGE };
   };
   for (const p of placement.stations) {
     const st = champ.stations[p.indice];
-    const haut = lecture(st.haut, st.pluieHaut);
-    const bas = lecture(st.bas, st.pluieBas);
+    const haut = lecture(st.haut, st.pluieHaut, st.simple);
+    const bas = lecture(st.bas, st.pluieBas, st.simple);
     const rvb = couleurCumul(haut.pal, haut.v);
     const fondBulle = rvb ? `rgb(${rvb.join(',')})` : hab.date.fond;
     const encre = rvb ? ((0.2126 * rvb[0] + 0.7152 * rvb[1] + 0.0722 * rvb[2]) / 255 > 0.55 ? '#0d1b3a' : '#ffffff') : hab.date.texte;
@@ -1038,7 +1078,27 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       ctx.closePath();
       ctx.fill();
     };
-    /** Une ligne centrée : triangle (haut ou bas du domaine, absent pour une ville), valeur et unité. */
+    /** Goutte (pluie) ou flocon (neige) devant la valeur d'une ville ou d'un sommet. */
+    const symbole = (x: number, y: number, pluie: boolean) => {
+      ctx.beginPath();
+      if (pluie) {
+        ctx.moveTo(x, y - 15);
+        ctx.bezierCurveTo(x + 7, y - 6, x + 6, y, x, y);
+        ctx.bezierCurveTo(x - 6, y, x - 7, y - 6, x, y - 15);
+        ctx.fill();
+        return;
+      }
+      ctx.strokeStyle = encre;
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = 'round';
+      for (let q = 0; q < 3; q++) {
+        const a = (q * Math.PI) / 3 + Math.PI / 2;
+        ctx.moveTo(x - 6.5 * Math.cos(a), y - 7 - 6.5 * Math.sin(a));
+        ctx.lineTo(x + 6.5 * Math.cos(a), y - 7 + 6.5 * Math.sin(a));
+      }
+      ctx.stroke();
+    };
+    /** Une ligne centrée : triangle (haut ou bas du domaine) ou goutte / flocon, valeur et unité. */
     const ligne = (l: typeof haut, y: number, grande: boolean, sens: 'haut' | 'bas' | null) => {
       const [taille, petite, tri] = grande ? [24, 12, 11] : [15, 11, 9];
       const tailleValeur = () => police(ctx, taille, grande ? 800 : 700, grande ? -0.3 : 0);
@@ -1046,15 +1106,16 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const wv = ctx.measureText(String(l.v)).width;
       police(ctx, petite, 700);
       const wu = ctx.measureText(l.unite).width;
-      const wt = sens ? tri + 5 : 0;
+      const wt = sens ? tri + 5 : 17;
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
       if (sens) triangle(x0 + tri / 2, y - 1, tri, sens === 'bas');
+      else symbole(x0 + 6.5, y - 2, l.unite === 'mm');
       tailleValeur();
       ctx.fillText(String(l.v), x0 + wt, y);
       police(ctx, petite, 700);
       ctx.fillText(l.unite, x0 + wt + wv + 3, y);
     };
-    if (total) ligne(haut, b.y + 29, true, null);
+    if (st.simple) ligne(haut, b.y + 29, true, null);
     else {
       ligne(haut, b.y + 27, true, 'haut');
       ligne(bas, b.y + 44, false, 'bas');
@@ -1093,13 +1154,17 @@ export function periodeChamp(champ: Champ): string {
   return `de ${jour(debut)} ${h(debut)} à ${h(fin) === '0h' ? `${jour(fin - 3600_000)} 24h` : `${jour(fin)} ${h(fin)}`}`;
 }
 
-/** Textes proposés d'après le champ : les plus gros cumuls, la période. */
-export function textesAuto(champ: Champ, modeleLibelle: string, zone: ZoneNeige): Textes {
+/** « de Font-Romeu », « d’Isola 2000 », « des Angles ». */
+const deLieu = (nom: string) => (/^Les /.test(nom) ? `des ${nom.slice(4)}` : /^Le /.test(nom) ? `du ${nom.slice(3)}` : /^[AEIOUYÀÂÉÈÊÎÔ]/.test(nom) ? `d’${nom}` : `de ${nom}`);
+
+/** Textes proposés d'après le champ : les plus gros cumuls, la période. `sourceModele` : « Modèle CEP (ECMWF) ». */
+export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige): Textes {
   const n = champ.cumuls.length - 1;
   const meilleure = champ.stations.reduce((a, b) => (b.haut[n] > a.haut[n] ? b : a));
   const max = Math.round(meilleure.haut[n]);
   const periode = periodeChamp(champ);
-  const enHaut = `en haut du domaine de ${meilleure.nom}`;
+  const ou = meilleure.simple ? (meilleure.a ?? aLieu(meilleure.nom)) : `en haut du domaine ${deLieu(meilleure.nom)}`;
+  const symboles = champ.stations.some((s) => !s.simple) ? '▲ haut du domaine · ▼ bas du domaine.' : '● cumul prévu au point indiqué.';
 
   let titre: string;
   let sousTitre: string;
@@ -1107,8 +1172,8 @@ export function textesAuto(champ: Champ, modeleLibelle: string, zone: ZoneNeige)
   if (champ.grandeur === 'total') {
     const eau = maximum(champ.cumuls[n]);
     titre = eau >= 1 ? `Jusqu’à [${eau} mm] de précipitations` : '[Temps sec]';
-    sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} mm ${aLieu(meilleure.nom)}` : ''}`;
-    source = `● cumul prévu dans la ville. Modèle ${modeleLibelle}, calcul Alertes-Météo. Pluie et neige comptées en eau : 1 mm ≈ 1 cm de neige fraîche`;
+    sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} mm ${ou}` : ''}`;
+    source = `● cumul prévu dans la ville. ${sourceModele}, calcul Alertes-Météo. Pluie et neige comptées en eau : 1 mm ≈ 1 cm de neige fraîche`;
   } else if (champ.grandeur === 'pluie-neige') {
     const pluie = maximum(champ.pluies?.[n]);
     titre =
@@ -1119,12 +1184,12 @@ export function textesAuto(champ: Champ, modeleLibelle: string, zone: ZoneNeige)
           : pluie >= 1
             ? `Jusqu’à [${pluie} mm] de pluie, pas de neige`
             : '[Temps sec]';
-    sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} cm ${enHaut}` : ''}`;
-    source = `▲ haut du domaine · ▼ bas du domaine. Vert : pluie ; bleu à violet : neige. Modèle ${modeleLibelle}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
+    sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} cm de neige ${ou}` : ''}`;
+    source = `${symboles} Turquoise : pluie ; bleu à violet : neige. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
   } else {
     titre = max >= 100 ? 'Plus de [1 m] de neige en altitude' : max >= 2 ? `Jusqu’à [${max} cm] de neige en altitude` : max >= 1 ? 'Quelques [centimètres] de neige en altitude' : 'Pas de neige notable';
-    sousTitre = max >= 1 ? `Neige fraîche cumulée ${periode} · ${max} cm ${enHaut}` : `Neige fraîche cumulée ${periode}`;
-    source = `▲ haut du domaine · ▼ bas du domaine. Modèle ${modeleLibelle}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
+    sousTitre = max >= 1 ? `Neige fraîche cumulée ${periode} · ${max} cm ${ou}` : `Neige fraîche cumulée ${periode}`;
+    source = `${symboles} ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
   }
   return { titre: typographieFr(`${zone.titre} : ${titre}`), sousTitre: typographieFr(sousTitre), source: typographieFr(source) };
 }

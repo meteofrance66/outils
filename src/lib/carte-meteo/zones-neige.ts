@@ -1,11 +1,11 @@
 import { versMonde, type Boite } from './projection-france';
 
 /**
- * Zones des vidéos de montagne (neige, pluie / neige, total des précipitations) : départements calculés, cadre de la carte,
- * stations de ski (bas et haut du domaine, altitudes arrondies), villes repères et lieux des cumuls totaux.
+ * Zones des vidéos (neige, pluie / neige, total des précipitations) : départements calculés, cadre de la carte, stations de ski
+ * (bas et haut du domaine, altitudes arrondies), villes et sommets (une seule altitude), villes repères et lieux des cumuls totaux.
  */
 
-export type IdZoneNeige = 'pyrenees' | 'alpes' | 'pyrenees-est';
+export type IdZoneNeige = 'pyrenees' | 'alpes' | 'pyrenees-est' | 'po' | 'mediterranee';
 
 export interface StationSki {
   nom: string;
@@ -13,6 +13,10 @@ export interface StationSki {
   lon: number;
   bas: number;
   haut: number;
+  /** Ville ou sommet : une seule altitude, une seule valeur dans la bulle. */
+  simple?: boolean;
+  /** Complément de lieu (« au Canigou »), quand « à … » ne convient pas. */
+  a?: string;
 }
 
 type Lieu = [string, number, number];
@@ -32,6 +36,8 @@ export interface ZoneNeige {
   boite: Boite;
   /** Dans l'ordre où elles sont étiquetées (bien réparties). */
   stations: StationSki[];
+  /** Bulles de la vidéo « pluie / neige », quand les stations de ski seules ne diraient rien de la pluie en plaine (défaut : `stations`). */
+  stationsPluie?: StationSki[];
   villes: Lieu[];
   /** Bulles de la vidéo du total des précipitations : des villes, où le cumul ne dépend pas d'un domaine skiable. */
   lieux: Lieu[];
@@ -45,6 +51,9 @@ const boite = (nord: number, ouest: number, sud: number, est: number): Boite => 
 
 const ski = (nom: string, lat: number, lon: number, bas: number, haut: number): StationSki => ({ nom, lat, lon, bas, haut });
 
+/** Ville ou sommet à une altitude donnée. */
+const endroit = (nom: string, lat: number, lon: number, alt: number, a?: string): StationSki => ({ nom, lat, lon, bas: alt, haut: alt, simple: true, ...(a ? { a } : {}) });
+
 const PIERRE = ski('La Pierre Saint-Martin', 42.976, -0.746, 1500, 2200);
 const AX = ski('Ax 3 Domaines', 42.695, 1.81, 1400, 2400);
 const FONT_ROMEU = ski('Font-Romeu', 42.505, 2.035, 1750, 2213);
@@ -52,6 +61,15 @@ const GUZET = ski('Guzet', 42.785, 1.305, 1100, 2100);
 const ANGLES = ski('Les Angles', 42.57, 2.075, 1600, 2400);
 const PORTE = ski('Porté-Puymorens', 42.548, 1.832, 1600, 2500);
 const CAMURAC = ski('Camurac', 42.788, 1.915, 1400, 1800);
+const FORMIGUERES = ski('Formiguères', 42.614, 2.104, 1700, 2350);
+const CAMBRE = ski('Cambre d’Aze', 42.49, 2.11, 1640, 2400);
+const ISOLA = ski('Isola 2000', 44.186, 7.157, 1800, 2610);
+const AURON = ski('Auron', 44.227, 6.929, 1600, 2450);
+const VALBERG = ski('Valberg', 44.096, 6.93, 1430, 2100);
+
+const CANIGOU = endroit('Canigou', 42.519, 2.456, 2784, 'au Canigou');
+const AIGOUAL = endroit('Mont Aigoual', 44.121, 3.581, 1565, 'au mont Aigoual');
+const PERPIGNAN = endroit('Perpignan', 42.699, 2.895, 40);
 
 export const ZONES_NEIGE: ZoneNeige[] = [
   {
@@ -114,8 +132,8 @@ export const ZONES_NEIGE: ZoneNeige[] = [
     reliefs: ['relief-pyrenees', 'relief-france'],
     boite: boite(43.48, 0.8, 42.32, 3.28),
     stations: [
-      AX, FONT_ROMEU, GUZET, ANGLES, ski('Les Monts d’Olmes', 42.843, 1.808, 1400, 2000), ski('Formiguères', 42.614, 2.104, 1700, 2350), PORTE, CAMURAC,
-      ski('Ascou-Pailhères', 42.72, 1.89, 1500, 2030), ski('Cambre d’Aze', 42.49, 2.11, 1640, 2400),
+      AX, FONT_ROMEU, GUZET, ANGLES, ski('Les Monts d’Olmes', 42.843, 1.808, 1400, 2000), FORMIGUERES, PORTE, CAMURAC,
+      ski('Ascou-Pailhères', 42.72, 1.89, 1500, 2030), CAMBRE,
     ],
     villes: [
       ['Perpignan', 42.699, 2.895], ['Carcassonne', 43.213, 2.351], ['Foix', 42.965, 1.607], ['Narbonne', 43.184, 3.003], ['Prades', 42.617, 2.422],
@@ -126,6 +144,55 @@ export const ZONES_NEIGE: ZoneNeige[] = [
       ['Perpignan', 42.699, 2.895], ['Carcassonne', 43.213, 2.351], ['Foix', 42.965, 1.607], ['Narbonne', 43.184, 3.003], ['Céret', 42.486, 2.748],
       ['Saint-Girons', 42.985, 1.145], ['Quillan', 42.874, 2.182], ['Prades', 42.617, 2.422], ['Font-Romeu', 42.505, 2.035], ['Limoux', 43.055, 2.219],
       ['Port-Vendres', 42.518, 3.106],
+    ],
+  },
+  {
+    id: 'po',
+    nom: 'Pyrénées-Orientales',
+    titre: 'PYRÉNÉES-ORIENTALES',
+    deps: ['66'],
+    latitude: 42.6,
+    reliefs: ['relief-pyrenees', 'relief-france'],
+    boite: boite(42.96, 1.68, 42.3, 3.25),
+    stations: [FONT_ROMEU, CANIGOU, PORTE, ANGLES, FORMIGUERES, CAMBRE],
+    stationsPluie: [
+      PERPIGNAN, FONT_ROMEU, endroit('Céret', 42.486, 2.748, 150), endroit('Prades', 42.617, 2.422, 360), CANIGOU, endroit('Argelès-sur-Mer', 42.546, 3.023, 20),
+      ANGLES, endroit('Prats-de-Mollo', 42.404, 2.479, 750), PORTE,
+    ],
+    villes: [
+      ['Perpignan', 42.699, 2.895], ['Prades', 42.617, 2.422], ['Céret', 42.486, 2.748], ['Port-Vendres', 42.518, 3.106], ['Bourg-Madame', 42.433, 1.944],
+      ['Le Barcarès', 42.788, 3.036], ['Latour-de-France', 42.768, 2.656], ['Puigcerdà', 42.432, 1.928], ['Figueras', 42.267, 2.961],
+    ],
+    lieux: [
+      ['Perpignan', 42.699, 2.895], ['Céret', 42.486, 2.748], ['Font-Romeu', 42.505, 2.035], ['Banyuls-sur-Mer', 42.483, 3.129], ['Prades', 42.617, 2.422],
+      ['Prats-de-Mollo', 42.404, 2.479], ['Le Barcarès', 42.788, 3.036], ['Latour-de-France', 42.768, 2.656], ['Les Angles', 42.57, 2.075],
+      ['Bourg-Madame', 42.433, 1.944], ['Vernet-les-Bains', 42.548, 2.387],
+    ],
+  },
+  {
+    id: 'mediterranee',
+    nom: 'Pourtour méditerranéen',
+    titre: 'MÉDITERRANÉE',
+    // Du Roussillon à la Côte d'Azur, avec les Cévennes, le Vaucluse et la Corse.
+    deps: ['66', '11', '34', '30', '48', '07', '84', '13', '83', '06', '2A', '2B'],
+    latitude: 43.4,
+    reliefs: ['relief-pyrenees', 'relief-alpes', 'relief-france'],
+    boite: boite(45.38, 1.69, 41.35, 9.57),
+    stations: [AIGOUAL, ISOLA, FONT_ROMEU, endroit('Mont Ventoux', 44.174, 5.279, 1900, 'au mont Ventoux'), endroit('Col de Vizzavona', 42.117, 9.133, 1160, 'au col de Vizzavona'), endroit('Mont Lozère', 44.435, 3.747, 1650, 'au mont Lozère'), CANIGOU, AURON, ANGLES, VALBERG],
+    stationsPluie: [
+      PERPIGNAN, endroit('Montpellier', 43.611, 3.877, 40), endroit('Marseille', 43.296, 5.37, 40), endroit('Nice', 43.71, 7.262, 20), endroit('Ajaccio', 41.927, 8.737, 20),
+      AIGOUAL, endroit('Aubenas', 44.62, 4.39, 300), endroit('Toulon', 43.124, 5.928, 20), endroit('Bastia', 42.697, 9.451, 30), endroit('Nîmes', 43.837, 4.36, 60), ISOLA,
+      endroit('Béziers', 43.344, 3.216, 60), endroit('Avignon', 43.949, 4.806, 30),
+    ],
+    villes: [
+      ['Perpignan', 42.699, 2.895], ['Narbonne', 43.184, 3.003], ['Béziers', 43.344, 3.216], ['Montpellier', 43.611, 3.877], ['Nîmes', 43.837, 4.36],
+      ['Avignon', 43.949, 4.806], ['Marseille', 43.296, 5.37], ['Toulon', 43.124, 5.928], ['Nice', 43.71, 7.262], ['Ajaccio', 41.927, 8.737],
+      ['Bastia', 42.697, 9.451], ['Carcassonne', 43.213, 2.351], ['Alès', 44.125, 4.081], ['Mende', 44.518, 3.501], ['Privas', 44.735, 4.599],
+    ],
+    lieux: [
+      ['Perpignan', 42.699, 2.895], ['Montpellier', 43.611, 3.877], ['Marseille', 43.296, 5.37], ['Nice', 43.71, 7.262], ['Ajaccio', 41.927, 8.737],
+      ['Villefort', 44.44, 3.933], ['Aubenas', 44.62, 4.39], ['Toulon', 43.124, 5.928], ['Bastia', 42.697, 9.451], ['Nîmes', 43.837, 4.36],
+      ['Béziers', 43.344, 3.216], ['Avignon', 43.949, 4.806], ['Narbonne', 43.184, 3.003], ['Porto-Vecchio', 41.591, 9.279],
     ],
   },
 ];

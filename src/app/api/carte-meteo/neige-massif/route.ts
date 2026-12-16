@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { aujourdhuiParis, estModele, type ModeleSource } from '@/lib/carte-meteo/previsions-modeles';
-import { chargerPointsNeige } from '@/lib/carte-meteo/sources';
+import { aujourdhuiParis, estModele, type ModeleMeteo } from '@/lib/carte-meteo/previsions-modeles';
+import { PrevisionsIndisponibles, chargerPointsNeige, chargerPointsNeigeMoyenne } from '@/lib/carte-meteo/sources';
+import { horsZone, nomCompletModele } from '@/lib/carte-meteo/modeles-video';
 import { ZONES_NEIGE } from '@/lib/carte-meteo/zones-neige';
-
-const MODELES_NEIGE: ModeleSource[] = ['arome', 'arpege', 'cep', 'gfs'];
 
 /** GET /api/carte-meteo/neige-massif/?massif=pyrenees&modele=cep : points de grille du massif (altitude, pluie, température) pour les vidéos de neige et de précipitations (massif : voir zones-neige.ts). */
 export async function GET(req: Request) {
@@ -17,12 +16,15 @@ export async function GET(req: Request) {
   const deps = ZONES_NEIGE.find((z) => z.id === massif)?.deps;
   if (!deps) return NextResponse.json({ erreur: 'Massif inconnu.' }, { status: 400 });
   const demande = url.searchParams.get('modele');
-  const modele: ModeleSource = estModele(demande) && MODELES_NEIGE.includes(demande as ModeleSource) ? (demande as ModeleSource) : 'cep';
+  const modele: ModeleMeteo = estModele(demande) ? demande : 'cep';
+  const raison = horsZone(modele, deps);
+  if (raison) return NextResponse.json({ erreur: `${nomCompletModele(modele)} ${raison}.` }, { status: 400 });
   try {
-    const donnees = await chargerPointsNeige(modele, deps, aujourdhuiParis(), 7);
+    const donnees = modele === 'moyenne' ? await chargerPointsNeigeMoyenne(deps, aujourdhuiParis(), 7) : await chargerPointsNeige(modele, deps, aujourdhuiParis(), 7);
     return NextResponse.json(donnees, { headers: { 'Cache-Control': 'public, max-age=600' } });
   } catch (e) {
     console.error('Neige du massif indisponible', modele, e);
-    return NextResponse.json({ erreur: 'Prévisions momentanément indisponibles' }, { status: 503 });
+    const erreur = e instanceof PrevisionsIndisponibles ? e.message : `${nomCompletModele(modele)} : prévisions momentanément indisponibles. Choisissez un autre modèle.`;
+    return NextResponse.json({ erreur }, { status: 503 });
   }
 }

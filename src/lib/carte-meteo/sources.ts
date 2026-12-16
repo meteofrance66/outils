@@ -6,7 +6,7 @@ import { COORDS_DEPARTEMENTS } from './departements-coords';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { ALTITUDE_MAX_VILLE_FRANCE, VILLES_FRANCE } from './villes-france';
 import { pictoDepuisPrevision } from './pictos';
-import { CODES_DEPARTEMENTS, MODELES_MOYENNE, ajouterJours, modeleDisponible, pluieJusquaFinDuRun, pluieJusquaMinuit, pluiesMaximales, pointDepuisSerie, rafaleJusquaFinDuRun, rafaleJusquaMinuit, type ModeleMeteo, type ModeleSource, type PluiePoints, type PointCarte, type Serie } from './previsions-modeles';
+import { CODES_DEPARTEMENTS, MODELES_MOYENNE, MODELES_MOYENNE_FRANCE, ajouterJours, modeleDisponible, pluieJusquaFinDuRun, pluieJusquaMinuit, pluiesMaximales, pointDepuisSerie, rafaleJusquaFinDuRun, rafaleJusquaMinuit, type ModeleMeteo, type ModeleSource, type PluiePoints, type PointCarte, type Serie } from './previsions-modeles';
 
 /**
  * Prévisions de la carte météo : les paquets départementaux publiés par les pipelines d'alertesmeteo-hub (branche `data`),
@@ -863,7 +863,9 @@ export async function chargerSeriesAnimationVilles(modele: ModeleSource, debutIS
  * départements, communes d'un même point comptées une fois. Le navigateur en déduit la neige à chaque altitude du relief.
  */
 export interface PointsNeige {
-  modele: ModeleSource;
+  modele: ModeleMeteo;
+  /** « Moyenne des modèles » : ceux qui y sont entrés. */
+  modeles?: ModeleSource[];
   runTime: string;
   /** Début de la période : minuit, heure de Paris (ISO UTC). */
   debut: string;
@@ -876,6 +878,9 @@ export interface PointsNeige {
   p: (number | null)[][];
   tc: (number | null)[][];
 }
+
+/** Erreur dont le message explique à l'utilisateur pourquoi un modèle n'a rien pour la période. */
+export class PrevisionsIndisponibles extends Error {}
 
 const cacheNeige = new Map<string, { runTime: string; lu: number; donnees: Promise<PointsNeige> }>();
 
@@ -891,7 +896,8 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
     const fin = debut + jours * 86_400_000;
     const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [] };
     const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => {
-      const brut = (await (await recupererModele(modele, `/departements/${dep}.json`, 60_000, secoursEnPremier(modele, dep))).json()) as FichierDepartement | FichierIconEu;
+      // Le passage complet d'abord : la copie du serveur de données du 66, plus tôt arrivée, est parfois encore tronquée.
+      const brut = (await (await recupererModele(modele, `/departements/${dep}.json`, 60_000)).json()) as FichierDepartement | FichierIconEu;
       if ('time' in brut || !brut.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
       return brut;
     });
@@ -932,12 +938,95 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
         sortie.tc.push(tc);
       }
     }
-    if (sortie.t.length < 2 || sortie.lat.length < 10) throw new Error(`${LIBELLES[modele]} : aucune donnée pour la neige`);
+    if (sortie.t.length < 2 || sortie.lat.length < 4) {
+      const passage = Date.parse(runTime.split('|')[0]);
+      // Un flux arrêté : on dit depuis quand, plutôt qu'une panne sans explication.
+      if (Number.isFinite(passage) && debut - passage > 2 * 86_400_000) {
+        const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(passage));
+        throw new PrevisionsIndisponibles(`${LIBELLES[modele]} n’est plus mis à jour : son dernier passage publié date du ${jour}. Choisissez un autre modèle.`);
+      }
+      throw new PrevisionsIndisponibles(`${LIBELLES[modele]} n’a rien publié pour cette zone et cette période. Choisissez un autre modèle.`);
+    }
     return sortie;
   })();
   cacheNeige.set(cle, { runTime, lu: Date.now(), donnees });
   donnees.catch(() => cacheNeige.delete(cle));
   return donnees;
+}
+
+/**
+ * « Moyenne des modèles » pour les vidéos : chaque modèle est ramené à des pas de 3 h, puis moyenné sur la grille la plus fine (point
+ * le plus proche, température corrigée de l'écart d'altitude). Un modèle ne compte que pour les pas qu'il couvre en entier : les
+ * modèles à courte échéance n'entrent donc que dans les premiers jours. Au-delà de 8 départements, les cinq modèles de la carte de
+ * France seulement (les autres satureraient le serveur).
+ */
+export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string, jours: number): Promise<PointsNeige> {
+  const liste = (deps.length > 8 ? MODELES_MOYENNE_FRANCE : MODELES_MOYENNE).filter((m) => deps.every((d) => modeleDisponible(m, d)));
+  const resultats = await enParallele(liste, 2, (m) => chargerPointsNeige(m, deps, debutISO, jours));
+  const lus = resultats.flatMap((r, i) => (r.status === 'fulfilled' ? [{ modele: liste[i], d: r.value }] : []));
+  if (!lus.length) throw new PrevisionsIndisponibles('Aucun modèle n’a de prévision pour cette zone en ce moment.');
+  const base = lus.reduce((a, b) => (b.d.lat.length > a.d.lat.length ? b : a)).d;
+  const debut = Date.parse(base.debut);
+  const PAS = 3 * 3_600_000;
+  const fins = Array.from({ length: jours * 8 }, (_, j) => debut + (j + 1) * PAS);
+  const sources = lus.map(({ modele, d }) => {
+    const t = d.t.map((x) => Date.parse(x));
+    // Début de chaque pas ; le premier dure comme le suivant.
+    const departs = t.map((x, i) => (i ? t[i - 1] : Math.max(debut, x - (t[1] - t[0]))));
+    // Point de ce modèle le plus proche de chaque point de la grille retenue.
+    const proche = base.lat.map((lat, i) => {
+      let meilleur = 0;
+      let ecart = Infinity;
+      for (let k = 0; k < d.lat.length; k++) {
+        const e = distance({ lat, lon: base.lon[i] }, { lat: d.lat[k], lon: d.lon[k] });
+        if (e < ecart) {
+          ecart = e;
+          meilleur = k;
+        }
+      }
+      return meilleur;
+    });
+    return { modele, d, t, departs, proche };
+  });
+  const sortie: PointsNeige = { modele: 'moyenne', modeles: [], runTime: lus.map((l) => l.d.runTime).join(' '), debut: base.debut, t: [], lat: base.lat, lon: base.lon, alt: base.alt, p: base.lat.map(() => []), tc: base.lat.map(() => []) };
+  const entres = new Set<ModeleSource>();
+  for (const fin of fins) {
+    const depart = fin - PAS;
+    const couvrants = sources.filter((s) => s.departs[0] <= depart + 60_000 && s.t[s.t.length - 1] >= fin - 60_000);
+    if (!couvrants.length) continue;
+    sortie.t.push(new Date(fin).toISOString().replace('.000Z', 'Z'));
+    for (const s of couvrants) entres.add(s.modele);
+    for (let i = 0; i < base.lat.length; i++) {
+      let sp = 0, np = 0, st = 0, nt = 0;
+      for (const s of couvrants) {
+        const k = s.proche[i];
+        // Pluie : part de chaque pas du modèle qui tombe dans ces 3 h.
+        let pluie: number | null = null;
+        s.t.forEach((x, e) => {
+          const recouvre = Math.min(fin, x) - Math.max(depart, s.departs[e]);
+          const v = s.d.p[k][e];
+          if (recouvre > 0 && v != null) pluie = (pluie ?? 0) + (v * recouvre) / (x - s.departs[e]);
+        });
+        if (pluie != null) {
+          sp += pluie;
+          np++;
+        }
+        const apres = s.t.findIndex((x) => x >= fin - 60_000);
+        const t1 = s.d.tc[k][apres];
+        const t0 = apres > 0 ? (s.d.tc[k][apres - 1] ?? t1) : t1;
+        if (t1 != null && t0 != null) {
+          const part = apres > 0 ? Math.max(0, Math.min(1, (fin - s.t[apres - 1]) / (s.t[apres] - s.t[apres - 1]))) : 1;
+          st += t0 + (t1 - t0) * part + 0.006 * (s.d.alt[k] - base.alt[i]);
+          nt++;
+        }
+      }
+      sortie.p[i].push(np ? Math.round((sp / np) * 100) / 100 : null);
+      sortie.tc[i].push(nt ? Math.round((st / nt) * 10) / 10 : null);
+    }
+  }
+  if (sortie.t.length < 2) throw new PrevisionsIndisponibles('Aucun modèle n’a de prévision pour cette zone et cette période.');
+  sortie.modeles = liste.filter((m) => entres.has(m));
+  return sortie;
 }
 
 /** Prévisions des 96 départements pour un modèle et un jour (un point par département). */
