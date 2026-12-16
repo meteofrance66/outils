@@ -1,6 +1,6 @@
 import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
-import { buildRanking, getRanking, windows } from '@/lib/obs/rankings';
+import { buildRanking, getRanking, windows, type Ctx } from '@/lib/obs/rankings';
 import { depStation } from './stations-bilan';
 import { jourParis } from './obs-pictos';
 import { GRANDEURS_VEILLE, type GrandeurVeille, type ReleveTemperature, type ReponseTemperature } from './obs-temperature';
@@ -10,19 +10,41 @@ const CLASSEMENTS: Record<GrandeurVeille, string> = { pluie: 'rr24c', rafales: '
 /** Valeurs hors de ce que la France a connu : capteur défaillant, écartée. */
 const PLAUSIBLE: Record<GrandeurVeille, [number, number]> = { pluie: [0, 600], rafales: [0, 320], soleil: [0, 16] };
 
+/** Grandeurs qui ont aussi une affiche de la journée en cours (onglet « Aujourd'hui » d'Actu). */
+export const GRANDEURS_DU_JOUR: GrandeurVeille[] = ['pluie', 'rafales'];
+
+/**
+ * Rafales de la journée en cours : la plus forte rafale horaire (relevés de 6 minutes) depuis minuit, heure de Paris, l'heure entamée
+ * comprise (elle porte l'heure qui la termine).
+ */
+const rafalesDuJour = () => ({
+  ...getRanking('raf-veille'),
+  window: (w: ReturnType<typeof windows>) => w.sinceMidnight,
+  value: (_o: unknown, w: ReturnType<typeof windows>, _n: number, c: Ctx) => {
+    let best: [string, number] | undefined;
+    for (const [t, v] of Object.entries(c.rafH ?? {})) if (Date.parse(t) > w.sinceMidnight.start && (!best || v > best[1])) best = [t, v];
+    return best ? { value: best[1], n: 1, expected: 1, at: best[0] } : null;
+  },
+});
+
 /**
  * Affiche de la veille : pluie, rafale maximale ou ensoleillement de chaque station Météo-France sur la dernière journée climatologique
  * close (6 h UTC → 6 h UTC), aux mêmes valeurs que les cartes « Hier » des observations en direct. Même forme de réponse que les
- * températures, pour la même affiche.
+ * températures, pour la même affiche. `jourDemande` 0 : pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
-export function veilleObservee(snap: ObsSnapshot, six: Record<string, SixObs[]>, grandeur: GrandeurVeille): ReponseTemperature | null {
+export function veilleObservee(snap: ObsSnapshot, six: Record<string, SixObs[]>, grandeur: GrandeurVeille, jourDemande: 0 | -1 = -1): ReponseTemperature | null {
   if (!GRANDEURS_VEILLE.includes(grandeur)) return null;
   let now = 0;
   for (const liste of Object.values(snap.obs)) now = Math.max(now, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
   if (!now) return null;
-  const fenetre = windows(now).clim;
+  const aujourdhui = jourDemande === 0 && GRANDEURS_DU_JOUR.includes(grandeur);
+  const fenetre = aujourdhui ? windows(now).sinceMidnight : windows(now).clim;
+  // Rafales du jour : les relevés de 6 minutes sont plus récents que les relevés horaires.
+  let jusqua = fenetre.end;
+  if (aujourdhui && grandeur === 'rafales') for (const liste of Object.values(six)) jusqua = Math.max(jusqua, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
   const stations = snap.stations.filter((s) => s.lat != null && s.lon != null && s.kind !== 'amateur');
-  const lignes = buildRanking(getRanking(CLASSEMENTS[grandeur]), stations, snap.obs, now, { secondaires: true, amateurs: false, byDept: false }, {}, { six, rafH: snap.rafH });
+  const classement = !aujourdhui ? getRanking(CLASSEMENTS[grandeur]) : grandeur === 'pluie' ? getRanking('rr0') : rafalesDuJour();
+  const lignes = buildRanking(classement, stations, snap.obs, now, { secondaires: true, amateurs: false, byDept: false }, {}, { six, rafH: snap.rafH });
   const [min, max] = PLAUSIBLE[grandeur];
   const releves: ReleveTemperature[] = [];
   for (const l of lignes) {
@@ -37,8 +59,8 @@ export function veilleObservee(snap: ObsSnapshot, six: Record<string, SixObs[]>,
     grandeur,
     jour: jourParis(fenetre.start + 3600_000),
     debut: new Date(fenetre.start).toISOString(),
-    jusqua: new Date(fenetre.end).toISOString(),
-    complete: true,
+    jusqua: new Date(jusqua).toISOString(),
+    complete: !aujourdhui,
     stations: releves,
     ecartees: [],
   };

@@ -25,7 +25,7 @@ export default function PageActu() {
         <ActuAffiches />
       </div>
       <p className="mt-8 max-w-3xl text-muted">
-        Les affiches reprennent les relevés des stations Météo-France : aujourd&apos;hui (température en direct, maxi et mini du jour) et hier
+        Les affiches reprennent les relevés des stations Météo-France : aujourd&apos;hui (température en direct, maxi et mini du jour, pluie et rafales depuis minuit) et hier
         (maxi, mini, pluie, rafales et soleil), avec un titre et un sous-titre proposés automatiquement, modifiables. Le radar montre la pluie observée par Météo-France puis son extrapolation à une heure
         (calcul d&apos;Alertes-Météo, pas une prévision officielle) : image fixe en JPG, vidéo MP4 ou GIF animé. Chaque visuel se règle par zone (France,
         région, département), par palette de couleurs et par format.

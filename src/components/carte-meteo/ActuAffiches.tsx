@@ -14,6 +14,7 @@ const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
 type Visuel =
   | { id: string; type: 'jour'; mode: ModeTemperature }
+  | { id: string; type: 'jour-obs'; grandeur: 'pluie' | 'rafales' }
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
@@ -30,6 +31,8 @@ const LIGNES: Ligne[] = [
       { id: 'direct', type: 'jour', mode: 'direct', icone: '🌡️', libelle: 'En direct' },
       { id: 'maxi', type: 'jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi' },
       { id: 'mini', type: 'jour', mode: 'mini', icone: '❄️', libelle: 'Mini' },
+      { id: 'pluie-jour', type: 'jour-obs', grandeur: 'pluie', icone: '💧', libelle: 'Pluie' },
+      { id: 'rafales-jour', type: 'jour-obs', grandeur: 'rafales', icone: '💨', libelle: 'Rafales' },
     ],
   },
   {
@@ -61,11 +64,12 @@ const LIGNES: Ligne[] = [
   {
     titre: 'Vidéo',
     couleur: '#ec4899',
-    // Pyrénées, Alpes, ou Pyrénées-Orientales avec l'Aude et l'Ariège : la zone se choisit sous le menu.
+    // France, Pyrénées, Alpes, Pyrénées-Orientales (seules ou avec l'Aude et l'Ariège), pourtour méditerranéen : la zone se choisit sous le menu.
     visuels: [
       { id: 'neige', type: 'video', grandeur: 'neige', icone: '❄️', libelle: 'Chutes de neige' },
       { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
       { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
+      { id: 'orages', type: 'video', grandeur: 'orages', icone: '⛈️', libelle: 'Précipitations et orages' },
     ],
   },
 ];
@@ -73,7 +77,7 @@ const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre 
 
 /**
  * Actu : les visuels prêts à publier sur les réseaux, tous dans un seul menu rangé par moment :
- * aujourd'hui (température en direct, maxi et mini du jour), hier (maxi, mini, pluie, rafales, soleil), la qualité de l'air, le radar de la pluie
+ * aujourd'hui (température en direct, maxi et mini du jour, pluie et rafales depuis minuit), hier (maxi, mini, pluie, rafales, soleil), la qualité de l'air, le radar de la pluie
  * (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
  */
 export default function ActuAffiches() {
@@ -136,6 +140,8 @@ export default function ActuAffiches() {
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (
         <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
+      ) : visuel.type === 'jour-obs' ? (
+        <CarteObsTemperature key={visuel.id} grandeurDuJour={visuel.grandeur} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'hier' ? (
         <CarteObsTemperature key={visuel.id} veille={visuel.carte} logoId={logoId} nomFichier="affiche" />
       ) : (
