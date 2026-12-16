@@ -17,9 +17,9 @@ const NEIGE_SOUS = 0.5;
 const fractionNeige = (t: number) => (t <= NEIGE_SOUS ? 1 : t >= PLUIE_DES ? 0 : (PLUIE_DES - t) / (PLUIE_DES - NEIGE_SOUS));
 
 /** Paliers de la légende (cm) et couleurs, du voile de neige au violet des très gros cumuls. */
-export const PALIERS_NEIGE = [1, 5, 10, 20, 30, 50, 80, 100, 150];
+export const PALIERS_NEIGE = [1, 5, 10, 20, 30, 50, 70, 100, 120, 150, 200];
 const COULEURS_NEIGE: [number, number, number][] = [
-  [212, 228, 247], [174, 203, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [109, 20, 82],
+  [212, 228, 247], [174, 203, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [141, 27, 103], [109, 20, 82], [66, 9, 52],
 ];
 /** Couleur d'un cumul (cm), en dégradé entre les paliers ; null sous 1 cm. */
 export function couleurNeige(v: number): [number, number, number] | null {
@@ -528,8 +528,6 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number): Placeme
 export interface Textes {
   titre: string;
   sousTitre: string;
-  zone: string;
-  legende: string;
   source: string;
 }
 
@@ -539,16 +537,17 @@ function lignesTitre(ctx: CanvasRenderingContext2D, titre: string, largeur: numb
   const jetons: { texte: string; surligne: boolean }[] = [];
   for (const m of morceaux) {
     if (m.startsWith('[') && m.endsWith(']')) jetons.push({ texte: m.slice(1, -1), surligne: true });
-    else for (const mot of m.split(/(\s+)/)) if (mot) jetons.push({ texte: mot, surligne: false });
+    // Les espaces insécables (« PYRÉNÉES : ») ne coupent pas la ligne.
+    else for (const mot of m.split(/([ \t\n]+)/)) if (mot) jetons.push({ texte: mot, surligne: false });
   }
   const lignes: { texte: string; surligne: boolean; w: number }[][] = [[]];
   let courant = 0;
   for (const j of jetons) {
-    const espace = /^\s+$/.test(j.texte);
+    const espace = /^[ \t\n]+$/.test(j.texte);
     const wj = ctx.measureText(j.texte).width + (j.surligne ? 2 * padding + 4 : 0);
     const ligne = lignes[lignes.length - 1];
     if (!espace && courant + wj > largeur && ligne.length) {
-      while (ligne.length && /^\s+$/.test(ligne[ligne.length - 1].texte)) ligne.pop();
+      while (ligne.length && /^[ \t\n]+$/.test(ligne[ligne.length - 1].texte)) ligne.pop();
       lignes.push([]);
       courant = 0;
       if (espace) continue;
@@ -577,47 +576,7 @@ function lignesTexte(ctx: CanvasRenderingContext2D, texte: string, largeur: numb
   return lignes;
 }
 
-/** Icônes des pastilles (repère 20 × 20). */
-function icone(ctx: CanvasRenderingContext2D, type: 'flocon' | 'lieu' | 'prevision', x: number, y: number, couleur: string) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(17 / 20, 17 / 20);
-  ctx.strokeStyle = couleur;
-  ctx.fillStyle = couleur;
-  ctx.lineWidth = 1.7;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  if (type === 'flocon') {
-    for (let k = 0; k < 3; k++) {
-      const a = (k * Math.PI) / 3 + Math.PI / 2;
-      const dx = Math.cos(a) * 7.5;
-      const dy = Math.sin(a) * 7.5;
-      ctx.beginPath();
-      ctx.moveTo(10 - dx, 10 - dy);
-      ctx.lineTo(10 + dx, 10 + dy);
-      ctx.stroke();
-      for (const sgn of [1, -1]) {
-        const bx = 10 + sgn * dx * 0.62;
-        const by = 10 + sgn * dy * 0.62;
-        for (const r of [0.55, -0.55]) {
-          ctx.beginPath();
-          ctx.moveTo(bx, by);
-          ctx.lineTo(bx + sgn * Math.cos(a + r) * 3, by + sgn * Math.sin(a + r) * 3);
-          ctx.stroke();
-        }
-      }
-    }
-  } else if (type === 'lieu') {
-    ctx.stroke(new Path2D('M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'));
-  } else {
-    ctx.beginPath();
-    ctx.arc(10, 10, 4.6, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-/** Calque du dessus (fixe) : limites des départements, frontières, villes, en-tête (marque, titre, sous-titre, pastilles), légende et source. */
+/** Calque du dessus (fixe) : limites des départements, frontières, villes, en-tête (marque, titre, sous-titre), légende et source. */
 export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige, contours: ContourDep[], placement: Placement, textes: Textes, logo: HTMLImageElement | null): HTMLCanvasElement {
   const { L, H, vue, ratio, mise } = g;
   const c = document.createElement('canvas');
@@ -700,29 +659,6 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
     ctx.fillText(l, T.x, yy + T.sous * 1.0);
     yy += T.sous * 1.3;
   }
-  // Pastilles.
-  yy += 14;
-  let xx = T.x;
-  police(ctx, 14, 800, 0.42);
-  ctx.textBaseline = 'middle';
-  for (const [texte, type] of [['CHUTES DE NEIGE', 'flocon'], [textes.zone.toUpperCase(), 'lieu'], ['PRÉVISION', 'prevision']] as const) {
-    const wt = ctx.measureText(texte).width;
-    const wp = 10 + 17 + 6 + wt + 14;
-    if (xx + wp > T.x + T.w) {
-      xx = T.x;
-      yy += 40;
-    }
-    arrondi(ctx, xx, yy, wp, 32, 16);
-    ctx.fillStyle = hab.puce.fond;
-    ctx.fill();
-    ctx.strokeStyle = hab.puce.bord;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    icone(ctx, type, xx + 10, yy + 7.5, hab.puce.texte);
-    ctx.fillStyle = hab.puce.texte;
-    ctx.fillText(texte, xx + 10 + 17 + 6, yy + 16.5);
-    xx += wp + 8;
-  }
 
   // Pied : source (en bas), légende au-dessus.
   const P = mise.pied;
@@ -738,27 +674,23 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   bas -= 12;
   // Repères, barre, titre de la légende.
   const W = P.legende;
-  const pos = (k: number) => P.x + (k / (PALIERS_NEIGE.length - 1)) * W;
   police(ctx, W < 500 ? 14 : 15.5, 800);
   ctx.fillStyle = hab.reperes;
-  // Repères : le premier calé à gauche, le dernier à droite ; un repère qui toucherait son voisin est omis.
-  const dernier = PALIERS_NEIGE.length - 1;
-  const reperes = PALIERS_NEIGE.map((v, k) => {
-    const t = k === dernier ? `${v}+` : String(v);
-    const w = ctx.measureText(t).width;
-    const x = k === 0 ? P.x : k === dernier ? P.x + W - w : pos(k) - w / 2;
-    return { t, x, w };
+  // Repères : tous affichés avec le même écart, du premier calé à gauche au dernier à droite.
+  const reperes = PALIERS_NEIGE.map((v, k) => (k === PALIERS_NEIGE.length - 1 ? `>${v}` : String(v)));
+  const largeurs = reperes.map((t) => ctx.measureText(t).width);
+  const ecart = (W - largeurs.reduce((a, b) => a + b, 0)) / (reperes.length - 1);
+  let xr = P.x;
+  const centres = reperes.map((t, k) => {
+    ctx.fillText(t, xr, bas - 4);
+    const centre = xr + largeurs[k] / 2;
+    xr += largeurs[k] + ecart;
+    return centre;
   });
-  const finDernier = reperes[dernier].x;
-  let bord = -Infinity;
-  for (const [k, r] of reperes.entries()) {
-    if (k < dernier && (r.x < bord + 6 || r.x + r.w > finDernier - 6)) continue;
-    ctx.fillText(r.t, r.x, bas - 4);
-    bord = r.x + r.w;
-  }
   bas -= 21 + 5;
+  // La couleur de chaque palier tombe au milieu de son repère.
   const degrade = ctx.createLinearGradient(P.x, 0, P.x + W, 0);
-  COULEURS_NEIGE.forEach((col, k) => degrade.addColorStop(k / (COULEURS_NEIGE.length - 1), `rgb(${col.join(',')})`));
+  COULEURS_NEIGE.forEach((col, k) => degrade.addColorStop((centres[k] - P.x) / W, `rgb(${col.join(',')})`));
   arrondi(ctx, P.x, bas - 13, W, 13, 7);
   ctx.fillStyle = degrade;
   ctx.fill();
@@ -766,18 +698,74 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   ctx.lineWidth = 1;
   ctx.stroke();
   bas -= 13 + 7;
-  police(ctx, 15, 900, 1.05);
+  police(ctx, 15, 900, W < 500 ? 0.4 : 1.05);
   ctx.fillStyle = hab.titre;
-  const titreLeg = 'CHUTES DE NEIGE CUMULÉES';
-  ctx.fillText(titreLeg, P.x, bas - 3);
-  const wl = ctx.measureText(titreLeg).width;
-  police(ctx, 14, 500);
-  ctx.fillStyle = hab.secondaire;
-  ctx.fillText(textes.legende, P.x + wl + 10, bas - 3);
+  ctx.fillText('CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)', P.x, bas - 3);
   return c;
 }
 
 const dateCourte = (ms: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(ms)).toUpperCase();
+
+const ROUGE = '#e00020';
+/** Largeurs réservées au jour et à l'heure : les plus grandes de la vidéo, pour que le cadre reste immobile. */
+const largeursDate = new WeakMap<Champ, { jour: number; heure: number; suite: number }>();
+
+/** Jour et heure de l'image, en haut à droite : cartouche rouge et blanc, de taille et de place fixes pendant toute la vidéo. */
+function dessinerDate(ctx: CanvasRenderingContext2D, g: Geometrie, champ: Champ, instant: number) {
+  const T = g.mise.texte;
+  const serre = T.w < 500;
+  const taille = serre ? 15 : 18;
+  const marge = serre ? 10 : 14;
+  const policeJour = () => police(ctx, taille, 800, 0.4);
+  const policeHeure = () => police(ctx, taille + 4, 900);
+  let l = largeursDate.get(champ);
+  if (!l) {
+    policeJour();
+    const jour = Math.ceil(Math.max(...champ.instants.map((t) => ctx.measureText(dateCourte(t)).width)));
+    policeHeure();
+    const heure = Math.ceil(Math.max(...Array.from({ length: 24 }, (_, h) => ctx.measureText(String(h)).width)));
+    l = { jour, heure, suite: Math.ceil(ctx.measureText('h00').width) };
+    largeursDate.set(champ, l);
+  }
+  const wj = l.jour + 2 * marge;
+  const w = wj + l.heure + l.suite + 2 * marge;
+  const h = 42;
+  const x = T.x + T.w - w;
+  const y = T.y - 1;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(120,0,18,0.28)';
+  ctx.shadowBlur = 12 * g.ratio;
+  ctx.shadowOffsetY = 4 * g.ratio;
+  arrondi(ctx, x, y, w, h, 11);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.roundRect(x, y, wj, h, [11, 0, 0, 11]);
+  ctx.fillStyle = ROUGE;
+  ctx.fill();
+  arrondi(ctx, x + 1, y + 1, w - 2, h - 2, 10);
+  ctx.strokeStyle = ROUGE;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const milieu = y + h / 2 + 1;
+  const heure = heureParis(new Date(instant).toISOString()).replace(/h.*$/, '');
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  policeJour();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(dateCourte(instant), x + wj / 2, milieu);
+  // « h00 » ne bouge pas : le nombre des heures est calé à droite contre lui.
+  policeHeure();
+  ctx.fillStyle = '#1c1c1c';
+  const pivot = x + wj + marge + l.heure;
+  ctx.textAlign = 'right';
+  ctx.fillText(heure, pivot, milieu);
+  ctx.textAlign = 'left';
+  ctx.fillText('h00', pivot, milieu);
+}
 
 /** Flocons : positions de départ fixes (tirage déterministe), chute continue. */
 export interface Flocon {
@@ -987,40 +975,20 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   }
 
   // Date et heure de l'image (en haut à droite).
-  const T = g.mise.texte;
   const instant = champ.instants[k] + (champ.instants[k + 1] - champ.instants[k]) * f;
-  const heure = Math.floor(instant / 3600_000) * 3600_000;
-  const morceaux = [dateCourte(heure), typographieFr(heureParis(new Date(heure).toISOString()))];
-  police(ctx, T.w < 500 ? 17 : 18, 800, 0.18);
-  const w0 = ctx.measureText(morceaux[0]).width;
-  const w1 = ctx.measureText(morceaux[1]).width;
-  const wd = 16 + w0 + 10 + 1.5 + 10 + w1 + 16;
-  const xd = T.x + T.w - wd;
-  arrondi(ctx, xd, T.y + 2, wd, 36, 18);
-  ctx.fillStyle = hab.date.fond;
-  ctx.fill();
-  if (hab.id !== 'marine') {
-    ctx.strokeStyle = hab.date.trait;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-  ctx.fillStyle = hab.date.texte;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(morceaux[0], xd + 16, T.y + 20.5);
-  ctx.fillRect(xd + 16 + w0 + 10, T.y + 10, 1.5, 20);
-  ctx.fillText(morceaux[1], xd + 16 + w0 + 10 + 1.5 + 10, T.y + 20.5);
+  dessinerDate(ctx, g, champ, Math.floor(instant / 3600_000) * 3600_000);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 /** Textes proposés d'après le champ : le plus gros cumul en haut des stations, la période. */
-export function textesAuto(champ: Champ, modeleLibelle: string): { titre: string; sousTitre: string; legende: string; source: string } {
+export function textesAuto(champ: Champ, modeleLibelle: string): Textes {
   const n = champ.cumuls.length - 1;
   const meilleure = champ.stations.reduce((a, b) => (b.haut[n] > a.haut[n] ? b : a));
   const max = Math.round(meilleure.haut[n]);
   const jour = (ms: number, long = true) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', ...(long ? { day: 'numeric', month: 'long' } : {}) }).format(new Date(ms));
   const debut = champ.instants[0];
   const fin = champ.instants[n];
-  const titre = max >= 100 ? 'Plus de [1 m] de neige en altitude' : max >= 2 ? `Jusqu’à [${max} cm] de neige en altitude` : max >= 1 ? 'Quelques [centimètres] de neige en altitude' : 'Pas de neige notable sur les Pyrénées';
+  const titre = `PYRÉNÉES : ${max >= 100 ? 'Plus de [1 m] de neige en altitude' : max >= 2 ? `Jusqu’à [${max} cm] de neige en altitude` : max >= 1 ? 'Quelques [centimètres] de neige en altitude' : 'Pas de neige notable'}`;
   const h = (ms: number) => heureParis(new Date(ms).toISOString()).replace(/h00$/, 'h');
   // Fin à minuit : « jeudi 24h » plutôt que « vendredi 0h ».
   const finTexte = h(fin) === '0h' ? `${jour(fin - 3600_000, false)} 24h` : `${jour(fin, false)} ${h(fin)}`;
@@ -1029,7 +997,6 @@ export function textesAuto(champ: Champ, modeleLibelle: string): { titre: string
   return {
     titre: typographieFr(titre),
     sousTitre: typographieFr(sousTitre),
-    legende: typographieFr(`cm, depuis ${jour(debut, false)} ${h(debut)}`),
     source: typographieFr(`▲ haut du domaine · ▼ bas du domaine. Modèle ${modeleLibelle}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`),
   };
 }

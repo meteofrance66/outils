@@ -126,7 +126,7 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
   const dessus = useMemo(
-    () => (auto && placement && policePrete ? dessinerDessus(g, hab, terres, contoursMassif, placement, { titre, sousTitre, zone: 'Pyrénées', legende: auto.legende, source: auto.source }, logo) : null),
+    () => (auto && placement && policePrete ? dessinerDessus(g, hab, terres, contoursMassif, placement, { titre, sousTitre, source: auto.source }, logo) : null),
     [g, hab, terres, contoursMassif, placement, titre, sousTitre, auto, logo, policePrete]
   );
   const flocons = useMemo(() => (champ ? creerFlocons(champ, g.ratio) : []), [champ, g.ratio]);
