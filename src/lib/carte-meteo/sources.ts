@@ -20,11 +20,9 @@ import { CODES_DEPARTEMENTS, MODELES_MOYENNE, MODELES_MOYENNE_FRANCE, ajouterJou
  */
 const BASES: Record<ModeleSource, string> = {
   arome: 'https://raw.githubusercontent.com/meteofrance66/arome-meteofrance/data',
-  // harmonie, harmonie2km et iconeu sont calculés sur le VPS3.1 et servis par data.alertes-meteo.com (les dépôts GitHub
-  // du même nom ne sont pas tenus à jour au même rythme : ne pas y revenir).
-  harmonie: 'https://data.alertes-meteo.com/modeles/harmonie',
-  harmonie2km: 'https://data.alertes-meteo.com/modeles/harmonie-dmi-2km',
-  arpege:'https://raw.githubusercontent.com/meteofrance66/arpege-meteo-france/data',
+  harmonie: 'https://raw.githubusercontent.com/meteofrance66/harmonie/data',
+  harmonie2km: 'https://raw.githubusercontent.com/meteofrance66/harmonie-dmi-2km/data',
+  arpege: 'https://raw.githubusercontent.com/meteofrance66/arpege-meteo-france/data',
   cep: 'https://raw.githubusercontent.com/meteofrance66/ECMWF/data',
   gfs: 'https://raw.githubusercontent.com/meteofrance66/GFS/data',
   aromeifs: 'https://data.alertes-meteo.com/modeles/AROME-IFS-2.5-km',
@@ -32,14 +30,23 @@ const BASES: Record<ModeleSource, string> = {
   icon: 'https://data.alertes-meteo.com/modeles/ICON-GLOBAL-13-km',
   ukmo: 'https://data.alertes-meteo.com/modeles/UKMO-GLOBAL-10-km',
   aifs: 'https://raw.githubusercontent.com/meteofrance66/aifs/data',
-  iconeu: 'https://data.alertes-meteo.com/modeles/ICON-EU-7-km',
+  iconeu: 'https://raw.githubusercontent.com/meteofrance66/ICON-EU-7-km/data',
   iconch1: 'https://raw.githubusercontent.com/meteofrance66/ICON-CH-MeteoSwiss/data-ch1',
   iconch2: 'https://raw.githubusercontent.com/meteofrance66/ICON-CH-MeteoSwiss/data-ch2',
   wrf: 'https://gitlab.com/alertes-meteo-group/WRF-MeteoGalicia-12-km/-/raw/data',
 };
-/** Secours Pyrénées-Orientales : si le dépôt GitHub du modèle ne répond pas, copie du fichier du 66 sur le serveur de données (VPS2). */
-const BASES_SECOURS: Partial<Record<ModeleSource, string>> = {
+/**
+ * Modèles calculés aussi sur le VPS3.1 et servis par data.alertes-meteo.com. Pour chaque département, on lit la copie (VPS3.1
+ * ou GitHub) qui va le plus loin dans le temps, donc pas tronquée ; à égalité celle qui a le plus de communes, puis le VPS3.1.
+ * Une copie en retard de plus de 9 h sur l'autre (figée) passe après. La seconde sert de repli si le fichier manque ou
+ * s'arrête avant ce qu'elle annonce.
+ * AROME : la copie du VPS3.1 est réduite (4 départements, 30 h) ; GitHub (96 départements, 48 h) reste donc normalement lu.
+ */
+const COPIES_VPS: Partial<Record<ModeleSource, string>> = {
   arome: 'https://data.alertes-meteo.com/modeles/arome-meteofrance',
+  harmonie: 'https://data.alertes-meteo.com/modeles/harmonie',
+  harmonie2km: 'https://data.alertes-meteo.com/modeles/harmonie-dmi-2km',
+  iconeu: 'https://data.alertes-meteo.com/modeles/ICON-EU-7-km',
 };
 
 const LIBELLES: Record<ModeleSource, string> = {
@@ -142,7 +149,7 @@ function referenceCommunes(dep: string): Promise<Map<string, { population: numbe
   const connue = referencesCommunes.get(dep);
   if (connue) return connue;
   const lecture = (async () => {
-    const f = (await (await recupererModele('arome', `/departements/${dep}.json`, 60_000)).json()) as FichierDepartement;
+    const f = (await lireDepartement('arome', dep)) as FichierDepartement;
     return new Map(f.communes.map(([code, , , population, , , pointId]) => [code, { population, altitude: f.points?.[pointId]?.[3] ?? 0 }]));
   })();
   referencesCommunes.set(dep, lecture);
@@ -171,15 +178,15 @@ const caches = ((globalThis as { __cacheCarteMeteo?: unknown }).__cacheCarteMete
   memoire: new Map<string, Extrait>(),
   /** Lectures en cours : plusieurs requêtes simultanées pour le même département n'ouvrent qu'un seul téléchargement. */
   enCours: new Map<string, Promise<Extrait>>(),
-  indexCourant: new Map<string, { t: number; runTime: string }>(),
-}) as { memoire: Map<string, Extrait>; enCours: Map<string, Promise<Extrait>>; indexCourant: Map<string, { t: number; runTime: string }> };
+  indexCourant: new Map<string, { t: number; copie: Copie }>(),
+}) as { memoire: Map<string, Extrait>; enCours: Map<string, Promise<Extrait>>; indexCourant: Map<string, { t: number; copie: Copie }> };
 const { memoire, enCours, indexCourant } = caches;
 // Partager aussi les échecs : une source absente ne doit pas être interrogée
 // à nouveau pour chacun des 96 départements ni par chaque carte ouverte.
 const etatIndex = ((globalThis as { __etatIndexMeteo?: unknown }).__etatIndexMeteo ??= {
-  enCours: new Map<string, Promise<string | null>>(),
+  enCours: new Map<string, Promise<Copie | null>>(),
   echecs: new Map<string, number>(),
-}) as { enCours: Map<string, Promise<string | null>>; echecs: Map<string, number> };
+}) as { enCours: Map<string, Promise<Copie | null>>; echecs: Map<string, number> };
 const dossierCache = join(tmpdir(), 'outils-carte-meteo');
 /** Version du format des extraits : à changer quand « extraire » évolue (les fichiers des versions précédentes sont purgés). */
 const VERSION_CACHE = 'v25'; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
@@ -213,62 +220,118 @@ async function recuperer(url: string, delaiMs: number): Promise<Response> {
   throw derniere instanceof Error ? derniere : new Error(String(derniere));
 }
 
-/** Arome sur les Pyrénées-Orientales : le serveur de données (VPS2) reçoit chaque passage avant GitHub, on le lit en premier. */
-const secoursEnPremier = (modele: ModeleSource, dep: string) => modele === 'arome' && dep === '66' && BASES_SECOURS[modele] != null;
-
-/** Lit un fichier d'un modèle sur sa base principale, puis sur la copie du VPS2 si elle existe et que la première échoue (ou l'inverse avec vps2EnPremier). */
-async function recupererModele(modele: ModeleSource, chemin: string, delaiMs: number, vps2EnPremier = false): Promise<Response> {
-  if (vps2EnPremier) {
-    try {
-      return await recuperer(`${BASES_SECOURS[modele]}${chemin}`, delaiMs);
-    } catch {
-      return await recuperer(`${BASES[modele]}${chemin}`, delaiMs);
-    }
-  }
-  try {
-    return await recuperer(`${BASES[modele]}${chemin}`, delaiMs);
-  } catch (e) {
-    const secours = BASES_SECOURS[modele];
-    // Le VPS2 ne publie que les Pyrénées-Orientales (66) pour ce modèle : pas de secours pour les autres départements ni pour l'index.
-    if (!secours || chemin !== '/departements/66.json') throw e;
-    return await recuperer(`${secours}${chemin}`, delaiMs);
-  }
+/** Ce que l'index d'une copie annonce. */
+interface Copie {
+  base: string;
+  /** « passage|publication » : change quand les données de la copie changent (clé des caches). */
+  version: string;
+  /** Heure du passage du modèle, en millisecondes ; 0 si l'index ne la donne pas. */
+  passage: number;
+  /** Dernière échéance annoncée (passage + heures demandées), en millisecondes ; 0 si l'index ne la donne pas. */
+  fin: number;
+  /** Départements publiés ; null si l'index ne les liste pas. */
+  departements: Record<string, { communes?: number }> | null;
 }
 
-/** Passage du modèle en cours (run_time de l'index) ; en cas d'échec on garde le dernier connu. */
-export async function passageCourant(modele: ModeleSource, vps2EnPremier = false): Promise<string | null> {
-  const cle = vps2EnPremier ? `${modele}@vps2` : modele;
-  const connu = indexCourant.get(cle);
-  if (connu && Date.now() - connu.t < VALIDITE_INDEX_MS) return connu.runTime;
-  const echec = etatIndex.echecs.get(cle);
-  if (echec && Date.now() - echec < 60_000) return connu?.runTime ?? null;
-  const enLecture = etatIndex.enCours.get(cle);
+/** Index d'une copie, relu au plus toutes les 5 min ; en cas d'échec on garde le dernier connu et on patiente 1 min. */
+async function lireCopie(modele: ModeleSource, base: string): Promise<Copie | null> {
+  const connu = indexCourant.get(base);
+  if (connu && Date.now() - connu.t < VALIDITE_INDEX_MS) return connu.copie;
+  const echec = etatIndex.echecs.get(base);
+  if (echec && Date.now() - echec < 60_000) return connu?.copie ?? null;
+  const enLecture = etatIndex.enCours.get(base);
   if (enLecture) return enLecture;
-  const lecture = lirePassageCourant(modele, cle, vps2EnPremier).finally(() => etatIndex.enCours.delete(cle));
-  etatIndex.enCours.set(cle, lecture);
+  const lecture = telechargerIndex(modele, base).finally(() => etatIndex.enCours.delete(base));
+  etatIndex.enCours.set(base, lecture);
   return lecture;
 }
 
-async function lirePassageCourant(modele: ModeleSource, cle: string, vps2EnPremier: boolean): Promise<string | null> {
-  const connu = indexCourant.get(cle);
+async function telechargerIndex(modele: ModeleSource, base: string): Promise<Copie | null> {
   try {
-    const reponse = await recupererModele(modele, '/index.json', 15_000, vps2EnPremier);
-    const index = (await reponse.json()) as { model?: { run_time?: string } | string; model_run?: string; generated_at?: string };
+    const index = (await (await recuperer(`${base}/index.json`, 15_000)).json()) as {
+      model?: { run_time?: string; forecast_hours_requested?: number } | string;
+      model_run?: string;
+      generated_at?: string;
+      departments?: Record<string, { communes?: number }>;
+    };
     // Version des données = passage du modèle + date de publication : les pipelines publient d'abord un passage tronqué
     // (ex. GFS sur 5 jours) puis le complètent sous le même run_time ; sans generated_at, le cache gardait la version tronquée.
-    // ICON-EU publie son passage dans `model_run` (et `model` est un simple nom).
-    const passage = typeof index.model === 'object' ? index.model?.run_time : index.model_run;
-    const runTime = [passage, index.generated_at].filter(Boolean).join('|') || null;
-    if (runTime) {
-      indexCourant.set(cle, { t: Date.now(), runTime });
-      etatIndex.echecs.delete(cle);
-      return runTime;
+    // ICON-EU a publié son passage dans `model_run` (et `model` était un simple nom).
+    const infos = typeof index.model === 'object' ? index.model : undefined;
+    const passage = typeof index.model === 'object' ? infos?.run_time : index.model_run;
+    const version = [passage, index.generated_at].filter(Boolean).join('|');
+    if (version) {
+      const t = Date.parse(passage ?? '') || 0;
+      const fin = t ? t + (infos?.forecast_hours_requested ?? 0) * 3_600_000 : 0;
+      const copie: Copie = { base, version, passage: t, fin, departements: index.departments ?? null };
+      indexCourant.set(base, { t: Date.now(), copie });
+      etatIndex.echecs.delete(base);
+      return copie;
     }
   } catch (e) {
-    console.error('Carte météo : index indisponible', modele, e);
+    console.error('Carte météo : index indisponible', modele, base, e);
   }
-  etatIndex.echecs.set(cle, Date.now());
-  return connu?.runTime ?? null;
+  etatIndex.echecs.set(base, Date.now());
+  return indexCourant.get(base)?.copie ?? null;
+}
+
+/** Adresses d'un modèle, le VPS3.1 d'abord (il gagne les égalités). */
+const basesDe = (modele: ModeleSource): string[] => [COPIES_VPS[modele], BASES[modele]].filter((b): b is string => !!b);
+
+/** Retard de passage au-delà duquel une copie est considérée comme figée (les deux sont publiées toutes les 3 h). */
+const RETARD_PERIME_MS = 9 * 3_600_000;
+
+/**
+ * Copies d'un modèle dont l'index répond, la meilleure d'abord. Avec `dep` : celles qui publient ce département, les copies
+ * figées après, puis la plus loin dans le temps devant. Sans `dep` (passage du modèle) : la plus étendue devant.
+ */
+async function copiesClassees(modele: ModeleSource, dep?: string): Promise<Copie[]> {
+  const lues = (await Promise.all(basesDe(modele).map((b) => lireCopie(modele, b)))).filter((c): c is Copie => !!c);
+  const taille = (c: Copie) => (dep ? (c.departements?.[dep]?.communes ?? 0) : Object.keys(c.departements ?? {}).length);
+  const candidates = lues.filter((c) => lues.length < 2 || !dep || !c.departements || dep in c.departements);
+  const recent = Math.max(0, ...candidates.map((c) => c.passage));
+  const figee = (c: Copie) => (recent - c.passage > RETARD_PERIME_MS ? 1 : 0);
+  return candidates.sort((a, b) =>
+    dep ? figee(a) - figee(b) || b.fin - a.fin || taille(b) - taille(a) : taille(b) - taille(a) || figee(a) - figee(b) || b.fin - a.fin,
+  );
+}
+
+/** Passage en cours (run_time et publication) de la copie qui serait lue ; null si aucun index n'a encore répondu. */
+export async function passageCourant(modele: ModeleSource, dep?: string): Promise<string | null> {
+  return (await copiesClassees(modele, dep))[0]?.version ?? null;
+}
+
+/** Dernière échéance d'un fichier départemental, en millisecondes. */
+function finFichier(f: FichierDepartement | FichierIconEu): number {
+  const fin = 'time' in f ? (f.time.at(-1) ?? 0) * 1000 : Date.parse(f.forecast.at(-1)?.[0] ?? '');
+  return Number.isFinite(fin) ? fin : 0;
+}
+
+/**
+ * Fichier d'un département : la copie la mieux classée, ou la suivante si elle ne répond pas. Si son fichier s'arrête avant
+ * ce que la suivante annonce (publication tronquée), on lit aussi la suivante et on garde le plus long des deux.
+ */
+export async function lireDepartement(modele: ModeleSource, dep: string): Promise<FichierDepartement | FichierIconEu> {
+  const lire = async (base: string) => (await (await recuperer(`${base}/departements/${dep}.json`, 60_000)).json()) as FichierDepartement | FichierIconEu;
+  if (!COPIES_VPS[modele]) return lire(BASES[modele]);
+  const copies = await copiesClassees(modele, dep);
+  const bases = copies.map((c) => c.base);
+  // En dernier recours, les copies écartées ou dont l'index n'a pas répondu.
+  bases.push(...basesDe(modele).filter((b) => !bases.includes(b)));
+  let erreur: unknown = null;
+  for (let i = 0; i < bases.length; i++) {
+    try {
+      const fichier = await lire(bases[i]);
+      const suivante = copies[i + 1];
+      const actuelle = copies[i];
+      if (!suivante || finFichier(fichier) >= suivante.fin || (actuelle && actuelle.passage - suivante.passage > RETARD_PERIME_MS)) return fichier;
+      const autre = await lire(suivante.base).catch(() => null);
+      return autre && finFichier(autre) > finFichier(fichier) ? autre : fichier;
+    } catch (e) {
+      erreur = e;
+    }
+  }
+  throw erreur;
 }
 
 const indice = (colonnes: string[], nom: string) => {
@@ -567,8 +630,7 @@ function extraitDepartement(modele: ModeleSource, dep: string): Promise<Extrait>
 
 async function lireExtraitDepartement(modele: ModeleSource, dep: string): Promise<Extrait> {
   const cle = `${modele}-${dep}-${VERSION_CACHE}`;
-  const vps2 = secoursEnPremier(modele, dep);
-  const runTime = await passageCourant(modele, vps2);
+  const runTime = await passageCourant(modele, dep);
   const enMemoire = memoire.get(cle);
   if (enMemoire && (!runTime || enMemoire.runTime === runTime)) return enMemoire;
   const surDisque = await lireDisque(cle);
@@ -577,8 +639,7 @@ async function lireExtraitDepartement(modele: ModeleSource, dep: string): Promis
     return surDisque;
   }
   try {
-    const reponse = await recupererModele(modele, `/departements/${dep}.json`, 60_000, vps2);
-    const brut = (await reponse.json()) as FichierDepartement | FichierIconEu;
+    const brut = await lireDepartement(modele, dep);
     const fichier = 'time' in brut ? await depuisIconEu(brut, dep) : brut;
     const extrait = extraire(dep, fichier, runTime ?? new Date().toISOString());
     memoire.set(cle, extrait);
@@ -884,13 +945,16 @@ export interface PointsNeige {
 /** Erreur dont le message explique à l'utilisateur pourquoi un modèle n'a rien pour la période. */
 export class PrevisionsIndisponibles extends Error {}
 
-const cacheNeige = new Map<string, { runTime: string; lu: number; donnees: Promise<PointsNeige> }>();
+const cacheNeige = new Map<string, { versions: string; lu: number; donnees: Promise<PointsNeige> }>();
 
 export async function chargerPointsNeige(modele: ModeleSource, deps: string[], debutISO: string, jours: number): Promise<PointsNeige> {
-  const runTime = (await passageCourant(modele)) ?? '';
+  // La copie lue peut changer d'un département à l'autre : on suit le passage de chacune.
+  const passages = (await Promise.all(deps.map((d) => passageCourant(modele, d)))).map((p) => p ?? '');
+  const versions = [...new Set(passages)].sort();
+  const runTime = versions.at(-1) ?? '';
   const cle = `${modele}|${deps.join(',')}|${debutISO}|${jours}`;
   const connu = cacheNeige.get(cle);
-  if (connu && connu.runTime === runTime && Date.now() - connu.lu < 6 * 3600_000) return connu.donnees;
+  if (connu && connu.versions === versions.join(' ') && Date.now() - connu.lu < 6 * 3600_000) return connu.donnees;
   const donnees = (async () => {
     // Minuit à Paris : 23 h ou 22 h UTC la veille (heure d'hiver ou d'été).
     const midi = Date.parse(`${debutISO}T00:00:00Z`);
@@ -898,8 +962,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
     const fin = debut + jours * 86_400_000;
     const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [] };
     const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => {
-      // Le passage complet d'abord : la copie du serveur de données du 66, plus tôt arrivée, est parfois encore tronquée.
-      const brut = (await (await recupererModele(modele, `/departements/${dep}.json`, 60_000)).json()) as FichierDepartement | FichierIconEu;
+      const brut = await lireDepartement(modele, dep);
       if ('time' in brut || !brut.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
       return brut;
     });
@@ -951,7 +1014,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
     }
     return sortie;
   })();
-  cacheNeige.set(cle, { runTime, lu: Date.now(), donnees });
+  cacheNeige.set(cle, { versions: versions.join(' '), lu: Date.now(), donnees });
   donnees.catch(() => cacheNeige.delete(cle));
   return donnees;
 }

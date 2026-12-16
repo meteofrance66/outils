@@ -16,19 +16,19 @@ async function main() {
     return absent ? new Response('', { status: 404 }) : Response.json({ model: { run_time: 'run-verifie' } });
   };
   try {
-    const resultats = await Promise.all(Array.from({ length: 96 }, () => passageCourant('arome')));
+    const resultats = await Promise.all(Array.from({ length: 96 }, () => passageCourant('gfs')));
     assert.ok(resultats.every((r) => r === null));
     assert.equal(appels, 1, 'une seule lecture pour 96 appels concurrents, sans relance du 404');
-    await passageCourant('arome');
+    await passageCourant('gfs');
     assert.equal(appels, 1, 'temporisation après un échec');
     now += 60_001;
     absent = false;
-    assert.equal(await passageCourant('arome'), 'run-verifie');
+    assert.equal(await passageCourant('gfs'), 'run-verifie');
     assert.equal(appels, 2, 'récupération après rétablissement de la source');
     now += 5 * 60_000 + 1;
     absent = true;
-    assert.equal(await passageCourant('arome'), 'run-verifie', 'conserver le dernier passage connu');
-    await passageCourant('arome');
+    assert.equal(await passageCourant('gfs'), 'run-verifie', 'conserver le dernier passage connu');
+    await passageCourant('gfs');
     assert.equal(appels, 3, 'temporisation même avec un passage connu');
   } finally {
     globalThis.fetch = originalFetch;
