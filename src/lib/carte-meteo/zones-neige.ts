@@ -36,7 +36,7 @@ export interface ZoneNeige {
   boite: Boite;
   /** Dans l'ordre où elles sont étiquetées (bien réparties). */
   stations: StationSki[];
-  /** Bulles de la vidéo « pluie / neige », quand les stations de ski seules ne diraient rien de la pluie en plaine (défaut : `stations`). */
+  /** Bulles de la vidéo « pluie / neige » : des villes (la pluie en plaine) et des stations (la neige). Défaut : `stations`. */
   stationsPluie?: StationSki[];
   villes: Lieu[];
   /** Bulles de la vidéo du total des précipitations : des villes, où le cumul ne dépend pas d'un domaine skiable. */
@@ -63,13 +63,26 @@ const PORTE = ski('Porté-Puymorens', 42.548, 1.832, 1600, 2500);
 const CAMURAC = ski('Camurac', 42.788, 1.915, 1400, 1800);
 const FORMIGUERES = ski('Formiguères', 42.614, 2.104, 1700, 2350);
 const CAMBRE = ski('Cambre d’Aze', 42.49, 2.11, 1640, 2400);
+const CAUTERETS = ski('Cauterets', 42.868, -0.137, 1730, 2415);
+const SAINT_LARY = ski('Saint-Lary', 42.812, 0.318, 1700, 2515);
+const GOURETTE = ski('Gourette', 42.958, -0.33, 1400, 2400);
 const ISOLA = ski('Isola 2000', 44.186, 7.157, 1800, 2610);
 const AURON = ski('Auron', 44.227, 6.929, 1600, 2450);
+const AVORIAZ = ski('Avoriaz', 46.193, 6.773, 1800, 2460);
+const VAL_DISERE = ski('Val d’Isère', 45.448, 6.98, 1850, 3450);
+const DEUX_ALPES = ski('Les Deux Alpes', 45.01, 6.124, 1650, 3600);
+const CHAMONIX = ski('Chamonix', 45.96, 6.945, 1250, 3300);
+const SERRE_CHEVALIER = ski('Serre Chevalier', 44.947, 6.562, 1200, 2800);
 const VALBERG = ski('Valberg', 44.096, 6.93, 1430, 2100);
 
 const CANIGOU = endroit('Canigou', 42.519, 2.456, 2784, 'au Canigou');
 const AIGOUAL = endroit('Mont Aigoual', 44.121, 3.581, 1565, 'au mont Aigoual');
 const PERPIGNAN = endroit('Perpignan', 42.699, 2.895, 40);
+const FOIX = endroit('Foix', 42.965, 1.607, 380);
+const SAINT_GIRONS = endroit('Saint-Girons', 42.985, 1.145, 400);
+const QUILLAN = endroit('Quillan', 42.874, 2.182, 290);
+const CERET = endroit('Céret', 42.486, 2.748, 150);
+const PRADES = endroit('Prades', 42.617, 2.422, 360);
 
 export const ZONES_NEIGE: ZoneNeige[] = [
   {
@@ -82,9 +95,15 @@ export const ZONES_NEIGE: ZoneNeige[] = [
     // La chaîne, du Pays basque à la Méditerranée, centrée sur les crêtes.
     boite: boite(43.15, -1.55, 42.45, 3.08),
     stations: [
-      PIERRE, AX, ski('Cauterets', 42.868, -0.137, 1730, 2415), FONT_ROMEU, ski('Saint-Lary', 42.812, 0.318, 1700, 2515), ski('Gourette', 42.958, -0.33, 1400, 2400),
+      PIERRE, AX, CAUTERETS, FONT_ROMEU, SAINT_LARY, GOURETTE,
       ski('Luchon-Superbagnères', 42.758, 0.57, 1440, 2260), GUZET, ANGLES, ski('Grand Tourmalet', 42.909, 0.163, 1400, 2500), ski('Peyragudes', 42.792, 0.455, 1600, 2400),
       PORTE, ski('Piau-Engaly', 42.785, 0.158, 1850, 2600), ski('Luz-Ardiden', 42.874, -0.068, 1680, 2500), ski('Le Mourtis', 42.917, 0.765, 1350, 1850), CAMURAC,
+    ],
+    // Villes du piémont (la pluie) et stations (la neige), en alternance.
+    stationsPluie: [
+      endroit('Saint-Jean-Pied-de-Port', 43.163, -1.237, 160), PIERRE, FOIX, SAINT_LARY, PERPIGNAN, AX, endroit('Lourdes', 43.095, -0.046, 420), CAUTERETS,
+      endroit('Bagnères-de-Luchon', 42.789, 0.593, 630), FONT_ROMEU, endroit('Pau', 43.295, -0.371, 200), QUILLAN, CERET, GUZET, SAINT_GIRONS, GOURETTE,
+      endroit('Saint-Gaudens', 43.108, 0.723, 400),
     ],
     villes: [
       ['Toulouse', 43.604, 1.444], ['Pau', 43.295, -0.371], ['Perpignan', 42.699, 2.895], ['Tarbes', 43.233, 0.078], ['Bayonne', 43.493, -1.475],
@@ -106,12 +125,17 @@ export const ZONES_NEIGE: ZoneNeige[] = [
     reliefs: ['relief-alpes', 'relief-france'],
     boite: boite(46.4, 5.15, 43.4, 7.65),
     stations: [
-      ski('Avoriaz', 46.193, 6.773, 1800, 2460), ski('Isola 2000', 44.186, 7.157, 1800, 2610), ski('Val d’Isère', 45.448, 6.98, 1850, 3450),
-      ski('Les Deux Alpes', 45.01, 6.124, 1650, 3600), ski('Chamonix', 45.96, 6.945, 1250, 3300), ski('Serre Chevalier', 44.947, 6.562, 1200, 2800),
+      AVORIAZ, ISOLA, VAL_DISERE,
+      DEUX_ALPES, CHAMONIX, SERRE_CHEVALIER,
       ski('Villard-de-Lans', 45.05, 5.55, 1150, 2170), ski('Pra Loup', 44.371, 6.607, 1500, 2500), ski('Val Thorens', 45.298, 6.58, 2300, 3230),
       ski('La Clusaz', 45.904, 6.423, 1100, 2500), ski('Les Arcs', 45.572, 6.829, 1600, 3220), ski('Vars', 44.575, 6.688, 1650, 2750),
       ski('L’Alpe d’Huez', 45.092, 6.069, 1860, 3330), ski('Chamrousse', 45.127, 5.877, 1400, 2250), ski('Auron', 44.227, 6.929, 1600, 2450),
       ski('Superdévoluy', 44.682, 5.933, 1500, 2500), ski('Flaine', 46.006, 6.689, 1600, 2500), ski('Valberg', 44.096, 6.93, 1430, 2100),
+    ],
+    stationsPluie: [
+      endroit('Grenoble', 45.188, 5.724, 215), VAL_DISERE, endroit('Nice', 43.71, 7.262, 20), DEUX_ALPES, endroit('Annecy', 45.899, 6.129, 450), ISOLA,
+      endroit('Gap', 44.559, 6.079, 740), CHAMONIX, endroit('Chambéry', 45.564, 5.918, 270), SERRE_CHEVALIER, endroit('Digne', 44.092, 6.236, 600), AVORIAZ,
+      endroit('Albertville', 45.676, 6.392, 340), endroit('Briançon', 44.897, 6.643, 1320), endroit('Barcelonnette', 44.387, 6.652, 1130),
     ],
     villes: [
       ['Genève', 46.204, 6.143], ['Annecy', 45.899, 6.129], ['Chambéry', 45.564, 5.918], ['Grenoble', 45.188, 5.724], ['Gap', 44.559, 6.079],
@@ -135,6 +159,10 @@ export const ZONES_NEIGE: ZoneNeige[] = [
       AX, FONT_ROMEU, GUZET, ANGLES, ski('Les Monts d’Olmes', 42.843, 1.808, 1400, 2000), FORMIGUERES, PORTE, CAMURAC,
       ski('Ascou-Pailhères', 42.72, 1.89, 1500, 2030), CAMBRE,
     ],
+    stationsPluie: [
+      PERPIGNAN, AX, endroit('Carcassonne', 43.213, 2.351, 110), FONT_ROMEU, FOIX, CANIGOU, endroit('Narbonne', 43.184, 3.003, 10), GUZET, QUILLAN,
+      ANGLES, PRADES, SAINT_GIRONS, PORTE, CERET, endroit('Limoux', 43.055, 2.219, 170), CAMURAC, endroit('Pamiers', 43.115, 1.612, 290),
+    ],
     villes: [
       ['Perpignan', 42.699, 2.895], ['Carcassonne', 43.213, 2.351], ['Foix', 42.965, 1.607], ['Narbonne', 43.184, 3.003], ['Prades', 42.617, 2.422],
       ['Céret', 42.486, 2.748], ['Limoux', 43.055, 2.219], ['Pamiers', 43.115, 1.612], ['Saint-Girons', 42.985, 1.145], ['Quillan', 42.874, 2.182],
@@ -156,7 +184,7 @@ export const ZONES_NEIGE: ZoneNeige[] = [
     boite: boite(42.96, 1.68, 42.3, 3.25),
     stations: [FONT_ROMEU, CANIGOU, PORTE, ANGLES, FORMIGUERES, CAMBRE],
     stationsPluie: [
-      PERPIGNAN, FONT_ROMEU, endroit('Céret', 42.486, 2.748, 150), endroit('Prades', 42.617, 2.422, 360), CANIGOU, endroit('Argelès-sur-Mer', 42.546, 3.023, 20),
+      PERPIGNAN, FONT_ROMEU, CERET, PRADES, CANIGOU, endroit('Argelès-sur-Mer', 42.546, 3.023, 20),
       ANGLES, endroit('Prats-de-Mollo', 42.404, 2.479, 750), PORTE,
     ],
     villes: [

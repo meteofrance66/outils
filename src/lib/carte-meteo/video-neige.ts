@@ -215,9 +215,10 @@ export interface Champ {
   instants: number[];
   /**
    * Stations (cumul en haut et en bas du domaine) ou villes et sommets (`simple` : une seule altitude), à chaque instant (neige ou
-   * total ; et pluie pour « pluie / neige »).
+   * total ; et pluie pour « pluie / neige »). `mixte` : ville ou sommet où il pleut et neige (« pluie / neige ») : les deux valeurs
+   * dans la bulle.
    */
-  stations: { nom: string; x: number; y: number; simple: boolean; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[] }[];
+  stations: { nom: string; x: number; y: number; simple: boolean; mixte: boolean; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[] }[];
   /** Ombrage de toute l'affiche (fond de carte). */
   ombreFond: Float32Array;
   /** Échelles adaptées aux plus forts cumuls de la vidéo : neige ou total, et pluie de la carte « pluie / neige ». */
@@ -464,7 +465,8 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       pluieBas.push(pluieBas[k] + eau * (1 - nbas));
     }
     const garder = (serie: number[]) => gardes.map((i) => serie[i]);
-    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas) };
+    const mixte = grandeur === 'pluie-neige' && !!station.simple && Math.round(haut[n]) >= 1 && Math.round(pluieHaut[n]) >= 1;
+    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, mixte, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas) };
   });
   // Échelles : du plus fort cumul final, sur la carte comme dans les bulles.
   const fin = cumuls.length - 1;
@@ -575,8 +577,8 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
   ordre.forEach((indice) => {
     if (stations.length >= maxStations) return;
     const m = marqueurs[indice];
-    // Ville ou sommet : une seule valeur, bulle moins haute.
-    const BH = champ.stations[indice].simple ? 40 : 52;
+    // Ville ou sommet : une seule valeur (sauf pluie et neige), bulle moins haute.
+    const BH = champ.stations[indice].simple && !champ.stations[indice].mixte ? 40 : 52;
     if (m.x < cadre.gauche + 10 || m.x > cadre.droite - 10 || m.y < cadre.haut + 10 || m.y > cadre.bas - 10) return;
     // Le nom sous la bulle peut être plus large qu'elle : la place réservée en tient compte.
     const large = Math.max(BW, Math.ceil(champ.stations[indice].nom.length * 7.8) + 6);
@@ -1120,10 +1122,15 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     const pleut = b > a || (simple && champ.grandeur === 'pluie-neige' && Math.round(a) === 0);
     return pleut ? { v: Math.round(b), unite: 'mm', pal: palPluie } : { v: Math.round(a), unite: 'cm', pal: principale };
   };
+  const dernier = champ.cumuls.length - 1;
   for (const p of placement.stations) {
     const st = champ.stations[p.indice];
-    const haut = lecture(st.haut, st.pluieHaut, st.simple);
-    const bas = lecture(st.bas, st.pluieBas, st.simple);
+    // Ville ou sommet où il pleut et neige : ce qui domine en fin de vidéo en grand, l'autre en dessous.
+    const neige = { v: Math.round(enCours(st.haut)), unite: 'cm' as const, pal: principale };
+    const eau = { v: Math.round(enCours(st.pluieHaut)), unite: 'mm' as const, pal: palPluie };
+    const pluieDomine = st.pluieHaut[dernier] >= st.haut[dernier];
+    const haut = st.mixte ? (pluieDomine ? eau : neige) : lecture(st.haut, st.pluieHaut, st.simple);
+    const bas = st.mixte ? (pluieDomine ? neige : eau) : lecture(st.bas, st.pluieBas, st.simple);
     const rvb = couleurCumul(haut.pal, haut.v);
     const fondBulle = rvb ? `rgb(${rvb.join(',')})` : hab.date.fond;
     const encre = rvb ? ((0.2126 * rvb[0] + 0.7152 * rvb[1] + 0.0722 * rvb[2]) / 255 > 0.55 ? '#0d1b3a' : '#ffffff') : hab.date.texte;
@@ -1155,23 +1162,23 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       ctx.closePath();
       ctx.fill();
     };
-    /** Goutte (pluie) ou flocon (neige) devant la valeur d'une ville ou d'un sommet. */
-    const symbole = (x: number, y: number, pluie: boolean) => {
+    /** Goutte (pluie) ou flocon (neige) devant la valeur d'une ville ou d'un sommet ; `e` : taille relative. */
+    const symbole = (x: number, y: number, pluie: boolean, e = 1) => {
       ctx.beginPath();
       if (pluie) {
-        ctx.moveTo(x, y - 15);
-        ctx.bezierCurveTo(x + 7, y - 6, x + 6, y, x, y);
-        ctx.bezierCurveTo(x - 6, y, x - 7, y - 6, x, y - 15);
+        ctx.moveTo(x, y - 15 * e);
+        ctx.bezierCurveTo(x + 7 * e, y - 6 * e, x + 6 * e, y, x, y);
+        ctx.bezierCurveTo(x - 6 * e, y, x - 7 * e, y - 6 * e, x, y - 15 * e);
         ctx.fill();
         return;
       }
       ctx.strokeStyle = encre;
-      ctx.lineWidth = 1.7;
+      ctx.lineWidth = 1.7 * Math.max(0.8, e);
       ctx.lineCap = 'round';
       for (let q = 0; q < 3; q++) {
         const a = (q * Math.PI) / 3 + Math.PI / 2;
-        ctx.moveTo(x - 6.5 * Math.cos(a), y - 7 - 6.5 * Math.sin(a));
-        ctx.lineTo(x + 6.5 * Math.cos(a), y - 7 + 6.5 * Math.sin(a));
+        ctx.moveTo(x - 6.5 * e * Math.cos(a), y - 7 * e - 6.5 * e * Math.sin(a));
+        ctx.lineTo(x + 6.5 * e * Math.cos(a), y - 7 * e + 6.5 * e * Math.sin(a));
       }
       ctx.stroke();
     };
@@ -1183,16 +1190,20 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const wv = ctx.measureText(String(l.v)).width;
       police(ctx, petite, 700);
       const wu = ctx.measureText(l.unite).width;
-      const wt = sens ? tri + 5 : 17;
+      const e = grande ? 1 : 0.72;
+      const wt = sens ? tri + 5 : 17 * e;
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
       if (sens) triangle(x0 + tri / 2, y - 1, tri, sens === 'bas');
-      else symbole(x0 + 6.5, y - 2, l.unite === 'mm');
+      else symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e);
       tailleValeur();
       ctx.fillText(String(l.v), x0 + wt, y);
       police(ctx, petite, 700);
       ctx.fillText(l.unite, x0 + wt + wv + 3, y);
     };
-    if (st.simple) ligne(haut, b.y + 29, true, null);
+    if (st.mixte) {
+      ligne(haut, b.y + 27, true, null);
+      ligne(bas, b.y + 45, false, null);
+    } else if (st.simple) ligne(haut, b.y + 29, true, null);
     else {
       ligne(haut, b.y + 27, true, 'haut');
       ligne(bas, b.y + 44, false, 'bas');
@@ -1241,7 +1252,9 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
   const max = Math.round(meilleure.haut[n]);
   const periode = periodeChamp(champ);
   const ou = meilleure.simple ? (meilleure.a ?? aLieu(meilleure.nom)) : `en haut du domaine ${deLieu(meilleure.nom)}`;
-  const symboles = champ.stations.some((s) => !s.simple) ? '▲ haut du domaine · ▼ bas du domaine.' : '● cumul prévu au point indiqué.';
+  const domaines = champ.stations.some((s) => !s.simple);
+  const points = champ.stations.some((s) => s.simple);
+  const symboles = domaines ? `▲ haut du domaine · ▼ bas du domaine${points ? ' · ● ville ou sommet' : ''}.` : '● cumul prévu au point indiqué.';
 
   let titre: string;
   let sousTitre: string;
