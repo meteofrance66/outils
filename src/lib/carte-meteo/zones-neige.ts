@@ -85,7 +85,7 @@ export const ZONES_NEIGE: ZoneNeige[] = [
     titre: 'ALPES',
     deps: ['74', '73', '38', '26', '05', '04', '06'],
     latitude: 45,
-    reliefs: ['relief-france'],
+    reliefs: ['relief-alpes', 'relief-france'],
     boite: boite(46.4, 5.15, 43.4, 7.65),
     stations: [
       ski('Avoriaz', 46.193, 6.773, 1800, 2460), ski('Isola 2000', 44.186, 7.157, 1800, 2610), ski('Val d’Isère', 45.448, 6.98, 1850, 3450),
