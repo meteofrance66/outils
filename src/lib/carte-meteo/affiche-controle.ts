@@ -1,4 +1,4 @@
-import { compterMots, faitsTemperature, heureParis, typographieFr } from './affiche-textes';
+import { compterMots, faitsTemperature, heureParis, longueurTitreCorrecte, typographieFr } from './affiche-textes';
 import { nomPropre } from './noms-stations';
 import type { ModeTemperature, ReleveTemperature } from './obs-temperature';
 import type { MesureEcartee } from './valeurs-aberrantes';
@@ -184,7 +184,7 @@ export function verifierTextes(e: EntreeTextes): Verification[] {
 
   // Éditorial.
   const mots = compterMots(titre);
-  sortie.push({ categorie: 'editorial', libelle: 'Titre de 5 à 12 mots', points: 3, obtenus: mots >= 5 && mots <= 12 ? 3 : 0, detail: `${mots} mot${mots > 1 ? 's' : ''}` });
+  sortie.push({ categorie: 'editorial', libelle: 'Titre court (5 à 12 mots, ou par ligne)', points: 3, obtenus: longueurTitreCorrecte(titre) ? 3 : 0, detail: `${mots} mot${mots > 1 ? 's' : ''}` });
 
   const corrige = typographieFr(e.titre) !== e.titre.trim() || typographieFr(e.sous) !== e.sous.trim();
   sortie.push({ categorie: 'editorial', libelle: 'Typographie française', points: 4, obtenus: 4, detail: corrige ? 'espaces insécables, apostrophes et signes corrigés automatiquement' : undefined });

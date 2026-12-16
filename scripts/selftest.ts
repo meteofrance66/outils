@@ -281,7 +281,8 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
   const p = propositionsTitres({ mode: 'direct', jour: 0, stations, altMax: 1000, complete: false, jusqua })!;
   eq('titre direct : écart de plus de 18°C (sommet à 3 000 m écarté)', p.presse.titre.includes('Plus de [18°C]'), p.presse.titre);
   eq('titre direct : département du lieu en sous-titre', p.presse.sous.includes('Chichilianne (Isère)') && p.presse.sous.includes('Alistro (Haute-Corse)'), p.presse.sous);
-  eq('titre direct : écart fort = formulation dynamique', p.choix === 'reseaux', p.choix);
+  eq('titre par défaut : « observées » et les deux extrêmes', p.choix === 'observees' && p.observees.titre === 'Températures observées\nLe plus froid : [−2,7°C] à Chichilianne (Isère)\nLe plus doux : [16,1°C] à Alistro (Haute-Corse)', JSON.stringify(p.observees.titre));
+  eq('titre par défaut : accepté par le contrôle, sans point perdu sur la longueur', noter(verifierTextes({ titre: p.observees.titre, sous: '', pied: 'Source : Météo-France ; couleurs interpolées', legende: '', stations, altMax: 1000, mode: 'direct', jour: 0, complete: false, jusqua, saisiAMain: false })).verifications.every((v) => v.obtenus === v.points));
   eq('titres : de 5 à 12 mots', [p.presse, p.reseaux, p.institutionnel].every((x) => compterMots(x.titre) >= 5 && compterMots(x.titre) <= 12), [p.presse, p.reseaux, p.institutionnel].map((x) => compterMots(x.titre)).join());
   const pm = propositionsTitres({ mode: 'maxi', jour: 0, stations, altMax: 1000, complete: false, jusqua })!;
   eq('titre maxi sans gel : lieu avec contraction (« aux Arcs » possible, ici à Alistro/Cannes)', pm.presse.titre.startsWith('Jusqu’à [16,1') && pm.presse.titre.includes('à Alistro'), pm.presse.titre);

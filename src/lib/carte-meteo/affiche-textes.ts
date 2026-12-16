@@ -48,8 +48,17 @@ export function compterMots(texte: string): number {
     .filter((m) => /[\p{L}\d]/u.test(m) && !m.startsWith('°')).length;
 }
 
-export type StyleTitre = 'presse' | 'reseaux' | 'institutionnel';
+/** Un titre en plusieurs lignes (en-tête, puis les extrêmes) se lit ligne par ligne : 12 mots au plus par ligne. Sinon, 5 à 12 mots. */
+export function longueurTitreCorrecte(titre: string): boolean {
+  const lignes = titre.split('\n').filter((l) => l.trim());
+  if (lignes.length > 1) return lignes.length <= 3 && lignes.every((l) => compterMots(l) <= 12);
+  const mots = compterMots(titre);
+  return mots >= 5 && mots <= 12;
+}
+
+export type StyleTitre = 'observees' | 'presse' | 'reseaux' | 'institutionnel';
 export const STYLES_TITRE: { id: StyleTitre; libelle: string }[] = [
+  { id: 'observees', libelle: 'Observé (extrêmes et lieux)' },
   { id: 'presse', libelle: 'Presse (journalistique)' },
   { id: 'reseaux', libelle: 'Réseaux sociaux (dynamique)' },
   { id: 'institutionnel', libelle: 'Institutionnel (factuel)' },
@@ -60,6 +69,7 @@ export interface Proposition {
   sous: string;
 }
 export interface Propositions {
+  observees: Proposition;
   presse: Proposition;
   reseaux: Proposition;
   institutionnel: Proposition;
@@ -133,8 +143,6 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
   let presse: Proposition;
   let reseaux: Proposition;
   let institutionnel: Proposition;
-  let choix: StyleTitre;
-  let raison: string;
 
   if (e.mode === 'direct') {
     presse = {
@@ -149,8 +157,6 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
       titre: `Températures observées ${lieu} à [${heure}]`,
       sous: `Extrêmes : ${t(froid.v)} ${aLieuDep(froid)}, ${t(chaud.v)} ${aLieuDep(chaud)}`,
     };
-    choix = ecart >= 15 ? 'reseaux' : 'presse';
-    raison = ecart >= 15 ? `écart de ${ecartEntier}°C : formulation dynamique` : 'écart modéré : formulation journalistique';
   } else if (e.mode === 'maxi') {
     const n = sousZero.length;
     const basses = sousZero.slice(0, 2);
@@ -172,8 +178,6 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
       titre: `Températures maximales observées [${quand}]`,
       sous: n >= 3 ? `${n} stations restent sous 0°C ; maximale la plus élevée : ${t(chaud.v)} ${aLieuDep(chaud)}` : `De ${t(froid.v)} ${aLieuDep(froid)} à ${t(chaud.v)} ${aLieuDep(chaud)}, ${periode}`,
     };
-    choix = n >= 3 ? 'presse' : ecart >= 15 ? 'reseaux' : 'institutionnel';
-    raison = n >= 3 ? `${n} stations sans dégel : fait marquant, titre journalistique` : ecart >= 15 ? 'forte amplitude entre stations : formulation dynamique' : 'journée sans fait marquant : formulation factuelle';
   } else {
     const n = zeroOuMoins.length;
     presse = {
@@ -188,13 +192,21 @@ export function propositionsTitres(e: EntreeTitres): Propositions | null {
       titre: `Températures minimales observées [${quand}]`,
       sous: `De ${t(froid.v)} ${aLieuDep(froid)} à ${t(chaud.v)} ${aLieuDep(chaud)}${enCours ? `, ${periode}` : ''}`,
     };
-    choix = n >= 10 ? 'reseaux' : n >= 1 ? 'presse' : 'institutionnel';
-    raison = n >= 10 ? `gel sur ${n} stations : formulation dynamique` : n >= 1 ? 'gel localisé : formulation journalistique' : 'aucun gel : formulation factuelle';
   }
 
   // Un titre de plus de 12 mots (noms de stations longs) est raccourci : sans les noms de lieux.
   if (compterMots(presse.titre) > 12) {
     presse = { ...presse, titre: presse.titre.replace(/ entre .+$/, ` ${lieu}`) };
   }
-  return { presse, reseaux, institutionnel, choix, raison };
+  // Titre par défaut : ce qui est observé (et où, hors France entière), puis les deux extrêmes avec leurs lieux.
+  const sujet = e.mode === 'maxi' ? 'Températures maximales observées' : e.mode === 'mini' ? 'Températures minimales observées' : 'Températures observées';
+  const observees: Proposition = {
+    titre: [
+      lieu === 'en France' ? sujet : `${sujet} ${lieu}`,
+      `Le plus ${froid.v < 10 ? 'froid' : 'frais'} : [${t(froid.v)}] ${aLieuDep(froid)}`,
+      `Le plus ${chaud.v >= 25 ? 'chaud' : 'doux'} : [${t(chaud.v)}] ${aLieuDep(chaud)}`,
+    ].join('\n'),
+    sous: '',
+  };
+  return { observees, presse, reseaux, institutionnel, choix: 'observees', raison: 'la grandeur observée, puis les extrêmes et leurs lieux' };
 }

@@ -14,7 +14,7 @@ import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-
 import { texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
 import { INFOS_VEILLE, PALETTES_VEILLE, PALETTE_TEMPERATURE } from '@/lib/carte-meteo/palettes-affiche';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { aLieu, compterMots, heureDe, heureParis, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type Propositions, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
+import { aLieu, compterMots, heureDe, heureParis, longueurTitreCorrecte, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type Propositions, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
 import type { GrandeurVeille, JourneeTemperature, ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
@@ -123,15 +123,36 @@ function longueurSurTerre(surTerre: (x: number, y: number) => boolean, a: Positi
   return (sur * longueur) / n;
 }
 
-/** Position de chaque bulle (pastille + nom) : près de sa station, du côté du large, sans toucher une autre bulle, le territoire ni un trait trop long sur la terre. */
-function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone): BulleChoisie[] {
+/** Distance d'un point au segment [a, b]. */
+function distanceAuTrait(p: Position, a: Position, b: Position): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const f = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - f * dx, p.y - a.y - f * dy);
+}
+
+/** Deux traits (du bord de la bulle `a` à la station `s`) se gênent : ils se croisent, ou l'un passe sur la station de l'autre. */
+function traitsGenes(a1: Position, s1: Position, a2: Position, s2: Position): boolean {
+  const cote = (p: Position, q: Position, r: Position) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  if (cote(a1, s1, a2) * cote(a1, s1, s2) < 0 && cote(a2, s2, a1) * cote(a2, s2, s1) < 0) return true;
+  return distanceAuTrait(s1, a2, s2) < 8 || distanceAuTrait(s2, a1, s1) < 8;
+}
+
+/** Une passe de placement, bulle après bulle dans l'ordre donné : les bulles posées, le coût de l'ensemble et la première bulle gênée. */
+function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone) {
   const placees: BulleChoisie[] = [];
-  for (const b of bulles) {
+  let cout = 0;
+  let genee: Bulle | null = null;
+  for (const b of ordre) {
     const hNom = b.deuxLignes ? NOM_H_DEUX : NOM_H;
     const hEnsemble = BULLE_H + 3 + hNom;
     const dehors = Math.atan2(b.pos.y - centre.y, b.pos.x - centre.x);
     let choix: BulleChoisie | null = null;
     let meilleurScore = Infinity;
+    let croisements = 0;
+    let terreChoix = 0;
+    // D'abord sans croiser de trait, quitte à recouvrir un peu le territoire ; un croisement seulement s'il n'y a aucune autre place.
+    for (const croiser of [false, true]) {
     // D'abord sans toucher le territoire ; à défaut de place, une bulle peut en recouvrir un peu plutôt que d'être abandonnée.
     for (const tolerance of [0.025, 0.14, 1]) {
     if (choix) break;
@@ -160,8 +181,11 @@ function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => bool
           const rect = { x: x1, y: haut, w: x2 - x1, h: hEnsemble };
           if (rect.x < cadre.gauche + 8 || rect.x + rect.w > cadre.droite - 8 || rect.y < cadre.haut + 2 || rect.y + rect.h > cadre.bas - 2) return;
           if (placees.some((o) => seTouchent(rect, o.rect, 10))) return;
-          // Un trait ne traverse jamais une autre bulle (ni son nom).
+          // Un trait ne traverse jamais une autre bulle (ni son nom), et une bulle ne cache la station d'aucune autre.
           if (placees.some((o) => segmentTouche(rect, o.ancre, o.pos) || segmentTouche(o.rect, ancre, b.pos))) return;
+          if (ordre.some((o) => o !== b && o.pos.x > rect.x - 6 && o.pos.x < rect.x + rect.w + 6 && o.pos.y > rect.y - 6 && o.pos.y < rect.y + rect.h + 6)) return;
+          const genes = placees.filter((o) => traitsGenes(ancre, b.pos, o.ancre, o.pos)).length;
+          if (genes && !croiser) return;
           // Part de la bulle sur le territoire (marge de 5 px) : un peu est toléré, pas davantage.
           let sur = 0;
           let total = 0;
@@ -177,18 +201,53 @@ function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => bool
           const partTerre = total ? sur / total : 0;
           if (partTerre > tolerance) return;
           const ecart = Math.abs(Math.atan2(Math.sin(angle - dehors), Math.cos(angle - dehors)));
-          const score = rayon * 0.7 + ecart * 38 + ligneSurTerre * 1.1 + rang * 6;
+          const score = rayon * 0.7 + ecart * 38 + ligneSurTerre * 1.1 + rang * 6 + genes * 1000;
           if (score < meilleurScore) {
             meilleurScore = score;
+            croisements = genes;
+            terreChoix = partTerre;
             choix = { ...b, centre: { x: cx, y: cy }, bulle, etiquette, rect, ancre };
           }
         });
       }
     }
     }
-    if (choix) placees.push(choix);
+    }
+    if (choix) {
+      placees.push(choix);
+      cout += meilleurScore - croisements * 1000 + terreChoix * 600 + croisements * 1e4;
+    } else cout += 1e6;
+    if (!choix || croisements) genee ??= b;
   }
-  return placees;
+  return { placees, cout, genee };
+}
+
+/**
+ * Position de chaque bulle (pastille + nom) : près de sa station, du côté du large, sans toucher une autre bulle, le territoire ni un trait
+ * trop long sur la terre, et sans que les traits se croisent. Si le premier ordre de placement laisse un croisement (ou écarte une bulle),
+ * d'autres ordres sont essayés, la bulle gênée passant devant : le meilleur ensemble est gardé.
+ */
+function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone): BulleChoisie[] {
+  const eloignement = (b: Bulle) => Math.hypot(b.pos.x - centre.x, b.pos.y - centre.y);
+  const departs = [bulles, [...bulles].sort((a, b) => eloignement(b) - eloignement(a)), [...bulles].reverse()];
+  const essayes = new Set<string>();
+  let meilleur: ReturnType<typeof placerDansLOrdre> | null = null;
+  for (const depart of departs) {
+    let ordre = depart;
+    while (essayes.size < 14) {
+      const cle = ordre.map((b) => b.id).join();
+      if (essayes.has(cle)) break;
+      essayes.add(cle);
+      const essai = placerDansLOrdre(ordre, surTerre, centre, cadre);
+      if (!meilleur || essai.cout < meilleur.cout) meilleur = essai;
+      const genee = essai.genee;
+      if (!genee) break;
+      ordre = [genee, ...ordre.filter((b) => b !== genee)];
+    }
+    if (!meilleur?.genee) break;
+  }
+  // Ordre d'origine conservé à l'affichage.
+  return bulles.flatMap((b) => meilleur?.placees.find((p) => p.id === b.id) ?? []);
 }
 
 /** Valeur du champ interpolé en un point (coordonnées du monde), ou nul hors de la grille. */
@@ -279,7 +338,7 @@ const rectDe = (el: HTMLElement): Rect => ({ x: el.offsetLeft, y: el.offsetTop, 
 
 /**
  * Titre et sous-titre de l'affiche de la veille (pluie, rafales, soleil), d'après les relevés : la valeur la plus forte et sa station,
- * puis un chiffre de contexte. Une seule formulation, reprise pour les trois styles.
+ * puis un chiffre de contexte. Le titre « observé » par défaut ; une même autre formulation pour les trois autres styles.
  */
 function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], altMax: number, lieu: string, debut: string, avecDep: boolean, fmt: (v: number) => string): Propositions | null {
   const base = stations.filter((s) => (s.alt ?? 0) <= altMax).sort((a, b) => b.v - a.v);
@@ -291,6 +350,13 @@ function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], al
   const u = INFOS_VEILLE[g].unite;
   const periode = `du ${jourCourt(debut)}, ${heureParis(debut)}, au lendemain ${heureParis(debut)}`;
   const n = (seuil: number) => base.filter((s) => s.v >= seuil).length;
+  // Titre par défaut : ce qui est observé (et où, hors France entière), puis la valeur la plus forte et son lieu.
+  const sujet = g === 'pluie' ? 'Pluie observée' : g === 'rafales' ? 'Rafales observées' : 'Ensoleillement observé';
+  const entete = lieu === 'en France' ? sujet : `${sujet} ${lieu}`;
+  const lieuTop = aLieu(`${nomPropre(top.nom)}${avecDep && dep ? ` (${dep})` : ''}`);
+  const sec = g === 'pluie' && top.v < 1;
+  const extreme = g === 'pluie' ? 'Le plus arrosé' : g === 'rafales' ? 'La plus forte' : 'Le plus ensoleillé';
+  const titreObserve = `${entete}\n${sec ? `[Temps sec] : pas plus de ${fmt(top.v)} ${u}` : `${extreme} : [${fmt(top.v)} ${u}] ${lieuTop}`}`;
   let p: { titre: string; sous: string };
   if (g === 'pluie') {
     p =
@@ -304,7 +370,8 @@ function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], al
     const moyenne = base.reduce((a, s) => a + s.v, 0) / base.length;
     p = { titre: `Jusqu’à [${fmt(top.v)} ${u}] de soleil hier ${ou}`, sous: `En moyenne ${fmt(moyenne)} ${u} ${lieu}, ${periode}` };
   }
-  return { presse: p, reseaux: p, institutionnel: p, choix: 'presse', raison: 'd’après la valeur la plus forte de la veille' };
+  const observees = { titre: titreObserve, sous: sec ? `Relevés ${periode}` : p.sous };
+  return { observees, presse: p, reseaux: p, institutionnel: p, choix: 'observees', raison: 'la grandeur observée, puis la valeur la plus forte de la veille' };
 }
 
 interface Props {
@@ -342,7 +409,22 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Maximales : journée de 6 h UTC à 6 h UTC (journée climatologique de Météo-France, par défaut) ou de 0 h à 24 h. */
   const [journee, setJournee] = useState<JourneeTemperature>('6-6');
   const parametreJournee = !grandeur && mode === 'maxi' && journee === '6-6' ? '&journee=6-6' : '';
-  const [donnees, setDonnees] = useState<ReponseTemperature | null>(null);
+  const [releves, setDonnees] = useState<ReponseTemperature | null>(null);
+  const [sansSecondaires, setSansSecondaires] = useState(false);
+  // Choix gardé d'un onglet à l'autre (chaque carte d'Actu a sa propre affiche) et d'une visite à l'autre.
+  useEffect(() => {
+    try {
+      setSansSecondaires(localStorage.getItem('obs-affiche-sans-secondaires') === '1');
+    } catch {}
+  }, []);
+  const choisirSansSecondaires = (oui: boolean) => {
+    setSansSecondaires(oui);
+    try {
+      localStorage.setItem('obs-affiche-sans-secondaires', oui ? '1' : '0');
+    } catch {}
+  };
+  /** Les relevés retenus. Stations secondaires écartées : ni bulle, ni couleur, ni titre. */
+  const donnees = useMemo(() => (releves && sansSecondaires ? { ...releves, stations: releves.stations.filter((s) => !s.secondaire) } : releves), [releves, sansSecondaires]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
   const [nbExtremes, setNbExtremes] = useState(2);
@@ -587,7 +669,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           ? `°C, du ${jourCourt(donnees.debut)} ${heureDebut} au lendemain ${heureDebut}`
           : `°C, journée du ${jourCourt(donnees.debut)}`
         : `°C, de ${heureDebut} à ${heureParis(jusqua)} · données provisoires`;
-  const piedAuto = `Source : Météo-France, stations d’observation. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
+  const piedAuto = `Source : Météo-France, stations d’observation. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
   const pied = piedSaisi ?? piedAuto;
 
   // Textes affichés : typographie française corrigée automatiquement (apostrophes, espaces insécables, signe moins), première lettre en capitale.
@@ -654,7 +736,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       { categorie: 'meteo', libelle: `Unité de mesure (${unite})`, points: 3, obtenus: 3 },
       { categorie: 'meteo', libelle: 'Valeurs plausibles', points: 3, obtenus: 3, detail: 'valeurs hors des records français écartées' },
       { categorie: 'meteo', libelle: 'Source citée', points: 2, obtenus: /météo-france/i.test(pied) ? 2 : 0 },
-      { categorie: 'editorial', libelle: 'Titre de 5 à 12 mots', points: 3, obtenus: mots >= 5 && mots <= 12 ? 3 : 0, detail: `${mots} mots` },
+      { categorie: 'editorial', libelle: 'Titre court (5 à 12 mots, ou par ligne)', points: 3, obtenus: longueurTitreCorrecte(titreSans) ? 3 : 0, detail: `${mots} mots` },
       { categorie: 'editorial', libelle: 'Typographie française', points: 4, obtenus: 4 },
       { categorie: 'editorial', libelle: 'Pas de répétition entre titre et sous-titre', points: 3, obtenus: repetition <= 0.34 ? 3 : 0 },
       { categorie: 'editorial', libelle: 'Sous-titre informatif', points: 3, obtenus: sousBrut.trim().length >= 20 ? 3 : 0 },
@@ -720,7 +802,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     v.push({ categorie: 'mobile', libelle: 'Informations secondaires limitées', points: 3, obtenus: placees.length + etiquettes.length <= 14 ? 3 : 0, detail: `${placees.length} bulle(s), ${etiquettes.length} ville(s)` });
     const mots = compterMots(titre);
     const lignes = mesures?.titreLignes ?? 2;
-    v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (≤ 12 mots, ≤ 3 lignes)', points: 4, obtenus: mots <= 12 && lignes <= 3 ? 4 : mots <= 12 || lignes <= 3 ? 2 : 0, detail: `${mots} mots, ${lignes} ligne(s)` });
+    // En-tête suivi des extrêmes : chaque ligne se lit d'un coup d'œil, c'est leur longueur qui compte.
+    const structure = titre.includes('\n');
+    const lisible3s = structure ? (longueurTitreCorrecte(titre) ? 4 : 2) : mots <= 12 && lignes <= 3 ? 4 : mots <= 12 || lignes <= 3 ? 2 : 0;
+    v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (lignes courtes)', points: 4, obtenus: lisible3s, detail: `${mots} mots, ${lignes} ligne(s)` });
     return noter(v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal]);
@@ -785,7 +870,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     });
     return {
       type: `Observations des stations Météo-France : ${legendeTitre.toLowerCase()}`,
-      titre: titre.replace(/[[\]]/g, ''),
+      // L'en-tête seul (« Températures observées ») : les extrêmes sont déjà dans les rubriques.
+      titre: enTete.replace(/[[\]]/g, ''),
       periode: grandeur
         ? `journée climatologique Météo-France du ${jourCourt(donnees.debut)} ${heureParis(donnees.debut)} au lendemain ${heureParis(donnees.debut)}`
         : mode === 'direct'
@@ -796,7 +882,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               : `journée du ${jourCourt(donnees.debut)}`
             : `de ${heureDebut} à ${heureParis(jusqua)} (données provisoires)`,
       zone: nomZone || 'France',
-      source: `Stations Météo-France${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}`,
+      source: `Stations Météo-France${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}`,
       rubriques: grandeur ? [rubrique('plus hautes')] : mode === 'mini' ? [rubrique('plus basses'), rubrique('plus hautes')] : [rubrique('plus hautes'), rubrique('plus basses')],
     };
   };
@@ -814,7 +900,21 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     background: hab.surlignage[couleurSurlignage === 'bleu' ? 'bleu' : 'jaune'],
     color: hab.surlignage.texte,
   };
-  const morceauxTitre = titre.split(/(\[[^\]]*\])/).filter((m) => m !== '');
+  // Titre : sur une ligne, ou un en-tête (en capitales) suivi d'une ligne par extrême.
+  const [enTete, ...lignesDetail] = titre.split('\n');
+  const structure = lignesDetail.length > 0;
+  const morceaux = (ligne: string) => ligne.split(/(\[[^\]]*\])/).filter((m) => m !== '');
+  /** En-tête : sur une ligne tant que sa longueur le permet. */
+  const tailleEnTete = Math.round(Math.max(30, Math.min(T.titre * 0.85, T.w / (enTete.length * 0.68))));
+  /** Deux extrêmes de température : le froid en bleu, le doux en jaune (sauf couleur de surlignage imposée). */
+  const surlignageDetail = (i: number): CSSProperties => ({
+    padding: '0 8px',
+    borderRadius: 8,
+    fontWeight: 800,
+    whiteSpace: 'nowrap',
+    background: hab.surlignage[surlignage === 'auto' && !grandeur && lignesDetail.length === 2 ? (i === 0 ? 'bleu' : 'jaune') : couleurSurlignage],
+    color: hab.surlignage.texte,
+  });
 
   const visible = (a: { minX: number; minY: number; maxX: number; maxY: number }) =>
     a.maxX * vue.echelle + vue.tx >= -20 && a.minX * vue.echelle + vue.tx <= L + 20 && a.maxY * vue.echelle + vue.ty >= -20 && a.minY * vue.echelle + vue.ty <= H + 20;
@@ -907,6 +1007,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             <input type="checkbox" checked={sansMontagne} onChange={(e) => setSansMontagne(e.target.checked)} />
             Sans stations au-dessus de 1000 m
           </label>
+          <label className="flex items-center gap-1.5 text-sm font-medium" title="Ne garde que les stations principales de Météo-France : les secondaires n’ont ni bulle, ni couleur">
+            <input type="checkbox" checked={sansSecondaires} onChange={(e) => choisirSansSecondaires(e.target.checked)} />
+            Sans stations secondaires
+          </label>
           <button type="button" onClick={exporter} disabled={enExport || !donnees || bloque} title={bloque ? 'Publication bloquée : voir le contrôle qualité' : undefined} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {enExport ? 'Export…' : `Exporter en JPG (${tailleChoisie.largeur} × ${tailleChoisie.hauteur})`}
           </button>
@@ -922,9 +1026,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         <div className="grid w-full gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium">
             <span className="mb-1 block">
-              Titre <span className="font-normal text-muted">(crochets : passage surligné)</span>
+              Titre <span className="font-normal text-muted">(crochets : passage surligné ; Entrée : ligne suivante)</span>
             </span>
-            <textarea rows={2} lang="fr" spellCheck value={titreSaisi ?? proposition.titre} onChange={(e) => setTitreSaisi(e.target.value)} className={champTexte} />
+            <textarea rows={3} lang="fr" spellCheck value={titreSaisi ?? proposition.titre} onChange={(e) => setTitreSaisi(e.target.value)} className={champTexte} />
           </label>
           <div className="grid gap-3">
             <label className="text-sm font-medium">
@@ -1041,7 +1145,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               ))}
             </svg>
 
-            {/* Haut : marque et date, titre, sous-titre, nature des données. */}
+            {/* Haut : marque et date, titre, sous-titre. */}
             <div ref={enteteRef} style={{ position: 'absolute', left: T.x, top: T.y, width: T.w, display: 'flex', flexDirection: 'column' }}>
               <div style={{ height: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
                 <div ref={logoRef} style={{ height: 36, display: 'flex', alignItems: 'center', flex: 'none' }}>
@@ -1060,37 +1164,18 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   <span>{pastille[1]}</span>
                 </div>
               </div>
-              <div ref={titreRef} style={{ marginTop: 18, fontSize: T.titre, fontWeight: 800, lineHeight: `${T.interligne}px`, letterSpacing: '-0.015em', whiteSpace: 'pre-wrap' }}>
-                {morceauxTitre.map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
+              <div ref={titreRef} style={{ marginTop: 18, fontWeight: 800, letterSpacing: '-0.015em', whiteSpace: 'pre-wrap' }}>
+                <div style={structure ? { fontSize: tailleEnTete, lineHeight: 1.15, textTransform: 'uppercase' } : { fontSize: T.titre, lineHeight: `${T.interligne}px` }}>
+                  {morceaux(enTete).map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
+                </div>
+                {lignesDetail.map((ligne, n) => (
+                  <div key={n} style={{ marginTop: n === 0 ? 10 : 4, fontSize: T.sous + 1, fontWeight: 700, lineHeight: 1.4, letterSpacing: 0 }}>
+                    {morceaux(ligne).map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={surlignageDetail(n)}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
+                  </div>
+                ))}
               </div>
               <div ref={sousRef} style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: hab.secondaire }}>
                 {sousTitre}
-              </div>
-              <div style={{ marginTop: 14, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {[
-                  {
-                    texte: infoVeille?.puce ?? 'TEMPÉRATURES',
-                    icone:
-                      grandeur === 'pluie' ? (
-                        <path d="M10 2.5S4.5 9 4.5 12.5a5.5 5.5 0 0 0 11 0C15.5 9 10 2.5 10 2.5z" fill="none" stroke={hab.puce.texte} strokeWidth={1.7} strokeLinejoin="round" />
-                      ) : grandeur === 'rafales' ? (
-                        <path d="M2.5 7.5h9a2.5 2.5 0 1 0-2.5-2.5M2.5 12h12a2.5 2.5 0 1 1-2.5 2.5M2.5 9.8h6" fill="none" stroke={hab.puce.texte} strokeWidth={1.7} strokeLinecap="round" />
-                      ) : grandeur === 'soleil' ? (
-                        <g fill="none" stroke={hab.puce.texte} strokeWidth={1.7} strokeLinecap="round"><circle cx={10} cy={10} r={3.6} /><path d="M10 1.8v2.2M10 16v2.2M1.8 10h2.2M16 10h2.2M4.2 4.2l1.6 1.6M14.2 14.2l1.6 1.6M4.2 15.8l1.6-1.6M14.2 5.8l1.6-1.6" /></g>
-                      ) : (
-                        <path d="M8 3a2.2 2.2 0 0 1 4.4 0v7.2a4 4 0 1 1-4.4 0z" fill="none" stroke={hab.puce.texte} strokeWidth={1.7} strokeLinejoin="round" transform="translate(-0.2 0)" />
-                      ),
-                  },
-                  { texte: nomZone.toUpperCase(), icone: <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke={hab.puce.texte} strokeWidth={1.6} strokeLinejoin="round" /> },
-                  { texte: 'OBSERVÉ', icone: <circle cx={10} cy={10} r={4.4} fill={hab.puce.texte} /> },
-                ].map((c) => (
-                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: `1.5px solid ${hab.puce.bord}`, background: hab.puce.fond, color: hab.puce.texte, fontSize: 14, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
-                    <svg viewBox="0 0 20 20" width={17} height={17} aria-hidden>
-                      {c.icone}
-                    </svg>
-                    {c.texte}
-                  </div>
-                ))}
               </div>
             </div>
 
@@ -1218,10 +1303,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       {donnees && (
         <p className="mt-2 text-xs text-muted">
           Format {mise.id === 'print' ? `presse imprimée (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à l’export)`}. Les couleurs viennent des relevés des stations
-          Météo-France interpolés ; les bulles marquent {grandeur ? 'les valeurs les plus fortes' : 'les stations les plus froides et les plus chaudes'}
+          Météo-France{sansSecondaires ? ' (principales seulement)' : ''} interpolés ; les bulles marquent {grandeur ? 'les valeurs les plus fortes' : 'les stations les plus froides et les plus chaudes'}
           {sansMontagne ? ' (stations de plus de 1000 m écartées, aussi du fond de couleurs)' : ''}.{' '}
           {mode !== 'direct' && !grandeur && 'Pour les extrêmes, l’heure est celle de l’heure complète qui contient l’extrême, ou l’heure exacte si elle est récente. '}
-          Le titre est proposé en trois formulations d’après les relevés (presse, réseaux sociaux, institutionnel) : la plus pertinente est retenue, et tout reste modifiable.
+          Par défaut, le titre annonce ce qui est observé, puis les extrêmes et leurs lieux ; les formulations presse, réseaux sociaux et institutionnel restent au choix, et tout se modifie.
         </p>
       )}
     </div>

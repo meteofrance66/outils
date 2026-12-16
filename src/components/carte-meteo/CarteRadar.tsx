@@ -203,7 +203,6 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const logoUrl = logo?.fichier || null;
   const instant = image?.time ?? '';
   const pastille = instant ? [dateCourte(instant), typographieFr(heureParis(instant))] : ['', ''];
-  const natureTexte = !image ? '' : image.kind === 'observation' ? (image.offset_minutes === 0 ? 'RADAR · MAINTENANT' : `RADAR OBSERVÉ`) : `EXTRAPOLATION +${image.lead_minutes} MIN`;
   const pied = image?.kind === 'nowcast' ? 'Source : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes). Extrapolation : calcul Alertes-Météo, pas une prévision officielle de Météo-France.' : 'Source : radar Météo-France, mosaïque nationale (lame d’eau sur 5 minutes).';
   const legende = index?.legend ?? [];
   const surlignage = { fond: hab.surlignage.bleu, texte: hab.surlignage.texte };
@@ -268,9 +267,6 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     }
   }
 
-  const iconeGoutte = <path d="M10 2.6C10 2.6 4.8 8.6 4.8 12.2a5.2 5.2 0 0 0 10.4 0C15.2 8.6 10 2.6 10 2.6z" fill="none" stroke={hab.puce.texte} strokeWidth={1.6} strokeLinejoin="round" />;
-  const iconeLieu = <path d="M10 18s-5.5-5.2-5.5-9.3a5.5 5.5 0 0 1 11 0C15.5 12.8 10 18 10 18zm0-7.2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" fill="none" stroke={hab.puce.texte} strokeWidth={1.6} strokeLinejoin="round" />;
-  const iconePoint = <circle cx={10} cy={10} r={4.4} fill={hab.puce.texte} />;
   const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
 
   return (
@@ -378,7 +374,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
               ))}
             </svg>
 
-            {/* Haut : marque et heure, titre, sous-titre, nature des données. */}
+            {/* Haut : marque et heure, titre, sous-titre. */}
             <div style={{ position: 'absolute', left: T.x, top: T.y, width: T.w, display: 'flex', flexDirection: 'column' }}>
               <div style={{ height: 40, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
                 <div style={{ height: 36, display: 'flex', alignItems: 'center', flex: 'none' }}>
@@ -409,20 +405,6 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
                 )}
               </div>
               <div style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: hab.secondaire }}>{sousTitre}</div>
-              <div style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {[
-                  { texte: 'PLUIE', icone: iconeGoutte },
-                  { texte: nomZone.toUpperCase(), icone: iconeLieu },
-                  { texte: natureTexte, icone: iconePoint },
-                ].map((c) => (
-                  <div key={c.texte} style={{ height: 32, display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px 0 10px', borderRadius: 16, border: `1.5px solid ${hab.puce.bord}`, background: hab.puce.fond, color: hab.puce.texte, fontSize: 14, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
-                    <svg viewBox="0 0 20 20" width={17} height={17} aria-hidden>
-                      {c.icone}
-                    </svg>
-                    {c.texte}
-                  </div>
-                ))}
-              </div>
             </div>
 
             {/* Pastilles d'intensité aux villes sous la pluie. */}

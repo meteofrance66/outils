@@ -34,6 +34,8 @@ export interface ReleveTemperature {
   h: string | null;
   /** L'heure est exacte (relevé de 6 minutes) et non la fin de l'heure de l'extrême. */
   exacte: boolean;
+  /** Station secondaire (réseau « étendu » de Météo-France). */
+  secondaire?: boolean;
 }
 
 export interface ReponseTemperature {
@@ -70,7 +72,7 @@ export function temperaturesObservees(snap: ObsSnapshot, six: Record<string, Six
   for (const liste of Object.values(six)) dernier = Math.max(dernier, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
   if (!dernier) return null;
   const stations: ReleveTemperature[] = [];
-  const base = (s: ObsSnapshot['stations'][number]) => ({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null });
+  const base = (s: ObsSnapshot['stations'][number]) => ({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, secondaire: s.kind === 'secondaire' });
 
   if (mode === 'direct') {
     for (const s of snap.stations) {

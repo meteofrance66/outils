@@ -109,9 +109,9 @@ const SOLEIL = paliers(
 
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 
-/** Unité, légende, puce et textes de chaque grandeur de la veille. */
-export const INFOS_VEILLE: Record<GrandeurVeille, { unite: string; legende: string; puce: string; nom: string; decimales: number }> = {
-  pluie: { unite: 'mm', legende: 'CUMUL DE PLUIE', puce: 'PLUIE', nom: 'Cumuls de pluie relevés', decimales: 1 },
-  rafales: { unite: 'km/h', legende: 'RAFALES MAXIMALES', puce: 'RAFALES', nom: 'Rafales maximales relevées', decimales: 0 },
-  soleil: { unite: 'h', legende: 'ENSOLEILLEMENT', puce: 'SOLEIL', nom: 'Durées d’ensoleillement relevées', decimales: 1 },
+/** Unité, légende et textes de chaque grandeur de la veille. */
+export const INFOS_VEILLE: Record<GrandeurVeille, { unite: string; legende: string; nom: string; decimales: number }> = {
+  pluie: { unite: 'mm', legende: 'CUMUL DE PLUIE', nom: 'Cumuls de pluie relevés', decimales: 1 },
+  rafales: { unite: 'km/h', legende: 'RAFALES MAXIMALES', nom: 'Rafales maximales relevées', decimales: 0 },
+  soleil: { unite: 'h', legende: 'ENSOLEILLEMENT', nom: 'Durées d’ensoleillement relevées', decimales: 1 },
 };

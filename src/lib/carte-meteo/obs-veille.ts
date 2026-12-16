@@ -29,7 +29,7 @@ export function veilleObservee(snap: ObsSnapshot, six: Record<string, SixObs[]>,
     const s = l.station;
     if (!(l.value >= min && l.value <= max)) continue;
     const v = grandeur === 'rafales' ? Math.round(l.value) : Math.round(l.value * 10) / 10;
-    releves.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, v, h: grandeur === 'rafales' && l.at ? new Date(l.at).toISOString() : null, exacte: false });
+    releves.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, v, h: grandeur === 'rafales' && l.at ? new Date(l.at).toISOString() : null, exacte: false, secondaire: s.kind === 'secondaire' });
   }
   return {
     majA: snap.updatedAt,
