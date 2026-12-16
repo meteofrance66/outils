@@ -8,6 +8,9 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import type { PointsNeige } from '@/lib/carte-meteo/sources';
+import { capturerCalqueTexte } from '@/lib/carte-meteo/ExportJpg';
+import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
+import { ZONES_NEIGE, zoneNeige, type IdZoneNeige } from '@/lib/carte-meteo/zones-neige';
 import {
   POLICE_NEIGE,
   calculerChamp,
@@ -19,15 +22,17 @@ import {
   dureesVideo,
   geometrie,
   ombrageFond,
+  periodeChamp,
   placer,
   textesAuto,
+  type Champ,
+  type GrandeurVideo,
   type Relief,
   type Scene,
 } from '@/lib/carte-meteo/video-neige';
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
-
-const DEPS = ['64', '65', '31', '09', '11', '66'];
+import TexteSurCarte from './TexteSurCarte';
 const MODELES = [
   { id: 'arome', libelle: 'AROME', complet: 'AROME (Météo-France)', jours: 2 },
   { id: 'arpege', libelle: 'ARPEGE', complet: 'ARPEGE (Météo-France)', jours: 5 },
@@ -43,25 +48,62 @@ const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 const champTexte = 'w-full rounded-lg border border-border bg-surface p-1.5 text-sm';
 const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
 
+/** Relief chargé une seule fois par page, d'une zone et d'une vidéo à l'autre. */
+const reliefsCharges = new Map<string, Promise<Relief>>();
+const relief = (nom: string) => {
+  let p = reliefsCharges.get(nom);
+  if (!p) {
+    p = chargerRelief(nom);
+    reliefsCharges.set(nom, p);
+    p.catch(() => reliefsCharges.delete(nom));
+  }
+  return p;
+};
+const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication: string }> = {
+  neige: { fichier: 'neige', aria: 'Vidéo des chutes de neige', explication: 'Neige fraîche prévue' },
+  'pluie-neige': { fichier: 'pluie-neige', aria: 'Vidéo de la pluie et de la neige', explication: 'Pluie (en vert) et neige fraîche (du bleu au violet) prévues : la couleur est celle de ce qui domine à chaque endroit. Neige' },
+  total: { fichier: 'precipitations', aria: 'Vidéo du total des précipitations', explication: 'Total des précipitations prévues, pluie et neige comptées en eau' },
+};
+
 /**
- * Vidéo des chutes de neige sur les Pyrénées, dans le style des affiches : la neige fraîche s'accumule heure après heure, suivant
- * le relief (vallées et sommets), avec le haut et le bas des stations de ski et des flocons là où il neige. Export en MP4 et en JPG.
+ * Vidéo de montagne (Pyrénées, Alpes, ou Pyrénées-Orientales avec l'Aude et l'Ariège), dans le style des affiches : la neige, la pluie et
+ * la neige, ou le total des précipitations s'accumulent heure après heure, suivant le relief, avec les stations de ski (ou les villes).
+ * Export en MP4 et en JPG, avec le texte posé sur la carte.
  */
-export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: string }) {
+export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?: string; grandeur: GrandeurVideo }) {
+  const [zoneId, setZoneId] = useState<IdZoneNeige>('pyrenees');
+  // Zone gardée d'une visite à l'autre.
+  useEffect(() => {
+    try {
+      setZoneId(zoneNeige(localStorage.getItem('video-montagne-zone')).id);
+    } catch {}
+  }, []);
+  const choisirZone = (id: IdZoneNeige) => {
+    setZoneId(id);
+    try {
+      localStorage.setItem('video-montagne-zone', id);
+    } catch {}
+  };
+  const zone = zoneNeige(zoneId);
+  const info = INFOS[grandeur];
   const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('cep');
   const [jours, setJours] = useState(3);
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
   const [sousSaisi, setSousSaisi] = useState<string | null>(null);
-  const [donnees, setDonnees] = useState<{ modele: string; d: PointsNeige | null } | null>(null);
-  const [reliefs, setReliefs] = useState<Relief[] | null>(null);
+  const [donnees, setDonnees] = useState<{ cle: string; d: PointsNeige | null } | null>(null);
+  const [reliefsZone, setReliefs] = useState<{ zone: IdZoneNeige; liste: Relief[] } | null>(null);
+  const reliefs = reliefsZone?.zone === zone.id ? reliefsZone.liste : null;
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [policePrete, setPolicePrete] = useState(false);
   const [lecture, setLecture] = useState(true);
   const [temps, setTemps] = useState(0);
   const [etat, setEtat] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [largeurColonne, setLargeurColonne] = useState(800);
+  const colonneRef = useRef<HTMLDivElement>(null);
+  const carteRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const calqueRef = useRef<HTMLCanvasElement | null>(null);
   const tempsRef = useRef(0);
@@ -73,15 +115,31 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
   const infoModele = MODELES.find((m) => m.id === modele)!;
 
   useEffect(() => {
-    Promise.all([chargerRelief('relief-pyrenees'), chargerRelief('relief-france')])
-      .then(setReliefs)
-      .catch(() => setErreur('Relief indisponible.'));
+    let actif = true;
+    Promise.all(zone.reliefs.map(relief))
+      .then((liste) => actif && setReliefs({ zone: zone.id, liste }))
+      .catch(() => actif && setErreur('Relief indisponible.'));
+    return () => {
+      actif = false;
+    };
+  }, [zone]);
+  useEffect(() => {
     document.fonts
       .load(`800 40px ${POLICE_NEIGE}`)
       .then(() => document.fonts.load(`500 20px ${POLICE_NEIGE}`))
       .catch(() => {})
       .finally(() => setPolicePrete(true));
+    const colonne = colonneRef.current;
+    if (!colonne) return;
+    const observateur = new ResizeObserver(() => setLargeurColonne(colonne.clientWidth));
+    observateur.observe(colonne);
+    return () => observateur.disconnect();
   }, []);
+  // Textes proposés de nouveau quand la zone ou la carte change.
+  useEffect(() => {
+    setTitreSaisi(null);
+    setSousSaisi(null);
+  }, [zone.id, grandeur]);
   useEffect(() => {
     const preset = LOGOS_PRESETS.find((l) => l.id === logoId);
     if (!preset?.fichier) {
@@ -93,41 +151,42 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
     im.decode().then(() => setLogo(im)).catch(() => setLogo(null));
   }, [logoId]);
 
+  const cle = `${zone.id}|${modele}`;
   useEffect(() => {
-    if (donnees?.modele === modele) return;
+    if (donnees?.cle === cle) return;
     const controleur = new AbortController();
     setErreur(null);
-    fetch(`/api/carte-meteo/neige-massif/?massif=pyrenees&modele=${modele}&v=3`, { signal: controleur.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<PointsNeige>) : Promise.reject(new Error('Prévisions de neige indisponibles pour le moment.'))))
-      .then((d) => setDonnees({ modele, d }))
+    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}&v=3`, { signal: controleur.signal })
+      .then((r) => (r.ok ? (r.json() as Promise<PointsNeige>) : Promise.reject(new Error('Prévisions indisponibles pour le moment.'))))
+      .then((d) => setDonnees({ cle, d }))
       .catch((e: Error) => {
         if (e.name === 'AbortError') return;
         setErreur(e.message);
-        setDonnees({ modele, d: null });
+        setDonnees({ cle, d: null });
       });
     return () => controleur.abort();
-  }, [modele, donnees?.modele]);
-  const points = donnees?.modele === modele ? donnees.d : null;
+  }, [cle, zone.id, modele, donnees?.cle]);
+  const points = donnees?.cle === cle ? donnees.d : null;
   const joursMax = points ? Math.max(1, Math.min(infoModele.jours, Math.floor((Date.parse(points.t[points.t.length - 1]) - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : infoModele.jours;
   const joursRetenus = Math.min(jours, joursMax);
 
   // Calculs lourds, par étapes : géométrie et relief ombré (format), champ de neige (données), fond, textes.
   const largeurSortie = tailleExport(formatId).largeur;
-  const g = useMemo(() => geometrie(mise, largeurSortie), [mise, largeurSortie]);
-  const ombre = useMemo(() => (reliefs ? ombrageFond(g, reliefs) : null), [g, reliefs]);
-  const contoursMassif = useMemo(() => contours.map((c) => ({ code: c.code, d: c.d, boite: c.boite })), [contours]);
+  const g = useMemo(() => geometrie(mise, largeurSortie, zone.boite), [mise, largeurSortie, zone]);
+  const ombre = useMemo(() => (reliefs ? ombrageFond(g, reliefs, zone.latitude) : null), [g, reliefs, zone]);
+  const contoursCarte = useMemo(() => contours.map((c) => ({ code: c.code, d: c.d, boite: c.boite })), [contours]);
   const champ = useMemo(
-    () => (points && reliefs && ombre && contoursMassif.length ? calculerChamp(g, points, reliefs, contoursMassif, DEPS, joursRetenus, ombre) : null),
-    [g, points, reliefs, ombre, contoursMassif, joursRetenus]
+    () => (points && reliefs && ombre && contoursCarte.length ? calculerChamp(g, zone, grandeur, points, reliefs, contoursCarte, joursRetenus, ombre) : null),
+    [g, zone, grandeur, points, reliefs, ombre, contoursCarte, joursRetenus]
   );
-  const fond = useMemo(() => (ombre && contoursMassif.length && terres.anneaux.length ? dessinerFond(g, hab, terres, contoursMassif, ombre) : null), [g, hab, terres, contoursMassif, ombre]);
-  const auto = useMemo(() => (champ ? textesAuto(champ, infoModele.complet) : null), [champ, infoModele.complet]);
-  const placement = useMemo(() => (champ ? placer(g, champ, formatId === '16x9' ? 9 : 8) : null), [g, champ, formatId]);
+  const fond = useMemo(() => (ombre && contoursCarte.length && terres.anneaux.length ? dessinerFond(g, hab, terres, contoursCarte, ombre) : null), [g, hab, terres, contoursCarte, ombre]);
+  const auto = useMemo(() => (champ ? textesAuto(champ, infoModele.complet, zone) : null), [champ, infoModele.complet, zone]);
+  const placement = useMemo(() => (champ ? placer(g, champ, formatId === '16x9' ? 9 : 8, zone.villes) : null), [g, champ, formatId, zone]);
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
   const dessus = useMemo(
-    () => (auto && placement && policePrete ? dessinerDessus(g, hab, terres, contoursMassif, placement, { titre, sousTitre, source: auto.source }, logo) : null),
-    [g, hab, terres, contoursMassif, placement, titre, sousTitre, auto, logo, policePrete]
+    () => (auto && placement && policePrete ? dessinerDessus(g, hab, terres, contoursCarte, placement, { titre, sousTitre, source: auto.source }, logo, grandeur) : null),
+    [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, grandeur]
   );
   const flocons = useMemo(() => (champ ? creerFlocons(champ, g.ratio) : []), [champ, g.ratio]);
   const scene: Scene | null = useMemo(
@@ -144,26 +203,29 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
     if (c.height !== g.H) c.height = g.H;
     const ctx = c.getContext('2d')!;
     calqueRef.current ??= document.createElement('canvas');
+    // À l'arrêt : dessin immédiat, sans attendre un rafraîchissement d'écran (absent quand l'onglet est en arrière-plan).
+    if (!lecture) {
+      dessinerImage(ctx, scene, tempsRef.current, calqueRef.current);
+      return;
+    }
     let id = 0;
     let avant = performance.now();
     let dernierAffichage = 0;
     const boucle = (maintenant: number) => {
-      if (lecture) {
-        tempsRef.current = (tempsRef.current + (maintenant - avant) / 1000) % duree;
-        if (maintenant - dernierAffichage > 200) {
-          setTemps(tempsRef.current);
-          dernierAffichage = maintenant;
-        }
+      tempsRef.current = (tempsRef.current + (maintenant - avant) / 1000) % duree;
+      if (maintenant - dernierAffichage > 200) {
+        setTemps(tempsRef.current);
+        dernierAffichage = maintenant;
       }
       avant = maintenant;
       dessinerImage(ctx, scene, tempsRef.current, calqueRef.current!);
-      if (lecture) id = requestAnimationFrame(boucle);
+      id = requestAnimationFrame(boucle);
     };
     id = requestAnimationFrame(boucle);
     return () => cancelAnimationFrame(id);
   }, [scene, lecture, duree, g.L, g.H]);
 
-  const nomFichier = (ext: string) => `neige-pyrenees-${points?.t[0]?.slice(0, 10) ?? ''}-${joursRetenus}-jours-${modele}-${formatId}.${ext}`;
+  const nomFichier = (ext: string) => `${info.fichier}-${zone.id}-${points?.t[0]?.slice(0, 10) ?? ''}-${joursRetenus}-jours-${modele}-${formatId}.${ext}`;
 
   async function exporterMp4() {
     if (!scene) return;
@@ -180,6 +242,7 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
       c.height = g.H;
       const ctx = c.getContext('2d')!;
       const calque = document.createElement('canvas');
+      const texte = carteRef.current ? await capturerCalqueTexte(carteRef.current, mise.L, mise.H, g.L / mise.L) : null;
       const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
       const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 2 });
       out.addVideoTrack(source, { frameRate: fps });
@@ -187,6 +250,7 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
       const nb = Math.round(duree * fps);
       for (let i = 0; i < nb; i++) {
         dessinerImage(ctx, scene, i / fps, calque);
+        if (texte) ctx.drawImage(texte, 0, 0, g.L, g.H);
         await source.add(i / fps, 1 / fps);
         if (i % 10 === 0) {
           setEtat(`Vidéo : ${Math.round((i / nb) * 100)} %`);
@@ -197,27 +261,77 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
       await out.finalize();
       telechargerBlob(new Blob([out.target.buffer!], { type: 'video/mp4' }), nomFichier('mp4'));
     } catch (e) {
-      console.error('Vidéo de la neige', e);
+      console.error('Vidéo de montagne', e);
       setErreur((e as Error).message || "La vidéo n'a pas pu être créée.");
     } finally {
       setEtat(null);
     }
   }
 
-  function exporterJpg() {
+  async function exporterJpg() {
     if (!scene) return;
-    const c = document.createElement('canvas');
-    c.width = g.L;
-    c.height = g.H;
-    // En lecture : l'image finale (tout le cumul de la période) ; à l'arrêt : l'image affichée.
-    dessinerImage(c.getContext('2d')!, scene, lecture ? duree - 0.01 : tempsRef.current, document.createElement('canvas'));
-    c.toBlob((b) => b && telechargerBlob(b, nomFichier('jpg')), 'image/jpeg', 0.92);
+    setErreur(null);
+    try {
+      const c = document.createElement('canvas');
+      c.width = g.L;
+      c.height = g.H;
+      const ctx = c.getContext('2d')!;
+      // En lecture : l'image finale (tout le cumul de la période) ; à l'arrêt : l'image affichée.
+      dessinerImage(ctx, scene, lecture ? duree - 0.01 : tempsRef.current, document.createElement('canvas'));
+      const texte = carteRef.current ? await capturerCalqueTexte(carteRef.current, mise.L, mise.H, g.L / mise.L) : null;
+      if (texte) ctx.drawImage(texte, 0, 0, g.L, g.H);
+      c.toBlob((b) => b && telechargerBlob(b, nomFichier('jpg')), 'image/jpeg', 0.92);
+    } catch (e) {
+      console.error('Image de la vidéo de montagne', e);
+      setErreur("L'image n'a pas pu être créée.");
+    }
   }
 
+  /** Données du texte (« Générer le texte » et « Texte IA ») : les cumuls de la vidéo, rien d'autre. */
+  const donneesTexte = (): CarteTexte | null => {
+    if (!champ) return null;
+    const n = champ.cumuls.length - 1;
+    const rubrique = (nom: string, unite: string, serie: (s: Champ['stations'][number]) => number[]): RubriqueTexte => ({
+      nom,
+      unite,
+      sens: 'plus hautes',
+      // Les lieux sans rien ne sont pas classés (« 0 cm à… » n'apprend rien).
+      classement: champ.stations.map((s) => ({ lieu: s.nom, valeur: Math.round(serie(s)[n]) })).filter((l) => l.valeur > 0).sort((a, b) => b.valeur - a.valeur).slice(0, 8),
+    });
+    // La zone est déjà nommée à part : le titre la perd (« PYRÉNÉES : … »).
+    const court = titre.replace(/[[\]]/g, '');
+    const titreSansZone = court.startsWith(zone.titre) && court.includes(':') ? court.slice(court.indexOf(':') + 1).trim() : court;
+    return {
+      type: `Prévision du modèle ${infoModele.complet} : ${grandeur === 'neige' ? 'neige fraîche cumulée en montagne' : grandeur === 'total' ? 'total des précipitations (pluie et neige en eau)' : 'pluie et neige cumulées en montagne'}`,
+      titre: titreSansZone,
+      periode: periodeChamp(champ),
+      zone: zone.nom,
+      source: `Modèle ${infoModele.complet}, calcul Alertes-Météo`,
+      rubriques: (
+        grandeur === 'total'
+          ? [rubrique('Total des précipitations', 'mm', (s) => s.haut)]
+          : grandeur === 'neige'
+            ? [rubrique('Neige fraîche en haut des domaines skiables', 'cm', (s) => s.haut), rubrique('Neige fraîche en bas des domaines skiables', 'cm', (s) => s.bas)]
+            : [rubrique('Neige fraîche en haut des domaines skiables', 'cm', (s) => s.haut), rubrique('Pluie en bas des domaines skiables', 'mm', (s) => s.pluieBas)]
+      ).filter((r) => r.classement.length),
+    };
+  };
+
+  const facteur = Math.min(largeurColonne, formatId === '16x9' ? 1000 : formatId === '9x16' ? 420 : 640) / mise.L;
   const pret = !!scene;
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" ref={colonneRef}>
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
+        <fieldset className="w-full">
+          <legend className="mb-1 text-sm font-medium">Zone</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {ZONES_NEIGE.map((z) => (
+              <button key={z.id} type="button" aria-pressed={z.id === zone.id} onClick={() => choisirZone(z.id)} className={bouton(z.id === zone.id)}>
+                {z.nom}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Format</legend>
           <div className="flex flex-wrap gap-1.5">
@@ -278,6 +392,9 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
             Revenir aux textes proposés
           </button>
         )}
+        <div className="w-full">
+          <TexteSurCarte key={`${zone.id}|${grandeur}`} cible={carteRef} donnees={donneesTexte} margeBas={mise.pied.bas + 125} />
+        </div>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -311,21 +428,19 @@ export default function VideoNeigePyrenees({ logoId = 'aucun' }: { logoId?: stri
           {erreur}
         </p>
       )}
-      {!pret && !erreur && <p className="mb-3 text-sm text-muted">Préparation de la carte de la neige (relief, prévisions)…</p>}
+      {!pret && !erreur && <p className="mb-3 text-sm text-muted">Préparation de la carte (relief, prévisions)…</p>}
 
-      <canvas
-        ref={canvasRef}
-        width={g.L}
-        height={g.H}
-        className="mx-auto block h-auto rounded-xl border border-border"
-        style={{ width: '100%', maxWidth: formatId === '16x9' ? 1000 : formatId === '9x16' ? 420 : 640 }}
-        aria-label="Vidéo des chutes de neige sur les Pyrénées"
-      />
+      {/* Le canevas, à la taille logique de l'affiche puis réduit : le texte posé sur la carte garde ainsi sa place à l'export. */}
+      <div className="mx-auto overflow-hidden rounded-xl ring-1 ring-border" style={{ width: mise.L * facteur, height: mise.H * facteur }}>
+        <div ref={carteRef} style={{ width: mise.L, height: mise.H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative' }}>
+          <canvas ref={canvasRef} width={g.L} height={g.H} style={{ display: 'block', width: mise.L, height: mise.H }} aria-label={`${info.aria} : ${zone.nom}`} />
+        </div>
+      </div>
       <p className="mt-2 text-xs text-muted">
-        Neige fraîche prévue par le modèle {infoModele.complet}, recalculée pour chaque pixel selon l&apos;altitude du relief : la pluie et la température des points du
+        {info.explication} par le modèle {infoModele.complet}, recalculée pour chaque pixel selon l&apos;altitude du relief : la pluie et la température des points du
         modèle sont interpolées, la température ramenée à l&apos;altitude (0,6 °C par 100 m) ; il neige sous 0,5 °C, il pleut au-dessus de 2 °C, avec un mélange entre les
-        deux. 1 mm d&apos;eau = 1 cm de neige (neige fraîche, sans tassement ni fonte). Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable. Calcul Alertes-Météo,
-        pas une prévision officielle de Météo-France.
+        deux. 1 mm d&apos;eau = 1 cm de neige (neige fraîche, sans tassement ni fonte). {grandeur === 'total' ? 'Bulles : cumul prévu dans la ville.' : 'Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable.'} Calcul
+        Alertes-Météo, pas une prévision officielle de Météo-France.
       </p>
     </div>
   );

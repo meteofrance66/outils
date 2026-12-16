@@ -103,6 +103,26 @@ export async function capturerCanevas(noeud: HTMLElement, largeur: number, haute
   }
 }
 
+/**
+ * Texte libre posé sur une carte dessinée dans un canevas (vidéo) : la seule couche de texte, sur fond transparent, à recopier sur chaque
+ * image. `noeud` : le conteneur du canevas, à la taille logique de l'affiche ; null s'il n'y a aucun texte posé.
+ */
+export async function capturerCalqueTexte(noeud: HTMLElement, largeur: number, hauteur: number, ratio: number): Promise<HTMLCanvasElement | null> {
+  if (!noeud.querySelector('.cmap-annotation')) return null;
+  document.documentElement.classList.add('cmap-export-en-cours');
+  try {
+    return await toCanvas(noeud, {
+      pixelRatio: ratio,
+      width: largeur,
+      height: hauteur,
+      filter: (n) => !(n instanceof HTMLCanvasElement) && !(n instanceof Element && n.classList.contains('cmap-sans-export')),
+      style: { transform: 'none', transformOrigin: 'top left' },
+    });
+  } finally {
+    document.documentElement.classList.remove('cmap-export-en-cours');
+  }
+}
+
 /** Téléchargement d'un JPG par un objet Blob (et non un gros lien « data: ») : le navigateur garde le nom du fichier et son extension .jpg
  *  (avec un lien data:, Edge enregistrait parfois un fichier « <identifiant>.tmp »). */
 function telecharger(octets: Uint8Array, nomFichier: string, dpi?: number): void {

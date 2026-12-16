@@ -22,7 +22,7 @@ const REGLAGES_DEFAUT: Reglages = { couleur: '#ffffff', taille: 36, gras: true, 
 
 const champ = 'mt-0.5 block w-full rounded-md border border-border bg-surface p-1 text-sm';
 
-export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = false, emplacement }: { cible: RefObject<HTMLElement | null>; donnees?: () => CarteTexte | null; /** Rédaction propre à la page, à la place des modèles de phrases (liste des relevés). */ redacteur?: () => Promise<string | null>; /** Boutons dans une barre d'outils (à côté de « Texte IA »). */ enLigne?: boolean; /** Élément (sous la barre d'outils) où s'affiche le panneau, dans le flux de la page : il ne recouvre pas la carte. */ emplacement?: RefObject<HTMLElement | null> }) {
+export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = false, emplacement, margeBas = 50 }: { cible: RefObject<HTMLElement | null>; donnees?: () => CarteTexte | null; /** Rédaction propre à la page, à la place des modèles de phrases (liste des relevés). */ redacteur?: () => Promise<string | null>; /** Boutons dans une barre d'outils (à côté de « Texte IA »). */ enLigne?: boolean; /** Élément (sous la barre d'outils) où s'affiche le panneau, dans le flux de la page : il ne recouvre pas la carte. */ emplacement?: RefObject<HTMLElement | null>; /** Espace laissé sous l'encadré de rédaction posé sur la carte (légende, source). */ margeBas?: number }) {
   const [ouvert, setOuvert] = useState(false);
   const [noeud, setNoeud] = useState<HTMLElement | null>(null);
   const [textes, setTextes] = useState<Annotation[]>([]);
@@ -92,7 +92,7 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
       const autres = liste.filter((t) => t.id !== ID_REDACTION);
       const bloc: Annotation = existant
         ? { ...existant, contenu }
-        : { id: ID_REDACTION, zone: '', x: Math.round(largeur / 2), y: Math.round(hauteur - 50 - (lignes.length * taille * 1.1) / 2), type: 'texte', contenu, couleur: '#111111', taille, gras: false, fond: 'encadre', police: 'arial' };
+        : { id: ID_REDACTION, zone: '', x: Math.round(largeur / 2), y: Math.round(hauteur - margeBas - (lignes.length * taille * 1.1) / 2), type: 'texte', contenu, couleur: '#111111', taille, gras: false, fond: 'encadre', police: 'arial' };
       return [...autres, bloc];
     });
   }

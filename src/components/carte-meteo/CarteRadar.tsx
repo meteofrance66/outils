@@ -7,7 +7,8 @@ import { capturerCanevas, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { DPI_IMPRESSION, tailleExport } from '@/lib/carte-meteo/formats-export';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage } from '@/lib/carte-meteo/affiche-style';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { typographieFr, heureParis } from '@/lib/carte-meteo/affiche-textes';
+import { aLieu, typographieFr, heureParis } from '@/lib/carte-meteo/affiche-textes';
+import type { CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
 import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
@@ -28,6 +29,7 @@ import { useZoneAffiche } from './useZoneAffiche';
 import { useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { ChoixFormatExport } from './FormatExport';
+import TexteSurCarte from './TexteSurCarte';
 
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -213,6 +215,45 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const nomExport = `${normaliser(nomFichier).replace(/ /g, '-')}-${zoneEtat.nomFichier}`;
   const sortie = tailleSortie(mise, largeurCm);
 
+  /** Villes de la zone sous la pluie sur l'image affichée, de la pluie la plus forte à la plus faible. */
+  const villesSousLaPluie = () =>
+    index && pixels && dansZone
+      ? VILLES_REPERES.filter(([, lat, lon]) => dansZone(lat, lon))
+          .map(([nom, lat, lon]) => ({ nom, classe: classeAuLieu(pixels, index.render.bounds, index.legend, lat, lon, 2) }))
+          .filter((v) => v.classe >= 0)
+          .sort((a, b) => b.classe - a.classe)
+          .slice(0, 6)
+      : [];
+
+  /** « Générer le texte » : le titre, le sous-titre et les villes sous la pluie, en lignes courtes. */
+  const redigerRadar = async () => {
+    if (!index || !instant) return null;
+    const villes = villesSousLaPluie().map((v) => `${aLieu(v.nom)} (${index.legend[v.classe].label.toLowerCase()})`);
+    const liste = villes.length > 1 ? `${villes.slice(0, -1).join(', ')} et ${villes[villes.length - 1]}` : villes[0];
+    return typographieFr(
+      [`${titre.replace(/[[\]]/g, '')}, à ${heureParis(instant)}.`, sousTitre, liste ? `${image?.kind === 'nowcast' ? 'Pluie attendue' : 'Il pleut'} ${liste}.` : ''].filter(Boolean).join('\n')
+    );
+  };
+
+  /** Données du « Texte IA » : la part de la zone sous la pluie et l'intensité dans les villes, sur l'image affichée. */
+  const donneesTexte = (): CarteTexte | null => {
+    if (!index || !instant || !analyse) return null;
+    const villes = villesSousLaPluie();
+    return {
+      type: image?.kind === 'nowcast' ? 'Prévision à très court terme : extrapolation du radar de pluie' : 'Observations du radar de pluie de Météo-France',
+      titre: titre.replace(/[[\]]/g, ''),
+      periode: `${dateCourte(instant).toLowerCase()} à ${heureParis(instant)}`,
+      zone: nomZone,
+      source: 'Radar de Météo-France',
+      rubriques: [
+        { nom: 'Part de la zone sous la pluie', unite: '%', sens: 'plus hautes', classement: [{ lieu: nomZone, valeur: Math.round(analyse.part * 100) }] },
+        ...(villes.length
+          ? [{ nom: 'Intensité de la pluie dans les villes', unite: `niveau sur ${index.legend.length} (1 : très faible)`, sens: 'plus hautes' as const, classement: villes.map((v) => ({ lieu: `${v.nom} : pluie ${index.legend[v.classe].label.toLowerCase()}`, valeur: v.classe + 1 })) }]
+          : []),
+      ],
+    };
+  };
+
   async function exporterJpg() {
     if (!carteRef.current) return;
     setErreurExport(null);
@@ -313,6 +354,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
               Revenir au texte proposé
             </button>
           )}
+        </div>
+        <div className="w-full">
+          <TexteSurCarte cible={carteRef} donnees={donneesTexte} redacteur={redigerRadar} margeBas={mise.pied.bas + 125} />
         </div>
         {index && (
           <div className="flex w-full flex-wrap items-center gap-2" role="group" aria-label="Image du radar">

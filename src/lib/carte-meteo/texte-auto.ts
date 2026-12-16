@@ -1,3 +1,4 @@
+import { aLieu } from './affiche-textes';
 import type { CarteTexte, FormatTexte, RubriqueTexte } from './texte-ia';
 
 /**
@@ -25,9 +26,10 @@ function enumeration(elements: string[]): string {
 function phraseRubrique(r: RubriqueTexte, detail: boolean): string {
   const [premier, ...suite] = r.classement;
   const haut = r.sens === 'plus hautes';
-  const prep = r.preposition ?? 'à';
-  let t = `${r.nom} : ${haut ? 'la valeur la plus élevée' : 'la valeur la plus basse'} est de ${avecUnite(premier.valeur, r.unite, r.ecart)} ${prep} ${lieu(premier)}`;
-  const suivants = suite.slice(0, detail ? 4 : 2).map((l) => `${avecUnite(l.valeur, r.unite, r.ecart)} ${prep} ${lieu(l)}`);
+  // Sans préposition imposée : « à », « au » ou « aux » selon le nom du lieu (« aux Angles »).
+  const ou = (l: RubriqueTexte['classement'][number]) => (r.preposition ? `${r.preposition} ${lieu(l)}` : aLieu(lieu(l)));
+  let t = `${r.nom} : ${haut ? 'la valeur la plus élevée' : 'la valeur la plus basse'} est de ${avecUnite(premier.valeur, r.unite, r.ecart)} ${ou(premier)}`;
+  const suivants = suite.slice(0, detail ? 4 : 2).map((l) => `${avecUnite(l.valeur, r.unite, r.ecart)} ${ou(l)}`);
   t += suivants.length ? `, devant ${enumeration(suivants)}.` : '.';
   if (r.stats && r.stats.nombre > 1) {
     t += detail

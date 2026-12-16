@@ -5,7 +5,8 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
 import QualiteAir from '@/components/pollution/QualiteAir';
-import VideoNeigePyrenees from './VideoNeigePyrenees';
+import VideoMontagne from './VideoMontagne';
+import type { GrandeurVideo } from '@/lib/carte-meteo/video-neige';
 import CarteRadar from './CarteRadar';
 import MeteoSemaine from './MeteoSemaine';
 
@@ -17,7 +18,7 @@ type Visuel =
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'air' }
-  | { id: string; type: 'neige-pyrenees' };
+  | { id: string; type: 'video'; grandeur: GrandeurVideo };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
 /** Toutes les affiches, rangées par moment : un clic = une affiche. */
@@ -60,7 +61,12 @@ const LIGNES: Ligne[] = [
   {
     titre: 'Vidéo',
     couleur: '#ec4899',
-    visuels: [{ id: 'neige-pyrenees', type: 'neige-pyrenees', icone: '🎬', libelle: 'Chutes de neige sur les Pyrénées' }],
+    // Pyrénées, Alpes, ou Pyrénées-Orientales avec l'Aude et l'Ariège : la zone se choisit sous le menu.
+    visuels: [
+      { id: 'neige', type: 'video', grandeur: 'neige', icone: '❄️', libelle: 'Chutes de neige' },
+      { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
+      { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
+    ],
   },
 ];
 const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
@@ -124,8 +130,8 @@ export default function ActuAffiches() {
           </p>
           <QualiteAir />
         </>
-      ) : visuel.type === 'neige-pyrenees' ? (
-        <VideoNeigePyrenees logoId={logoId} />
+      ) : visuel.type === 'video' ? (
+        <VideoMontagne logoId={logoId} grandeur={visuel.grandeur} />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (

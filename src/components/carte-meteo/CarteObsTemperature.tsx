@@ -1,5 +1,6 @@
 'use client';
 
+import { segmentTouche, traitsGenes } from '@/lib/carte-meteo/traits';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde, type Vue, type Zone } from '@/lib/carte-meteo/projection-france';
@@ -98,17 +99,6 @@ interface BulleChoisie extends Bulle {
   ancre: Position;
 }
 
-/** Un segment (trait d'une bulle à sa station) traverse-t-il ce rectangle (marge de 3 px) ? */
-function segmentTouche(r: Rect, a: Position, b: Position): boolean {
-  const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
-  for (let i = 0; i <= n; i++) {
-    const x = a.x + ((b.x - a.x) * i) / n;
-    const y = a.y + ((b.y - a.y) * i) / n;
-    if (x >= r.x - 3 && x <= r.x + r.w + 3 && y >= r.y - 3 && y <= r.y + r.h + 3) return true;
-  }
-  return false;
-}
-
 /** Longueur (pixels) du trait qui passe sur le territoire : un trait qui traverse la France est moins lisible. */
 function longueurSurTerre(surTerre: (x: number, y: number) => boolean, a: Position, b: Position): number {
   const longueur = Math.hypot(b.x - a.x, b.y - a.y);
@@ -121,21 +111,6 @@ function longueurSurTerre(surTerre: (x: number, y: number) => boolean, a: Positi
     if (surTerre(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f)) sur++;
   }
   return (sur * longueur) / n;
-}
-
-/** Distance d'un point au segment [a, b]. */
-function distanceAuTrait(p: Position, a: Position, b: Position): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const f = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - f * dx, p.y - a.y - f * dy);
-}
-
-/** Deux traits (du bord de la bulle `a` à la station `s`) se gênent : ils se croisent, ou l'un passe sur la station de l'autre. */
-function traitsGenes(a1: Position, s1: Position, a2: Position, s2: Position): boolean {
-  const cote = (p: Position, q: Position, r: Position) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  if (cote(a1, s1, a2) * cote(a1, s1, s2) < 0 && cote(a2, s2, a1) * cote(a2, s2, s1) < 0) return true;
-  return distanceAuTrait(s1, a2, s2) < 8 || distanceAuTrait(s2, a1, s1) < 8;
 }
 
 /** Une passe de placement, bulle après bulle dans l'ordre donné : les bulles posées, le coût de l'ensemble et la première bulle gênée. */

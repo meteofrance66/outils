@@ -10,6 +10,9 @@ import { angleFleche } from '@/lib/carte-meteo/vent';
 import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { THEMES_SEMAINE, type IdThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
+import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
+import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
+import TexteSurCarte from './TexteSurCarte';
 
 /** Formats de publication : chaque format a sa propre mise en page (colonnes, ou lignes pour les stories). */
 const FORMATS = [
@@ -135,6 +138,48 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
 
+  const jourLong = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric' }).format(dateUtc(iso));
+
+  /** « Générer le texte » : une ligne par jour (températures arrondies, pluie, rafales notables). */
+  const redigerSemaine = async () => {
+    if (!jours.length) return null;
+    const lignes = jours.map((j) => {
+      const faits = [
+        j.mini != null && j.maxi != null ? `${Math.round(j.mini)} à ${Math.round(j.maxi)}°C` : '',
+        j.pluie == null ? '' : j.pluie >= 1 ? `pluie ${Math.round(j.pluie)} mm` : 'temps sec',
+        j.rafale != null && j.rafale >= 40 ? `rafales à ${Math.round(j.rafale)} km/h` : '',
+      ].filter(Boolean);
+      const jour = jourLong(j.date);
+      return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} : ${faits.join(', ')}.`;
+    });
+    return typographieFr([`${titre} à ${secteur}, ${periode(jours[0].date, jours[jours.length - 1].date).replace(/^Du/, 'du')}.`, ...lignes].join('\n'));
+  };
+
+  /** Données du « Texte IA » : les sept jours de l'affiche, retouches comprises. */
+  const donneesTexte = (): CarteTexte | null => {
+    if (!jours.length) return null;
+    const rubrique = (nom: string, unite: string, k: 'mini' | 'maxi' | 'rafale' | 'pluie', sens: RubriqueTexte['sens'] = 'plus hautes'): RubriqueTexte => {
+      const classement = jours
+        .filter((j) => j[k] != null)
+        .map((j) => ({ lieu: jourLong(j.date), valeur: Math.round(j[k]!) }))
+        .sort((a, b) => (sens === 'plus hautes' ? b.valeur - a.valeur : a.valeur - b.valeur));
+      return { nom, unite, sens, preposition: 'pour', classement };
+    };
+    return {
+      type: 'Prévision météo sur 7 jours',
+      titre,
+      periode: periode(jours[0].date, jours[jours.length - 1].date),
+      zone: secteur,
+      source: `Modèles ${modelesCites}`,
+      rubriques: [
+        rubrique('Températures maximales', '°C', 'maxi'),
+        rubrique('Températures minimales', '°C', 'mini', 'plus basses'),
+        rubrique('Rafales de vent', 'km/h', 'rafale'),
+        rubrique('Cumuls de pluie', 'mm', 'pluie'),
+      ].filter((r) => r.classement.length),
+    };
+  };
+
   async function exporter(type: 'jpeg' | 'png' | 'webp' | 'mp4') {
     if (!affiche.current) return;
     const nom = `meteo-semaine-${secteur.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${donnees?.debut ?? ''}-${format.id}`;
@@ -257,6 +302,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
           </div>
         </div>
         {export_ && <p className="text-sm text-muted" aria-live="polite">{export_}</p>}
+        <TexteSurCarte cible={affiche} donnees={donneesTexte} redacteur={redigerSemaine} />
         {jours.length > 0 && (
           <details className="text-sm">
             <summary className="cursor-pointer font-medium">Retoucher les valeurs avant export</summary>
