@@ -15,8 +15,10 @@ import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
  * Zones : voir zones-neige.ts.
  */
 
-/** Ce que la vidéo cumule. */
-export type GrandeurVideo = 'neige' | 'pluie-neige' | 'total';
+/** Ce que la vidéo cumule (« orages » : le total des précipitations, avec le risque d'orage et des éclairs animés). */
+export type GrandeurVideo = 'neige' | 'pluie-neige' | 'total' | 'orages';
+/** Vidéo qui cumule l'eau (pluie et neige comptées en mm) : total et orages. */
+export const enEau = (g: GrandeurVideo) => g === 'total' || g === 'orages';
 
 export const POLICE_NEIGE = "'Inter Meteo', Inter, 'Segoe UI', system-ui, Arial, sans-serif";
 const GRADIENT = 0.006;
@@ -218,7 +220,15 @@ export interface Champ {
    * total ; et pluie pour « pluie / neige »). `mixte` : ville ou sommet où il pleut et neige (« pluie / neige ») : les deux valeurs
    * dans la bulle.
    */
-  stations: { nom: string; x: number; y: number; simple: boolean; mixte: boolean; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[] }[];
+  stations: { nom: string; x: number; y: number; simple: boolean; mixte: boolean; altitude: number; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[]; orage: number[] }[];
+  /**
+   * Vidéo des orages : risque d'orage (× 50 ; 1 faible, 2 modéré, 3 fort, 4 sévère) de chaque intervalle entre deux images (`orages[j]` :
+   * de l'instant j à j + 1), sur la grille grossière `grille` (cases de G pixels de sortie, depuis le coin du rectangle calculé).
+   */
+  orages: Uint8Array[] | null;
+  grille: { G: number; gx: number; gy: number };
+  /** Altitude (m) où la neige commence à tenir (1 cm et plus en fin de vidéo), null sans neige. */
+  neigeDes: number | null;
   /** Ombrage de toute l'affiche (fond de carte). */
   ombreFond: Float32Array;
   /** Échelles adaptées aux plus forts cumuls de la vidéo : neige ou total, et pluie de la carte « pluie / neige ». */
@@ -269,11 +279,6 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   const minuit = donnees.debut ? Date.parse(donnees.debut) : tous[0] - pas0;
   const depart = Math.max(minuit, Math.min(tous[0] - pas0, tous[0] - 60_000));
   const n = tous.filter((t) => t <= minuit + jours * 86_400_000 + 60_000).length;
-  // Séries horaires longues (ICON, UKMO…) : une image gardée tous les quelques pas, pour ne pas saturer la mémoire du navigateur.
-  const tous_les = Math.max(1, Math.ceil(n / 60));
-  const gardes = [0, ...Array.from({ length: n }, (_, k) => k + 1).filter((i) => i % tous_les === 0 || i === n)];
-  const departEtPas = [depart, ...tous.slice(0, n)];
-  const instants = gardes.map((i) => departEtPas[i]);
 
   // Départements de la zone : masque des pixels actifs.
   const choisis = contours.filter((c) => zone.deps.includes(c.code));
@@ -299,6 +304,15 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   const indice = new Int32Array(w * h).fill(-1);
   let nb = 0;
   for (let i = 0; i < w * h; i++) if (alpha[i * 4 + 3] > 127) indice[i] = nb++;
+  // Séries horaires longues (ICON, UKMO…) et grandes zones (France) : une image gardée tous les quelques pas, pour ne pas saturer la
+  // mémoire du navigateur (au plus 60 images, et environ 64 Mo par série de cumuls).
+  const maxImages = Math.max(24, Math.min(60, Math.floor(32_000_000 / Math.max(1, nb))));
+  const tous_les = Math.max(1, Math.ceil(n / maxImages));
+  const gardes = [0, ...Array.from({ length: n }, (_, k) => k + 1).filter((i) => i % tous_les === 0 || i === n)];
+  const departEtPas = [depart, ...tous.slice(0, n)];
+  const instants = gardes.map((i) => departEtPas[i]);
+  // Intervalle (entre deux images gardées) de chaque pas du modèle.
+  const intervalle = Array.from({ length: n }, (_, k) => gardes.findIndex((i) => i >= k + 1) - 1);
   const px = new Float32Array(nb);
   const py = new Float32Array(nb);
   const zp = new Float32Array(nb);
@@ -390,6 +404,21 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     }
     return wp && wt ? [sp / wp, st / wt] : null;
   };
+  // Risque d'orage d'un pas en un endroit : moyenne pondérée des points, un point sans pluie (moins de 0,1 mm/h) comptant pour 0.
+  const heuresPas = (k: number) => Math.max(1, (tous[k] - (k ? tous[k - 1] : depart)) / 3600_000);
+  const orageDuPas = (ids: number[], ws: number[], k: number): number => {
+    const o = donnees.o;
+    if (!o) return 0;
+    const hp = heuresPas(k);
+    let so = 0, w = 0;
+    for (let q = 0; q < ids.length; q++) {
+      const v = o[ids[q]][k];
+      const p = donnees.p[ids[q]][k];
+      w += ws[q];
+      if (v != null && p != null && p / hp >= 0.1) so += v * ws[q];
+    }
+    return w ? so / w : 0;
+  };
 
   // Grille grossière (pas de 8 pixels) : pluie et température au niveau de la mer de chaque pas.
   const G = 8;
@@ -403,6 +432,9 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   const cumuls: Uint16Array[] = [new Uint16Array(nb)];
   const cumulPluie = grandeur === 'pluie-neige' ? new Float32Array(nb) : null;
   const pluies: Uint16Array[] | null = cumulPluie ? [new Uint16Array(nb)] : null;
+  // Orages : le plus fort risque des pas de chaque intervalle, case par case.
+  const gO = grandeur === 'orages' && donnees.o ? new Float32Array(gx * gy) : null;
+  const orages: Uint8Array[] | null = gO ? [] : null;
   const figer = (v: Float32Array) => {
     const c = new Uint16Array(nb);
     for (let a = 0; a < nb; a++) c[a] = Math.min(65535, Math.round(v[a] * 100));
@@ -414,6 +446,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       gOk[q] = v ? 1 : 0;
       gP[q] = v ? v[0] : 0;
       gT[q] = v ? v[1] : 99;
+      if (gO) gO[q] = Math.max(gO[q], orageDuPas(poidsGrille[q][0], poidsGrille[q][1], k));
     }
     for (let a = 0; a < nb; a++) {
       const u = (px[a] - x) / G;
@@ -425,7 +458,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       const q = j * gx + i;
       const p = (gP[q] * (1 - fu) + gP[q + 1] * fu) * (1 - fv) + (gP[q + gx] * (1 - fu) + gP[q + gx + 1] * fu) * fv;
       if (p <= 0.02) continue;
-      if (grandeur === 'total') {
+      if (enEau(grandeur)) {
         cumul[a] += p;
         continue;
       }
@@ -437,12 +470,16 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     if ((k + 1) % tous_les === 0 || k === n - 1) {
       cumuls.push(figer(cumul));
       if (cumulPluie) pluies!.push(figer(cumulPluie));
+      if (gO) {
+        orages!.push(Uint8Array.from(gO, (r) => Math.round(r * 50)));
+        gO.fill(0);
+      }
     }
   }
 
   // Stations (haut et bas du domaine), villes et sommets, au point même.
   const points: ZoneNeige['stations'] =
-    grandeur === 'total'
+    enEau(grandeur)
       ? zone.lieux.map(([nom, lat, lon]) => ({ nom, lat, lon, bas: 0, haut: 0, simple: true }))
       : grandeur === 'pluie-neige'
         ? (zone.stationsPluie ?? zone.stations)
@@ -454,11 +491,13 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     const bas = [0];
     const pluieHaut = [0];
     const pluieBas = [0];
+    const orage = new Array<number>(gardes.length - 1).fill(0);
     for (let k = 0; k < n; k++) {
       const v = valeursPas(ids, ws, k);
       const eau = v ? v[0] : 0;
-      const nh = !v || grandeur === 'total' ? 1 : fractionNeige(v[1] - GRADIENT * station.haut);
-      const nbas = !v || grandeur === 'total' ? 1 : fractionNeige(v[1] - GRADIENT * station.bas);
+      if (gO) orage[intervalle[k]] = Math.max(orage[intervalle[k]], orageDuPas(ids, ws, k));
+      const nh = !v || enEau(grandeur) ? 1 : fractionNeige(v[1] - GRADIENT * station.haut);
+      const nbas = !v || enEau(grandeur) ? 1 : fractionNeige(v[1] - GRADIENT * station.bas);
       haut.push(haut[k] + eau * nh);
       bas.push(bas[k] + eau * nbas);
       pluieHaut.push(pluieHaut[k] + eau * (1 - nh));
@@ -466,17 +505,36 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     }
     const garder = (serie: number[]) => gardes.map((i) => serie[i]);
     const mixte = grandeur === 'pluie-neige' && !!station.simple && Math.round(haut[n]) >= 1 && Math.round(pluieHaut[n]) >= 1;
-    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, mixte, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas) };
+    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, mixte, altitude: station.haut, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage };
   });
   // Échelles : du plus fort cumul final, sur la carte comme dans les bulles.
   const fin = cumuls.length - 1;
   const plusFort = (serie: Uint16Array | undefined, ...bulles: number[]) => Math.max(serie ? maximum(serie) : 0, ...bulles.map((v) => Math.round(v)));
   const neigeMax = plusFort(cumuls[fin], ...stations.flatMap((s) => [s.haut[fin], s.bas[fin]]));
   const palettes = {
-    principale: paletteAdaptee(grandeur === 'total' ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
+    principale: paletteAdaptee(enEau(grandeur) ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
     pluie: pluies ? paletteAdaptee(RAMPE_PLUIE, plusFort(pluies[fin], ...stations.flatMap((s) => [s.pluieHaut[fin], s.pluieBas[fin]]))) : null,
   };
-  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes };
+  // Altitude où la neige commence à tenir : celle sous laquelle se trouve 1 % des pixels enneigés (1 cm et plus), par tranches de 50 m.
+  let neigeDes: number | null = null;
+  if (!enEau(grandeur)) {
+    const tranches = new Uint32Array(100);
+    let enneiges = 0;
+    for (let a = 0; a < nb; a++)
+      if (cumuls[fin][a] >= 100) {
+        tranches[Math.min(99, Math.max(0, Math.floor(zp[a] / 50)))]++;
+        enneiges++;
+      }
+    if (enneiges >= 30)
+      for (let b = 0, vus = 0; b < 100; b++) {
+        vus += tranches[b];
+        if (vus >= enneiges * 0.01) {
+          neigeDes = b * 50;
+          break;
+        }
+      }
+  }
+  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes, orages, grille: { G, gx, gy }, neigeDes };
 }
 
 /** Ombrage de tout le fond : à calculer une fois par format. */
@@ -561,8 +619,11 @@ export interface Placement {
   stations: { indice: number; bulle: Rect; ancre: { x: number; y: number } }[];
   villes: { nom: string; x: number; y: number; gauche: boolean }[];
 }
-/** Place les bulles des stations (près de leur station, sans se toucher, dans le cadre) puis les noms de villes. Coordonnées logiques. */
-export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZone: ZoneNeige['villes']): Placement {
+/**
+ * Place les bulles des stations (près de leur station, sans se toucher, dans le cadre) puis les noms de villes. Coordonnées logiques.
+ * `classer` (France) : les villes les plus enneigées d'abord (pluie / neige : puis les plus arrosées ; total : les plus arrosées).
+ */
+export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZone: ZoneNeige['villes'], classer = false): Placement {
   const cadre = g.mise.cadre;
   const pris: Rect[] = [];
   const stations: Placement['stations'] = [];
@@ -572,7 +633,40 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
   const n = champ.cumuls.length - 1;
   const premiere = (valeur: (s: Champ['stations'][number]) => number) => champ.stations.reduce((a, s, i) => (valeur(s) > valeur(champ.stations[a]) ? i : a), 0);
   const prioritaires = [premiere((s) => s.haut[n]), ...(champ.grandeur === 'pluie-neige' ? [premiere((s) => s.pluieBas[n])] : [])];
-  const ordre = [...new Set([...prioritaires, ...champ.stations.map((_, i) => i)])];
+  if (classer) {
+    type S = Champ['stations'][number];
+    const tri = (valeur: (s: S) => number) =>
+      champ.stations.map((s, i) => ({ i, v: valeur(s) })).filter((x) => x.v >= 1).sort((a, b) => b.v - a.v).map((x) => x.i);
+    // La neige en plaine (villes jusqu'à 500 m) d'abord, puis la montagne ; orages : les villes sous l'orage, puis les plus arrosées.
+    const plaine = (s: S) => (s.altitude <= 500 ? s.haut[n] : 0);
+    const classees =
+      champ.grandeur === 'neige'
+        ? [...tri(plaine).slice(0, 3), ...tri((s) => s.haut[n])]
+        : champ.grandeur === 'pluie-neige'
+          ? [...tri(plaine).slice(0, 3), ...tri((s) => s.haut[n]).slice(0, 2), ...tri((s) => s.pluieHaut[n])]
+          : champ.grandeur === 'orages'
+            ? [...tri((s) => (Math.max(0, ...s.orage) >= 1.5 ? 1 + s.haut[n] : 0)).slice(0, 3), ...tri((s) => s.haut[n])]
+            : tri((s) => s.haut[n]);
+    // Au plus la moitié des bulles (et une) pour les lieux classés : le reste montre le pays entier, dans l'ordre de la zone.
+    prioritaires.splice(0, prioritaires.length, ...[...new Set(classees)].slice(0, Math.ceil(maxStations / 2) + 1));
+  }
+  let ordre = [...new Set([...prioritaires, ...champ.stations.map((_, i) => i)])];
+  // Beaucoup de lieux (France) : on retient d'abord ceux qui auront une bulle, assez loin les uns des autres ; seuls leurs repères
+  // (les seuls dessinés) gênent alors les bulles et les traits.
+  let actifs = marqueurs.map((_, i) => i);
+  if (classer) {
+    const dansCadre = (m: { x: number; y: number }) => m.x >= cadre.gauche + 10 && m.x <= cadre.droite - 10 && m.y >= cadre.haut + 10 && m.y <= cadre.bas - 10;
+    const choisis: number[] = [];
+    for (const i of ordre) {
+      if (choisis.length >= maxStations + 3) break;
+      const m = marqueurs[i];
+      if (dansCadre(m) && choisis.every((j) => Math.hypot(marqueurs[j].x - m.x, marqueurs[j].y - m.y) > 64)) choisis.push(i);
+    }
+    ordre = choisis;
+    actifs = choisis;
+    pris.length = 0;
+    for (const i of choisis) pris.push({ x: marqueurs[i].x - 7, y: marqueurs[i].y - 7, w: 14, h: 12 });
+  }
   const traits: { ancre: { x: number; y: number }; marqueur: { x: number; y: number }; rect: Rect }[] = [];
   ordre.forEach((indice) => {
     if (stations.length >= maxStations) return;
@@ -600,7 +694,7 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
         if (pris.some((p) => touche(r, p, 6))) continue;
         // Aucun trait ne croise un autre trait, ne passe sur un autre repère ni sous une bulle.
         const ancre = ancreDe(r);
-        if (marqueurs.some((o, i) => i !== indice && segmentTouche({ x: o.x - 4, y: o.y - 4, w: 8, h: 8 }, ancre, m))) continue;
+        if (actifs.some((i) => i !== indice && segmentTouche({ x: marqueurs[i].x - 4, y: marqueurs[i].y - 4, w: 8, h: 8 }, ancre, m))) continue;
         if (traits.some((t) => traitsGenes(ancre, m, t.ancre, t.marqueur) || segmentTouche(r, t.ancre, t.marqueur) || segmentTouche(t.rect, ancre, m))) continue;
         choix = r;
         break;
@@ -804,7 +898,9 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
     dessinerEchelle(ctx, hab, palettes.principale, reperesRepartis(palettes.principale, 6), P.x + w + 26, bas, w, 'NEIGE FRAÎCHE (cm)');
   } else {
     const p = palettes.principale;
-    dessinerEchelle(ctx, hab, p, p.paliers.map((_, k) => k), P.x, bas, W, grandeur === 'total' ? 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)' : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)');
+    const titreEchelle = grandeur === 'orages' ? 'PRÉCIPITATIONS (mm)' : enEau(grandeur) ? 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)' : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)';
+    const ligneTitre = dessinerEchelle(ctx, hab, p, p.paliers.map((_, k) => k), P.x, bas, W, titreEchelle);
+    if (grandeur === 'orages') dessinerCleOrages(ctx, hab, P.x, W, ligneTitre.y, ligneTitre.largeur);
   }
   return c;
 }
@@ -821,7 +917,7 @@ function reperesRepartis(p: Palette, n: number): number[] {
  * Échelle de couleurs posée au-dessus de `bas` : titre, barre et repères (indices des paliers écrits), tous avec le même écart, du
  * premier calé à gauche au dernier à droite. La couleur de chaque palier écrit tombe au milieu de son repère.
  */
-function dessinerEchelle(ctx: CanvasRenderingContext2D, hab: Habillage, pal: Palette, ecrits: number[], x: number, bas: number, W: number, titre: string) {
+function dessinerEchelle(ctx: CanvasRenderingContext2D, hab: Habillage, pal: Palette, ecrits: number[], x: number, bas: number, W: number, titre: string): { y: number; largeur: number } {
   const serre = W < 500;
   police(ctx, serre ? 14 : 15.5, 800);
   ctx.fillStyle = hab.reperes;
@@ -855,6 +951,60 @@ function dessinerEchelle(ctx: CanvasRenderingContext2D, hab: Habillage, pal: Pal
   police(ctx, 15, 900, serre ? 0.4 : 1.05);
   ctx.fillStyle = hab.titre;
   ctx.fillText(titre, x, bas - 3);
+  return { y: bas - 3, largeur: ctx.measureText(titre).width };
+}
+
+/** Couleurs des niveaux de risque d'orage (comme la carte du risque d'orage) : 1 faible, 2 modéré, 3 fort, 4 sévère. */
+const COULEURS_ORAGE: Rvb[] = [[0, 0, 0], [245, 196, 0], [255, 140, 26], [229, 25, 30], [123, 44, 191]];
+const NOMS_ORAGE = ['', 'faible', 'modéré', 'fort', 'sévère'];
+/** Niveau (0 à 4) d'un risque d'orage moyen. */
+const niveauOrage = (r: number) => (r >= 3.5 ? 4 : r >= 2.5 ? 3 : r >= 1.5 ? 2 : r >= 0.75 ? 1 : 0);
+
+/** Éclair (zigzag) dont la pointe du haut est en (x, y), de hauteur `t`. */
+function cheminEclair(ctx: CanvasRenderingContext2D, x: number, y: number, t: number) {
+  const pts = [[0.12, 0], [-0.22, 0.56], [0.02, 0.56], [-0.12, 1], [0.3, 0.38], [0.05, 0.38], [0.26, 0]];
+  ctx.beginPath();
+  pts.forEach(([u, v], k) => (k ? ctx.lineTo(x + u * t, y + v * t) : ctx.moveTo(x + u * t, y + v * t)));
+  ctx.closePath();
+}
+
+/** Légende des orages : un éclair, puis les hachures des quatre niveaux ; sur la ligne du titre de l'échelle si la place suffit, sinon au-dessus. */
+function dessinerCleOrages(ctx: CanvasRenderingContext2D, hab: Habillage, x: number, W: number, yTitre: number, largeurTitre: number) {
+  police(ctx, 12.5, 800, 0.3);
+  const libelles = NOMS_ORAGE.slice(1).map((m) => m.toUpperCase());
+  const larg = libelles.map((l) => ctx.measureText(l).width);
+  const total = 16 + larg.reduce((a, b) => a + b + 18 + 4 + 12, 0) - 12;
+  const memeLigne = largeurTitre + 24 + total <= W;
+  let xx = memeLigne ? x + W - total : x;
+  const y = memeLigne ? yTitre : yTitre - 24;
+  // Éclair.
+  cheminEclair(ctx, xx + 6, y - 13, 15);
+  ctx.fillStyle = '#ffd60a';
+  ctx.fill();
+  ctx.strokeStyle = '#3b2a00';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  xx += 16;
+  libelles.forEach((l, k) => {
+    // Case hachurée de la couleur du niveau.
+    ctx.save();
+    arrondi(ctx, xx, y - 11, 18, 11, 3);
+    ctx.fillStyle = hab.id === 'marine' ? '#2a3550' : '#f3efe6';
+    ctx.fill();
+    ctx.clip();
+    ctx.strokeStyle = `rgb(${COULEURS_ORAGE[k + 1].join(',')})`;
+    ctx.lineWidth = k ? 2.4 : 1.4;
+    for (let d = -12; d < 22; d += 5) {
+      ctx.beginPath();
+      ctx.moveTo(xx + d, y);
+      ctx.lineTo(xx + d + 11, y - 11);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = hab.reperes;
+    ctx.fillText(l, xx + 22, y);
+    xx += 18 + 4 + larg[k] + 12;
+  });
 }
 
 const dateCourte = (ms: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(ms)).toUpperCase();
@@ -963,6 +1113,96 @@ export interface Scene {
   jours: number;
 }
 
+/** Risque d'orage à l'instant `tau` (en images), case par case : fondu entre les intervalles, chacun valant en son milieu. */
+const risquesInstant = new WeakMap<Champ, Float32Array>();
+function risqueOrageInstant(champ: Champ, tau: number): Float32Array | null {
+  const O = champ.orages!;
+  if (!O.length) return null;
+  const x = tau - 0.5;
+  const j0 = Math.max(0, Math.min(O.length - 1, Math.floor(x)));
+  const j1 = Math.min(O.length - 1, j0 + 1);
+  const u = Math.max(0, Math.min(1, x - j0));
+  let r = risquesInstant.get(champ);
+  if (!r) risquesInstant.set(champ, (r = new Float32Array(O[0].length)));
+  for (let q = 0; q < r.length; q++) r[q] = (O[j0][q] * (1 - u) + O[j1][q] * u) / 50;
+  return r;
+}
+/** Même fondu pour une série par intervalle (risque d'orage d'une ville). */
+function risqueSerie(serie: number[], tau: number): number {
+  if (!serie.length) return 0;
+  const x = tau - 0.5;
+  const j0 = Math.max(0, Math.min(serie.length - 1, Math.floor(x)));
+  const j1 = Math.min(serie.length - 1, j0 + 1);
+  const u = Math.max(0, Math.min(1, x - j0));
+  return serie[j0] * (1 - u) + serie[j1] * u;
+}
+
+/** Nombre pseudo-aléatoire fixe (0 à 1) d'une case et d'un tirage. */
+const hache = (q: number, k: number) => {
+  let x = Math.imul(q + 1, 374761393) ^ Math.imul(k + 7, 668265263);
+  x = Math.imul(x ^ (x >>> 13), 1274126177);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+};
+/** Cases de la grille dans la zone, dans un ordre mélangé fixe (la limite d'éclairs ne favorise aucun coin). */
+const casesMelangees = new WeakMap<Champ, number[]>();
+
+/**
+ * Éclairs : chaque case orageuse a son rythme (période de 0,5 à 1,4 s, phase fixe) ; à chaque éclat, elle s'allume d'autant plus souvent que
+ * le risque est fort (une fois sur douze en risque faible, presque toujours en risque fort). Double éclat, halo, au plus 16 éclairs à la fois.
+ */
+function dessinerEclairs(ctx: CanvasRenderingContext2D, champ: Champ, risque: Float32Array, s: number, ratio: number) {
+  const { G, gx, gy } = champ.grille;
+  let ordre = casesMelangees.get(champ);
+  if (!ordre) {
+    ordre = [];
+    for (let q = 0; q < gx * gy; q++) {
+      const xl = Math.min(champ.w - 1, (q % gx) * G);
+      const yl = Math.min(champ.h - 1, Math.floor(q / gx) * G);
+      if (champ.indice[yl * champ.w + xl] >= 0) ordre.push(q);
+    }
+    ordre.sort((a, b) => hache(a, 99) - hache(b, 99));
+    casesMelangees.set(champ, ordre);
+  }
+  const poses: { x: number; y: number }[] = [];
+  const ecart = 34 * ratio;
+  for (const q of ordre) {
+    if (poses.length >= 16) break;
+    const r = risque[q];
+    if (r < 1.1) continue;
+    // Une journée passe en une seconde environ : une case orageuse doit éclater plusieurs fois pendant qu'elle est à l'écran.
+    const periode = 0.5 + hache(q, 1) * 0.9;
+    const temps = s + hache(q, 2) * periode;
+    const t = temps % periode;
+    if (t > 0.2) continue;
+    if (hache(q, 3 + Math.floor(temps / periode)) > (r - 0.9) / 2.5) continue;
+    const x = (q % gx) * G + (hache(q, 4) - 0.5) * G;
+    const y = Math.floor(q / gx) * G + (hache(q, 5) - 0.5) * G;
+    if (x < 0 || y < 0 || x >= champ.w || y >= champ.h || champ.indice[Math.floor(y) * champ.w + Math.floor(x)] < 0) continue;
+    if (poses.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < ecart * ecart)) continue;
+    poses.push({ x, y });
+    const taille = (15 + hache(q, 6) * 9) * ratio;
+    const eclat = t < 0.04 ? 1 : t < 0.07 ? 0.3 : t < 0.11 ? 1 : 1 - (t - 0.11) / 0.09;
+    const X = champ.x + x;
+    const Y = champ.y + y;
+    const R = taille * 2.3;
+    const halo = ctx.createRadialGradient(X, Y, 0, X, Y, R);
+    halo.addColorStop(0, `rgba(255,250,215,${0.8 * eclat})`);
+    halo.addColorStop(0.4, `rgba(255,226,120,${0.35 * eclat})`);
+    halo.addColorStop(1, 'rgba(255,210,90,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(X - R, Y - R, 2 * R, 2 * R);
+    ctx.globalAlpha = Math.max(0, Math.min(1, eclat));
+    cheminEclair(ctx, X, Y - taille / 2, taille);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fill();
+    ctx.strokeStyle = '#3b2a00';
+    ctx.lineWidth = 1.3 * ratio;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
 /** Classe de pluie de chaque pixel (pour les filets entre deux classes), réutilisée d'une image à l'autre. */
 const classesPluie = new WeakMap<Champ, Uint8Array>();
 
@@ -983,7 +1223,11 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const cb = champ.cumuls[k + 1];
   const pa = champ.pluies?.[k];
   const pb = champ.pluies?.[k + 1];
-  const total = champ.grandeur === 'total';
+  const total = enEau(champ.grandeur);
+  // Orages : risque de l'instant, case par case (rien sur l'image finale tenue).
+  const orageIci = champ.orages && tau < n ? risqueOrageInstant(champ, tau) : null;
+  const { G, gx, gy } = champ.grille;
+  const bandes = Math.max(6, Math.round(5.2 * ratio));
   const principale = champ.palettes.principale;
   const palPluie = champ.palettes.pluie ?? PLUIE;
   /** La neige n'a pas de filets entre ses classes (pluie et total seulement). */
@@ -1016,29 +1260,78 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
         pal = palPluie;
       }
     }
-    if (v < 0.6) continue;
-    const t = caseTable(pal, v);
-    const m = 1 + 0.6 * (ombre[a] - 0.71);
     const o = i * 4;
-    px[o] = pal.table[t] * m;
-    px[o + 1] = pal.table[t + 1] * m;
-    px[o + 2] = pal.table[t + 2] * m;
-    px[o + 3] = Math.round(240 * Math.min(1, (v - 0.6) / 0.4));
-    if (pal !== palNeige) {
-      let c = 0;
-      while (c < pal.paliers.length && v >= pal.paliers[c]) c++;
-      classes[i] = c;
+    if (v >= 0.6) {
+      const t = caseTable(pal, v);
+      const m = 1 + 0.6 * (ombre[a] - 0.71);
+      px[o] = pal.table[t] * m;
+      px[o + 1] = pal.table[t + 1] * m;
+      px[o + 2] = pal.table[t + 2] * m;
+      px[o + 3] = Math.round(240 * Math.min(1, (v - 0.6) / 0.4));
+      if (pal !== palNeige && !orageIci) {
+        let c = 0;
+        while (c < pal.paliers.length && v >= pal.paliers[c]) c++;
+        classes[i] = c;
+      }
+    }
+    // Orages : hachures de la couleur du niveau de risque (une ligne sombre les détache des cumuls).
+    if (orageIci) {
+      const xl = i % w;
+      const yl = (i - xl) / w;
+      const uu = (xl + 0.5) / G;
+      const vv = (yl + 0.5) / G;
+      const ci = Math.min(gx - 2, Math.floor(uu));
+      const cj = Math.min(gy - 2, Math.floor(vv));
+      const fu = uu - ci;
+      const fv = vv - cj;
+      const q = cj * gx + ci;
+      const r = (orageIci[q] * (1 - fu) + orageIci[q + 1] * fu) * (1 - fv) + (orageIci[q + gx] * (1 - fu) + orageIci[q + gx + 1] * fu) * fv;
+      const niv = niveauOrage(r);
+      if (!niv) continue;
+      classes[i] = niv;
+      const bande = (xl + yl) % bandes;
+      const large = niv >= 2 ? 2 : 1;
+      if (bande < large) {
+        const col = COULEURS_ORAGE[niv];
+        px[o] = col[0];
+        px[o + 1] = col[1];
+        px[o + 2] = col[2];
+        px[o + 3] = 255;
+      } else if (bande === large && niv >= 2) {
+        if (px[o + 3]) for (let c = o; c < o + 3; c++) px[c] *= 0.55;
+        else {
+          px[o] = 45;
+          px[o + 1] = 30;
+          px[o + 2] = 60;
+          px[o + 3] = 120;
+        }
+      }
     }
   }
-  // Filets blancs entre deux classes de pluie : la carte se lit comme des courbes de niveau.
-  for (let i = 0; i < w * h; i++) {
-    const c = classes[i];
-    if (!c) continue;
-    const autre = (j: number) => j < w * h && classes[j] > 0 && classes[j] !== c;
-    if (!autre(i + 1) && !autre(i + 2) && !autre(i + w) && !autre(i + 2 * w)) continue;
-    const o = i * 4;
-    for (let q = o; q < o + 3; q++) px[q] += (255 - px[q]) * 0.7;
-  }
+  if (orageIci) {
+    // Contour de chaque zone de risque, dans la couleur du niveau (pas sur les côtes ni les frontières).
+    const differe = (j: number, c: number) => j >= 0 && j < w * h && indice[j] >= 0 && classes[j] !== c;
+    for (let i = 0; i < w * h; i++) {
+      const c = classes[i];
+      if (!c) continue;
+      if (!differe(i + 1, c) && !differe(i - 1, c) && !differe(i + w, c) && !differe(i - w, c) && !differe(i + 2, c) && !differe(i - 2, c) && !differe(i + 2 * w, c) && !differe(i - 2 * w, c)) continue;
+      const col = COULEURS_ORAGE[c];
+      const o = i * 4;
+      px[o] = col[0];
+      px[o + 1] = col[1];
+      px[o + 2] = col[2];
+      px[o + 3] = 255;
+    }
+  } else
+    // Filets blancs entre deux classes de pluie : la carte se lit comme des courbes de niveau.
+    for (let i = 0; i < w * h; i++) {
+      const c = classes[i];
+      if (!c) continue;
+      const autre = (j: number) => j < w * h && classes[j] > 0 && classes[j] !== c;
+      if (!autre(i + 1) && !autre(i + 2) && !autre(i + w) && !autre(i + 2 * w)) continue;
+      const o = i * 4;
+      for (let q = o; q < o + 3; q++) px[q] += (255 - px[q]) * 0.7;
+    }
   cc.putImageData(image, 0, 0);
   ctx.drawImage(calque, champ.x, champ.y);
 
@@ -1056,6 +1349,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   ctx.drawImage(dessus, 0, 0);
 
   if (avecPluie) dessinerAverses(ctx, scene.pluie, champ, (a) => (pluieA(a) >= neigeA(a) ? pluieA(a) : 0), s, ratio);
+  if (orageIci) dessinerEclairs(ctx, champ, orageIci, s, ratio);
 
   // Flocons là où il neige à cet instant, d'autant plus visibles que la neige tombe fort.
   if (tau < n && !total) {
@@ -1133,8 +1427,17 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     const bas = st.mixte ? (pluieDomine ? neige : eau) : lecture(st.bas, st.pluieBas, st.simple);
     const rvb = couleurCumul(haut.pal, haut.v);
     const fondBulle = rvb ? `rgb(${rvb.join(',')})` : hab.date.fond;
+    // Orage prévu dans la ville à cette heure : anneau jaune qui palpite, éclair à la place de la goutte.
+    const orageVille = orageIci && risqueSerie(st.orage, tau) >= 1.5;
     const encre = rvb ? ((0.2126 * rvb[0] + 0.7152 * rvb[1] + 0.0722 * rvb[2]) / 255 > 0.55 ? '#0d1b3a' : '#ffffff') : hab.date.texte;
     const b = p.bulle;
+    if (orageVille) {
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(s * 7);
+      arrondi(ctx, b.x - 4.5, b.y - 4.5, b.w + 9, b.h + 9, 18);
+      ctx.fillStyle = '#ffc400';
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     if (hab.anneauBulle) {
       arrondi(ctx, b.x - 1, b.y - 1, b.w + 2, b.h + 2, 15);
       ctx.fillStyle = hab.anneauBulle;
@@ -1162,9 +1465,14 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       ctx.closePath();
       ctx.fill();
     };
-    /** Goutte (pluie) ou flocon (neige) devant la valeur d'une ville ou d'un sommet ; `e` : taille relative. */
-    const symbole = (x: number, y: number, pluie: boolean, e = 1) => {
+    /** Goutte (pluie), flocon (neige) ou éclair (orage) devant la valeur d'une ville ou d'un sommet ; `e` : taille relative. */
+    const symbole = (x: number, y: number, pluie: boolean, e = 1, orage = false) => {
       ctx.beginPath();
+      if (orage) {
+        cheminEclair(ctx, x + 1, y - 17 * e, 18 * e);
+        ctx.fill();
+        return;
+      }
       if (pluie) {
         ctx.moveTo(x, y - 15 * e);
         ctx.bezierCurveTo(x + 7 * e, y - 6 * e, x + 6 * e, y, x, y);
@@ -1194,7 +1502,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const wt = sens ? tri + 5 : 17 * e;
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
       if (sens) triangle(x0 + tri / 2, y - 1, tri, sens === 'bas');
-      else symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e);
+      else symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e, !!orageVille && grande);
       tailleValeur();
       ctx.fillText(String(l.v), x0 + wt, y);
       police(ctx, petite, 700);
@@ -1245,6 +1553,41 @@ export function periodeChamp(champ: Champ): string {
 /** « de Font-Romeu », « d’Isola 2000 », « des Angles ». */
 const deLieu = (nom: string) => (/^Les /.test(nom) ? `des ${nom.slice(4)}` : /^Le /.test(nom) ? `du ${nom.slice(3)}` : /^[AEIOUYÀÂÉÈÊÎÔ]/.test(nom) ? `d’${nom}` : `de ${nom}`);
 
+/**
+ * Bilan des orages de la vidéo : le plus haut niveau atteint sur une surface notable (au moins 12 cases de la grille, dans la zone), et
+ * le moment où la zone orageuse (risque modéré et plus) est la plus grande : « mercredi après-midi ».
+ */
+function bilanOrages(champ: Champ): { niveau: number; quand: string | null } {
+  const O = champ.orages;
+  if (!O?.length) return { niveau: 0, quand: null };
+  const { G, gx, gy } = champ.grille;
+  const dedans: number[] = [];
+  for (let q = 0; q < gx * gy; q++) {
+    const xl = Math.min(champ.w - 1, (q % gx) * G);
+    const yl = Math.min(champ.h - 1, Math.floor(q / gx) * G);
+    if (champ.indice[yl * champ.w + xl] >= 0) dedans.push(q);
+  }
+  let niveau = 0;
+  let meilleur = -1;
+  let surface = 0;
+  O.forEach((grille, j) => {
+    const parNiveau = [0, 0, 0, 0, 0];
+    for (const q of dedans) parNiveau[niveauOrage(grille[q] / 50)]++;
+    for (let l = 4; l > niveau; l--) if (parNiveau.slice(l).reduce((a, b) => a + b, 0) >= 12) niveau = l;
+    const orageux = parNiveau[2] + parNiveau[3] + parNiveau[4];
+    if (orageux > surface) {
+      surface = orageux;
+      meilleur = j;
+    }
+  });
+  if (meilleur < 0 || surface < 12) return { niveau, quand: null };
+  const milieu = (champ.instants[meilleur] + champ.instants[meilleur + 1]) / 2;
+  const jour = (ms: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(new Date(ms));
+  const heure = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(milieu)).replace(/\D/g, ''));
+  const quand = heure < 6 ? `dans la nuit de ${jour(milieu - 86_400_000)} à ${jour(milieu)}` : `${jour(milieu)} ${heure < 12 ? 'matin' : heure < 18 ? 'après-midi' : 'soir'}`;
+  return { niveau, quand };
+}
+
 /** Textes proposés d'après le champ : les plus gros cumuls, la période. `sourceModele` : « Modèle CEP (ECMWF) ». */
 export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige): Textes {
   const n = champ.cumuls.length - 1;
@@ -1259,7 +1602,49 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
   let titre: string;
   let sousTitre: string;
   let source: string;
-  if (champ.grandeur === 'total') {
+  // France : la neige en plaine (villes jusqu'à 500 m), l'altitude où elle commence et le plus fort cumul en montagne.
+  const villePlaine = champ.stations.filter((s) => s.simple && s.altitude <= 500).reduce<Champ['stations'][number] | null>((a, b) => (!a || b.haut[n] > a.haut[n] ? b : a), null);
+  const enPlaine = villePlaine ? Math.round(villePlaine.haut[n]) : 0;
+  const montagne = maximum(champ.cumuls[n]);
+  const des = champ.neigeDes;
+  const neigeDes = des == null ? '' : des <= 100 ? 'jusqu’en plaine' : `dès ${des.toLocaleString('fr-FR')} m`;
+  if (champ.grandeur === 'orages') {
+    const eau = maximum(champ.cumuls[n]);
+    const { niveau, quand } = bilanOrages(champ);
+    titre =
+      niveau >= 1
+        ? `Risque d’orage [${NOMS_ORAGE[niveau]}]${eau >= 1 ? ` et jusqu’à [${eau} mm] de pluie` : ''}`
+        : eau >= 1
+          ? `Pas d’orage notable, jusqu’à [${eau} mm] de pluie`
+          : '[Temps sec]';
+    sousTitre = `Précipitations cumulées ${periode}${quand ? ` · orages surtout ${quand}` : ''}${max >= 1 ? ` · ${max} mm ${ou}` : ''}`;
+    source = `⚡ orage prévu à l’heure affichée · hachures : risque d’orage (jaune faible, orange modéré, rouge fort, violet sévère). ● cumul prévu dans la ville. ${sourceModele}, calcul Alertes-Météo`;
+  } else if (zone.plaine && champ.grandeur === 'neige') {
+    titre =
+      enPlaine >= 1
+        ? `Jusqu’à [${neigeTitre(enPlaine)}] de neige en plaine`
+        : montagne >= 1 && des != null
+          ? `Neige [${neigeDes}] et jusqu’à [${neigeTitre(montagne)}] en montagne`
+          : 'Pas de neige notable';
+    sousTitre = `Neige fraîche cumulée ${periode}${enPlaine >= 1 && villePlaine ? ` · ${enPlaine} cm ${villePlaine.a ?? aLieu(villePlaine.nom)}` : ''}${enPlaine >= 1 && des != null && des > 100 ? ` · neige ${neigeDes}` : ''}${enPlaine >= 1 && montagne > enPlaine ? ` · jusqu’à ${neigeTitre(montagne)} en montagne` : ''}`;
+    source = `● neige prévue dans la ville. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
+  } else if (zone.plaine && champ.grandeur === 'pluie-neige') {
+    const pluie = maximum(champ.pluies?.[n]);
+    titre =
+      enPlaine >= 1
+        ? pluie >= 1
+          ? `Jusqu’à [${pluie} mm] de pluie et [${neigeTitre(enPlaine)}] de neige en plaine`
+          : `Jusqu’à [${neigeTitre(enPlaine)}] de neige en plaine`
+        : montagne >= 1 && des != null
+          ? pluie >= 1
+            ? `Jusqu’à [${pluie} mm] de pluie, neige [${neigeDes}]`
+            : `Neige [${neigeDes}]`
+          : pluie >= 1
+            ? `Jusqu’à [${pluie} mm] de pluie, pas de neige notable`
+            : '[Temps sec]';
+    sousTitre = `Pluie et neige cumulées ${periode}${enPlaine >= 1 && villePlaine ? ` · ${enPlaine} cm de neige ${villePlaine.a ?? aLieu(villePlaine.nom)}` : ''}${montagne >= 1 ? ` · jusqu’à ${neigeTitre(montagne)} en montagne` : ''}`;
+    source = `● cumul prévu dans la ville (goutte : pluie, flocon : neige). Turquoise : pluie ; bleu à violet : neige. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
+  } else if (champ.grandeur === 'total') {
     const eau = maximum(champ.cumuls[n]);
     titre = eau >= 1 ? `Jusqu’à [${eau} mm] de précipitations` : '[Temps sec]';
     sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} mm ${ou}` : ''}`;

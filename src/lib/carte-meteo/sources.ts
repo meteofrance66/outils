@@ -942,6 +942,14 @@ export interface PointsNeige {
   /** Par point : précipitations de chaque pas (mm) et température à la fin du pas (°C). */
   p: (number | null)[][];
   tc: (number | null)[][];
+  /** Vidéo des orages : risque d'orage de chaque pas (0 aucun, 1 faible, 2 modéré, 3 fort, 4 sévère ; moyenne pour la moyenne des modèles). */
+  o?: (number | null)[][];
+}
+
+/** Options des points d'une zone : risque d'orage, et maille (degrés) d'une grande zone, un seul point gardé par case. */
+export interface OptionsPoints {
+  orage?: boolean;
+  maille?: number;
 }
 
 /** Erreur dont le message explique à l'utilisateur pourquoi un modèle n'a rien pour la période. */
@@ -949,12 +957,12 @@ export class PrevisionsIndisponibles extends Error {}
 
 const cacheNeige = new Map<string, { versions: string; lu: number; donnees: Promise<PointsNeige> }>();
 
-export async function chargerPointsNeige(modele: ModeleSource, deps: string[], debutISO: string, jours: number): Promise<PointsNeige> {
+export async function chargerPointsNeige(modele: ModeleSource, deps: string[], debutISO: string, jours: number, options: OptionsPoints = {}): Promise<PointsNeige> {
   // La copie lue peut changer d'un département à l'autre : on suit le passage de chacune.
   const passages = (await Promise.all(deps.map((d) => passageCourant(modele, d)))).map((p) => p ?? '');
   const versions = [...new Set(passages)].sort();
   const runTime = versions.at(-1) ?? '';
-  const cle = `${modele}|${deps.join(',')}|${debutISO}|${jours}`;
+  const cle = `${modele}|${deps.join(',')}|${debutISO}|${jours}|${options.orage ? 'o' : ''}|${options.maille ?? ''}`;
   const connu = cacheNeige.get(cle);
   if (connu && connu.versions === versions.join(' ') && Date.now() - connu.lu < 6 * 3600_000) return connu.donnees;
   const donnees = (async () => {
@@ -962,7 +970,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
     const midi = Date.parse(`${debutISO}T00:00:00Z`);
     const debut = [3600_000, 7200_000].map((d) => midi - d).find((x) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(x)).startsWith('00')) ?? midi - 3600_000;
     const fin = debut + jours * 86_400_000;
-    const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [] };
+    const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [], ...(options.orage ? { o: [] } : {}) };
     const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => {
       const brut = await lireDepartement(modele, dep);
       if ('time' in brut || !brut.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
@@ -975,6 +983,8 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
       const cols = f.columns.values;
       const cP = cols.indexOf('precipitation_mm');
       const cT = cols.indexOf('temperature_c');
+      // Absente de certains modèles (Harmonie du DMI) : pas de risque d'orage (valeurs nulles).
+      const cO = options.orage ? cols.indexOf('thunder_risk_code') : -1;
       if (cP < 0 || cT < 0) continue;
       const etapes = f.forecast.filter(([t]) => Date.parse(t) > debut && Date.parse(t) <= fin);
       if (!etapes.length) continue;
@@ -984,11 +994,13 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
       for (const id of ids) {
         const pt = f.points![id];
         if (!pt) continue;
-        const cle = `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`;
+        // Grande zone (France) : un point par case de la maille, assez pour la carte et bien plus léger.
+        const cle = options.maille ? `${Math.floor(pt[1] / options.maille)},${Math.floor(pt[2] / options.maille)}` : `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`;
         if (vus.has(cle)) continue;
         vus.add(cle);
         const p: (number | null)[] = sortie.t.map(() => null);
         const tc: (number | null)[] = sortie.t.map(() => null);
+        const o: (number | null)[] = sortie.t.map(() => null);
         for (const [t, valeurs] of etapes) {
           const k = index.get(t);
           const j = k == null ? -1 : sortie.t.indexOf(t);
@@ -997,12 +1009,17 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
           const vt = valeurs[id]?.[cT];
           p[j] = typeof vp === 'number' ? Math.round(vp * 10) / 10 : null;
           tc[j] = typeof vt === 'number' ? Math.round(vt * 10) / 10 : null;
+          if (cO >= 0) {
+            const vo = valeurs[id]?.[cO];
+            o[j] = typeof vo === 'number' ? vo : null;
+          }
         }
         sortie.lat.push(Math.round(pt[1] * 1e4) / 1e4);
         sortie.lon.push(Math.round(pt[2] * 1e4) / 1e4);
         sortie.alt.push(Math.round(pt[3]));
         sortie.p.push(p);
         sortie.tc.push(tc);
+        sortie.o?.push(o);
       }
     }
     if (sortie.t.length < 2 || sortie.lat.length < 4) {
@@ -1027,9 +1044,9 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
  * modèles à courte échéance n'entrent donc que dans les premiers jours. Au-delà de 8 départements, les cinq modèles de la carte de
  * France seulement (les autres satureraient le serveur).
  */
-export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string, jours: number): Promise<PointsNeige> {
+export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string, jours: number, options: OptionsPoints = {}): Promise<PointsNeige> {
   const liste = (deps.length > 8 ? MODELES_MOYENNE_FRANCE : MODELES_MOYENNE).filter((m) => deps.every((d) => modeleDisponible(m, d)));
-  const resultats = await enParallele(liste, 2, (m) => chargerPointsNeige(m, deps, debutISO, jours));
+  const resultats = await enParallele(liste, 2, (m) => chargerPointsNeige(m, deps, debutISO, jours, options));
   const lus = resultats.flatMap((r, i) => (r.status === 'fulfilled' ? [{ modele: liste[i], d: r.value }] : []));
   if (!lus.length) throw new PrevisionsIndisponibles('Aucun modèle n’a de prévision pour cette zone en ce moment.');
   const base = lus.reduce((a, b) => (b.d.lat.length > a.d.lat.length ? b : a)).d;
@@ -1040,60 +1057,112 @@ export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string
     const t = d.t.map((x) => Date.parse(x));
     // Début de chaque pas ; le premier dure comme le suivant.
     const departs = t.map((x, i) => (i ? t[i - 1] : Math.max(debut, x - (t[1] - t[0]))));
-    // Point de ce modèle le plus proche de chaque point de la grille retenue.
-    const proche = base.lat.map((lat, i) => {
-      let meilleur = 0;
-      let ecart = Infinity;
-      for (let k = 0; k < d.lat.length; k++) {
-        const e = distance({ lat, lon: base.lon[i] }, { lat: d.lat[k], lon: d.lon[k] });
-        if (e < ecart) {
-          ecart = e;
-          meilleur = k;
-        }
-      }
-      return meilleur;
+    // Pour chaque pas de 3 h : pas du modèle qui le recouvrent (part de leur pluie qui y tombe), et pas de la température.
+    const parFin = fins.map((fin) => {
+      const depart = fin - PAS;
+      const recouvrements: [number, number][] = [];
+      t.forEach((x, e) => {
+        const recouvre = Math.min(fin, x) - Math.max(depart, departs[e]);
+        if (recouvre > 0) recouvrements.push([e, recouvre / (x - departs[e])]);
+      });
+      const apres = t.findIndex((x) => x >= fin - 60_000);
+      const part = apres > 0 ? Math.max(0, Math.min(1, (fin - t[apres - 1]) / (t[apres] - t[apres - 1]))) : 1;
+      return { recouvrements, apres, part };
     });
-    return { modele, d, t, departs, proche };
+    return { modele, d, t, departs, parFin, proche: plusProches(base, d) };
   });
-  const sortie: PointsNeige = { modele: 'moyenne', modeles: [], runs: Object.fromEntries(lus.map((l) => [l.modele, l.d.runTime])), runTime: lus.map((l) => l.d.runTime).join(' '), debut: base.debut, t: [], lat: base.lat, lon: base.lon, alt: base.alt, p: base.lat.map(() => []), tc: base.lat.map(() => []) };
+  const sortie: PointsNeige = {
+    modele: 'moyenne',
+    modeles: [],
+    runs: Object.fromEntries(lus.map((l) => [l.modele, l.d.runTime])),
+    runTime: lus.map((l) => l.d.runTime).join(' '),
+    debut: base.debut,
+    t: [],
+    lat: base.lat,
+    lon: base.lon,
+    alt: base.alt,
+    p: base.lat.map(() => []),
+    tc: base.lat.map(() => []),
+    ...(options.orage ? { o: base.lat.map(() => []) } : {}),
+  };
   const entres = new Set<ModeleSource>();
-  for (const fin of fins) {
+  fins.forEach((fin, j) => {
     const depart = fin - PAS;
     const couvrants = sources.filter((s) => s.departs[0] <= depart + 60_000 && s.t[s.t.length - 1] >= fin - 60_000);
-    if (!couvrants.length) continue;
+    if (!couvrants.length) return;
     sortie.t.push(new Date(fin).toISOString().replace('.000Z', 'Z'));
     for (const s of couvrants) entres.add(s.modele);
     for (let i = 0; i < base.lat.length; i++) {
-      let sp = 0, np = 0, st = 0, nt = 0;
+      let sp = 0, np = 0, st = 0, nt = 0, so = 0, no = 0;
       for (const s of couvrants) {
         const k = s.proche[i];
-        // Pluie : part de chaque pas du modèle qui tombe dans ces 3 h.
+        const { recouvrements, apres, part } = s.parFin[j];
+        // Pluie : part de chaque pas du modèle qui tombe dans ces 3 h ; orage : le plus fort de ces pas.
         let pluie: number | null = null;
-        s.t.forEach((x, e) => {
-          const recouvre = Math.min(fin, x) - Math.max(depart, s.departs[e]);
+        let orage: number | null = null;
+        for (const [e, frac] of recouvrements) {
           const v = s.d.p[k][e];
-          if (recouvre > 0 && v != null) pluie = (pluie ?? 0) + (v * recouvre) / (x - s.departs[e]);
-        });
+          if (v != null) pluie = (pluie ?? 0) + v * frac;
+          const o = s.d.o?.[k][e];
+          if (o != null) orage = Math.max(orage ?? 0, o);
+        }
         if (pluie != null) {
           sp += pluie;
           np++;
         }
-        const apres = s.t.findIndex((x) => x >= fin - 60_000);
+        if (orage != null) {
+          so += orage;
+          no++;
+        }
         const t1 = s.d.tc[k][apres];
         const t0 = apres > 0 ? (s.d.tc[k][apres - 1] ?? t1) : t1;
         if (t1 != null && t0 != null) {
-          const part = apres > 0 ? Math.max(0, Math.min(1, (fin - s.t[apres - 1]) / (s.t[apres] - s.t[apres - 1]))) : 1;
           st += t0 + (t1 - t0) * part + 0.006 * (s.d.alt[k] - base.alt[i]);
           nt++;
         }
       }
       sortie.p[i].push(np ? Math.round((sp / np) * 100) / 100 : null);
       sortie.tc[i].push(nt ? Math.round((st / nt) * 10) / 10 : null);
+      sortie.o?.[i].push(no ? Math.round((so / no) * 10) / 10 : null);
     }
-  }
+  });
   if (sortie.t.length < 2) throw new PrevisionsIndisponibles('Aucun modèle n’a de prévision pour cette zone et cette période.');
   sortie.modeles = liste.filter((m) => entres.has(m));
   return sortie;
+}
+
+/** Pour chaque point de `base`, le point le plus proche de `d` (recherche par cases de 0,2°, en anneaux : rapide sur toute la France). */
+function plusProches(base: { lat: number[]; lon: number[] }, d: { lat: number[]; lon: number[] }): number[] {
+  const C = 0.2;
+  const casiers = new Map<string, number[]>();
+  d.lat.forEach((lat, k) => {
+    const c = `${Math.floor(lat / C)},${Math.floor(d.lon[k] / C)}`;
+    (casiers.get(c) ?? casiers.set(c, []).get(c)!).push(k);
+  });
+  return base.lat.map((lat, i) => {
+    const lon = base.lon[i];
+    const ci = Math.floor(lat / C);
+    const cj = Math.floor(lon / C);
+    const cos = Math.cos((lat * Math.PI) / 180);
+    let meilleur = 0;
+    let ecart = Infinity;
+    for (let r = 0; r <= 80; r++) {
+      for (let a = ci - r; a <= ci + r; a++)
+        for (let b = cj - r; b <= cj + r; b++) {
+          if (Math.max(Math.abs(a - ci), Math.abs(b - cj)) !== r) continue;
+          for (const k of casiers.get(`${a},${b}`) ?? []) {
+            const e = distance({ lat, lon }, { lat: d.lat[k], lon: d.lon[k] });
+            if (e < ecart) {
+              ecart = e;
+              meilleur = k;
+            }
+          }
+        }
+      // Tout point hors des anneaux déjà vus est à plus de r cases.
+      if (ecart <= r * C * cos) break;
+    }
+    return meilleur;
+  });
 }
 
 /** Prévisions des 96 départements pour un modèle et un jour (un point par département). */

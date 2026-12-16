@@ -5,7 +5,10 @@ import { PrevisionsIndisponibles, chargerPointsNeige, chargerPointsNeigeMoyenne 
 import { horsZone, nomCompletModele } from '@/lib/carte-meteo/modeles-video';
 import { ZONES_NEIGE } from '@/lib/carte-meteo/zones-neige';
 
-/** GET /api/carte-meteo/neige-massif/?massif=pyrenees&modele=cep : points de grille du massif (altitude, pluie, température) pour les vidéos de neige et de précipitations (massif : voir zones-neige.ts). */
+/**
+ * GET /api/carte-meteo/neige-massif/?massif=pyrenees&modele=cep[&orage=1] : points de grille du massif (altitude, pluie, température, et
+ * risque d'orage avec `orage=1`) pour les vidéos de neige, de précipitations et d'orages (massif : voir zones-neige.ts).
+ */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
   if (!rateLimit(`carte-meteo-neige-massif:${ip}`, 20, 60_000)) {
@@ -13,14 +16,16 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   const massif = url.searchParams.get('massif') ?? 'pyrenees';
-  const deps = ZONES_NEIGE.find((z) => z.id === massif)?.deps;
-  if (!deps) return NextResponse.json({ erreur: 'Massif inconnu.' }, { status: 400 });
+  const zone = ZONES_NEIGE.find((z) => z.id === massif);
+  if (!zone) return NextResponse.json({ erreur: 'Massif inconnu.' }, { status: 400 });
+  const deps = zone.deps;
+  const options = { orage: url.searchParams.get('orage') === '1', maille: zone.maille };
   const demande = url.searchParams.get('modele');
   const modele: ModeleMeteo = estModele(demande) ? demande : 'cep';
   const raison = horsZone(modele, deps);
   if (raison) return NextResponse.json({ erreur: `${nomCompletModele(modele)} ${raison}.` }, { status: 400 });
   try {
-    const donnees = modele === 'moyenne' ? await chargerPointsNeigeMoyenne(deps, aujourdhuiParis(), 7) : await chargerPointsNeige(modele, deps, aujourdhuiParis(), 7);
+    const donnees = modele === 'moyenne' ? await chargerPointsNeigeMoyenne(deps, aujourdhuiParis(), 7, options) : await chargerPointsNeige(modele, deps, aujourdhuiParis(), 7, options);
     return NextResponse.json(donnees, { headers: { 'Cache-Control': 'public, max-age=600' } });
   } catch (e) {
     console.error('Neige du massif indisponible', modele, e);

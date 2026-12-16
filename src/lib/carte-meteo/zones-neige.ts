@@ -1,11 +1,12 @@
 import { versMonde, type Boite } from './projection-france';
+import { COORDS_DEPARTEMENTS } from './departements-coords';
 
 /**
  * Zones des vidéos (neige, pluie / neige, total des précipitations) : départements calculés, cadre de la carte, stations de ski
  * (bas et haut du domaine, altitudes arrondies), villes et sommets (une seule altitude), villes repères et lieux des cumuls totaux.
  */
 
-export type IdZoneNeige = 'pyrenees' | 'alpes' | 'pyrenees-est' | 'po' | 'mediterranee';
+export type IdZoneNeige = 'france' | 'pyrenees' | 'alpes' | 'pyrenees-est' | 'po' | 'mediterranee';
 
 export interface StationSki {
   nom: string;
@@ -41,6 +42,13 @@ export interface ZoneNeige {
   villes: Lieu[];
   /** Bulles de la vidéo du total des précipitations : des villes, où le cumul ne dépend pas d'un domaine skiable. */
   lieux: Lieu[];
+  /** Grande zone : maille (degrés) des points du modèle, un seul gardé par case (données plus légères). */
+  maille?: number;
+  /**
+   * Zone de plaine (France) : les bulles vont d'abord aux villes les plus enneigées (ou arrosées), et les textes parlent de la neige
+   * en plaine et de l'altitude où elle commence.
+   */
+  plaine?: boolean;
 }
 
 const boite = (nord: number, ouest: number, sud: number, est: number): Boite => {
@@ -84,7 +92,51 @@ const QUILLAN = endroit('Quillan', 42.874, 2.182, 290);
 const CERET = endroit('Céret', 42.486, 2.748, 150);
 const PRADES = endroit('Prades', 42.617, 2.422, 360);
 
+/** Villes de la vidéo de France (altitude du centre-ville), de la plus grande à la plus petite, bien réparties. */
+const VILLES_FRANCE: StationSki[] = [
+  endroit('Paris', 48.857, 2.352, 35), endroit('Marseille', 43.296, 5.37, 40), endroit('Lyon', 45.764, 4.836, 170), endroit('Toulouse', 43.604, 1.444, 150),
+  endroit('Lille', 50.629, 3.057, 20), endroit('Bordeaux', 44.838, -0.579, 10), endroit('Strasbourg', 48.573, 7.752, 140), endroit('Nantes', 47.218, -1.554, 10),
+  endroit('Brest', 48.39, -4.486, 50), endroit('Clermont-Ferrand', 45.778, 3.087, 400), endroit('Nice', 43.71, 7.262, 20), endroit('Dijon', 47.322, 5.041, 250),
+  endroit('Limoges', 45.834, 1.261, 300), endroit('Metz', 49.12, 6.176, 180), endroit('Montpellier', 43.611, 3.877, 40), endroit('Rouen', 49.443, 1.1, 20),
+  endroit('Ajaccio', 41.927, 8.737, 20), endroit('Rennes', 48.117, -1.678, 40), endroit('Reims', 49.258, 4.032, 90), endroit('Tours', 47.394, 0.685, 60),
+  endroit('Grenoble', 45.188, 5.724, 215), endroit('Besançon', 47.238, 6.024, 260), endroit('Caen', 49.182, -0.371, 30), endroit('Perpignan', 42.699, 2.895, 40),
+  endroit('Orléans', 47.903, 1.909, 110), endroit('Poitiers', 46.58, 0.34, 120), endroit('Mulhouse', 47.75, 7.336, 240), endroit('Amiens', 49.894, 2.296, 30),
+  endroit('Bastia', 42.697, 9.451, 30), endroit('Pau', 43.295, -0.371, 200), endroit('Saint-Étienne', 45.44, 4.387, 520), endroit('Le Mans', 48.006, 0.199, 50),
+  endroit('Troyes', 48.297, 4.074, 110), endroit('Nancy', 48.692, 6.184, 210), endroit('Bourges', 47.081, 2.399, 150), endroit('La Rochelle', 46.16, -1.151, 10),
+  endroit('Bayonne', 43.493, -1.475, 10), endroit('Le Puy-en-Velay', 45.043, 3.885, 630), endroit('Aurillac', 44.926, 2.44, 620), endroit('Rodez', 44.35, 2.575, 570),
+  endroit('Mende', 44.518, 3.501, 730), endroit('Gap', 44.559, 6.079, 740), endroit('Chambéry', 45.564, 5.918, 270), endroit('Épinal', 48.173, 6.449, 330),
+  endroit('Langres', 47.862, 5.333, 460), endroit('Guéret', 46.171, 1.871, 430), endroit('Avignon', 43.949, 4.806, 30), endroit('Agen', 44.203, 0.616, 50),
+];
+/** Montagnes de la vidéo de France (neige, pluie / neige) : une station ou un sommet par massif, à l'altitude de la station. */
+const MONTAGNES_FRANCE: StationSki[] = [
+  endroit('Courchevel', 45.415, 6.634, 1850), endroit('Font-Romeu', 42.505, 2.035, 1750), endroit('Le Lioran', 45.087, 2.744, 1250), endroit('Le Markstein', 47.925, 7.03, 1200),
+  endroit('Val Thorens', 45.298, 6.58, 2300), endroit('Saint-Lary', 42.812, 0.318, 1700), endroit('Métabief', 46.769, 6.35, 1000), AIGOUAL,
+  endroit('Isola 2000', 44.186, 7.157, 2000), endroit('Super-Besse', 45.508, 2.857, 1350), endroit('Col de Vergio', 42.29, 8.886, 1477, 'au col de Vergio'),
+  endroit('Chamonix', 45.923, 6.869, 1035), endroit('Les Deux Alpes', 45.01, 6.124, 1650), endroit('Cauterets', 42.868, -0.137, 1730), endroit('Les Rousses', 46.485, 6.063, 1120),
+  endroit('Mont Lozère', 44.435, 3.747, 1650, 'au mont Lozère'),
+];
+
 export const ZONES_NEIGE: ZoneNeige[] = [
+  {
+    id: 'france',
+    nom: 'France',
+    titre: 'FRANCE',
+    deps: Object.keys(COORDS_DEPARTEMENTS),
+    latitude: 46.5,
+    reliefs: ['relief-pyrenees', 'relief-alpes', 'relief-france'],
+    boite: boite(51.15, -5.25, 41.3, 9.65),
+    maille: 0.1,
+    plaine: true,
+    stations: [...VILLES_FRANCE, ...MONTAGNES_FRANCE],
+    villes: [
+      ['Paris', 48.857, 2.352], ['Lyon', 45.764, 4.836], ['Marseille', 43.296, 5.37], ['Toulouse', 43.604, 1.444], ['Bordeaux', 44.838, -0.579],
+      ['Lille', 50.629, 3.057], ['Nantes', 47.218, -1.554], ['Strasbourg', 48.573, 7.752], ['Rennes', 48.117, -1.678], ['Brest', 48.39, -4.486],
+      ['Nice', 43.71, 7.262], ['Montpellier', 43.611, 3.877], ['Clermont-Ferrand', 45.778, 3.087], ['Dijon', 47.322, 5.041], ['Limoges', 45.834, 1.261],
+      ['Rouen', 49.443, 1.1], ['Metz', 49.12, 6.176], ['Reims', 49.258, 4.032], ['Tours', 47.394, 0.685], ['Orléans', 47.903, 1.909], ['Caen', 49.182, -0.371],
+      ['Grenoble', 45.188, 5.724], ['Perpignan', 42.699, 2.895], ['Ajaccio', 41.927, 8.737], ['Bastia', 42.697, 9.451], ['Poitiers', 46.58, 0.34], ['Besançon', 47.238, 6.024],
+    ],
+    lieux: VILLES_FRANCE.map((v): Lieu => [v.nom, v.lat, v.lon]),
+  },
   {
     id: 'pyrenees',
     nom: 'Pyrénées',

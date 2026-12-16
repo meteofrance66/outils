@@ -22,6 +22,7 @@ import {
   dessinerFond,
   dessinerImage,
   dureesVideo,
+  enEau,
   geometrie,
   ombrageFond,
   periodeChamp,
@@ -65,11 +66,18 @@ const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication:
   neige: { fichier: 'neige', aria: 'Vidéo des chutes de neige', explication: 'Neige fraîche prévue' },
   'pluie-neige': { fichier: 'pluie-neige', aria: 'Vidéo de la pluie et de la neige', explication: 'Pluie (turquoise, puis jaune et rouge quand elle est forte) et neige fraîche (du bleu au violet) prévues : la couleur est celle de ce qui domine à chaque endroit' },
   total: { fichier: 'precipitations', aria: 'Vidéo du total des précipitations', explication: 'Total des précipitations prévues, pluie et neige comptées en eau' },
+  orages: {
+    fichier: 'orages',
+    aria: 'Vidéo des précipitations et des orages',
+    explication:
+      'Total des précipitations prévues (pluie et neige comptées en eau), avec le risque d’orage heure par heure : hachures jaunes (faible), orange (modéré), rouges (fort) ou violettes (sévère), et éclairs là où le risque est au moins modéré. Risque d’orage du modèle (pas de risque sans pluie)',
+  },
 };
 
 /**
- * Vidéo de neige et de pluie (massifs, Pyrénées-Orientales, pourtour méditerranéen), dans le style des affiches : la neige, la pluie et
- * la neige, ou le total des précipitations s'accumulent heure après heure, suivant le relief, avec les stations de ski, villes et sommets.
+ * Vidéo de neige et de pluie (France, massifs, Pyrénées-Orientales, pourtour méditerranéen), dans le style des affiches : la neige, la
+ * pluie et la neige, le total des précipitations, ou le total avec les orages, s'accumulent heure après heure, suivant le relief, avec
+ * les stations de ski, villes et sommets.
  * Export en MP4 (avec une musique au choix) et en JPG, avec le texte posé sur la carte.
  */
 export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?: string; grandeur: GrandeurVideo }) {
@@ -156,12 +164,13 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     im.decode().then(() => setLogo(im)).catch(() => setLogo(null));
   }, [logoId]);
 
-  const cle = `${zone.id}|${modele}`;
+  const orages = grandeur === 'orages';
+  const cle = `${zone.id}|${modele}|${orages ? 'orage' : ''}`;
   useEffect(() => {
     if (donnees?.cle === cle) return;
     const controleur = new AbortController();
     setErreur(null);
-    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}&v=4`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}${orages ? '&orage=1' : ''}&v=5`, { signal: controleur.signal })
       .then(async (r) => {
         if (r.ok) return (await r.json()) as PointsNeige;
         // Le serveur explique pourquoi (modèle arrêté, rien publié pour la zone…).
@@ -175,7 +184,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
         setDonnees({ cle, d: null });
       });
     return () => controleur.abort();
-  }, [cle, zone.id, modele, donnees?.cle]);
+  }, [cle, zone.id, modele, orages, donnees?.cle]);
   const points = donnees?.cle === cle ? donnees.d : null;
   const dernier = points ? Date.parse(points.t[points.t.length - 1]) : 0;
   const joursMax = points ? Math.max(1, Math.min(JOURS_MAX, Math.floor((dernier - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : JOURS_MAX;
@@ -197,7 +206,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   );
   const fond = useMemo(() => (ombre && contoursCarte.length && terres.anneaux.length ? dessinerFond(g, hab, terres, contoursCarte, ombre) : null), [g, hab, terres, contoursCarte, ombre]);
   const auto = useMemo(() => (champ ? textesAuto(champ, sourceModele, zone) : null), [champ, sourceModele, zone]);
-  const placement = useMemo(() => (champ ? placer(g, champ, formatId === '16x9' ? 9 : 8, zone.villes) : null), [g, champ, formatId, zone]);
+  const placement = useMemo(() => (champ ? placer(g, champ, formatId === '16x9' ? 9 : 8, zone.villes, !!zone.plaine) : null), [g, champ, formatId, zone]);
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
   const dessus = useMemo(
@@ -329,15 +338,24 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     const court = titre.replace(/[[\]]/g, '');
     const titreSansZone = court.startsWith(zone.titre) && court.includes(':') ? court.slice(court.indexOf(':') + 1).trim() : court;
     return {
-      type: `Prévision (${sourceModele}) : ${grandeur === 'neige' ? 'neige fraîche cumulée en montagne' : grandeur === 'total' ? 'total des précipitations (pluie et neige en eau)' : 'pluie et neige cumulées en montagne'}`,
+      type: `Prévision (${sourceModele}) : ${grandeur === 'neige' ? `neige fraîche cumulée${zone.plaine ? '' : ' en montagne'}` : grandeur === 'total' ? 'total des précipitations (pluie et neige en eau)' : grandeur === 'orages' ? 'total des précipitations (pluie et neige en eau) et risque d’orage' : `pluie et neige cumulées${zone.plaine ? '' : ' en montagne'}`}`,
       titre: titreSansZone,
       periode: periodeChamp(champ),
       zone: zone.nom,
       source: `${sourceModele}, calcul Alertes-Météo`,
       rubriques: (
-        grandeur === 'total'
-          ? [rubrique('Total des précipitations', 'mm', champ.stations, (s) => s.haut)]
-          : grandeur === 'neige'
+        enEau(grandeur)
+          ? [
+              rubrique('Total des précipitations', 'mm', champ.stations, (s) => s.haut),
+              // Plus fort risque de la période, lu comme une dernière valeur de la série.
+              ...(grandeur === 'orages' ? [rubrique('Risque d’orage le plus fort (1 faible, 2 modéré, 3 fort, 4 sévère)', '', champ.stations, (s) => [...s.orage.slice(0, n), Math.round(Math.max(0, ...s.orage))])] : []),
+            ]
+          : zone.plaine
+            ? [
+                rubrique('Neige fraîche dans les villes', 'cm', lieux, (s) => s.haut),
+                ...(grandeur === 'pluie-neige' ? [rubrique('Pluie dans les villes', 'mm', lieux, (s) => s.pluieHaut)] : []),
+              ]
+            : grandeur === 'neige'
             ? [
                 rubrique('Neige fraîche en haut des domaines skiables', 'cm', ski, (s) => s.haut),
                 rubrique('Neige fraîche en bas des domaines skiables', 'cm', ski, (s) => s.bas),
@@ -519,7 +537,11 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
       <p className="mt-2 text-xs text-muted">
         {info.explication}. {sourceModele}. Les valeurs sont recalculées pour chaque pixel selon l&apos;altitude du relief : la pluie et la température des points du
         modèle sont interpolées, la température ramenée à l&apos;altitude (0,6 °C par 100 m) ; il neige sous 0,5 °C, il pleut au-dessus de 2 °C, avec un mélange entre les
-        deux. 1 mm d&apos;eau = 1 cm de neige (neige fraîche, sans tassement ni fonte). {grandeur === 'total' ? 'Bulles : cumul prévu dans la ville.' : 'Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable, ou dans la ville et au sommet indiqués (goutte : pluie, flocon : neige).'} Calcul
+        deux. 1 mm d&apos;eau = 1 cm de neige (neige fraîche, sans tassement ni fonte). {enEau(grandeur)
+          ? `Bulles : cumul prévu dans la ville${grandeur === 'orages' ? ' (éclair et anneau jaune : orage prévu à cette heure)' : ''}.`
+          : zone.plaine
+            ? 'Bulles : cumul prévu dans la ville (goutte : pluie, flocon : neige), les villes les plus enneigées d’abord.'
+            : 'Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable, ou dans la ville et au sommet indiqués (goutte : pluie, flocon : neige).'} Calcul
         Alertes-Météo, pas une prévision officielle de Météo-France.
       </p>
     </div>
