@@ -33,6 +33,8 @@ import {
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 import TexteSurCarte from './TexteSurCarte';
+import ChoixMusique, { useMusique } from './ChoixMusique';
+import { preparerPisteSon } from '@/lib/carte-meteo/video-musique';
 const MODELES = [
   { id: 'arome', libelle: 'AROME', complet: 'AROME (Météo-France)', jours: 2 },
   { id: 'arpege', libelle: 'ARPEGE', complet: 'ARPEGE (Météo-France)', jours: 5 },
@@ -68,7 +70,7 @@ const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication:
 /**
  * Vidéo de montagne (Pyrénées, Alpes, ou Pyrénées-Orientales avec l'Aude et l'Ariège), dans le style des affiches : la neige, la pluie et
  * la neige, ou le total des précipitations s'accumulent heure après heure, suivant le relief, avec les stations de ski (ou les villes).
- * Export en MP4 et en JPG, avec le texte posé sur la carte.
+ * Export en MP4 (avec une musique au choix) et en JPG, avec le texte posé sur la carte.
  */
 export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?: string; grandeur: GrandeurVideo }) {
   const [zoneId, setZoneId] = useState<IdZoneNeige>('pyrenees');
@@ -107,6 +109,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const calqueRef = useRef<HTMLCanvasElement | null>(null);
   const tempsRef = useRef(0);
+  const musique = useMusique();
 
   const contours = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
@@ -246,7 +249,9 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
       const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
       const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 2 });
       out.addVideoTrack(source, { frameRate: fps });
+      const envoyerSon = await preparerPisteSon(out, musique.musique, duree);
       await out.start();
+      await envoyerSon();
       const nb = Math.round(duree * fps);
       for (let i = 0; i < nb; i++) {
         dessinerImage(ctx, scene, i / fps, calque);
@@ -392,6 +397,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             Revenir aux textes proposés
           </button>
         )}
+        <ChoixMusique etat={musique} />
         <div className="w-full">
           <TexteSurCarte key={`${zone.id}|${grandeur}`} cible={carteRef} donnees={donneesTexte} margeBas={mise.pied.bas + 125} />
         </div>
@@ -416,8 +422,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
           className="min-w-48 flex-1"
           aria-label="Moment de la vidéo"
         />
-        <button type="button" onClick={exporterMp4} disabled={!!etat || !pret} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
-          {etat ?? `🎬 Vidéo MP4 (${g.L} × ${g.H})`}
+        <button type="button" onClick={exporterMp4} disabled={!!etat || !pret || musique.chargement} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          {etat ?? `🎬 Vidéo MP4 (${g.L} × ${g.H})${musique.musique ? ' avec musique' : ''}`}
         </button>
         <button type="button" onClick={exporterJpg} disabled={!!etat || !pret} className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-600 disabled:opacity-60">
           Image JPG

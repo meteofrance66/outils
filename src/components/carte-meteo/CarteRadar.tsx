@@ -12,6 +12,7 @@ import type { CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
 import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
+import ChoixMusique, { useMusique } from './ChoixMusique';
 import {
   analyserRadar,
   chargerImageRadar,
@@ -86,6 +87,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const [erreurExport, setErreurExport] = useState<string | null>(null);
   const colonneRef = useRef<HTMLDivElement>(null);
   const carteRef = useRef<HTMLDivElement>(null);
+  const musique = useMusique();
   const mise = MISES.find((m) => m.id === formatId)!;
   const { L, H } = mise;
   const facteur = Math.min(1.25, largeurColonne / L, 1250 / H);
@@ -296,7 +298,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.gif`);
       } else {
-        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
+        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { musique: musique.musique, progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.mp4`);
       }
     } catch (e) {
@@ -331,8 +333,8 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
           <button type="button" onClick={exporterJpg} disabled={!!etat || !pixels} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {etat ?? `Exporter l’image en JPG (${sortie.largeur} × ${sortie.hauteur})`}
           </button>
-          <button type="button" onClick={() => exporterAnimation('mp4')} disabled={!!etat || !pixels} title="Toutes les images du radar : observées, puis extrapolées à une heure" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
-            🎬 Vidéo MP4 du radar
+          <button type="button" onClick={() => exporterAnimation('mp4')} disabled={!!etat || !pixels || musique.chargement} title="Toutes les images du radar : observées, puis extrapolées à une heure" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
+            🎬 Vidéo MP4 du radar{musique.musique ? ' avec musique' : ''}
           </button>
           <button type="button" onClick={() => exporterAnimation('gif')} disabled={!!etat || !pixels} title="Même animation en GIF, en boucle (grand côté de 960 px)" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
             🖼 GIF animé du radar
@@ -355,6 +357,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             </button>
           )}
         </div>
+        <ChoixMusique etat={musique} />
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesTexte} redacteur={redigerRadar} margeBas={mise.pied.bas + 125} />
         </div>

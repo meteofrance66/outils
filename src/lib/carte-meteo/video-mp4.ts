@@ -1,4 +1,5 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
+import { preparerPisteSon, type MusiqueChoisie } from './video-musique';
 
 /** Une image de la vidéo : ce qu'elle montre et pendant combien de secondes. */
 export interface ImageVideo {
@@ -11,6 +12,8 @@ export interface OptionsVideo {
   /** Durée (s) du fondu enchaîné entre deux images. */
   fondu?: number;
   debit?: number;
+  /** Musique ajoutée à la vidéo (aucune par défaut). */
+  musique?: MusiqueChoisie | null;
   /** Avancement, de 0 à 1. */
   progres?: (part: number) => void;
 }
@@ -34,14 +37,16 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
   if (!ctx) throw new Error('Canevas indisponible.');
   const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 1 });
   sortie.addVideoTrack(source, { frameRate: fps });
+  const total = images.reduce((s, i) => s + i.duree, 0);
+  const envoyerSon = await preparerPisteSon(sortie, options.musique, total);
   await sortie.start();
+  await envoyerSon();
 
   const dessiner = (im: HTMLCanvasElement, alpha: number) => {
     ctx.globalAlpha = alpha;
     ctx.drawImage(im, 0, 0, largeur, hauteur);
     ctx.globalAlpha = 1;
   };
-  const total = images.reduce((s, i) => s + i.duree, 0);
   const fondu = Math.min(options.fondu ?? 0.35, Math.min(...images.map((i) => i.duree)) / 2);
   let image = 0;
   let debutImage = 0;
