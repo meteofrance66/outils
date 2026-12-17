@@ -211,12 +211,60 @@ export interface Geometrie {
   L: number;
   H: number;
   vue: Vue;
+  /** Où les bulles et les noms de villes peuvent aller (coordonnées logiques). */
+  cadre: Mise['cadre'];
+  /** Titre et légende, que les bulles évitent quand la carte passe sous la colonne des textes (coordonnées logiques). */
+  obstacles: Rect[];
 }
-export function geometrie(mise: Mise, largeurSortie: number, boite: Boite): Geometrie {
+/**
+ * Géométrie de la vidéo. En 16:9 (textes à gauche, carte à droite), la carte glisse vers le milieu de l'image tant que la zone ne
+ * touche ni le titre ni la légende (`contoursZone` : contours des départements de la zone, en pixels monde).
+ */
+export function geometrie(mise: Mise, largeurSortie: number, boite: Boite, contoursZone: { d: string }[] = []): Geometrie {
   const ratio = largeurSortie / mise.L;
   const L = Math.round(mise.L * ratio / 2) * 2;
   const H = Math.round(mise.H * ratio / 2) * 2;
-  return { mise, ratio, L, H, vue: ajusterVue(boite, mise.france, 0) };
+  const vue = ajusterVue(boite, mise.france, 0);
+  const sansDecalage = { mise, ratio, L, H, vue, cadre: mise.cadre, obstacles: [] };
+  if (mise.france.gauche <= 0 || !contoursZone.length || typeof document === 'undefined') return sansDecalage;
+  const T = mise.texte;
+  const P = mise.pied;
+  const obstacles: Rect[] = [
+    { x: 0, y: 0, w: T.x + T.w + 14, h: T.y + 58 + 3 * T.interligne + 14 },
+    { x: 0, y: mise.H - P.bas - 112, w: P.x + P.legende + 18, h: P.bas + 112 },
+  ];
+  // Masque de la zone (pixels logiques), puis le plus grand décalage vers la gauche qui laisse les textes hors de la zone.
+  const c = document.createElement('canvas');
+  c.width = mise.L;
+  c.height = mise.H;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return sansDecalage;
+  ctx.setTransform(vue.echelle, 0, 0, vue.echelle, vue.tx, vue.ty);
+  ctx.fillStyle = '#000';
+  for (const z of contoursZone) ctx.fill(new Path2D(z.d));
+  const masque = ctx.getImageData(0, 0, mise.L, mise.H).data;
+  const dansZone = (x: number, y: number) => x >= 0 && x < mise.L && y >= 0 && y < mise.H && masque[(y * mise.L + x) * 4 + 3] > 0;
+  const libre = (dx: number) =>
+    obstacles.every((o) => {
+      for (let y = Math.max(0, o.y); y < Math.min(mise.H, o.y + o.h); y += 3)
+        for (let x = Math.max(0, o.x); x < o.x + o.w; x += 3) if (dansZone(Math.round(x - dx), y)) return false;
+      return true;
+    });
+  const centre = (boite.minX + boite.maxX) / 2 * vue.echelle + vue.tx;
+  const vise = Math.round(mise.L / 2 - centre);
+  let dx = 0;
+  for (let d = vise; d < 0; d += 4)
+    if (libre(d)) {
+      dx = d;
+      break;
+    }
+  if (dx === 0) return sansDecalage;
+  return {
+    ...sansDecalage,
+    vue: { ...vue, tx: vue.tx + dx },
+    cadre: { ...mise.cadre, gauche: 6 },
+    obstacles,
+  };
 }
 /** Pixels monde → pixels de sortie. */
 const versSortie = (g: Geometrie, lat: number, lon: number) => {
@@ -733,8 +781,8 @@ export interface Placement {
  * `classer` (France) : les villes les plus enneigées d'abord (pluie / neige : puis les plus arrosées ; total : les plus arrosées).
  */
 export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZone: ZoneNeige['villes'], classer = false): Placement {
-  const cadre = g.mise.cadre;
-  const pris: Rect[] = [];
+  const cadre = g.cadre;
+  const pris: Rect[] = [...g.obstacles];
   const stations: Placement['stations'] = [];
   const marqueurs = champ.stations.map((s) => ({ x: s.x / g.ratio, y: s.y / g.ratio }));
   for (const m of marqueurs) pris.push({ x: m.x - 7, y: m.y - 7, w: 14, h: 12 });
@@ -780,6 +828,7 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
     ordre = choisis;
     actifs = choisis;
     pris.length = 0;
+    pris.push(...g.obstacles);
     for (const i of choisis) pris.push({ x: marqueurs[i].x - 7, y: marqueurs[i].y - 7, w: 14, h: 12 });
   }
   const traits: { ancre: { x: number; y: number }; marqueur: { x: number; y: number }; rect: Rect }[] = [];
@@ -986,27 +1035,11 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
     }
     yy += interligne;
   }
-  // Sous-titre.
-  yy += 8;
-  police(ctx, T.sous, 500);
-  ctx.fillStyle = hab.secondaire;
-  for (const l of lignesTexte(ctx, textes.sousTitre, T.w)) {
-    ctx.fillText(l, T.x, yy + T.sous * 1.0);
-    yy += T.sous * 1.3;
-  }
-
-  // Pied : source (en bas), légende au-dessus.
+  // Ni sous-titre ni source sur l'image (illisibles sur le relief) : ils restent dans les textes proposés sous la vidéo.
+  // Pied : la légende, en bas.
   const P = mise.pied;
-  police(ctx, 14, 500);
-  const lignesSource = lignesTexte(ctx, textes.source, P.w);
-  let bas = mise.H - P.bas;
-  ctx.fillStyle = hab.source;
+  const bas = mise.H - P.bas;
   ctx.textBaseline = 'alphabetic';
-  for (let k = lignesSource.length - 1; k >= 0; k--) {
-    ctx.fillText(lignesSource[k], P.x, bas - 4);
-    bas -= 18.2;
-  }
-  bas -= 12;
   // Légende : une échelle, ou deux côte à côte (pluie et neige), avec moins de repères.
   const W = P.legende;
   if (grandeur === 'froid') {
@@ -1189,6 +1222,35 @@ function dessinerDate(ctx: CanvasRenderingContext2D, g: Geometrie, champ: Champ,
   ctx.fillText(heure, pivot, milieu);
   ctx.textAlign = 'left';
   ctx.fillText('h00', pivot, milieu);
+}
+
+/** Carte fixe : la période (« DU 17 AU 19 DÉC. ») dans un cartouche rouge, à la place du jour et de l'heure. */
+function dessinerPeriode(ctx: CanvasRenderingContext2D, g: Geometrie, champ: Champ) {
+  const T = g.mise.texte;
+  // dateCourte : « JEU. 17 DÉC. ».
+  const premier = dateCourte(champ.instants[0]);
+  const dernier = dateCourte(champ.instants[champ.instants.length - 1]);
+  const [, j1, m1] = premier.split(/\s+/);
+  const [, j2, m2] = dernier.split(/\s+/);
+  const texte = premier === dernier ? premier : m1 === m2 ? `DU ${j1} AU ${j2} ${m2}` : `DU ${j1} ${m1} AU ${j2} ${m2}`;
+  police(ctx, T.w < 500 ? 15 : 18, 800, 0.4);
+  const w = Math.ceil(ctx.measureText(texte).width) + 2 * (T.w < 500 ? 12 : 16);
+  const h = 42;
+  const x = T.x + T.w - w;
+  const y = T.y - 1;
+  ctx.save();
+  ctx.shadowColor = 'rgba(120,0,18,0.28)';
+  ctx.shadowBlur = 12 * g.ratio;
+  ctx.shadowOffsetY = 4 * g.ratio;
+  arrondi(ctx, x, y, w, h, 11);
+  ctx.fillStyle = ROUGE;
+  ctx.fill();
+  ctx.restore();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(texte, x + w / 2, y + h / 2 + 1);
+  ctx.textAlign = 'left';
 }
 
 /** Flocons : positions de départ fixes (tirage déterministe), chute continue. */
@@ -1791,9 +1853,10 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   }
 
   // Date et heure de l'image (en haut à droite).
-  // (Pas de cadre de l'heure sur une carte fixe : le sous-titre donne la période.)
+  // (Carte fixe : la période, du premier au dernier jour.)
   const instant = champ.instants[k] + (champ.instants[k + 1] - champ.instants[k]) * f;
-  if (!fixe) dessinerDate(ctx, g, champ, Math.floor(instant / 3600_000) * 3600_000);
+  if (fixe) dessinerPeriode(ctx, g, champ);
+  else dessinerDate(ctx, g, champ, Math.floor(instant / 3600_000) * 3600_000);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 

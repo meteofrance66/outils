@@ -133,7 +133,6 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
-  const [sousSaisi, setSousSaisi] = useState<string | null>(null);
   const [donnees, setDonnees] = useState<{ cle: string; d: PointsNeige | null } | null>(null);
   const [reliefsZone, setReliefs] = useState<{ zone: IdZoneNeige; liste: Relief[] } | null>(null);
   const reliefs = reliefsZone?.zone === zone.id ? reliefsZone.liste : null;
@@ -180,7 +179,6 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   // Textes proposés de nouveau quand la zone ou la carte change.
   useEffect(() => {
     setTitreSaisi(null);
-    setSousSaisi(null);
   }, [zone.id, grandeur]);
   useEffect(() => {
     const preset = LOGOS_PRESETS.find((l) => l.id === logoId);
@@ -226,7 +224,9 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
 
   // Calculs lourds, par étapes : géométrie et relief ombré (format), champ de neige (données), fond, textes.
   const largeurSortie = tailleExport(formatId).largeur;
-  const g = useMemo(() => geometrie(mise, largeurSortie, zone.boite), [mise, largeurSortie, zone]);
+  // Contours des départements de la zone : la carte 16:9 glisse vers le milieu sans toucher le titre ni la légende.
+  const contoursZone = useMemo(() => contours.filter((c) => zone.deps.includes(c.code)), [contours, zone]);
+  const g = useMemo(() => geometrie(mise, largeurSortie, zone.boite, contoursZone), [mise, largeurSortie, zone, contoursZone]);
   const ombre = useMemo(() => (reliefs ? ombrageFond(g, reliefs, zone.latitude) : null), [g, reliefs, zone]);
   const contoursCarte = useMemo(() => contours.map((c) => ({ code: c.code, d: c.d, boite: c.boite })), [contours]);
   const champ = useMemo(
@@ -237,7 +237,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const auto = useMemo(() => (champ ? textesAuto(champ, sourceModele, zone) : null), [champ, sourceModele, zone]);
   const placement = useMemo(() => (champ ? placer(g, champ, formatId === '16x9' ? 9 : 8, zone.villes, !!zone.plaine) : null), [g, champ, formatId, zone]);
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
-  const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
+  const sousTitre = typographieFr(auto?.sousTitre ?? '');
   const dessus = useMemo(
     () => (auto && placement && champ && policePrete ? dessinerDessus(g, hab, terres, contoursCarte, placement, { titre, sousTitre, source: fixe ? sourceFixe(auto.source) : auto.source, fixe }, logo, champ) : null),
     [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, champ, fixe]
@@ -554,23 +554,14 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             <option value="marine">Bleu nuit</option>
           </select>
         </label>
-        <div className="grid w-full gap-2 sm:grid-cols-2">
-          <label className="text-sm font-medium">
-            Titre <span className="font-normal text-muted">(crochets : passage surligné)</span>
-            <input value={titreSaisi ?? auto?.titre ?? ''} onChange={(e) => setTitreSaisi(e.target.value)} className={champTexte} />
-          </label>
-          <label className="text-sm font-medium">
-            Sous-titre
-            <input value={sousSaisi ?? auto?.sousTitre ?? ''} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
-          </label>
-        </div>
-        {(titreSaisi != null || sousSaisi != null) && (
+        <label className="w-full text-sm font-medium">
+          Titre <span className="font-normal text-muted">(crochets : passage surligné)</span>
+          <input value={titreSaisi ?? auto?.titre ?? ''} onChange={(e) => setTitreSaisi(e.target.value)} className={champTexte} />
+        </label>
+        {titreSaisi != null && (
           <button
             type="button"
-            onClick={() => {
-              setTitreSaisi(null);
-              setSousSaisi(null);
-            }}
+            onClick={() => setTitreSaisi(null)}
             className="text-sm text-muted underline"
           >
             Revenir aux textes proposés
