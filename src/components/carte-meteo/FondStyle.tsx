@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MONDE_PX, versMonde, type Vue } from '@/lib/carte-meteo/projection-france';
 import { STYLES_FOND, type Peinture, type StyleFond } from '@/lib/carte-meteo/styles-fond';
-import { cheminEtranger, LISERE } from '@/lib/carte-meteo/lisere-cote';
+import { cheminBordTerrestre, cheminEtranger, LISERE } from '@/lib/carte-meteo/lisere-cote';
 
 interface Anneau {
   d: string;
@@ -154,8 +154,23 @@ export function FondStyleSvg({ style, vue, largeur, hauteur, terres, departement
  * terre voisine reprend jusqu'au contour exact des départements, et la frontière de la France suit ce contour (le tracé
  * Natural Earth, plus grossier, est effacé près de la France).
  */
-export function TerresCote({ anneaux, frontieres, departements, terre, frontiere, largeurFrontiere }: { anneaux: Anneau[]; frontieres: Anneau[]; departements: { code: string; d: string }[]; terre: string; frontiere: string; largeurFrontiere: number }) {
+export function TerresCote({ terres, visible, departements, terre, frontiere, largeurFrontiere }: { terres: Terres; visible: (a: Anneau) => boolean; departements: { code: string; d: string }[]; terre: string; frontiere: string; largeurFrontiere: number }) {
   const id = `tc${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const dBord = useMemo(() => cheminBordTerrestre(departements, terres.frontieres, terres.anneaux), [departements, terres]);
+  // Bande de terre voisine au-delà des frontières (côté étranger seulement).
+  const dEtranger = useMemo(() => {
+    if (typeof document === 'undefined' || !departements.length) return '';
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return '';
+    const france = new Path2D(departements.map((c) => c.d).join(''));
+    // Frontières autour de la France métropolitaine et de la Corse seulement.
+    const no = versMonde(51.6, -5.6);
+    const se = versMonde(41.2, 10.2);
+    const proches = terres.frontieres.filter((f) => f.maxX >= no.x && f.minX <= se.x && f.maxY >= no.y && f.minY <= se.y);
+    return cheminEtranger(proches, LISERE * 0.5, (x, y) => ctx.isPointInPath(france, x, y));
+  }, [departements, terres]);
+  const anneaux = terres.anneaux.filter(visible);
+  const frontieres = terres.frontieres.filter(visible);
   if (!anneaux.length) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const a of [...anneaux, ...frontieres]) {
@@ -174,20 +189,17 @@ export function TerresCote({ anneaux, frontieres, departements, terre, frontiere
         <mask id={`${id}-t`} {...zone}>
           <g fill="#fff">{fond}</g>
           <path d={dDeps} fill="none" stroke="#000" strokeWidth={LISERE} strokeLinejoin="round" />
-          <path d={dFront} fill="none" stroke="#fff" strokeWidth={LISERE * 3} strokeLinecap="butt" strokeLinejoin="round" />
+          {dBord && <path d={dBord} fill="none" stroke="#fff" strokeWidth={LISERE * 1.3} strokeLinecap="butt" strokeLinejoin="round" />}
+          {dEtranger && <path d={dEtranger} fill="none" stroke="#fff" strokeWidth={LISERE * 1.1} strokeLinecap="butt" strokeLinejoin="round" />}
         </mask>
         <mask id={`${id}-f`} {...zone}>
           <g fill="#fff">{fond}</g>
           <path d={dDeps} fill="#000" stroke="#000" strokeWidth={LISERE * 2} strokeLinejoin="round" />
         </mask>
-        <mask id={`${id}-c`} {...zone}>
-          <path d={dFront} fill="none" stroke="#fff" strokeWidth={LISERE * 3} strokeLinecap="butt" strokeLinejoin="round" />
-          <path d={dDeps} fill="#000" />
-        </mask>
       </defs>
       <path d={anneaux.map((a) => a.d).join('')} fill={terre} mask={`url(#${id}-t)`} />
       <path d={dFront} mask={`url(#${id}-f)`} fill="none" stroke={frontiere} strokeWidth={largeurFrontiere} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <path d={dDeps} mask={`url(#${id}-c)`} fill="none" stroke={frontiere} strokeWidth={largeurFrontiere * 2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      {dBord && <path d={dBord} fill="none" stroke={frontiere} strokeWidth={largeurFrontiere * 2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
     </g>
   );
 }

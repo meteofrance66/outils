@@ -6,7 +6,7 @@ import { aLieu, heureParis, typographieFr } from './affiche-textes';
 import { segmentTouche, traitsGenes } from './traits';
 import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
 import { rvbTemperature } from './palette-affiche';
-import { LISERE } from './lisere-cote';
+import { cheminBordTerrestre, cheminEtranger, LISERE } from './lisere-cote';
 
 /**
  * Vidéos de montagne, dans le style des affiches Alertes-Météo : la neige fraîche, la pluie et la neige, ou le total des précipitations
@@ -772,20 +772,29 @@ export function dessinerFond(g: Geometrie, hab: Habillage, terres: TerresNeige, 
   tc.lineWidth = LISERE;
   tc.lineJoin = 'round';
   for (const d of depsVisibles) tc.stroke(new Path2D(d.d));
-  const frontieres = terres.frontieres.filter(visible);
-  if (frontieres.length) {
-    // Large bande autour des frontières terrestres (le tracé Natural Earth s'écarte un peu de celui des départements) : la terre
-    // voisine y est rendue jusqu'au contour du département, sans liseré de mer ; la France est peinte par-dessus.
+  const bord = cheminBordTerrestre(contours, terres.frontieres, terres.anneaux);
+  if (bord) {
+    // Le long des frontières terrestres (et là seulement, pas sur la côte) : la terre voisine est rendue jusqu'au contour du
+    // département, sans liseré de mer ; la France est peinte par-dessus.
     const bande = document.createElement('canvas');
     bande.width = L;
     bande.height = H;
     const bc = bande.getContext('2d')!;
     bc.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
     bc.strokeStyle = '#000';
-    bc.lineWidth = LISERE * 3;
+    bc.lineWidth = LISERE * 1.3;
     bc.lineCap = 'butt';
     bc.lineJoin = 'round';
-    for (const f of frontieres) bc.stroke(new Path2D(f.d));
+    bc.stroke(new Path2D(bord));
+    // Et, au-delà de la frontière (côté étranger seulement), une bande de terre voisine : pas d'encoche de mer en Espagne.
+    const frontieres = terres.frontieres.filter((f) => visible(f) && f.pts);
+    if (frontieres.length) {
+      const france = new Path2D(contours.map((c) => c.d).join(''));
+      const essai = document.createElement('canvas').getContext('2d')!;
+      const dansFrance = (x: number, y: number) => essai.isPointInPath(france, x, y);
+      bc.lineWidth = LISERE * 1.1;
+      bc.stroke(new Path2D(cheminEtranger(frontieres.map((f) => ({ pts: f.pts! })), LISERE * 0.5, dansFrance)));
+    }
     bc.globalCompositeOperation = 'source-in';
     bc.fillStyle = hab.terres;
     bc.fill(cheminTerres);
@@ -1043,19 +1052,17 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   ec.fill(france);
   ec.lineWidth = LISERE * 2;
   ec.stroke(france);
-  const [fr, fc] = calque();
-  fc.strokeStyle = hab.frontieres;
-  fc.lineWidth = largeurFrontiere * 2;
-  fc.stroke(france);
-  fc.globalCompositeOperation = 'destination-out';
-  fc.fill(france);
-  fc.globalCompositeOperation = 'destination-in';
-  fc.lineWidth = LISERE * 3;
-  fc.lineCap = 'butt';
-  for (const f of terres.frontieres) fc.stroke(new Path2D(f.d));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(etr, 0, 0);
-  ctx.drawImage(fr, 0, 0);
+  const bord = cheminBordTerrestre(contours, terres.frontieres, terres.anneaux);
+  if (bord) {
+    ctx.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
+    ctx.strokeStyle = hab.frontieres;
+    ctx.lineWidth = largeurFrontiere;
+    ctx.lineCap = 'round';
+    ctx.stroke(new Path2D(bord));
+    ctx.lineCap = 'butt';
+  }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
   // Villes.

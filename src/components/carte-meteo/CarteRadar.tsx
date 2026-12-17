@@ -395,7 +395,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', left: 0, top: 0 }}>
               <rect width={L} height={H} fill={hab.mer} />
               <g transform={transformation}>
-                <TerresCote anneaux={terres.anneaux.filter(visible)} frontieres={terres.frontieres.filter(visible)} departements={contoursDep} terre={hab.terres} frontiere={hab.frontieres} largeurFrontiere={1} />
+                <TerresCote terres={terres} visible={visible} departements={contoursDep} terre={hab.terres} frontiere={hab.frontieres} largeurFrontiere={1} />
                 {contoursDep.map((c) => (
                   <path key={c.code} d={c.d} fill={hab.france} />
                 ))}

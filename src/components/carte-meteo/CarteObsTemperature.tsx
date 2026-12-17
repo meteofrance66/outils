@@ -1085,7 +1085,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               </defs>
               <rect width={L} height={H} fill={hab.mer} />
               <g transform={transformation}>
-                <TerresCote anneaux={terres.anneaux.filter(visible)} frontieres={terres.frontieres.filter(visible)} departements={contoursDep} terre={hab.terres} frontiere={hab.frontieres} largeurFrontiere={hab.contourFrance ? 1.2 : 0.9} />
+                <TerresCote terres={terres} visible={visible} departements={contoursDep} terre={hab.terres} frontiere={hab.frontieres} largeurFrontiere={hab.contourFrance ? 1.2 : 0.9} />
               </g>
               {/* Autour d'une région ou d'un département : le reste de la France, sans les relevés. */}
               {niveau !== 'france' && (
