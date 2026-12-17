@@ -153,7 +153,11 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const contours = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
   const hab = HABILLAGES[habillageId];
-  const mise = MISES.find((m) => m.id === formatId)!;
+  const mise = useMemo(() => {
+    const m = MISES.find((x) => x.id === formatId)!;
+    // 9:16 : en-tête descendu sous les boutons de TikTok / Stories (3 lignes de titre tiennent encore au-dessus de la carte).
+    return m.id === '9x16' ? { ...m, texte: { ...m.texte, y: 160 } } : m;
+  }, [formatId]);
 
   useEffect(() => {
     let actif = true;

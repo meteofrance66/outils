@@ -6,7 +6,7 @@ import { aLieu, heureParis, typographieFr } from './affiche-textes';
 import { segmentTouche, traitsGenes } from './traits';
 import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
 import { rvbTemperature } from './palette-affiche';
-import { cheminEtranger, LISERE } from './lisere-cote';
+import { LISERE } from './lisere-cote';
 
 /**
  * Vidéos de montagne, dans le style des affiches Alertes-Météo : la neige fraîche, la pluie et la neige, ou le total des précipitations
@@ -235,38 +235,55 @@ export function geometrie(mise: Mise, largeurSortie: number, boite: Boite, conto
     { x: 0, y: 0, w: T.x + T.w + 14, h: T.y + 58 + 3 * T.interligne + 14 },
     { x: 0, y: mise.H - P.bas - 112, w: P.x + P.legende + 18, h: P.bas + 112 },
   ];
-  // Masque de la zone (pixels logiques), puis le plus grand décalage vers la gauche qui laisse les textes hors de la zone.
+  // La zone est agrandie au plus, calée à droite (peu de mer au-delà de la côte), tant qu'elle tient en hauteur et ne passe ni
+  // sous le titre ni sous la légende (masque de la zone en pixels logiques).
   const c = document.createElement('canvas');
   c.width = mise.L;
   c.height = mise.H;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   if (!ctx) return sansDecalage;
-  ctx.setTransform(vue.echelle, 0, 0, vue.echelle, vue.tx, vue.ty);
-  ctx.fillStyle = '#000';
-  for (const z of contoursZone) ctx.fill(new Path2D(z.d));
-  const masque = ctx.getImageData(0, 0, mise.L, mise.H).data;
-  const dansZone = (x: number, y: number) => x >= 0 && x < mise.L && y >= 0 && y < mise.H && masque[(y * mise.L + x) * 4 + 3] > 0;
-  const libre = (dx: number) =>
-    obstacles.every((o) => {
+  const F = mise.france;
+  const centreY = (F.haut + F.bas) / 2;
+  const centreX = ((boite.minX + boite.maxX) / 2) * vue.echelle + vue.tx;
+  const essayer = (k: number): Vue | null => {
+    const echelle = vue.echelle * k;
+    // Zoom autour du centre vertical du cadre : seule l'échelle et le décalage vertical changent avant le calage à droite.
+    const ty = centreY - (centreY - vue.ty) * k;
+    const tx = centreX - (centreX - vue.tx) * k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, mise.L, mise.H);
+    ctx.setTransform(echelle, 0, 0, echelle, tx, ty);
+    ctx.fillStyle = '#000';
+    for (const z of contoursZone) ctx.fill(new Path2D(z.d));
+    const masque = ctx.getImageData(0, 0, mise.L, mise.H).data;
+    let x0 = mise.L, x1 = -1, y0 = mise.H, y1 = -1;
+    for (let y = 0; y < mise.H; y += 2)
+      for (let x = 0; x < mise.L; x += 2)
+        if (masque[(y * mise.L + x) * 4 + 3] > 0) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    // Zone vide ou coupée par un bord de l'image : agrandissement refusé.
+    if (x1 < 0 || x0 <= 2 || x1 >= mise.L - 3 || y0 <= 2 || y1 >= mise.H - 3) return null;
+    // La zone déborde du haut ou du bas de l'image (avant calage : on ne peut corriger qu'horizontalement).
+    if (k > 1 && (y0 < F.haut + 10 || y1 > F.bas - 10)) return null;
+    const dx = Math.round(F.droite - x1);
+    if (x0 + dx < 8) return null;
+    const dansZone = (x: number, y: number) => x >= 0 && x < mise.L && y >= 0 && y < mise.H && masque[(y * mise.L + x) * 4 + 3] > 0;
+    const libre = obstacles.every((o) => {
       for (let y = Math.max(0, o.y); y < Math.min(mise.H, o.y + o.h); y += 3)
         for (let x = Math.max(0, o.x); x < o.x + o.w; x += 3) if (dansZone(Math.round(x - dx), y)) return false;
       return true;
     });
-  const centre = (boite.minX + boite.maxX) / 2 * vue.echelle + vue.tx;
-  const vise = Math.round(mise.L / 2 - centre);
-  let dx = 0;
-  for (let d = vise; d < 0; d += 4)
-    if (libre(d)) {
-      dx = d;
-      break;
-    }
-  if (dx === 0) return sansDecalage;
-  return {
-    ...sansDecalage,
-    vue: { ...vue, tx: vue.tx + dx },
-    cadre: { ...mise.cadre, gauche: 6 },
-    obstacles,
+    return libre ? { ...vue, echelle, tx: tx + dx, ty } : null;
   };
+  for (let k = 1.8; k > 1.001; k -= 0.05) {
+    const v = essayer(k);
+    if (v) return { ...sansDecalage, vue: v, cadre: { ...mise.cadre, gauche: 6 }, obstacles };
+  }
+  return sansDecalage;
 }
 /** Pixels monde → pixels de sortie. */
 const versSortie = (g: Geometrie, lat: number, lon: number) => {
@@ -755,22 +772,20 @@ export function dessinerFond(g: Geometrie, hab: Habillage, terres: TerresNeige, 
   tc.lineWidth = LISERE;
   tc.lineJoin = 'round';
   for (const d of depsVisibles) tc.stroke(new Path2D(d.d));
-  const frontieres = terres.frontieres.filter((f) => visible(f) && f.pts);
+  const frontieres = terres.frontieres.filter(visible);
   if (frontieres.length) {
-    const france = new Path2D(contours.map((c) => c.d).join(''));
-    // Test en pixels monde : un contexte sans transformation.
-    const essai = document.createElement('canvas').getContext('2d')!;
-    const dansFrance = (x: number, y: number) => essai.isPointInPath(france, x, y);
+    // Large bande autour des frontières terrestres (le tracé Natural Earth s'écarte un peu de celui des départements) : la terre
+    // voisine y est rendue jusqu'au contour du département, sans liseré de mer ; la France est peinte par-dessus.
     const bande = document.createElement('canvas');
     bande.width = L;
     bande.height = H;
     const bc = bande.getContext('2d')!;
     bc.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
     bc.strokeStyle = '#000';
-    bc.lineWidth = LISERE * 1.15;
+    bc.lineWidth = LISERE * 3;
     bc.lineCap = 'butt';
     bc.lineJoin = 'round';
-    bc.stroke(new Path2D(cheminEtranger(frontieres.map((f) => ({ pts: f.pts! })), LISERE * 0.38, dansFrance)));
+    for (const f of frontieres) bc.stroke(new Path2D(f.d));
     bc.globalCompositeOperation = 'source-in';
     bc.fillStyle = hab.terres;
     bc.fill(cheminTerres);
@@ -1007,9 +1022,40 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   ctx.strokeStyle = hab.id === 'marine' ? 'rgba(255,255,255,0.28)' : 'rgba(110,110,105,0.45)';
   ctx.lineWidth = (0.7 * ratio) / (vue.echelle * ratio);
   for (const d of contours) ctx.stroke(new Path2D(d.d));
-  ctx.strokeStyle = hab.frontieres;
-  ctx.lineWidth = (1.3 * ratio) / (vue.echelle * ratio);
-  for (const f of terres.frontieres) ctx.stroke(new Path2D(f.d));
+  // Frontières : le tracé Natural Earth, grossier, est effacé près de la France ; la frontière de la France y suit le contour
+  // exact des départements (bord extérieur seulement, gardé là où passe une frontière terrestre).
+  const largeurFrontiere = (1.3 * ratio) / (vue.echelle * ratio);
+  const calque = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+    const k = document.createElement('canvas');
+    k.width = L;
+    k.height = H;
+    const kc = k.getContext('2d')!;
+    kc.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
+    kc.lineJoin = 'round';
+    return [k, kc];
+  };
+  const france = new Path2D(contours.map((d) => d.d).join(''));
+  const [etr, ec] = calque();
+  ec.strokeStyle = hab.frontieres;
+  ec.lineWidth = largeurFrontiere;
+  for (const f of terres.frontieres) ec.stroke(new Path2D(f.d));
+  ec.globalCompositeOperation = 'destination-out';
+  ec.fill(france);
+  ec.lineWidth = LISERE * 2;
+  ec.stroke(france);
+  const [fr, fc] = calque();
+  fc.strokeStyle = hab.frontieres;
+  fc.lineWidth = largeurFrontiere * 2;
+  fc.stroke(france);
+  fc.globalCompositeOperation = 'destination-out';
+  fc.fill(france);
+  fc.globalCompositeOperation = 'destination-in';
+  fc.lineWidth = LISERE * 3;
+  fc.lineCap = 'butt';
+  for (const f of terres.frontieres) fc.stroke(new Path2D(f.d));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(etr, 0, 0);
+  ctx.drawImage(fr, 0, 0);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
   // Villes.
