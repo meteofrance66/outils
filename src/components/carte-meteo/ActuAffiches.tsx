@@ -62,7 +62,7 @@ const LIGNES: Ligne[] = [
     visuels: [{ id: 'air', type: 'air', icone: '🍃', libelle: 'Qualité de l’air' }],
   },
   {
-    titre: 'Vidéo',
+    titre: 'Vidéo / Carte fixe',
     couleur: '#ec4899',
     // France, Pyrénées, Alpes, Pyrénées-Orientales (seules ou avec l'Aude et l'Ariège), pourtour méditerranéen : la zone se choisit sous le menu.
     visuels: [
