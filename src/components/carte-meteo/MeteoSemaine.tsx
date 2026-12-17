@@ -91,7 +91,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const [formatId, setFormatId] = useState<IdFormat>('facebook');
   const [voir, setVoir] = useState({ temperatures: true, pictos: true, rafales: true, direction: true, pluie: false, deco: true, logo: true });
   const [calquesCoupes, setCalquesCoupes] = useState<Set<string>>(new Set());
-  const [titre, setTitre] = useState('Météo de la semaine');
+  const [titreSaisi, setTitre] = useState<string | null>(null);
   const [secteurSaisi, setSecteurSaisi] = useState<string | null>(null);
   const [retouches, setRetouches] = useState<Record<string, Partial<Pick<Jour, 'mini' | 'maxi' | 'rafale' | 'pluie'>>>>({});
   const [apparition, setApparition] = useState(7);
@@ -128,6 +128,9 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const ville = villes.find((v) => v.code === codeVille) ?? villes.find((v) => v.nom === 'Perpignan') ?? villes[0];
   const jours: Jour[] = (ville?.jours ?? []).map((j) => ({ ...j, ...retouches[j.date] }));
   const secteur = secteurSaisi ?? ville?.nom ?? '';
+  // « Météo de la semaine » seulement quand les jours partent d'un lundi ; sinon « Météo des prochains jours ».
+  const debutLundi = !!jours[0] && dateUtc(jours[0].date).getUTCDay() === 1;
+  const titre = titreSaisi ?? (debutLundi || !jours.length ? 'Météo de la semaine' : 'Météo des prochains jours');
   const theme = THEMES_SEMAINE.find((t) => t.id === themeId)!;
   const format = FORMATS.find((f) => f.id === formatId)!;
   const { L, H } = format;
