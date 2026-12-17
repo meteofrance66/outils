@@ -70,6 +70,7 @@ const LIGNES: Ligne[] = [
       { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
       { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
       { id: 'orages', type: 'video', grandeur: 'orages', icone: '⛈️', libelle: 'Précipitations et orages' },
+      { id: 'froid', type: 'video', grandeur: 'froid', icone: '🥶', libelle: 'Vague de froid' },
     ],
   },
 ];

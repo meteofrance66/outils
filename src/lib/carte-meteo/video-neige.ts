@@ -5,6 +5,7 @@ import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projec
 import { aLieu, heureParis, typographieFr } from './affiche-textes';
 import { segmentTouche, traitsGenes } from './traits';
 import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
+import { rvbTemperature } from './palette-affiche';
 
 /**
  * Vidéos de montagne, dans le style des affiches Alertes-Météo : la neige fraîche, la pluie et la neige, ou le total des précipitations
@@ -13,10 +14,15 @@ import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
  * 1 cm de neige), avec le haut et le bas des stations de ski (ou des villes et sommets), des flocons là où il neige et, là où il
  * pleut, des nuages, des averses et des ronds d'impact (video-pluie.ts).
  * Zones : voir zones-neige.ts.
+ * Vidéo « vague de froid » : la température heure par heure (pas de cumul), ramenée à l'altitude de chaque pixel, isothermes tous les
+ * 5 °C et ligne du 0 °C, cristaux de givre qui scintillent là où il gèle ; bulles : température de l'heure et la plus basse depuis le début.
  */
 
-/** Ce que la vidéo cumule (« orages » : le total des précipitations, avec le risque d'orage et des éclairs animés). */
-export type GrandeurVideo = 'neige' | 'pluie-neige' | 'total' | 'orages';
+/**
+ * Ce que la vidéo cumule (« orages » : le total des précipitations, avec le risque d'orage et des éclairs animés ; « froid » : rien de
+ * cumulé, la température de chaque heure).
+ */
+export type GrandeurVideo = 'neige' | 'pluie-neige' | 'total' | 'orages' | 'froid';
 /** Vidéo qui cumule l'eau (pluie et neige comptées en mm) : total et orages. */
 export const enEau = (g: GrandeurVideo) => g === 'total' || g === 'orages';
 
@@ -32,6 +38,8 @@ export interface Palette {
   paliers: number[];
   couleurs: Rvb[];
   table: Uint8ClampedArray;
+  /** Repères écrits de la légende, quand ce ne sont pas les paliers eux-mêmes (températures : vide pour un palier non écrit). */
+  libelles?: string[];
 }
 const TABLE = 1024;
 /** Indice (× 3) de la couleur d'un cumul dans la table de la palette. */
@@ -91,6 +99,25 @@ export function paletteAdaptee(rampe: Rvb[], maximum: number): Palette {
 }
 /** Échelle de la pluie par défaut (celle des affiches). */
 const PLUIE = paletteAdaptee(RAMPE_PLUIE, 300);
+/** Températures : codées en °C + 100 (entiers positifs des séries, paliers de la palette). */
+const DECALAGE_T = 100;
+/** « −7 », avec le vrai signe moins. */
+const signe = (v: number) => String(v).replace('-', '−');
+/**
+ * Palette des températures (celle des affiches de températures observées), de degré en degré entre les multiples de 5 qui encadrent les
+ * températures de la vidéo ; un repère écrit tous les 5 °C (10 °C sur une grande plage).
+ */
+function paletteTemperature(tMin: number, tMax: number): Palette {
+  const bas = Math.max(-40, Math.floor(tMin / 5) * 5);
+  const haut = Math.max(bas + 15, Math.min(40, Math.ceil(tMax / 5) * 5));
+  const ecart = haut - bas > 40 ? 10 : 5;
+  const temps = Array.from({ length: haut - bas + 1 }, (_, k) => bas + k);
+  const paliers = temps.map((t) => t + DECALAGE_T);
+  const fin = paliers[paliers.length - 1];
+  const table = new Uint8ClampedArray(TABLE * 3);
+  for (let i = 0; i < TABLE; i++) table.set(rvbTemperature((i / (TABLE - 1)) * fin - DECALAGE_T), i * 3);
+  return { paliers, couleurs: temps.map((t) => rvbTemperature(t)), table, libelles: temps.map((t) => (t % ecart === 0 ? signe(t) : '')) };
+}
 /** Couleur d'un cumul, en dégradé entre les paliers ; null sous 1 (cm ou mm). */
 const couleurCumul = (p: Palette, v: number): Rvb | null => (v >= 1 ? couleurDe(p.paliers, p.couleurs, v) : null);
 
@@ -209,7 +236,10 @@ export interface Champ {
   indice: Int32Array;
   /** Ombrage (0 à 1, 0,71 sur le plat) des pixels actifs. */
   ombre: Float32Array;
-  /** cumuls[k][i] : neige (cm × 100), ou total des précipitations (mm × 100), du pixel actif i à la fin du pas k (cumuls[0] : départ, nul). */
+  /**
+   * cumuls[k][i] : neige (cm × 100), ou total des précipitations (mm × 100), du pixel actif i à la fin du pas k (cumuls[0] : départ, nul) ;
+   * vague de froid : température à cet instant ((°C + 100) × 100).
+   */
   cumuls: Uint16Array[];
   /** Carte « pluie / neige » : la pluie (mm × 100), comme `cumuls` ; null sinon. */
   pluies: Uint16Array[] | null;
@@ -220,7 +250,7 @@ export interface Champ {
    * total ; et pluie pour « pluie / neige »). `mixte` : ville ou sommet où il pleut et neige (« pluie / neige ») : les deux valeurs
    * dans la bulle.
    */
-  stations: { nom: string; x: number; y: number; simple: boolean; mixte: boolean; altitude: number; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[]; orage: number[] }[];
+  stations: { nom: string; x: number; y: number; simple: boolean; mixte: boolean; altitude: number; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[]; orage: number[]; instantMin: number }[];
   /**
    * Vidéo des orages : risque d'orage (× 50 ; 1 faible, 2 modéré, 3 fort, 4 sévère) de chaque intervalle entre deux images (`orages[j]` :
    * de l'instant j à j + 1), sur la grille grossière `grille` (cases de G pixels de sortie, depuis le coin du rectangle calculé).
@@ -229,6 +259,10 @@ export interface Champ {
   grille: { G: number; gx: number; gy: number };
   /** Altitude (m) où la neige commence à tenir (1 cm et plus en fin de vidéo), null sans neige. */
   neigeDes: number | null;
+  /** Vague de froid : température la plus basse et la plus haute des pixels de la zone sur toute la vidéo (°C). */
+  temperatures: { min: number; max: number } | null;
+  /** Vague de froid : altitude (m) de chaque pixel actif, pour alléger les isothermes en montagne. */
+  altitudes: Float32Array | null;
   /** Ombrage de toute l'affiche (fond de carte). */
   ombreFond: Float32Array;
   /** Échelles adaptées aux plus forts cumuls de la vidéo : neige ou total, et pluie de la carte « pluie / neige ». */
@@ -272,6 +306,7 @@ function ombrage(g: Geometrie, reliefs: Relief[], latitude: number): Float32Arra
  */
 export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurVideo, donnees: PointsNeige, reliefs: Relief[], contours: ContourDep[], jours: number, ombreFond: Float32Array): Champ {
   const { L, H, vue, ratio } = g;
+  const froid = grandeur === 'froid';
   const tous = donnees.t.map((t) => Date.parse(t));
   const pas0 = tous.length > 1 ? tous[1] - tous[0] : 3600_000;
   // Départ : minuit à Paris (donné par le serveur) ; un passage parti plus tard dans la journée (12 h UTC)
@@ -324,7 +359,8 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       if (a < 0) continue;
       px[a] = x + i + 0.5;
       py[a] = y + j + 0.5;
-      zp[a] = altitudeNeige(reliefs, (x + i + 0.5 - vue.tx * ratio) / echelle, (y + j + 0.5 - vue.ty * ratio) / echelle);
+      // Température : l'altitude moyenne du relief (celle des crêtes ne sert qu'à la neige).
+      zp[a] = (froid ? altitudeMonde : altitudeNeige)(reliefs, (x + i + 0.5 - vue.tx * ratio) / echelle, (y + j + 0.5 - vue.ty * ratio) / echelle);
       ombre[a] = ombreFond[(y + j) * L + (x + i)] ?? 0.71;
     }
 
@@ -404,6 +440,17 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     }
     return wp && wt ? [sp / wp, st / wt] : null;
   };
+  // Température à la fin d'un pas en un endroit, ramenée au niveau de la mer (vague de froid).
+  const temperatureFin = (ids: number[], ws: number[], k: number): number | null => {
+    let st = 0, wt = 0;
+    for (let q = 0; q < ids.length; q++) {
+      const t = donnees.tc[ids[q]][k];
+      if (t == null) continue;
+      st += (t + GRADIENT * donnees.alt[ids[q]]) * ws[q];
+      wt += ws[q];
+    }
+    return wt ? st / wt : null;
+  };
   // Risque d'orage d'un pas en un endroit : moyenne pondérée des points, un point sans pluie (moins de 0,1 mm/h) comptant pour 0.
   const heuresPas = (k: number) => Math.max(1, (tous[k] - (k ? tous[k - 1] : depart)) / 3600_000);
   const orageDuPas = (ids: number[], ws: number[], k: number): number => {
@@ -440,7 +487,37 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     for (let a = 0; a < nb; a++) c[a] = Math.min(65535, Math.round(v[a] * 100));
     return c;
   };
+  // Vague de froid : la température de chaque pixel à la fin du pas k (le départ prend celle du premier pas).
+  let tMin = Infinity;
+  let tMax = -Infinity;
+  const temperaturesPas = (k: number) => {
+    for (let q = 0; q < gx * gy; q++) gT[q] = temperatureFin(poidsGrille[q][0], poidsGrille[q][1], k) ?? NaN;
+    const c = new Uint16Array(nb);
+    for (let a = 0; a < nb; a++) {
+      const u = (px[a] - x) / G;
+      const v = (py[a] - y) / G;
+      const i = Math.min(gx - 2, Math.floor(u));
+      const j = Math.min(gy - 2, Math.floor(v));
+      const fu = u - i;
+      const fv = v - j;
+      const q = j * gx + i;
+      // Case sans température (donnée manquante) : la plus proche des quatre qui en a une.
+      const coins = [gT[q], gT[q + 1], gT[q + gx], gT[q + gx + 1]];
+      const repli = coins.find((t) => !Number.isNaN(t)) ?? 0;
+      const [t00, t10, t01, t11] = coins.map((t) => (Number.isNaN(t) ? repli : t));
+      const t = (t00 * (1 - fu) + t10 * fu) * (1 - fv) + (t01 * (1 - fu) + t11 * fu) * fv - GRADIENT * zp[a];
+      if (t < tMin) tMin = t;
+      if (t > tMax) tMax = t;
+      c[a] = Math.max(0, Math.min(65535, Math.round((t + DECALAGE_T) * 100)));
+    }
+    return c;
+  };
+  if (froid) cumuls[0] = temperaturesPas(0);
   for (let k = 0; k < n; k++) {
+    if (froid) {
+      if ((k + 1) % tous_les === 0 || k === n - 1) cumuls.push(temperaturesPas(k));
+      continue;
+    }
     for (let q = 0; q < gx * gy; q++) {
       const v = valeursPas(poidsGrille[q][0], poidsGrille[q][1], k);
       gOk[q] = v ? 1 : 0;
@@ -479,7 +556,9 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
 
   // Stations (haut et bas du domaine), villes et sommets, au point même.
   const points: ZoneNeige['stations'] =
-    enEau(grandeur)
+    froid
+      ? (zone.stationsPluie ?? zone.stations)
+      : enEau(grandeur)
       ? zone.lieux.map(([nom, lat, lon]) => ({ nom, lat, lon, bas: 0, haut: 0, simple: true }))
       : grandeur === 'pluie-neige'
         ? (zone.stationsPluie ?? zone.stations)
@@ -487,6 +566,29 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   const stations = points.map((station) => {
     const p = versSortie(g, station.lat, station.lon);
     const [ids, ws] = poidsDe(p.x, p.y);
+    if (froid) {
+      // Ville, sommet, ou village d'une station de ski : sa température à chaque instant, et la plus basse atteinte jusque-là.
+      const alt = station.simple ? station.haut : station.bas;
+      const aLaFin = (k: number) => {
+        const t = temperatureFin(ids, ws, k);
+        return t == null ? null : t - GRADIENT * alt;
+      };
+      const parPas = Array.from({ length: n }, (_, k) => aLaFin(k));
+      const premiere = parPas.find((t) => t != null) ?? 0;
+      const instant = parPas.map((t) => t ?? premiere);
+      let plusBasse = instant[0];
+      let instantMin = departEtPas[1] ?? depart;
+      const minimum = instant.map((t, k) => {
+        if (t < plusBasse) {
+          plusBasse = t;
+          instantMin = tous[k];
+        }
+        return plusBasse;
+      });
+      const temperature = gardes.map((i) => instant[Math.max(0, i - 1)]);
+      const minimale = gardes.map((i) => minimum[Math.max(0, i - 1)]);
+      return { nom: station.nom, x: p.x, y: p.y, simple: true, mixte: false, altitude: alt, a: station.a, haut: temperature, bas: minimale, pluieHaut: [], pluieBas: [], orage: [], instantMin };
+    }
     const haut = [0];
     const bas = [0];
     const pluieHaut = [0];
@@ -505,19 +607,25 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     }
     const garder = (serie: number[]) => gardes.map((i) => serie[i]);
     const mixte = grandeur === 'pluie-neige' && !!station.simple && Math.round(haut[n]) >= 1 && Math.round(pluieHaut[n]) >= 1;
-    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, mixte, altitude: station.haut, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage };
+    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, mixte, altitude: station.haut, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage, instantMin: 0 };
   });
   // Échelles : du plus fort cumul final, sur la carte comme dans les bulles.
   const fin = cumuls.length - 1;
   const plusFort = (serie: Uint16Array | undefined, ...bulles: number[]) => Math.max(serie ? maximum(serie) : 0, ...bulles.map((v) => Math.round(v)));
   const neigeMax = plusFort(cumuls[fin], ...stations.flatMap((s) => [s.haut[fin], s.bas[fin]]));
+  if (froid)
+    for (const s of stations)
+      for (const t of s.haut) {
+        tMin = Math.min(tMin, t);
+        tMax = Math.max(tMax, t);
+      }
   const palettes = {
-    principale: paletteAdaptee(enEau(grandeur) ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
+    principale: froid ? paletteTemperature(tMin, tMax) : paletteAdaptee(enEau(grandeur) ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
     pluie: pluies ? paletteAdaptee(RAMPE_PLUIE, plusFort(pluies[fin], ...stations.flatMap((s) => [s.pluieHaut[fin], s.pluieBas[fin]]))) : null,
   };
   // Altitude où la neige commence à tenir : celle sous laquelle se trouve 1 % des pixels enneigés (1 cm et plus), par tranches de 50 m.
   let neigeDes: number | null = null;
-  if (!enEau(grandeur)) {
+  if (!enEau(grandeur) && !froid) {
     const tranches = new Uint32Array(100);
     let enneiges = 0;
     for (let a = 0; a < nb; a++)
@@ -534,7 +642,8 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
         }
       }
   }
-  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes, orages, grille: { G, gx, gy }, neigeDes };
+  const temperatures = froid && Number.isFinite(tMin) ? { min: tMin, max: tMax } : null;
+  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes, orages, grille: { G, gx, gy }, neigeDes, temperatures, altitudes: froid ? zp : null };
 }
 
 /** Ombrage de tout le fond : à calculer une fois par format. */
@@ -632,15 +741,21 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
   // La station au plus fort cumul d'abord (celle du sous-titre), puis la plus arrosée, puis dans l'ordre de la zone.
   const n = champ.cumuls.length - 1;
   const premiere = (valeur: (s: Champ['stations'][number]) => number) => champ.stations.reduce((a, s, i) => (valeur(s) > valeur(champ.stations[a]) ? i : a), 0);
-  const prioritaires = [premiere((s) => s.haut[n]), ...(champ.grandeur === 'pluie-neige' ? [premiere((s) => s.pluieBas[n])] : [])];
+  const prioritaires =
+    champ.grandeur === 'froid' ? [premiere((s) => -s.bas[n])] : [premiere((s) => s.haut[n]), ...(champ.grandeur === 'pluie-neige' ? [premiere((s) => s.pluieBas[n])] : [])];
   if (classer) {
     type S = Champ['stations'][number];
     const tri = (valeur: (s: S) => number) =>
       champ.stations.map((s, i) => ({ i, v: valeur(s) })).filter((x) => x.v >= 1).sort((a, b) => b.v - a.v).map((x) => x.i);
     // La neige en plaine (villes jusqu'à 500 m) d'abord, puis la montagne ; orages : les villes sous l'orage, puis les plus arrosées.
     const plaine = (s: S) => (s.altitude <= 500 ? s.haut[n] : 0);
+    // Vague de froid : les villes de plaine les plus froides, puis les lieux les plus froids (montagne).
+    const plusFroids = (garder: (s: S) => boolean) =>
+      champ.stations.map((s, i) => ({ i, s })).filter((x) => garder(x.s)).sort((a, b) => a.s.bas[n] - b.s.bas[n]).map((x) => x.i);
     const classees =
-      champ.grandeur === 'neige'
+      champ.grandeur === 'froid'
+        ? [...plusFroids((s) => s.altitude <= 500).slice(0, 3), ...plusFroids(() => true).slice(0, 2)]
+        : champ.grandeur === 'neige'
         ? [...tri(plaine).slice(0, 3), ...tri((s) => s.haut[n])]
         : champ.grandeur === 'pluie-neige'
           ? [...tri(plaine).slice(0, 3), ...tri((s) => s.haut[n]).slice(0, 2), ...tri((s) => s.pluieHaut[n])]
@@ -672,7 +787,7 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
     if (stations.length >= maxStations) return;
     const m = marqueurs[indice];
     // Ville ou sommet : une seule valeur (sauf pluie et neige), bulle moins haute.
-    const BH = champ.stations[indice].simple && !champ.stations[indice].mixte ? 40 : 52;
+    const BH = champ.stations[indice].simple && !champ.stations[indice].mixte && champ.grandeur !== 'froid' ? 40 : 52;
     if (m.x < cadre.gauche + 10 || m.x > cadre.droite - 10 || m.y < cadre.haut + 10 || m.y > cadre.bas - 10) return;
     // Le nom sous la bulle peut être plus large qu'elle : la place réservée en tient compte.
     const large = Math.max(BW, Math.ceil(champ.stations[indice].nom.length * 7.8) + 6);
@@ -892,7 +1007,11 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   bas -= 12;
   // Légende : une échelle, ou deux côte à côte (pluie et neige), avec moins de repères.
   const W = P.legende;
-  if (grandeur === 'pluie-neige') {
+  if (grandeur === 'froid') {
+    const p = palettes.principale;
+    const ecrits = p.paliers.map((_, k) => k).filter((k) => p.libelles?.[k]);
+    dessinerEchelle(ctx, hab, p, ecrits, P.x, bas, W, 'TEMPÉRATURES PRÉVUES (°C)');
+  } else if (grandeur === 'pluie-neige') {
     const w = (W - 26) / 2;
     dessinerEchelle(ctx, hab, palettes.pluie ?? PLUIE, reperesRepartis(palettes.pluie ?? PLUIE, 6), P.x, bas, w, 'PLUIE (mm)');
     dessinerEchelle(ctx, hab, palettes.principale, reperesRepartis(palettes.principale, 6), P.x + w + 26, bas, w, 'NEIGE FRAÎCHE (cm)');
@@ -922,7 +1041,7 @@ function dessinerEchelle(ctx: CanvasRenderingContext2D, hab: Habillage, pal: Pal
   police(ctx, serre ? 14 : 15.5, 800);
   ctx.fillStyle = hab.reperes;
   ctx.textBaseline = 'alphabetic';
-  const reperes = ecrits.map((k) => (k === pal.paliers.length - 1 ? `>${pal.paliers[k]}` : String(pal.paliers[k])));
+  const reperes = ecrits.map((k) => pal.libelles?.[k] ?? (k === pal.paliers.length - 1 ? `>${pal.paliers[k]}` : String(pal.paliers[k])));
   const largeurs = reperes.map((t) => ctx.measureText(t).width);
   const ecart = (W - largeurs.reduce((a, b) => a + b, 0)) / (reperes.length - 1);
   let xr = x;
@@ -1203,6 +1322,60 @@ function dessinerEclairs(ctx: CanvasRenderingContext2D, champ: Champ, risque: Fl
   }
 }
 
+/**
+ * Givre (vague de froid) : des cristaux à six branches, à des places fixes, qui scintillent là où il gèle à l'heure affichée ; plus
+ * nombreux et plus grands quand il fait plus froid (pleine taille à −12 °C).
+ */
+function dessinerGivre(ctx: CanvasRenderingContext2D, champ: Champ, flocons: Flocon[], temperature: (a: number) => number, s: number, ratio: number) {
+  ctx.lineCap = 'round';
+  for (let q = 0; q < flocons.length; q++) {
+    const fl = flocons[q];
+    const a = champ.indice[Math.floor(fl.y) * champ.w + Math.floor(fl.x)];
+    if (a < 0) continue;
+    const t = temperature(a);
+    if (t > -1) continue;
+    const froid = Math.min(1, -t / 12);
+    if (hache(q, 11) > 0.4 + 0.6 * froid) continue;
+    const scintille = 0.5 + 0.5 * Math.sin(fl.phase + s * (1.4 + hache(q, 12) * 1.6));
+    const r = (4 + 5.5 * froid) * (0.85 + 0.15 * scintille) * ratio;
+    const X = champ.x + fl.x;
+    const Y = champ.y + fl.y;
+    const tourne = fl.phase;
+    ctx.beginPath();
+    for (let b = 0; b < 6; b++) {
+      const an = tourne + (b * Math.PI) / 3;
+      const cx = Math.cos(an);
+      const sy = Math.sin(an);
+      ctx.moveTo(X, Y);
+      ctx.lineTo(X + cx * r, Y + sy * r);
+      // Petites branches en V aux deux tiers de chaque bras.
+      const mx = X + cx * r * 0.6;
+      const my = Y + sy * r * 0.6;
+      for (const d of [0.7, -0.7]) {
+        ctx.moveTo(mx, my);
+        ctx.lineTo(mx + Math.cos(an + d) * r * 0.35, my + Math.sin(an + d) * r * 0.35);
+      }
+    }
+    ctx.globalAlpha = 0.25 + 0.75 * scintille * scintille;
+    ctx.strokeStyle = 'rgba(16,40,110,0.55)';
+    ctx.lineWidth = 2.6 * ratio;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2 * ratio;
+    ctx.stroke();
+    // Éclat au centre quand le cristal brille le plus.
+    if (scintille > 0.85) {
+      const R = r * 0.9;
+      const eclat = ctx.createRadialGradient(X, Y, 0, X, Y, R);
+      eclat.addColorStop(0, `rgba(255,255,255,${(scintille - 0.85) / 0.15})`);
+      eclat.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = eclat;
+      ctx.fillRect(X - R, Y - R, 2 * R, 2 * R);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 /** Classe de pluie de chaque pixel (pour les filets entre deux classes), réutilisée d'une image à l'autre. */
 const classesPluie = new WeakMap<Champ, Uint8Array>();
 
@@ -1224,6 +1397,10 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const pa = champ.pluies?.[k];
   const pb = champ.pluies?.[k + 1];
   const total = enEau(champ.grandeur);
+  const froid = champ.grandeur === 'froid';
+  // Vague de froid : isothermes tous les 5 °C depuis le bas de l'échelle ; `zero` : la classe qui commence à 0 °C.
+  const basEchelle = champ.palettes.principale.paliers[0] - DECALAGE_T;
+  const zero = 1 + Math.round(-basEchelle / 5);
   // Orages : risque de l'instant, case par case (rien sur l'image finale tenue).
   const orageIci = champ.orages && tau < n ? risqueOrageInstant(champ, tau) : null;
   const { G, gx, gy } = champ.grille;
@@ -1252,6 +1429,17 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     const a = indice[i];
     if (a < 0) continue;
     let v = (ca[a] + (cb[a] - ca[a]) * f) / 100;
+    if (froid) {
+      const o = i * 4;
+      const t = caseTable(principale, v);
+      const m = 1 + 0.6 * (ombre[a] - 0.71);
+      px[o] = principale.table[t] * m;
+      px[o + 1] = principale.table[t + 1] * m;
+      px[o + 2] = principale.table[t + 2] * m;
+      px[o + 3] = 235;
+      classes[i] = Math.max(1, Math.min(250, 1 + Math.floor((v - DECALAGE_T - basEchelle) / 5)));
+      continue;
+    }
     let pal = principale;
     if (pa && pb) {
       const pluie = (pa[a] + (pb[a] - pa[a]) * f) / 100;
@@ -1308,7 +1496,32 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       }
     }
   }
-  if (orageIci) {
+  if (froid) {
+    // Isothermes : filet blanc tous les 5 °C, ligne bleu nuit à 0 °C. En montagne (au-dessus de 900 m), le relief les morcelle : pas de
+    // filets blancs, et une ligne du 0 °C fine et adoucie.
+    const altitudes = champ.altitudes;
+    for (let i = 0; i < w * h; i++) {
+      const c = classes[i];
+      if (!c) continue;
+      const montagne = !!altitudes && altitudes[indice[i]] > 900;
+      let bord = false;
+      let gel = false;
+      for (const j of montagne ? [i + 1, i + w] : [i + 1, i + 2, i + w, i + 2 * w]) {
+        if (j >= w * h || !classes[j] || classes[j] === c) continue;
+        bord = true;
+        if (Math.min(c, classes[j]) === zero - 1 && Math.max(c, classes[j]) === zero) gel = true;
+      }
+      if (!bord) continue;
+      const o = i * 4;
+      if (gel) {
+        const k = montagne ? 0.5 : 1;
+        px[o] += (22 - px[o]) * k;
+        px[o + 1] += (36 - px[o + 1]) * k;
+        px[o + 2] += (100 - px[o + 2]) * k;
+        px[o + 3] = 255;
+      } else if (!montagne) for (let q = o; q < o + 3; q++) px[q] += (255 - px[q]) * 0.55;
+    }
+  } else if (orageIci) {
     // Contour de chaque zone de risque, dans la couleur du niveau (pas sur les côtes ni les frontières).
     const differe = (j: number, c: number) => j >= 0 && j < w * h && indice[j] >= 0 && classes[j] !== c;
     for (let i = 0; i < w * h; i++) {
@@ -1344,15 +1557,17 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const neigeA = (a: number) => (total ? 0 : taux(champ.cumuls, a));
   const pluieA = (a: number) => (total ? taux(champ.cumuls, a) : champ.pluies ? taux(champ.pluies, a) : 0);
   // La neige seule garde ses flocons ; la pluie ajoute nuages (sous les noms), averses et impacts.
-  const avecPluie = champ.grandeur !== 'neige' && tau < n;
+  const avecPluie = champ.grandeur !== 'neige' && !froid && tau < n;
   if (avecPluie) dessinerNuages(ctx, scene.pluie, champ, (a) => neigeA(a) + pluieA(a), s, ratio);
+  // Givre là où il gèle à l'heure affichée (sous les noms des villes).
+  if (froid) dessinerGivre(ctx, champ, flocons, (a) => (ca[a] + (cb[a] - ca[a]) * f) / 100 - DECALAGE_T, s, ratio);
   ctx.drawImage(dessus, 0, 0);
 
   if (avecPluie) dessinerAverses(ctx, scene.pluie, champ, (a) => (pluieA(a) >= neigeA(a) ? pluieA(a) : 0), s, ratio);
   if (orageIci) dessinerEclairs(ctx, champ, orageIci, s, ratio);
 
   // Flocons là où il neige à cet instant, d'autant plus visibles que la neige tombe fort.
-  if (tau < n && !total) {
+  if (tau < n && !total && !froid) {
     const { w: lc, h: hc } = champ;
     const sombre = hab.id === 'marine';
     ctx.lineCap = 'round';
@@ -1407,7 +1622,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   }
   const enCours = (serie: number[]) => serie[k] + (serie[k + 1] - serie[k]) * f;
   /** Valeur d'une ligne de bulle : en « pluie / neige », ce qui domine à cet endroit. */
-  const lecture = (principal: number[], pluie: number[], simple: boolean): { v: number; unite: 'cm' | 'mm'; pal: Palette } => {
+  const lecture = (principal: number[], pluie: number[], simple: boolean): { v: number; unite: 'cm' | 'mm' | '°C'; pal: Palette } => {
     const a = enCours(principal);
     if (total) return { v: Math.round(a), unite: 'mm', pal: principale };
     // Une ville ou un sommet n'a qu'une valeur : la neige y est lue sur « haut » (= « bas »).
@@ -1423,9 +1638,11 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     const neige = { v: Math.round(enCours(st.haut)), unite: 'cm' as const, pal: principale };
     const eau = { v: Math.round(enCours(st.pluieHaut)), unite: 'mm' as const, pal: palPluie };
     const pluieDomine = st.pluieHaut[dernier] >= st.haut[dernier];
-    const haut = st.mixte ? (pluieDomine ? eau : neige) : lecture(st.haut, st.pluieHaut, st.simple);
-    const bas = st.mixte ? (pluieDomine ? neige : eau) : lecture(st.bas, st.pluieBas, st.simple);
-    const rvb = couleurCumul(haut.pal, haut.v);
+    // Vague de froid : la température de l'heure en grand, la plus basse depuis le début (▼) en dessous.
+    const degres = (serie: number[]) => ({ v: Math.round(enCours(serie)), unite: '°C' as const, pal: principale });
+    const haut = froid ? degres(st.haut) : st.mixte ? (pluieDomine ? eau : neige) : lecture(st.haut, st.pluieHaut, st.simple);
+    const bas = froid ? degres(st.bas) : st.mixte ? (pluieDomine ? neige : eau) : lecture(st.bas, st.pluieBas, st.simple);
+    const rvb = froid ? rvbTemperature(enCours(st.haut)) : couleurCumul(haut.pal, haut.v);
     const fondBulle = rvb ? `rgb(${rvb.join(',')})` : hab.date.fond;
     // Orage prévu dans la ville à cette heure : anneau jaune qui palpite, éclair à la place de la goutte.
     const orageVille = orageIci && risqueSerie(st.orage, tau) >= 1.5;
@@ -1495,20 +1712,26 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const [taille, petite, tri] = grande ? [24, 12, 11] : [15, 11, 9];
       const tailleValeur = () => police(ctx, taille, grande ? 800 : 700, grande ? -0.3 : 0);
       tailleValeur();
-      const wv = ctx.measureText(String(l.v)).width;
+      const valeur = signe(l.v);
+      const wv = ctx.measureText(valeur).width;
       police(ctx, petite, 700);
       const wu = ctx.measureText(l.unite).width;
       const e = grande ? 1 : 0.72;
-      const wt = sens ? tri + 5 : 17 * e;
+      // Température au-dessus de 0 °C : pas de flocon devant.
+      const sansSymbole = !sens && l.unite === '°C' && l.v > 0;
+      const wt = sens ? tri + 5 : sansSymbole ? 0 : 17 * e;
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
       if (sens) triangle(x0 + tri / 2, y - 1, tri, sens === 'bas');
-      else symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e, !!orageVille && grande);
+      else if (!sansSymbole) symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e, !!orageVille && grande);
       tailleValeur();
-      ctx.fillText(String(l.v), x0 + wt, y);
+      ctx.fillText(valeur, x0 + wt, y);
       police(ctx, petite, 700);
       ctx.fillText(l.unite, x0 + wt + wv + 3, y);
     };
-    if (st.mixte) {
+    if (froid) {
+      ligne(haut, b.y + 27, true, null);
+      ligne(bas, b.y + 45, false, 'bas');
+    } else if (st.mixte) {
       ligne(haut, b.y + 27, true, null);
       ligne(bas, b.y + 45, false, null);
     } else if (st.simple) ligne(haut, b.y + 29, true, null);
@@ -1553,6 +1776,13 @@ export function periodeChamp(champ: Champ): string {
 /** « de Font-Romeu », « d’Isola 2000 », « des Angles ». */
 const deLieu = (nom: string) => (/^Les /.test(nom) ? `des ${nom.slice(4)}` : /^Le /.test(nom) ? `du ${nom.slice(3)}` : /^[AEIOUYÀÂÉÈÊÎÔ]/.test(nom) ? `d’${nom}` : `de ${nom}`);
 
+/** Moment d'un instant, en mots : « mercredi après-midi », « jeudi matin », « dans la nuit de mercredi à jeudi ». */
+function momentJournee(ms: number): string {
+  const jour = (t: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(new Date(t));
+  const heure = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms)).replace(/\D/g, ''));
+  return heure < 6 ? `dans la nuit de ${jour(ms - 86_400_000)} à ${jour(ms)}` : `${jour(ms)} ${heure < 12 ? 'matin' : heure < 18 ? 'après-midi' : 'soir'}`;
+}
+
 /**
  * Bilan des orages de la vidéo : le plus haut niveau atteint sur une surface notable (au moins 12 cases de la grille, dans la zone), et
  * le moment où la zone orageuse (risque modéré et plus) est la plus grande : « mercredi après-midi ».
@@ -1581,11 +1811,7 @@ function bilanOrages(champ: Champ): { niveau: number; quand: string | null } {
     }
   });
   if (meilleur < 0 || surface < 12) return { niveau, quand: null };
-  const milieu = (champ.instants[meilleur] + champ.instants[meilleur + 1]) / 2;
-  const jour = (ms: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(new Date(ms));
-  const heure = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(milieu)).replace(/\D/g, ''));
-  const quand = heure < 6 ? `dans la nuit de ${jour(milieu - 86_400_000)} à ${jour(milieu)}` : `${jour(milieu)} ${heure < 12 ? 'matin' : heure < 18 ? 'après-midi' : 'soir'}`;
-  return { niveau, quand };
+  return { niveau, quand: momentJournee((champ.instants[meilleur] + champ.instants[meilleur + 1]) / 2) };
 }
 
 /** Textes proposés d'après le champ : les plus gros cumuls, la période. `sourceModele` : « Modèle CEP (ECMWF) ». */
@@ -1608,7 +1834,32 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
   const montagne = maximum(champ.cumuls[n]);
   const des = champ.neigeDes;
   const neigeDes = des == null ? '' : des <= 100 ? 'jusqu’en plaine' : `dès ${des.toLocaleString('fr-FR')} m`;
-  if (champ.grandeur === 'orages') {
+  if (champ.grandeur === 'froid') {
+    const degres = (t: number) => `${signe(Math.round(t))} °C`;
+    type S = Champ['stations'][number];
+    const plusFroide = (liste: S[]) => liste.reduce<S | null>((a, b) => (!a || b.bas[n] < a.bas[n] ? b : a), null);
+    const plaine = champ.stations.filter((s) => s.altitude <= 500);
+    // Plaine : les villes jusqu'à 500 m (France) ; ailleurs, tous les lieux de la zone.
+    const ville = plusFroide(zone.plaine && plaine.length ? plaine : champ.stations);
+    const tVille = ville ? ville.bas[n] : null;
+    const tMontagne = champ.temperatures?.min ?? tVille ?? 0;
+    const ouVille = ville ? `${ville.a ?? aLieu(ville.nom)} ${momentJournee(ville.instantMin)}` : '';
+    if (zone.plaine && tVille != null) {
+      titre =
+        tVille <= -9.5
+          ? `Grand froid, jusqu’à [${degres(tVille)}] en plaine`
+          : tVille <= -4.5
+            ? `Fortes gelées, jusqu’à [${degres(tVille)}] en plaine`
+            : tVille <= -0.5
+              ? `Gelées jusqu’à [${degres(tVille)}] en plaine`
+              : `Pas de gel en plaine, [${degres(tVille)}] au plus bas`;
+      sousTitre = `Températures prévues ${periode} · ${degres(tVille)} ${ouVille}${tMontagne < tVille - 2 ? ` · ${degres(tMontagne)} en montagne` : ''}`;
+    } else {
+      titre = tMontagne <= -0.5 ? `Jusqu’à [${degres(tMontagne)}] en montagne` : `Pas de gel, [${degres(tMontagne)}] au plus bas`;
+      sousTitre = `Températures prévues ${periode}${ville ? ` · ${degres(ville.bas[n])} ${ouVille}` : ''}`;
+    }
+    source = `● température prévue à l’heure affichée, ▼ la plus basse depuis le début. Cristaux de givre : il gèle. Ligne bleu nuit : 0 °C ; filets blancs tous les 5 °C. ${sourceModele}, température ramenée à l’altitude du relief par Alertes-Météo (0,6 °C par 100 m)`;
+  } else if (champ.grandeur === 'orages') {
     const eau = maximum(champ.cumuls[n]);
     const { niveau, quand } = bilanOrages(champ);
     titre =

@@ -11,7 +11,7 @@ import { horsZone, infoModeleVideo, nomCompletModele, texteRun } from '@/lib/car
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import type { PointsNeige } from '@/lib/carte-meteo/sources';
 import { capturerCalqueTexte } from '@/lib/carte-meteo/ExportJpg';
-import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
+import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { ZONES_NEIGE, zoneNeige, type IdZoneNeige } from '@/lib/carte-meteo/zones-neige';
 import {
   POLICE_NEIGE,
@@ -71,6 +71,12 @@ const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication:
     aria: 'Vidéo des précipitations et des orages',
     explication:
       'Total des précipitations prévues (pluie et neige comptées en eau), avec le risque d’orage heure par heure : hachures jaunes (faible), orange (modéré), rouges (fort) ou violettes (sévère), et éclairs là où le risque est au moins modéré. Risque d’orage du modèle (pas de risque sans pluie)',
+  },
+  froid: {
+    fichier: 'froid',
+    aria: 'Vidéo de la vague de froid',
+    explication:
+      'Température prévue heure par heure, avec des cristaux de givre qui scintillent là où il gèle (plus nombreux et plus grands quand il fait plus froid), une ligne bleu nuit à 0 °C et un filet blanc tous les 5 °C',
   },
 };
 
@@ -325,6 +331,27 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     if (!champ) return null;
     const n = champ.cumuls.length - 1;
     type Station = Champ['stations'][number];
+    if (grandeur === 'froid') {
+      const court = titre.replace(/[[\]]/g, '');
+      const lieu = (s: Station) => (s.a?.startsWith('au ') ? `Le ${s.a.slice(3)}` : s.nom);
+      const valeurs = champ.stations.map((s) => ({ lieu: lieu(s), valeur: Math.round(s.bas[n]) }));
+      return {
+        type: `Prévision (${sourceModele}) : températures heure par heure, vague de froid`,
+        titre: court.startsWith(zone.titre) && court.includes(':') ? court.slice(court.indexOf(':') + 1).trim() : court,
+        periode: periodeChamp(champ),
+        zone: zone.nom,
+        source: `${sourceModele}, température ramenée à l’altitude par Alertes-Météo`,
+        rubriques: [
+          {
+            nom: 'Température la plus basse prévue',
+            unite: '°C',
+            sens: 'plus basses',
+            classement: [...valeurs].sort((a, b) => a.valeur - b.valeur).slice(0, 8),
+            stats: statsDe(valeurs.map((v) => v.valeur)),
+          },
+        ],
+      };
+    }
     const rubrique = (nom: string, unite: string, liste: Station[], serie: (s: Station) => number[]): RubriqueTexte => ({
       nom,
       unite,
@@ -534,6 +561,13 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
           <canvas ref={canvasRef} width={g.L} height={g.H} style={{ display: 'block', width: mise.L, height: mise.H }} aria-label={`${info.aria} : ${zone.nom}`} />
         </div>
       </div>
+      {grandeur === 'froid' ? (
+        <p className="mt-2 text-xs text-muted">
+          {info.explication}. {sourceModele}. La température des points du modèle est interpolée puis ramenée à l&apos;altitude de chaque pixel du relief
+          (0,6 °C par 100 m). Bulles : température prévue dans la ville à l&apos;heure affichée, et en dessous (▼) la plus basse depuis le début de la
+          vidéo{zone.plaine ? ', les villes de plaine les plus froides d’abord' : ''}. Calcul Alertes-Météo, pas une prévision officielle de Météo-France.
+        </p>
+      ) : (
       <p className="mt-2 text-xs text-muted">
         {info.explication}. {sourceModele}. Les valeurs sont recalculées pour chaque pixel selon l&apos;altitude du relief : la pluie et la température des points du
         modèle sont interpolées, la température ramenée à l&apos;altitude (0,6 °C par 100 m) ; il neige sous 0,5 °C, il pleut au-dessus de 2 °C, avec un mélange entre les
@@ -544,6 +578,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             : 'Bulles : cumul en haut (▲) et en bas (▼) du domaine skiable, ou dans la ville et au sommet indiqués (goutte : pluie, flocon : neige).'} Calcul
         Alertes-Météo, pas une prévision officielle de Météo-France.
       </p>
+      )}
     </div>
   );
 }
