@@ -71,12 +71,13 @@ const degres = (v: number | null) => (v == null ? '–' : `${Math.round(v)}°`);
 const mm = (v: number | null) => (v == null ? '–' : `${String(v).replace('.', ',')} mm`);
 
 /** Mise en page d'un format : zone du titre, zone des sept jours, tailles de police. */
-function miseEnPage(L: number, H: number) {
+function miseEnPage(L: number, H: number, avecLogo = false) {
   const vertical = H > L * 1.3;
   const s = Math.min(L, H) / 1080;
   const pad = Math.round((vertical ? 56 : H < 700 ? 34 : 56) * (vertical ? 1 : Math.max(0.7, s)));
   const hTitre = vertical ? 300 : H < 700 ? 118 : Math.round(200 * s);
-  const hPied = vertical ? 230 : H < 700 ? 52 : Math.round(110 * s);
+  // Pied plus haut quand le logo y est posé (en bas à droite), pour qu'il reste lisible.
+  const hPied = (vertical ? 230 : H < 700 ? 52 : Math.round(110 * s)) + (avecLogo && !vertical ? Math.round(34 * Math.max(0.7, s)) : 0);
   const jours = { x: pad, y: pad + hTitre, w: L - 2 * pad, h: H - pad - hTitre - hPied };
   return { vertical, s, pad, hTitre, hPied, jours, titre: { x: 0, y: Math.round(pad * 0.7), w: pad + L * (vertical ? 0.86 : 0.62), h: Math.round(pad * 0.3) + hTitre - 10 } };
 }
@@ -92,6 +93,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const [voir, setVoir] = useState({ temperatures: true, pictos: true, rafales: true, direction: true, pluie: false, deco: true, logo: true });
   const [calquesCoupes, setCalquesCoupes] = useState<Set<string>>(new Set());
   const [titreSaisi, setTitre] = useState<string | null>(null);
+  const [sousTitreSaisi, setSousTitre] = useState<string | null>(null);
   const [secteurSaisi, setSecteurSaisi] = useState<string | null>(null);
   const [retouches, setRetouches] = useState<Record<string, Partial<Pick<Jour, 'mini' | 'maxi' | 'rafale' | 'pluie'>>>>({});
   const [apparition, setApparition] = useState(7);
@@ -131,13 +133,17 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   // « Météo de la semaine » seulement quand les jours partent d'un lundi ; sinon « Météo des prochains jours ».
   const debutLundi = !!jours[0] && dateUtc(jours[0].date).getUTCDay() === 1;
   const titre = titreSaisi ?? (debutLundi || !jours.length ? 'Météo de la semaine' : 'Météo des prochains jours');
+  // Ligne des dates sous le titre, modifiable elle aussi.
+  const sousTitre = sousTitreSaisi ?? (jours.length ? periode(jours[0].date, jours[jours.length - 1].date) : '');
   const theme = THEMES_SEMAINE.find((t) => t.id === themeId)!;
   const format = FORMATS.find((f) => f.id === formatId)!;
   const { L, H } = format;
-  const m = miseEnPage(L, H);
-  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre };
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = voir.logo ? logo?.fichier ?? null : null;
+  const m = miseEnPage(L, H, !!logoUrl);
+  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre };
+  // Hauteur du logo : tient dans le pied de l'affiche.
+  const hLogo = m.vertical ? 110 : Math.min((H < 700 ? 62 : 96) * Math.max(0.75, m.s), m.hPied - 12);
   const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
 
@@ -290,6 +296,22 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             <input value={titre} onChange={(e) => setTitre(e.target.value)} className={`${champ} w-64`} />
           </label>
           <label className="text-sm font-medium">
+            <span className="mb-1 block">Dates (sous le titre)</span>
+            <input value={sousTitre} onChange={(e) => setSousTitre(e.target.value)} className={`${champ} w-72`} />
+          </label>
+          {(titreSaisi != null || sousTitreSaisi != null) && (
+            <button
+              type="button"
+              onClick={() => {
+                setTitre(null);
+                setSousTitre(null);
+              }}
+              className="pb-1.5 text-sm text-muted underline"
+            >
+              Revenir aux textes proposés
+            </button>
+          )}
+          <label className="text-sm font-medium">
             <span className="mb-1 block">Secteur</span>
             <input value={secteur} onChange={(e) => setSecteurSaisi(e.target.value)} className={`${champ} w-56`} />
           </label>
@@ -368,7 +390,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             <div style={{ position: 'absolute', left: m.pad, top: m.pad - (m.vertical ? 0 : 6), width: m.titre.w - m.pad }}>
               <div style={{ fontSize: Math.min((m.vertical ? 82 : H < 700 ? 46 : 74) * (m.vertical ? 1 : Math.max(0.75, m.s)), (m.titre.w - m.pad) / (Math.max(8, titre.length) * 0.7)), whiteSpace: 'nowrap', fontWeight: 900, lineHeight: 1, letterSpacing: -0.5, textTransform: 'uppercase', textShadow: '0 3px 14px rgba(0,0,0,0.45)' }}>{titre}</div>
               <div style={{ marginTop: m.vertical ? 16 : 8, fontSize: (m.vertical ? 40 : H < 700 ? 23 : 34) * (m.vertical ? 1 : Math.max(0.75, m.s)), fontWeight: 700, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
-                {periode(jours[0].date, jours[jours.length - 1].date)}
+                {sousTitre}
               </div>
               <div style={{ marginTop: m.vertical ? 14 : 8, display: 'inline-block', background: theme.accent, color: '#1a1300', borderRadius: 999, padding: m.vertical ? '6px 22px' : '3px 14px', fontSize: (m.vertical ? 34 : H < 700 ? 19 : 28) * (m.vertical ? 1 : Math.max(0.75, m.s)), fontWeight: 800, boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>
                 📍 {secteur}
@@ -376,7 +398,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </div>
             {logoUrl && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={logoUrl} alt="" style={{ position: 'absolute', right: m.pad, top: m.pad - 6, height: (m.vertical ? 110 : H < 700 ? 62 : 96) * (m.vertical ? 1 : Math.max(0.75, m.s)), background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
+              // Logo en bas à droite, dans le pied (au-dessus de la source en stories).
+              <img src={logoUrl} alt="" style={{ position: 'absolute', right: m.pad, bottom: m.vertical ? 100 : (m.hPied - hLogo) / 2, height: hLogo, background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
             )}
 
             {/* Les sept jours : colonnes (paysage et carré) ou lignes (stories). */}
@@ -390,7 +413,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </div>
 
             {/* Pied : source, sur une pastille sombre pour rester lisible sur les décorations. */}
-            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 : Math.round(14 * Math.max(0.7, m.s)), display: 'flex', justifyContent: 'center' }}>
+            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 : Math.round(14 * Math.max(0.7, m.s)), display: 'flex', justifyContent: logoUrl && !m.vertical ? 'flex-start' : 'center' }}>
               <span style={{ background: 'rgba(5,12,28,0.62)', borderRadius: 999, padding: '4px 16px', fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: m.vertical ? 24 : H < 700 ? 14 : 19 * Math.max(0.75, m.s), fontWeight: 600 }}>
                 Prévisions {modelesCites} · www.alertes-meteo.com
               </span>

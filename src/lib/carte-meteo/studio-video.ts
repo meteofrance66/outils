@@ -271,7 +271,7 @@ export const MODELES_STUDIO: ModeleStudio[] = [
     ['La météo des Pyrénées-Orientales', 'Du littoral méditerranéen au Canigou'],
     ['Plaine du Roussillon', 'Le temps sur la plaine et le littoral'],
     ['Montagne', 'Le temps sur le Canigou et la Cerdagne'],
-    ['Vent', 'La tramontane'],
+    ['Vent', 'La Tramontane'],
     ['Ce qu’il faut retenir', 'Les prochains jours'],
   ]),
   modele('bilan', 'Bilan météo', 'bulletin', ['Bilan météo', 'Retour sur la période écoulée'], [

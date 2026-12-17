@@ -62,7 +62,25 @@ const FORMATS = {
   long: 'Format article : 3 à 4 paragraphes, 300 à 420 mots, sans emoji ni hashtag. Détaille les valeurs et leurs lieux, compare les secteurs, situe les chiffres (extrêmes, moyenne) et termine par ce qu’il faut retenir.',
   narration: 'Rédige la narration de la vidéo à partir des données ci-dessous, en respectant tes règles : aucune parenthèse, ni terres ni mer, style oral.',
   reseaux:
-    "Format publication réseaux sociaux (Facebook, Instagram) : une première ligne d'accroche courte qui donne envie de lire, puis 3 à 5 phrases (80 à 130 mots en tout) avec les valeurs qui comptent et leurs lieux, et une courte phrase de conclusion qui résume les données (jamais de conséquence ni de promesse absente des données : pas de « conditions de ski exceptionnelles », « parfait pour… », « routes dangereuses »…). Emojis : au moins 3 et au plus 5 en tout, obligatoirement — un au début de l'accroche, au moins un dans le corps (en début de phrase ou après une phrase), un au début de la conclusion ; jamais au milieu d'un nombre. Compte-les avant de répondre. Saute une ligne entre l'accroche, le corps et la conclusion. Termine, sur une dernière ligne séparée, par 4 à 6 hashtags en minuscules, sans espace, dont #meteo et celui de la zone.",
+    `Format publication réseaux sociaux (Facebook, Instagram), 150 à 220 mots, construit exactement ainsi, avec une ligne vide entre chaque bloc :
+1. Titre en MAJUSCULES sur une ligne, précédé d'un emoji météo, sur le modèle « 🌦️ MÉTÉO PERPIGNAN : UNE SEMAINE CONTRASTÉE AVANT NOËL ! » (le lieu ou la zone, puis une accroche qui résume le temps de la période).
+2. Une phrase d'introduction qui donne la période avec ses dates (« Du 17 au 23 décembre 2026, … ») et le caractère général du temps (pluie, douceur, fraîcheur, vent…).
+3. Trois à cinq blocs d'une phrase, un par moment fort, chacun commençant par un emoji qui le résume (🌧️ pluie, ☀️ douceur ou soleil, 🌡️ fraîcheur ou chaleur, 💨 vent, ❄️ neige, ⛈️ orage…), puis le jour et la date, suivis de deux-points : « 🌧️ Jeudi 17 décembre : la journée la plus humide de la période, avec un cumul de pluie prévu de 7 mm. » Deux jours voisins qui se ressemblent peuvent partager un bloc (« Mardi 22 et mercredi 23 décembre : … »). Chaque bloc donne une valeur précise des données.
+4. Un bloc de conclusion qui commence par un emoji en lien avec la saison ou la période (🎄 avant Noël, 🏖️ en été, 🍂 en automne…) et qui met en perspective, sur un ton chaleureux et local, ce que disent les données (ex. « 🎄 À l'approche de Noël, toujours pas de véritable offensive hivernale en perspective à Perpignan, mais notre fidèle Tramontane devrait bel et bien être au rendez-vous ! »). Rien qui ne découle pas des données : ni valeur, ni conséquence (pas de « conditions de ski exceptionnelles », « routes dangereuses »…). Un vent régional (Tramontane, Mistral…) ne se nomme que si les données le nomment ou en donnent la direction ; il s'écrit toujours avec une majuscule (« la Tramontane », « le Mistral »).
+5. Pour une prévision, une phrase seule : « Une tendance qui reste à affiner au fil des prochaines sorties des modèles météorologiques. » (pas pour des observations).
+6. Dernière ligne : 4 à 6 hashtags en CamelCase avec accents, sans espace, sur le modèle « #Météo66 #Perpignan #Tramontane #PaysCatalan #Noël2026 » : #Météo suivi du numéro du département quand la zone en est un, la ville ou la zone, puis des thèmes de la publication.`,
+  reseauxCourt: `Format publication réseaux sociaux très courte, 40 à 70 mots, en quatre blocs séparés par une ligne vide, exactement sur ce modèle (ton, longueur et construction ; le contenu vient uniquement des données) :
+« 🌦️ MÉTÉO PERPIGNAN : UNE SEMAINE CONTRASTÉE AVANT NOËL !
+
+🎄 À l'approche de Noël, toujours pas de véritable offensive hivernale en perspective à Perpignan, mais notre fidèle Tramontane devrait bel et bien être au rendez-vous !
+
+Une tendance qui reste à affiner au fil des prochaines sorties des modèles.
+
+#Météo66 #Perpignan #Tramontane #PaysCatalan #Noël2026 »
+1. Titre en MAJUSCULES précédé d'un emoji météo : le lieu ou la zone, puis une accroche qui résume le temps de la période.
+2. Une seule phrase, qui commence par un emoji en lien avec la saison ou la période (🎄 avant Noël, 🏖️ en été, 🍂 en automne…), chaleureuse et locale, qui dit ce qu'il faut retenir des données (une valeur marquante peut y figurer). Rien qui ne découle pas des données. Un vent régional ne se nomme que si les données le nomment ou en donnent la direction.
+3. Pour une prévision seulement : « Une tendance qui reste à affiner au fil des prochaines sorties des modèles. »
+4. 4 à 6 hashtags en CamelCase avec accents : #Météo suivi du numéro du département quand la zone en est un, la ville ou la zone, puis des thèmes.`,
   tiktok: "Format légende TikTok : 2 à 3 phrases courtes et percutantes, 30 à 50 mots, sans emoji : le temps du jour et les valeurs qui frappent, avec leurs lieux. Puis, sur une dernière ligne séparée, 4 à 6 hashtags en minuscules, sans accent ni espace, dont #meteo et celui de la zone.",
 } as const;
 
@@ -99,14 +117,16 @@ export async function POST(req: Request) {
   const narration = demande.format === 'narration';
   // Prévisions (et projections) : températures arrondies à l'entier ; observations : valeur exacte de la carte (18,7°C).
   const prevision = estPrevision(demande.carte.type);
-  const reseaux = demande.format === 'reseaux';
+  const reseaux = demande.format === 'reseaux' || demande.format === 'reseauxCourt';
   const systeme = narration
     ? SYSTEME_NARRATION
     : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION).replace(
         '{{EMOJIS}}',
-        reseaux ? 'Emojis : seulement ceux que demande le format.' : 'Aucun emoji, aucune icône ni aucun pictogramme.'
+        reseaux ? 'Emojis : ceux que demande le format. Le titre en majuscules demandé par le format est permis.' : 'Aucun emoji, aucune icône ni aucun pictogramme.'
       );
-  const nettoyer = narration ? nettoyerNarration : (t: string) => nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux });
+  // La Tramontane s'écrit toujours avec une majuscule (sauf dans un hashtag déjà écrit).
+  const majusculeVents = (t: string) => t.replace(/(?<![#\p{L}])tramontane/gu, 'Tramontane');
+  const nettoyer = (t: string) => majusculeVents(narration ? nettoyerNarration(t) : nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux }));
   // Date du jour (heure de Paris) : sans elle, l'IA invente des dates (« jeudi 3 octobre »).
   const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   const invite = `${FORMATS[demande.format]}\n\nDate du jour (heure de Paris) : ${aujourdhui}. Les jours nommés dans les données (« jeudi », « samedi »…) sont ceux d'aujourd'hui et des jours qui suivent pour une prévision, ceux d'aujourd'hui et des jours passés pour des observations.\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;

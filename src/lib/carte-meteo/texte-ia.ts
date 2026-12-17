@@ -4,8 +4,8 @@
  */
 
 /** `narration` : texte parlé d'une vidéo (lu à voix haute), sans parenthèse, ni terres ni mer. */
-/** « reseaux » : publication pour les réseaux sociaux, avec quelques emojis et des hashtags (le seul format qui garde les emojis). */
-export type FormatTexte = 'court' | 'long' | 'tiktok' | 'narration' | 'reseaux';
+/** « reseaux » / « reseauxCourt » : publication pour les réseaux sociaux, avec emojis et hashtags (les seuls formats qui gardent les emojis). */
+export type FormatTexte = 'court' | 'long' | 'tiktok' | 'narration' | 'reseaux' | 'reseauxCourt';
 
 export interface RubriqueTexte {
   /** Phénomène (« Températures maximales », « Rafales »…). */
@@ -68,7 +68,7 @@ export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
   });
   if (rubriques.length === 0) return null;
   return {
-    format: d.format === 'long' || d.format === 'tiktok' || d.format === 'narration' || d.format === 'reseaux' ? d.format : 'court',
+    format: d.format === 'long' || d.format === 'tiktok' || d.format === 'narration' || d.format === 'reseaux' || d.format === 'reseauxCourt' ? d.format : 'court',
     carte: {
       type: texte(c.type, 200),
       titre: texte(c.titre, 120),

@@ -260,7 +260,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                       })}
                     </svg>
                     <p className="px-1 py-1.5 text-center text-xs font-bold" style={niveau ? { background: niveau.fond, color: niveau.texte } : { background: SANS.fond, color: SANS.texte }}>
-                      {!points.length ? 'Pas de donnée' : pire && niveau ? `${niveau.nom} : ${Math.round(pire.rafale)} km/h à ${pire.nom}` : 'Pas de tramontane notable'}
+                      {!points.length ? 'Pas de donnée' : pire && niveau ? `${niveau.nom} : ${Math.round(pire.rafale)} km/h à ${pire.nom}` : 'Pas de Tramontane notable'}
                     </p>
                   </figure>
                 );
@@ -319,7 +319,7 @@ export default function PlancheTramontane({ aujourdhui, departement }: { aujourd
                     <span className="w-3/5 rounded-t" style={{ height: ((b?.rafale ?? 0) / maxBarres) * 260, background: b?.niveau?.fond ?? '#cbd5e1' }} />
                   </div>
                   <span className="mt-1 text-xs font-bold">{libelleJour(dates[i]).replace(/ \d{4}$/, '')}</span>
-                  <span className="text-[11px] text-zinc-600">{!b ? (jours[i].points.length ? 'Pas de tramontane' : 'Pas de donnée') : commune ? b.niveau?.nom ?? 'Pas de tramontane' : b.nom}</span>
+                  <span className="text-[11px] text-zinc-600">{!b ? (jours[i].points.length ? 'Pas de Tramontane' : 'Pas de donnée') : commune ? b.niveau?.nom ?? 'Pas de Tramontane' : b.nom}</span>
                   <span className="mt-0.5 text-[10px] font-semibold text-zinc-400">{jours[i].modeles}</span>
                 </div>
               ))}
