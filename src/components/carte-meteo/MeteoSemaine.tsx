@@ -70,6 +70,9 @@ function periode(debut: string, fin: string) {
 const degres = (v: number | null) => (v == null ? '–' : `${Math.round(v)}°`);
 const mm = (v: number | null) => (v == null ? '–' : `${String(v).replace('.', ',')} mm`);
 
+/** Direction d'où vient le vent (degrés), en toutes lettres. */
+const directionVent = (deg: number) => ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+
 /** Mise en page d'un format : zone du titre, zone des sept jours, tailles de police. */
 function miseEnPage(L: number, H: number, avecLogo = false) {
   const vertical = H > L * 1.3;
@@ -170,7 +173,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     const rubrique = (nom: string, unite: string, k: 'mini' | 'maxi' | 'rafale' | 'pluie', sens: RubriqueTexte['sens'] = 'plus hautes'): RubriqueTexte => {
       const classement = jours
         .filter((j) => j[k] != null)
-        .map((j) => ({ lieu: jourLong(j.date), valeur: Math.round(j[k]!) }))
+        // Rafales : la direction d'où vient le vent, pour que le texte puisse nommer la Tramontane ou le Mistral.
+        .map((j) => ({ lieu: k === 'rafale' && j.direction != null ? `${jourLong(j.date)} (vent de ${directionVent(j.direction)})` : jourLong(j.date), valeur: Math.round(j[k]!) }))
         .sort((a, b) => (sens === 'plus hautes' ? b.valeur - a.valeur : a.valeur - b.valeur));
       return { nom, unite, sens, preposition: 'pour', classement };
     };
