@@ -1755,10 +1755,15 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const e = grande ? 1 : 0.72;
       // Température au-dessus de 0 °C : pas de flocon devant.
       const sansSymbole = !sens && l.unite === '°C' && l.v > 0;
-      const wt = sens ? tri + 5 : sansSymbole ? 0 : 17 * e;
+      // Haut et bas du domaine : le triangle, puis le flocon (neige) ou la goutte (pluie) devant la valeur.
+      const avecSymbole = !sansSymbole && l.unite !== '°C';
+      const wTri = sens ? tri + 5 : 0;
+      const wt = wTri + (sens ? (avecSymbole ? 15 * e : 0) : sansSymbole ? 0 : 17 * e);
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
-      if (sens) triangle(x0 + tri / 2, y - 1, tri, sens === 'bas');
-      else if (!sansSymbole) symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e, !!orageVille && grande);
+      if (sens) {
+        triangle(x0 + tri / 2, y - 1, tri, sens === 'bas');
+        if (avecSymbole) symbole(x0 + wTri + 6 * e, y - 2 * e, l.unite === 'mm', e * 0.9, !!orageVille && grande);
+      } else if (!sansSymbole) symbole(x0 + 6.5 * e, y - 2 * e, l.unite === 'mm', e, !!orageVille && grande);
       tailleValeur();
       ctx.fillText(valeur, x0 + wt, y);
       police(ctx, petite, 700);
