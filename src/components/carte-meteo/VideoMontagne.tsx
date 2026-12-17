@@ -22,7 +22,6 @@ import {
   dessinerFond,
   dessinerImage,
   dureesVideo,
-  VITESSES_VIDEO,
   enEau,
   geometrie,
   ombrageFond,
@@ -108,20 +107,21 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const raison = horsZone(modeleChoisi, zone.deps);
   const modele: ModeleMeteo = raison ? 'cep' : modeleChoisi;
   const [jours, setJours] = useState(3);
-  // Vitesse de l'animation, gardée d'une visite à l'autre.
-  const [vitesse, setVitesse] = useState(1);
+  // Vitesse de l'animation en %, de 5 en 5 (100 % : vitesse normale), gardée d'une visite à l'autre.
+  const [pourcent, setPourcent] = useState(100);
   useEffect(() => {
     try {
-      const v = Number(localStorage.getItem('video-montagne-vitesse'));
-      if (VITESSES_VIDEO.some((x) => x.v === v)) setVitesse(v);
+      const v = Number(localStorage.getItem('video-montagne-vitesse-pct'));
+      if (v >= 5 && v <= 100 && v % 5 === 0) setPourcent(v);
     } catch {}
   }, []);
-  const choisirVitesse = (v: number) => {
-    setVitesse(v);
+  const choisirPourcent = (v: number) => {
+    setPourcent(v);
     try {
-      localStorage.setItem('video-montagne-vitesse', String(v));
+      localStorage.setItem('video-montagne-vitesse-pct', String(v));
     } catch {}
   };
+  const vitesse = pourcent / 100;
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
@@ -501,16 +501,25 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             ))}
           </div>
         </fieldset>
-        <fieldset>
-          <legend className="mb-1 text-sm font-medium">Vitesse · vidéo de {duree.toFixed(1).replace('.', ',')} s</legend>
-          <div className="flex flex-wrap gap-1.5">
-            {VITESSES_VIDEO.map(({ v, libelle }) => (
-              <button key={v} type="button" aria-pressed={v === vitesse} onClick={() => choisirVitesse(v)} className={bouton(v === vitesse)}>
-                {libelle}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">
+            Vitesse : {pourcent} % · vidéo de {duree.toFixed(1).replace('.', ',')} s
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="whitespace-nowrap text-xs text-muted">5 %</span>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              step={5}
+              value={pourcent}
+              onChange={(e) => choisirPourcent(Number(e.target.value))}
+              aria-label="Vitesse de la vidéo (%)"
+              className="w-full max-w-xs accent-red-600"
+            />
+            <span className="whitespace-nowrap text-xs text-muted">100 %</span>
+          </span>
+        </label>
         <label className="text-sm font-medium">
           <span className="mb-1 block">Couleurs</span>
           <select value={habillageId} onChange={(e) => setHabillageId(e.target.value as IdHabillage)} className={selectBarre}>

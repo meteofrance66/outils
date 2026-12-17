@@ -1212,15 +1212,6 @@ export function creerFlocons(champ: Champ, ratio: number): Flocon[] {
   }));
 }
 
-/** Vitesses de l'animation proposées (1 : normale ; 2 : deux fois plus rapide). */
-export const VITESSES_VIDEO = [
-  { v: 0.5, libelle: 'Très lente' },
-  { v: 0.75, libelle: 'Lente' },
-  { v: 1, libelle: 'Normale' },
-  { v: 1.5, libelle: 'Rapide' },
-  { v: 2, libelle: 'Très rapide' },
-] as const;
-
 /** Durées de la vidéo (secondes) : courte pause au début, animation (selon la vitesse choisie), image finale tenue. */
 export const dureesVideo = (jours: number, vitesse = 1) => {
   const debut = 0.6;
