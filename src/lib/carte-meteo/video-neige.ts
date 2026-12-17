@@ -1755,8 +1755,8 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const e = grande ? 1 : 0.72;
       // Température au-dessus de 0 °C : pas de flocon devant.
       const sansSymbole = !sens && l.unite === '°C' && l.v > 0;
-      // Haut et bas du domaine : le triangle, puis le flocon (neige) ou la goutte (pluie) devant la valeur.
-      const avecSymbole = !sansSymbole && l.unite !== '°C';
+      // Haut et bas du domaine, carte « pluie / neige » seulement : le triangle, puis le flocon (neige) ou la goutte (pluie).
+      const avecSymbole = !sansSymbole && l.unite !== '°C' && (!sens || champ.grandeur === 'pluie-neige');
       const wTri = sens ? tri + 5 : 0;
       const wt = wTri + (sens ? (avecSymbole ? 15 * e : 0) : sansSymbole ? 0 : 17 * e);
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
