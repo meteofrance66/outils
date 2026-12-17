@@ -20,7 +20,7 @@ import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnee
 import type { GrandeurVeille, JourneeTemperature, ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
-import { useTerres } from './FondStyle';
+import { TerresCote, useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
 import TexteSurCarte from './TexteSurCarte';
@@ -1085,12 +1085,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               </defs>
               <rect width={L} height={H} fill={hab.mer} />
               <g transform={transformation}>
-                {terres.anneaux.filter(visible).map((a, i) => (
-                  <path key={i} d={a.d} fill={hab.terres} />
-                ))}
-                {terres.frontieres.filter(visible).map((a, i) => (
-                  <path key={i} d={a.d} fill="none" stroke={hab.frontieres} strokeWidth={hab.contourFrance ? 1.2 : 0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                ))}
+                <TerresCote anneaux={terres.anneaux.filter(visible)} frontieres={terres.frontieres.filter(visible)} departements={contoursDep} terre={hab.terres} frontiere={hab.frontieres} largeurFrontiere={hab.contourFrance ? 1.2 : 0.9} />
               </g>
               {/* Autour d'une région ou d'un département : le reste de la France, sans les relevés. */}
               {niveau !== 'france' && (

@@ -148,7 +148,51 @@ export function FondStyleSvg({ style, vue, largeur, hauteur, terres, departement
   );
 }
 
-const enLonLat = (x: number, y: number) => ({ lon: (x / MONDE_PX) * 360 - 180, lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / MONDE_PX))) * 180) / Math.PI });
+/**
+ * Terres voisines et frontières des affiches simples (observations, radar), à placer dans le groupe transformé par la vue :
+ * le liseré de terre Natural Earth qui dépasse de la côte des départements est retiré ; le long des frontières terrestres, la
+ * terre voisine reprend jusqu'au contour exact des départements, et la frontière de la France suit ce contour (le tracé
+ * Natural Earth, plus grossier, est effacé près de la France).
+ */
+export function TerresCote({ anneaux, frontieres, departements, terre, frontiere, largeurFrontiere }: { anneaux: Anneau[]; frontieres: Anneau[]; departements: { code: string; d: string }[]; terre: string; frontiere: string; largeurFrontiere: number }) {
+  const id = `tc${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  if (!anneaux.length) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const a of [...anneaux, ...frontieres]) {
+    x0 = Math.min(x0, a.minX);
+    y0 = Math.min(y0, a.minY);
+    x1 = Math.max(x1, a.maxX);
+    y1 = Math.max(y1, a.maxY);
+  }
+  const zone = { maskUnits: 'userSpaceOnUse' as const, x: x0 - LISERE * 3, y: y0 - LISERE * 3, width: x1 - x0 + LISERE * 6, height: y1 - y0 + LISERE * 6 };
+  const fond = <rect x={zone.x} y={zone.y} width={zone.width} height={zone.height} />;
+  const dDeps = departements.map((c) => c.d).join('');
+  const dFront = frontieres.map((a) => a.d).join('');
+  return (
+    <g>
+      <defs>
+        <mask id={`${id}-t`} {...zone}>
+          <g fill="#fff">{fond}</g>
+          <path d={dDeps} fill="none" stroke="#000" strokeWidth={LISERE} strokeLinejoin="round" />
+          <path d={dFront} fill="none" stroke="#fff" strokeWidth={LISERE * 3} strokeLinecap="butt" strokeLinejoin="round" />
+        </mask>
+        <mask id={`${id}-f`} {...zone}>
+          <g fill="#fff">{fond}</g>
+          <path d={dDeps} fill="#000" stroke="#000" strokeWidth={LISERE * 2} strokeLinejoin="round" />
+        </mask>
+        <mask id={`${id}-c`} {...zone}>
+          <path d={dFront} fill="none" stroke="#fff" strokeWidth={LISERE * 3} strokeLinecap="butt" strokeLinejoin="round" />
+          <path d={dDeps} fill="#000" />
+        </mask>
+      </defs>
+      <path d={anneaux.map((a) => a.d).join('')} fill={terre} mask={`url(#${id}-t)`} />
+      <path d={dFront} mask={`url(#${id}-f)`} fill="none" stroke={frontiere} strokeWidth={largeurFrontiere} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d={dDeps} mask={`url(#${id}-c)`} fill="none" stroke={frontiere} strokeWidth={largeurFrontiere * 2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+const enLonLat =(x: number, y: number) => ({ lon: (x / MONDE_PX) * 360 - 180, lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / MONDE_PX))) * 180) / Math.PI });
 
 function surTerre(anneaux: Anneau[], x: number, y: number): boolean {
   for (const a of anneaux) {

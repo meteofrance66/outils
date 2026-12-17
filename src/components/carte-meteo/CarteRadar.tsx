@@ -27,7 +27,7 @@ import {
 } from '@/lib/carte-meteo/radar';
 import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
 import { useZoneAffiche } from './useZoneAffiche';
-import { useTerres } from './FondStyle';
+import { TerresCote, useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { ChoixFormatExport } from './FormatExport';
 import TexteSurCarte from './TexteSurCarte';
@@ -395,14 +395,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', left: 0, top: 0 }}>
               <rect width={L} height={H} fill={hab.mer} />
               <g transform={transformation}>
-                {terres.anneaux.filter(visible).map((a, i) => (
-                  <path key={i} d={a.d} fill={hab.terres} />
-                ))}
+                <TerresCote anneaux={terres.anneaux.filter(visible)} frontieres={terres.frontieres.filter(visible)} departements={contoursDep} terre={hab.terres} frontiere={hab.frontieres} largeurFrontiere={1} />
                 {contoursDep.map((c) => (
                   <path key={c.code} d={c.d} fill={hab.france} />
-                ))}
-                {terres.frontieres.filter(visible).map((a, i) => (
-                  <path key={i} d={a.d} fill="none" stroke={hab.frontieres} strokeWidth={1} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                 ))}
               </g>
               {radarUrl && <image href={radarUrl} x={0} y={0} width={L} height={H} preserveAspectRatio="none" />}
