@@ -6,6 +6,7 @@ import { aLieu, heureParis, typographieFr } from './affiche-textes';
 import { segmentTouche, traitsGenes } from './traits';
 import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
 import { rvbTemperature } from './palette-affiche';
+import { cheminEtranger, LISERE } from './lisere-cote';
 
 /**
  * Vidéos de montagne, dans le style des affiches Alertes-Météo : la neige fraîche, la pluie et la neige, ou le total des précipitations
@@ -200,7 +201,8 @@ export interface ContourDep {
 /** Terres et frontières d'Europe (FondStyle). */
 export interface TerresNeige {
   anneaux: { d: string; minX: number; minY: number; maxX: number; maxY: number }[];
-  frontieres: { d: string; minX: number; minY: number; maxX: number; maxY: number }[];
+  /** `pts` : points en pixels monde aplatis (côté étranger des frontières, pour le liseré de côte). */
+  frontieres: { d: string; minX: number; minY: number; maxX: number; maxY: number; pts?: number[] }[];
 }
 
 export interface Geometrie {
@@ -737,8 +739,48 @@ export function dessinerFond(g: Geometrie, hab: Habillage, terres: TerresNeige, 
   ctx.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
   const visible = (b: { minX: number; minY: number; maxX: number; maxY: number }) =>
     (b.maxX * vue.echelle + vue.tx) * ratio > -20 && (b.minX * vue.echelle + vue.tx) * ratio < L + 20 && (b.maxY * vue.echelle + vue.ty) * ratio > -20 && (b.minY * vue.echelle + vue.ty) * ratio < H + 20;
-  ctx.fillStyle = hab.terres;
-  for (const a of terres.anneaux) if (visible(a)) ctx.fill(new Path2D(a.d));
+  // Terres, sur un calque : la terre du Natural Earth dépasse un peu de la côte des départements ; ce liseré est retiré (la mer
+  // reprend jusqu'au contour des départements), sauf le long des frontières terrestres, où la terre voisine est rendue.
+  const calqueTerres = document.createElement('canvas');
+  calqueTerres.width = L;
+  calqueTerres.height = H;
+  const tc = calqueTerres.getContext('2d')!;
+  tc.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
+  const cheminTerres = new Path2D(terres.anneaux.filter(visible).map((a) => a.d).join(''));
+  tc.fillStyle = hab.terres;
+  tc.fill(cheminTerres);
+  const depsVisibles = contours.filter((d) => visible(d.boite));
+  tc.globalCompositeOperation = 'destination-out';
+  tc.strokeStyle = '#000';
+  tc.lineWidth = LISERE;
+  tc.lineJoin = 'round';
+  for (const d of depsVisibles) tc.stroke(new Path2D(d.d));
+  const frontieres = terres.frontieres.filter((f) => visible(f) && f.pts);
+  if (frontieres.length) {
+    const france = new Path2D(contours.map((c) => c.d).join(''));
+    // Test en pixels monde : un contexte sans transformation.
+    const essai = document.createElement('canvas').getContext('2d')!;
+    const dansFrance = (x: number, y: number) => essai.isPointInPath(france, x, y);
+    const bande = document.createElement('canvas');
+    bande.width = L;
+    bande.height = H;
+    const bc = bande.getContext('2d')!;
+    bc.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
+    bc.strokeStyle = '#000';
+    bc.lineWidth = LISERE * 1.15;
+    bc.lineCap = 'butt';
+    bc.lineJoin = 'round';
+    bc.stroke(new Path2D(cheminEtranger(frontieres.map((f) => ({ pts: f.pts! })), LISERE * 0.38, dansFrance)));
+    bc.globalCompositeOperation = 'source-in';
+    bc.fillStyle = hab.terres;
+    bc.fill(cheminTerres);
+    tc.globalCompositeOperation = 'source-over';
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    tc.drawImage(bande, 0, 0);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(calqueTerres, 0, 0);
+  ctx.setTransform(vue.echelle * ratio, 0, 0, vue.echelle * ratio, vue.tx * ratio, vue.ty * ratio);
   ctx.fillStyle = hab.france;
   for (const d of contours) if (visible(d.boite)) ctx.fill(new Path2D(d.d));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
