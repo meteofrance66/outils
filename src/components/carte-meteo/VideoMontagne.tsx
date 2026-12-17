@@ -53,6 +53,12 @@ const jourEtHeure = (ms: number) => `${new Intl.DateTimeFormat('fr-FR', { timeZo
 
 /** Relief chargé une seule fois par page, d'une zone et d'une vidéo à l'autre. */
 const reliefsCharges = new Map<string, Promise<Relief>>();
+/** Ligne de source d'une carte fixe : plus d'« heure affichée », c'est le bilan de la période. */
+const sourceFixe = (s: string) =>
+  s
+    .replace('● température prévue à l’heure affichée, ▼ la plus basse depuis le début.', '● température la plus basse prévue sur la période.')
+    .replace('⚡ orage prévu à l’heure affichée · hachures : risque d’orage', '⚡ orage prévu pendant la période · hachures : risque d’orage le plus fort');
+
 const relief = (nom: string) => {
   let p = reliefsCharges.get(nom);
   if (!p) {
@@ -122,6 +128,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     } catch {}
   };
   const vitesse = pourcent / 100;
+  // Vidéo animée, ou carte fixe : le bilan de toute la période sur une seule image.
+  const [fixe, setFixe] = useState(false);
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
@@ -231,14 +239,14 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(sousSaisi ?? auto?.sousTitre ?? '');
   const dessus = useMemo(
-    () => (auto && placement && champ && policePrete ? dessinerDessus(g, hab, terres, contoursCarte, placement, { titre, sousTitre, source: auto.source }, logo, champ) : null),
-    [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, champ]
+    () => (auto && placement && champ && policePrete ? dessinerDessus(g, hab, terres, contoursCarte, placement, { titre, sousTitre, source: fixe ? sourceFixe(auto.source) : auto.source, fixe }, logo, champ) : null),
+    [g, hab, terres, contoursCarte, placement, titre, sousTitre, auto, logo, policePrete, champ, fixe]
   );
   const flocons = useMemo(() => (champ ? creerFlocons(champ, g.ratio) : []), [champ, g.ratio]);
   const pluie = useMemo(() => (champ ? creerPluie(champ, g.ratio) : null), [champ, g.ratio]);
   const scene: Scene | null = useMemo(
-    () => (champ && fond && dessus && placement && pluie ? { g, hab, champ, fond, dessus, placement, flocons, pluie, jours: joursRetenus, vitesse } : null),
-    [g, hab, champ, fond, dessus, placement, flocons, pluie, joursRetenus, vitesse]
+    () => (champ && fond && dessus && placement && pluie ? { g, hab, champ, fond, dessus, placement, flocons, pluie, jours: joursRetenus, vitesse, fixe } : null),
+    [g, hab, champ, fond, dessus, placement, flocons, pluie, joursRetenus, vitesse, fixe]
   );
   const duree = dureesVideo(joursRetenus, vitesse).total;
 
@@ -256,7 +264,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     const ctx = c.getContext('2d')!;
     calqueRef.current ??= document.createElement('canvas');
     // À l'arrêt : dessin immédiat, sans attendre un rafraîchissement d'écran (absent quand l'onglet est en arrière-plan).
-    if (!lecture) {
+    if (!lecture || scene.fixe) {
       dessinerImage(ctx, scene, tempsRef.current, calqueRef.current);
       return;
     }
@@ -277,7 +285,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     return () => cancelAnimationFrame(id);
   }, [scene, lecture, duree, g.L, g.H]);
 
-  const nomFichier = (ext: string) => `${info.fichier}-${zone.id}-${points?.t[0]?.slice(0, 10) ?? ''}-${joursRetenus}-jours-${modele}-${formatId}.${ext}`;
+  const nomFichier = (ext: string) => `${info.fichier}-${zone.id}-${points?.t[0]?.slice(0, 10) ?? ''}-${joursRetenus}-jours-${modele}-${formatId}${fixe ? '-carte-fixe' : ''}.${ext}`;
 
   async function exporterMp4() {
     if (!scene) return;
@@ -345,7 +353,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const donneesTexte = (): CarteTexte | null => {
     const d = donneesBrutes();
     // Musique ajoutée à la vidéo : son crédit à la fin des textes.
-    return d && musique.musique ? { ...d, mention: '🎵 Musique originale : @RefletPopMusic' } : d;
+    return d && musique.musique && !fixe ? { ...d, mention: '🎵 Musique originale : @RefletPopMusic' } : d;
   };
   const donneesBrutes = (): CarteTexte | null => {
     if (!champ) return null;
@@ -434,6 +442,17 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     <div className="min-w-0" ref={colonneRef}>
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
         <fieldset className="w-full">
+          <legend className="mb-1 text-sm font-medium">Rendu</legend>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={!fixe} onClick={() => setFixe(false)} className={bouton(!fixe)}>
+              🎬 Vidéo animée
+            </button>
+            <button type="button" aria-pressed={fixe} onClick={() => setFixe(true)} className={bouton(fixe)}>
+              🖼️ Carte fixe
+            </button>
+          </div>
+        </fieldset>
+        <fieldset className="w-full">
           <legend className="mb-1 text-sm font-medium">Zone</legend>
           <div className="flex flex-wrap gap-1.5">
             {ZONES_NEIGE.map((z) => (
@@ -506,6 +525,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             ))}
           </div>
         </fieldset>
+        {!fixe && (
         <label className="text-sm font-medium">
           <span className="mb-1 block">
             Vitesse : {pourcent} % · vidéo de {duree.toFixed(1).replace('.', ',')} s
@@ -525,6 +545,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             <span className="whitespace-nowrap text-xs text-muted">100 %</span>
           </span>
         </label>
+        )}
         <label className="text-sm font-medium">
           <span className="mb-1 block">Couleurs</span>
           <select value={habillageId} onChange={(e) => setHabillageId(e.target.value as IdHabillage)} className={selectBarre}>
@@ -555,13 +576,15 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             Revenir aux textes proposés
           </button>
         )}
-        <ChoixMusique etat={musique} />
+        {!fixe && <ChoixMusique etat={musique} />}
         <div className="w-full">
           <TexteSurCarte key={`${zone.id}|${grandeur}`} cible={carteRef} donnees={donneesTexte} margeBas={mise.pied.bas + 125} />
         </div>
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
+        {!fixe && (
+        <>
         <button type="button" onClick={() => setLecture((l) => !l)} disabled={!pret} className="rounded-lg border border-border px-4 py-2 text-sm font-semibold">
           {lecture ? '⏸ Pause' : '▶ Lecture'}
         </button>
@@ -583,8 +606,15 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
         <button type="button" onClick={exporterMp4} disabled={!!etat || !pret || musique.chargement} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
           {etat ?? `🎬 Vidéo MP4 (${g.L} × ${g.H})${musique.musique ? ' avec musique' : ''}`}
         </button>
-        <button type="button" onClick={exporterJpg} disabled={!!etat || !pret} className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-600 disabled:opacity-60">
-          Image JPG
+        </>
+        )}
+        <button
+          type="button"
+          onClick={exporterJpg}
+          disabled={!!etat || !pret}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60 ${fixe ? 'bg-red-600 text-white' : 'border border-red-600 text-red-600'}`}
+        >
+          {fixe ? `🖼️ Carte fixe JPG (${g.L} × ${g.H})` : 'Image JPG'}
         </button>
       </div>
       {erreur && (
@@ -600,6 +630,16 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
           <canvas ref={canvasRef} width={g.L} height={g.H} style={{ display: 'block', width: mise.L, height: mise.H }} aria-label={`${info.aria} : ${zone.nom}`} />
         </div>
       </div>
+      {fixe && (
+        <p className="mt-2 text-xs font-medium text-muted">
+          Carte fixe : le bilan de toute la période choisie sur une seule image,{' '}
+          {grandeur === 'froid'
+            ? 'avec la température la plus basse prévue en chaque point et dans chaque ville.'
+            : grandeur === 'orages'
+              ? 'avec les cumuls de fin de période et, en hachures, le risque d’orage le plus fort de la période (anneau jaune : orage prévu dans la ville).'
+              : 'avec les cumuls de fin de période.'}
+        </p>
+      )}
       {grandeur === 'froid' ? (
         <p className="mt-2 text-xs text-muted">
           {info.explication}. {sourceModele}. La température des points du modèle est interpolée puis ramenée à l&apos;altitude de chaque pixel du relief

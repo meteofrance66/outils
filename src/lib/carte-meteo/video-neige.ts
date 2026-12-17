@@ -853,6 +853,8 @@ export interface Textes {
   titre: string;
   sousTitre: string;
   source: string;
+  /** Carte fixe (bilan de la période) plutôt que vidéo : change le titre de la légende de la vague de froid. */
+  fixe?: boolean;
 }
 
 /** Découpe un titre (passages surlignés entre crochets) en lignes tenant dans `largeur`. */
@@ -1010,7 +1012,7 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
   if (grandeur === 'froid') {
     const p = palettes.principale;
     const ecrits = p.paliers.map((_, k) => k).filter((k) => p.libelles?.[k]);
-    dessinerEchelle(ctx, hab, p, ecrits, P.x, bas, W, 'TEMPÉRATURES PRÉVUES (°C)');
+    dessinerEchelle(ctx, hab, p, ecrits, P.x, bas, W, textes.fixe ? 'TEMPÉRATURES LES PLUS BASSES PRÉVUES (°C)' : 'TEMPÉRATURES PRÉVUES (°C)');
   } else if (grandeur === 'pluie-neige') {
     const w = (W - 26) / 2;
     dessinerEchelle(ctx, hab, palettes.pluie ?? PLUIE, reperesRepartis(palettes.pluie ?? PLUIE, 6), P.x, bas, w, 'PLUIE (mm)');
@@ -1232,6 +1234,33 @@ export interface Scene {
   jours: number;
   /** Vitesse de l'animation (1 : normale). */
   vitesse: number;
+  /** Carte fixe : le bilan de toute la période sur une seule image (cumuls finaux, risque d'orage le plus fort, température la plus basse). */
+  fixe?: boolean;
+}
+
+/** Carte fixe des orages : risque le plus fort de la période, case par case. */
+const risquesMax = new WeakMap<Champ, Float32Array | null>();
+function risqueOrageMax(champ: Champ): Float32Array | null {
+  if (risquesMax.has(champ)) return risquesMax.get(champ)!;
+  const O = champ.orages;
+  let r: Float32Array | null = null;
+  if (O?.length) {
+    r = new Float32Array(O[0].length);
+    for (const o of O) for (let q = 0; q < r.length; q++) r[q] = Math.max(r[q], o[q] / 50);
+  }
+  risquesMax.set(champ, r);
+  return r;
+}
+/** Carte fixe de la vague de froid : température la plus basse de la période, pixel par pixel (même codage que les images). */
+const temperaturesMin = new WeakMap<Champ, Uint16Array>();
+function temperatureMin(champ: Champ): Uint16Array {
+  let m = temperaturesMin.get(champ);
+  if (!m) {
+    m = champ.cumuls[0].slice();
+    for (const c of champ.cumuls) for (let a = 0; a < m.length; a++) if (c[a] < m[a]) m[a] = c[a];
+    temperaturesMin.set(champ, m);
+  }
+  return m;
 }
 
 /** Risque d'orage à l'instant `tau` (en images), case par case : fondu entre les intervalles, chacun valant en son milieu. */
@@ -1386,6 +1415,9 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const { g, hab, champ, fond, dessus, placement, flocons } = scene;
   const { ratio } = g;
   const d = dureesVideo(scene.jours, scene.vitesse);
+  // Carte fixe : toujours l'image de fin (cumuls de toute la période), sans pluie ni flocons qui tombent.
+  const fixe = !!scene.fixe;
+  if (fixe) s = d.total;
   const n = champ.cumuls.length - 1;
   // Temps régulier : une heure dure autant à l'écran, que les échéances soient de 1, 3 ou 6 h.
   const ins = champ.instants;
@@ -1394,17 +1426,19 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   while (k < n - 1 && ins[k + 1] <= cible) k++;
   const f = Math.max(0, Math.min(1, (cible - ins[k]) / (ins[k + 1] - ins[k] || 1)));
   const tau = k + f;
-  const ca = champ.cumuls[k];
-  const cb = champ.cumuls[k + 1];
-  const pa = champ.pluies?.[k];
-  const pb = champ.pluies?.[k + 1];
   const total = enEau(champ.grandeur);
   const froid = champ.grandeur === 'froid';
+  // Vague de froid en carte fixe : la température la plus basse de la période.
+  const ca = fixe && froid ? temperatureMin(champ) : champ.cumuls[k];
+  const cb = fixe && froid ? ca : champ.cumuls[k + 1];
+  const pa = champ.pluies?.[k];
+  const pb = champ.pluies?.[k + 1];
   // Vague de froid : isothermes tous les 5 °C depuis le bas de l'échelle ; `zero` : la classe qui commence à 0 °C.
   const basEchelle = champ.palettes.principale.paliers[0] - DECALAGE_T;
   const zero = 1 + Math.round(-basEchelle / 5);
   // Orages : risque de l'instant, case par case (rien sur l'image finale tenue).
-  const orageIci = champ.orages && tau < n ? risqueOrageInstant(champ, tau) : null;
+  // Carte fixe : le risque le plus fort de la période.
+  const orageIci = champ.orages ? (fixe ? risqueOrageMax(champ) : tau < n ? risqueOrageInstant(champ, tau) : null) : null;
   const { G, gx, gy } = champ.grille;
   const bandes = Math.max(6, Math.round(5.2 * ratio));
   const principale = champ.palettes.principale;
@@ -1566,7 +1600,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   ctx.drawImage(dessus, 0, 0);
 
   if (avecPluie) dessinerAverses(ctx, scene.pluie, champ, (a) => (pluieA(a) >= neigeA(a) ? pluieA(a) : 0), s, ratio);
-  if (orageIci) dessinerEclairs(ctx, champ, orageIci, s, ratio);
+  if (orageIci && !fixe) dessinerEclairs(ctx, champ, orageIci, s, ratio);
 
   // Flocons là où il neige à cet instant, d'autant plus visibles que la neige tombe fort.
   if (tau < n && !total && !froid) {
@@ -1644,14 +1678,14 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     const degres = (serie: number[]) => ({ v: Math.round(enCours(serie)), unite: '°C' as const, pal: principale });
     const haut = froid ? degres(st.haut) : st.mixte ? (pluieDomine ? eau : neige) : lecture(st.haut, st.pluieHaut, st.simple);
     const bas = froid ? degres(st.bas) : st.mixte ? (pluieDomine ? neige : eau) : lecture(st.bas, st.pluieBas, st.simple);
-    const rvb = froid ? rvbTemperature(enCours(st.haut)) : couleurCumul(haut.pal, haut.v);
+    const rvb = froid ? rvbTemperature(enCours(fixe ? st.bas : st.haut)) : couleurCumul(haut.pal, haut.v);
     const fondBulle = rvb ? `rgb(${rvb.join(',')})` : hab.date.fond;
     // Orage prévu dans la ville à cette heure : anneau jaune qui palpite, éclair à la place de la goutte.
-    const orageVille = orageIci && risqueSerie(st.orage, tau) >= 1.5;
+    const orageVille = orageIci && (fixe ? Math.max(0, ...st.orage) : risqueSerie(st.orage, tau)) >= 1.5;
     const encre = rvb ? ((0.2126 * rvb[0] + 0.7152 * rvb[1] + 0.0722 * rvb[2]) / 255 > 0.55 ? '#0d1b3a' : '#ffffff') : hab.date.texte;
     const b = p.bulle;
     if (orageVille) {
-      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(s * 7);
+      ctx.globalAlpha = fixe ? 0.9 : 0.55 + 0.45 * Math.sin(s * 7);
       arrondi(ctx, b.x - 4.5, b.y - 4.5, b.w + 9, b.h + 9, 18);
       ctx.fillStyle = '#ffc400';
       ctx.fill();
@@ -1730,7 +1764,9 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       police(ctx, petite, 700);
       ctx.fillText(l.unite, x0 + wt + wv + 3, y);
     };
-    if (froid) {
+    // Carte fixe du froid : une seule valeur, la plus basse de la période.
+    if (froid && fixe) ligne(bas, b.y + b.h / 2 + 9, true, null);
+    else if (froid) {
       ligne(haut, b.y + 27, true, null);
       ligne(bas, b.y + 45, false, 'bas');
     } else if (st.mixte) {
@@ -1750,8 +1786,9 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   }
 
   // Date et heure de l'image (en haut à droite).
+  // (Pas de cadre de l'heure sur une carte fixe : le sous-titre donne la période.)
   const instant = champ.instants[k] + (champ.instants[k + 1] - champ.instants[k]) * f;
-  dessinerDate(ctx, g, champ, Math.floor(instant / 3600_000) * 3600_000);
+  if (!fixe) dessinerDate(ctx, g, champ, Math.floor(instant / 3600_000) * 3600_000);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
