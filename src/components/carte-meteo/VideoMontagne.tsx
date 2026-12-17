@@ -343,6 +343,11 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
 
   /** Données du texte (« Générer le texte » et « Texte IA ») : les cumuls de la vidéo, rien d'autre. */
   const donneesTexte = (): CarteTexte | null => {
+    const d = donneesBrutes();
+    // Musique ajoutée à la vidéo : son crédit à la fin des textes.
+    return d && musique.musique ? { ...d, mention: '🎵 Musique originale : @RefletPopMusic' } : d;
+  };
+  const donneesBrutes = (): CarteTexte | null => {
     if (!champ) return null;
     const n = champ.cumuls.length - 1;
     type Station = Champ['stations'][number];

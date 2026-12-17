@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Rect } from '@/lib/carte-meteo/placement';
 import { HAUTEUR_CARTE } from './CarteRendu';
-import type { CarteTexte, FormatTexte } from '@/lib/carte-meteo/texte-ia';
+import { avecMention, type CarteTexte, type FormatTexte } from '@/lib/carte-meteo/texte-ia';
 
 /** Hauteur de ligne et largeur moyenne d'un caractère (px de la carte) du texte posé sur l'image. */
 const LIGNE = 20;
@@ -35,11 +35,11 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
       const r = await fetch('/api/carte-meteo/texte/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: f, carte }),
+        body: JSON.stringify({ format: f, carte: { ...carte, mention: undefined } }),
       });
       const json = (await r.json().catch(() => null)) as { texte?: string; erreur?: string } | null;
       if (!r.ok || !json?.texte) throw new Error(json?.erreur ?? 'Service IA momentanément indisponible.');
-      setTexte(json.texte);
+      setTexte(avecMention(json.texte, carte));
     } catch (e) {
       setErreur(e instanceof Error ? e.message : 'Service IA momentanément indisponible.');
     } finally {

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as PointerEventReact, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import type { CarteTexte, FormatTexte } from '@/lib/carte-meteo/texte-ia';
+import { avecMention, type CarteTexte, type FormatTexte } from '@/lib/carte-meteo/texte-ia';
 import { redigerTexte } from '@/lib/carte-meteo/texte-auto';
 import { useTexteIA } from './TexteIA';
 import { COULEURS_TEXTE, POLICES, styleTexte, type Annotation, type FondTexte, type PoliceTexte } from './Annotations';
@@ -59,7 +59,7 @@ export default function TexteSurCarte({ cible, donnees, redacteur, enLigne = fal
     }
     setErreur(null);
     setRedactionOuverte(true);
-    const texte = redigerTexte(carte, f);
+    const texte = avecMention(redigerTexte(carte, f), carte);
     setRedaction(texte);
     poserSurCarte(texte, surCarte);
   }

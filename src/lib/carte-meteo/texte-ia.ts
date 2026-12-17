@@ -28,7 +28,12 @@ export interface CarteTexte {
   zone: string;
   source: string;
   rubriques: RubriqueTexte[];
+  /** Ligne ajoutée telle quelle à la fin du texte (auto ou IA), hors rédaction : crédit de la musique d'une vidéo. */
+  mention?: string;
 }
+
+/** Ajoute la mention de la carte (crédit de la musique…) à la fin d'un texte rédigé. */
+export const avecMention = (texte: string, carte: CarteTexte | null) => (carte?.mention && texte ? `${texte.trimEnd()}\n\n${carte.mention}` : texte);
 
 export interface DemandeTexte {
   format: FormatTexte;
