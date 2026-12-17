@@ -1212,10 +1212,19 @@ export function creerFlocons(champ: Champ, ratio: number): Flocon[] {
   }));
 }
 
-/** Durées de la vidéo (secondes) : courte pause au début, animation, image finale tenue. */
-export const dureesVideo = (jours: number) => {
+/** Vitesses de l'animation proposées (1 : normale ; 2 : deux fois plus rapide). */
+export const VITESSES_VIDEO = [
+  { v: 0.5, libelle: 'Très lente' },
+  { v: 0.75, libelle: 'Lente' },
+  { v: 1, libelle: 'Normale' },
+  { v: 1.5, libelle: 'Rapide' },
+  { v: 2, libelle: 'Très rapide' },
+] as const;
+
+/** Durées de la vidéo (secondes) : courte pause au début, animation (selon la vitesse choisie), image finale tenue. */
+export const dureesVideo = (jours: number, vitesse = 1) => {
   const debut = 0.6;
-  const animation = Math.max(6, jours * 3.4);
+  const animation = Math.max(6, jours * 3.4) / vitesse;
   const fin = 3;
   return { debut, animation, fin, total: debut + animation + fin };
 };
@@ -1230,6 +1239,8 @@ export interface Scene {
   flocons: Flocon[];
   pluie: Pluie;
   jours: number;
+  /** Vitesse de l'animation (1 : normale). */
+  vitesse: number;
 }
 
 /** Risque d'orage à l'instant `tau` (en images), case par case : fondu entre les intervalles, chacun valant en son milieu. */
@@ -1383,7 +1394,7 @@ const classesPluie = new WeakMap<Champ, Uint8Array>();
 export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: number, calque: HTMLCanvasElement) {
   const { g, hab, champ, fond, dessus, placement, flocons } = scene;
   const { ratio } = g;
-  const d = dureesVideo(scene.jours);
+  const d = dureesVideo(scene.jours, scene.vitesse);
   const n = champ.cumuls.length - 1;
   // Temps régulier : une heure dure autant à l'écran, que les échéances soient de 1, 3 ou 6 h.
   const ins = champ.instants;

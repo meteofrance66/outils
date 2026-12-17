@@ -22,6 +22,7 @@ import {
   dessinerFond,
   dessinerImage,
   dureesVideo,
+  VITESSES_VIDEO,
   enEau,
   geometrie,
   ombrageFond,
@@ -107,6 +108,20 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const raison = horsZone(modeleChoisi, zone.deps);
   const modele: ModeleMeteo = raison ? 'cep' : modeleChoisi;
   const [jours, setJours] = useState(3);
+  // Vitesse de l'animation, gardée d'une visite à l'autre.
+  const [vitesse, setVitesse] = useState(1);
+  useEffect(() => {
+    try {
+      const v = Number(localStorage.getItem('video-montagne-vitesse'));
+      if (VITESSES_VIDEO.some((x) => x.v === v)) setVitesse(v);
+    } catch {}
+  }, []);
+  const choisirVitesse = (v: number) => {
+    setVitesse(v);
+    try {
+      localStorage.setItem('video-montagne-vitesse', String(v));
+    } catch {}
+  };
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
@@ -222,10 +237,10 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const flocons = useMemo(() => (champ ? creerFlocons(champ, g.ratio) : []), [champ, g.ratio]);
   const pluie = useMemo(() => (champ ? creerPluie(champ, g.ratio) : null), [champ, g.ratio]);
   const scene: Scene | null = useMemo(
-    () => (champ && fond && dessus && placement && pluie ? { g, hab, champ, fond, dessus, placement, flocons, pluie, jours: joursRetenus } : null),
-    [g, hab, champ, fond, dessus, placement, flocons, pluie, joursRetenus]
+    () => (champ && fond && dessus && placement && pluie ? { g, hab, champ, fond, dessus, placement, flocons, pluie, jours: joursRetenus, vitesse } : null),
+    [g, hab, champ, fond, dessus, placement, flocons, pluie, joursRetenus, vitesse]
   );
-  const duree = dureesVideo(joursRetenus).total;
+  const duree = dureesVideo(joursRetenus, vitesse).total;
 
   // Lecture : une image par rafraîchissement de l'écran (à l'arrêt, l'image du moment choisi).
   useEffect(() => {
@@ -482,6 +497,16 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             {[1, 2, 3, 4, 5, 6, 7].map((j) => (
               <button key={j} type="button" aria-pressed={j === joursRetenus} disabled={j > joursMax} onClick={() => setJours(j)} className={`${bouton(j === joursRetenus)} disabled:opacity-40`}>
                 {j} jour{j > 1 ? 's' : ''}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium">Vitesse · vidéo de {duree.toFixed(1).replace('.', ',')} s</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {VITESSES_VIDEO.map(({ v, libelle }) => (
+              <button key={v} type="button" aria-pressed={v === vitesse} onClick={() => choisirVitesse(v)} className={bouton(v === vitesse)}>
+                {libelle}
               </button>
             ))}
           </div>
