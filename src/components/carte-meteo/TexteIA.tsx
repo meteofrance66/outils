@@ -89,7 +89,8 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
             className="rounded-md border border-border bg-surface p-1 text-sm"
             aria-label="Format du texte"
           >
-            <option value="court">Court (réseaux sociaux)</option>
+            <option value="reseaux">Réseaux sociaux (emojis, hashtags)</option>
+            <option value="court">Court (sans emoji)</option>
             <option value="long">Long (article)</option>
           </select>
         </label>

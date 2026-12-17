@@ -19,9 +19,10 @@ Règles :
 - Jamais d'espace entre le nombre et « °C » : « 18,7°C », « 21°C », « de 17 à 22°C ».
 - Pluie, neige et vent : pas de virgule décimale, arrondis à l'entier le plus proche (7,7 mm s'écrit « 8 mm », 12,4 km/h s'écrit « 12 km/h »). Cumuls de pluie (mm) : valeur entière, par exemple « ne dépassant pas les 8 mm à Corsavy ». Sous 1 mm, n'écris jamais la valeur (ni 0,4 ni 0,5 ni 0,7 mm, ni « 0.5 ») : écris « moins d'un mm ». Même règle pour les cumuls de neige en cm.
 - N'écris jamais « demain » ni « après-demain » : désigne toujours le jour par son nom (« lundi », « mardi »…) ou par sa date.
+- Dates : n'écris une date (numéro du jour et mois) que si elle se déduit de la date du jour donnée avec les données ; n'en invente jamais. Dans le doute, le nom du jour suffit.
 - Mentionne la zone, la date ou la période, les valeurs extrêmes et leurs lieux, et ce qu'il faut en retenir.
 - Pour une projection climatique, rappelle qu'il s'agit d'une moyenne projetée (trajectoire de référence TRACC de Météo-France), pas d'une prévision.
-- Texte brut : pas de titre, pas de liste à puces, pas de markdown. Aucun emoji, aucune icône ni aucun pictogramme.
+- Texte brut : pas de titre, pas de liste à puces, pas de markdown. {{EMOJIS}}
 
 Style attendu (exemple de ton et de construction, à ne jamais recopier : les lieux, valeurs et dates viennent uniquement des données fournies) :
 « Ciel couvert et vent au rendez-vous ce lundi 9 novembre : rafales jusqu'à 65 km/h et des températures douces, de 17 à 22°C dans les terres, environ 21°C sur la côte et 11 à 16°C sur les reliefs.
@@ -44,7 +45,7 @@ Règles absolues :
 - Ne parle jamais des terres, de la mer, de la côte, du littoral ni de l'intérieur. Ne décris pas la géographie et n'oppose pas des secteurs : cite simplement les villes données. Un nom de lieu qui contient « mer » ou « côte » reste écrit tel quel, c'est tout.
 - N'utilise que les chiffres et les lieux fournis : n'invente aucune valeur, aucun lieu, aucune cause ni aucune tendance qui ne découle pas des données.
 - Aucune virgule décimale dans les nombres : arrondis toujours à l'entier le plus proche. Sous 1 mm de pluie, n'écris jamais la valeur : dis « moins d'un millimètre ».
-- N'écris jamais « demain » ni « après-demain » : dis le nom du jour (« lundi », « mardi »…).
+- N'écris jamais « demain » ni « après-demain » : dis le nom du jour (« lundi », « mardi »…). N'invente jamais de date : le nom du jour suffit.
 - Texte brut : pas de titre, pas de liste, pas de tiret en début de ligne, pas de markdown, pas de hashtag, aucun emoji. Pas de deux-points ni de point-virgule : la voix les lit mal.
 
 Style attendu, celui d'un présentateur à l'antenne : dynamique, fluide, vivant.
@@ -60,6 +61,8 @@ const FORMATS = {
   court: "Format réseaux sociaux : 5 à 7 phrases, 110 à 160 mots, dans le style de l'exemple, sans emoji. Développe : le temps général, puis les valeurs les plus hautes et les plus basses avec leurs lieux, les contrastes entre secteurs (nord/sud, côte/terres/reliefs) quand les données le permettent, et ce qu'il faut en retenir. Pas de hashtag.",
   long: 'Format article : 3 à 4 paragraphes, 300 à 420 mots, sans emoji ni hashtag. Détaille les valeurs et leurs lieux, compare les secteurs, situe les chiffres (extrêmes, moyenne) et termine par ce qu’il faut retenir.',
   narration: 'Rédige la narration de la vidéo à partir des données ci-dessous, en respectant tes règles : aucune parenthèse, ni terres ni mer, style oral.',
+  reseaux:
+    "Format publication réseaux sociaux (Facebook, Instagram) : une première ligne d'accroche courte qui donne envie de lire, puis 3 à 5 phrases (80 à 130 mots en tout) avec les valeurs qui comptent et leurs lieux, et une courte phrase de conclusion. Ajoute 3 à 5 emojis météo bien placés (en début de ligne ou après une phrase, jamais au milieu d'un nombre). Saute une ligne entre l'accroche, le corps et la conclusion. Termine, sur une dernière ligne séparée, par 4 à 6 hashtags en minuscules, sans espace, dont #meteo et celui de la zone.",
   tiktok: "Format légende TikTok : 2 à 3 phrases courtes et percutantes, 30 à 50 mots, sans emoji : le temps du jour et les valeurs qui frappent, avec leurs lieux. Puis, sur une dernière ligne séparée, 4 à 6 hashtags en minuscules, sans accent ni espace, dont #meteo et celui de la zone.",
 } as const;
 
@@ -96,9 +99,17 @@ export async function POST(req: Request) {
   const narration = demande.format === 'narration';
   // Prévisions (et projections) : températures arrondies à l'entier ; observations : valeur exacte de la carte (18,7°C).
   const prevision = estPrevision(demande.carte.type);
-  const systeme = narration ? SYSTEME_NARRATION : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION);
-  const nettoyer = narration ? nettoyerNarration : (t: string) => nettoyerTexte(t, { arrondirTemperatures: prevision });
-  const invite = `${FORMATS[demande.format]}\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
+  const reseaux = demande.format === 'reseaux';
+  const systeme = narration
+    ? SYSTEME_NARRATION
+    : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION).replace(
+        '{{EMOJIS}}',
+        reseaux ? 'Emojis : seulement ceux que demande le format.' : 'Aucun emoji, aucune icône ni aucun pictogramme.'
+      );
+  const nettoyer = narration ? nettoyerNarration : (t: string) => nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux });
+  // Date du jour (heure de Paris) : sans elle, l'IA invente des dates (« jeudi 3 octobre »).
+  const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  const invite = `${FORMATS[demande.format]}\n\nDate du jour (heure de Paris) : ${aujourdhui}. Les jours nommés dans les données (« jeudi », « samedi »…) sont ceux d'aujourd'hui et des jours qui suivent pour une prévision, ceux d'aujourd'hui et des jours passés pour des observations.\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
   // Autre fournisseur que Claude (IA_FOURNISSEUR = openai, mistral ou gemini).
   if (fournisseur !== 'anthropic') {
     try {

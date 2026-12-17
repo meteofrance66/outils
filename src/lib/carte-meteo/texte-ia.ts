@@ -4,7 +4,8 @@
  */
 
 /** `narration` : texte parlé d'une vidéo (lu à voix haute), sans parenthèse, ni terres ni mer. */
-export type FormatTexte = 'court' | 'long' | 'tiktok' | 'narration';
+/** « reseaux » : publication pour les réseaux sociaux, avec quelques emojis et des hashtags (le seul format qui garde les emojis). */
+export type FormatTexte = 'court' | 'long' | 'tiktok' | 'narration' | 'reseaux';
 
 export interface RubriqueTexte {
   /** Phénomène (« Températures maximales », « Rafales »…). */
@@ -67,7 +68,7 @@ export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
   });
   if (rubriques.length === 0) return null;
   return {
-    format: d.format === 'long' || d.format === 'tiktok' || d.format === 'narration' ? d.format : 'court',
+    format: d.format === 'long' || d.format === 'tiktok' || d.format === 'narration' || d.format === 'reseaux' ? d.format : 'court',
     carte: {
       type: texte(c.type, 200),
       titre: texte(c.titre, 120),
@@ -154,6 +155,6 @@ export function estPrevision(type: string): boolean {
  * Texte tel qu'il est publié : sans emoji ni pictogramme (même si l'IA en met), sans virgule décimale (pluie, vent…), « °C » collé
  * au nombre. Températures : arrondies pour une prévision (`arrondirTemperatures`), valeur exacte pour des observations.
  */
-export function nettoyerTexte(texte: string, { arrondirTemperatures = false } = {}): string {
-  return collerDegres(sansDecimales(sansIcones(texte), { temperatures: arrondirTemperatures }));
+export function nettoyerTexte(texte: string, { arrondirTemperatures = false, garderEmojis = false } = {}): string {
+  return collerDegres(sansDecimales(garderEmojis ? texte.trim() : sansIcones(texte), { temperatures: arrondirTemperatures }));
 }
