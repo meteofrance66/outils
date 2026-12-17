@@ -87,7 +87,8 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
     mini: mini == null ? null : Math.round(mini * 10) / 10,
     maxi: maxi == null ? null : Math.round(maxi * 10) / 10,
     pluie: pluie == null ? null : Math.round(Math.max(0, pluie) * 10) / 10,
-    rafale: avecRafale?.rafaleJournee != null ? Math.round(avecRafale.rafaleJournee) : null,
+    // Rafales annoncées de 5 en 5 km/h, comme sur les autres cartes.
+    rafale: avecRafale?.rafaleJournee != null ? Math.round(avecRafale.rafaleJournee / 5) * 5 : null,
     direction: avecRafale?.directionRafaleJournee ?? null,
     picto,
     modeles: [...new Set(points.map((x) => NOMS[x.modele] ?? x.modele))],
