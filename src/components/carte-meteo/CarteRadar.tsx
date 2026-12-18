@@ -25,8 +25,9 @@ import {
   type AnalyseRadar,
   type IndexRadar,
 } from '@/lib/carte-meteo/radar';
-import { FICHIERS_CONTOURS, normaliser, useContours } from './CarteMeteo';
+import { FICHIERS_CONTOURS, codesDeLaZone, normaliser, useContours } from './CarteMeteo';
 import { useZoneAffiche } from './useZoneAffiche';
+import ChoixVilles, { useVillesChoisies } from './ChoixVilles';
 import { TerresCote, useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { ChoixFormatExport } from './FormatExport';
@@ -69,6 +70,9 @@ interface Props {
 export default function CarteRadar({ logoId, nomFichier }: Props) {
   const zoneEtat = useZone('obs-radar-zone');
   const { niveau } = zoneEtat;
+  // Villes importantes choisies pour la zone (vide : choix automatique).
+  const choixVilles = useVillesChoisies(useMemo(() => codesDeLaZone(zoneEtat.zone), [zoneEtat.zone]));
+  const choisiesZone = choixVilles.villes;
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [largeurCm, setLargeurCm] = useState(15);
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
@@ -155,12 +159,14 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const etiquettes: Etiquette[] = useMemo(() => {
     if (!avecVilles || !index || !pixels) return [];
     const cadre = mise.cadre;
-    const maxVilles = niveau === 'france' ? 16 : niveau === 'region' ? 14 : 11;
+    const maxVilles = choisiesZone.length || (niveau === 'france' ? 16 : niveau === 'region' ? 14 : 11);
     const choisies: Etiquette[] = [];
     const pris: { x: number; y: number; w: number; h: number }[] = [];
     const gene = (a: { x: number; y: number; w: number; h: number }, o: { x: number; y: number; w: number; h: number }) => a.x < o.x + o.w + 6 && a.x + a.w + 6 > o.x && a.y < o.y + o.h + 4 && a.y + a.h + 4 > o.y;
     // Villes de la zone d'abord, puis les voisines.
-    const liste = [...VILLES_REPERES].sort((a, b) => Number(selection.has(b[3])) - Number(selection.has(a[3])) || 0);
+    const liste = choisiesZone.length
+      ? choisiesZone.map((v) => [v.nom, v.lat, v.lon] as const)
+      : [...VILLES_REPERES].sort((a, b) => Number(selection.has(b[3])) - Number(selection.has(a[3])) || 0);
     for (const [nom, lat, lon] of liste) {
       if (choisies.length >= maxVilles) break;
       const p = versEcran(versMonde(lat, lon), vue);
@@ -186,7 +192,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       choisies.push({ nom, x: p.x, y: p.y, gauche, classe, wNom, wPastille });
     }
     return choisies;
-  }, [avecVilles, index, pixels, mise, niveau, selection, vue]);
+  }, [avecVilles, index, pixels, mise, niveau, selection, vue, choisiesZone]);
 
   const textes = useMemo(() => {
     if (!index || !image || !analyse) return { titre: '', sous: '' };
@@ -220,7 +226,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   /** Villes de la zone sous la pluie sur l'image affichée, de la pluie la plus forte à la plus faible. */
   const villesSousLaPluie = () =>
     index && pixels && dansZone
-      ? VILLES_REPERES.filter(([, lat, lon]) => dansZone(lat, lon))
+      ? (choisiesZone.length ? choisiesZone.map((v) => [v.nom, v.lat, v.lon] as const) : VILLES_REPERES.filter(([, lat, lon]) => dansZone(lat, lon)))
           .map(([nom, lat, lon]) => ({ nom, classe: classeAuLieu(pixels, index.render.bounds, index.legend, lat, lon, 2) }))
           .filter((v) => v.classe >= 0)
           .sort((a, b) => b.classe - a.classe)
@@ -317,6 +323,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
         <ChoixFormatExport className="w-full" format={formatId} onFormat={(id) => setFormatId(id as IdFormat)} largeurCm={largeurCm} onLargeurCm={setLargeurCm} note={false} />
         <ChoixZone etat={zoneEtat} />
+        <ChoixVilles etat={choixVilles} note="Seules ces villes sont écrites sur la carte, avec l’intensité de la pluie quand il pleut." />
         <label className="text-sm font-medium">
           <span className="mb-1 block">Couleurs</span>
           <select value={habillageId} onChange={(e) => setHabillageId(e.target.value as IdHabillage)} className={selectBarre}>

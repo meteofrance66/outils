@@ -317,7 +317,7 @@ export interface Champ {
    * total ; et pluie pour « pluie / neige »). `mixte` : ville ou sommet où il pleut et neige (« pluie / neige ») : les deux valeurs
    * dans la bulle.
    */
-  stations: { nom: string; x: number; y: number; simple: boolean; mixte: boolean; altitude: number; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[]; orage: number[]; instantMin: number }[];
+  stations: { nom: string; lat: number; lon: number; x: number; y: number; simple: boolean; mixte: boolean; altitude: number; a?: string; haut: number[]; bas: number[]; pluieHaut: number[]; pluieBas: number[]; orage: number[]; instantMin: number; choisie: boolean }[];
   /**
    * Vidéo des orages : risque d'orage (× 50 ; 1 faible, 2 modéré, 3 fort, 4 sévère) de chaque intervalle entre deux images (`orages[j]` :
    * de l'instant j à j + 1), sur la grille grossière `grille` (cases de G pixels de sortie, depuis le coin du rectangle calculé).
@@ -622,7 +622,8 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   }
 
   // Stations (haut et bas du domaine), villes et sommets, au point même.
-  const points: ZoneNeige['stations'] =
+  const nomSimple = (nom: string) => nom.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
+  const duModule: ZoneNeige['stations'] =
     froid
       ? (zone.stationsPluie ?? zone.stations)
       : enEau(grandeur)
@@ -630,7 +631,12 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       : grandeur === 'pluie-neige'
         ? (zone.stationsPluie ?? zone.stations)
         : zone.stations;
+  // Villes choisies par l'utilisateur : ajoutées aux lieux de la zone (qui servent toujours aux textes), sauf celles déjà là.
+  const voulues = new Set((zone.choisies ?? []).map((s) => nomSimple(s.nom)));
+  const connus = new Set(duModule.map((s) => nomSimple(s.nom)));
+  const points = [...duModule, ...(zone.choisies ?? []).filter((s) => !connus.has(nomSimple(s.nom)))];
   const stations = points.map((station) => {
+    const choisie = voulues.has(nomSimple(station.nom));
     const p = versSortie(g, station.lat, station.lon);
     const [ids, ws] = poidsDe(p.x, p.y);
     if (froid) {
@@ -654,7 +660,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       });
       const temperature = gardes.map((i) => instant[Math.max(0, i - 1)]);
       const minimale = gardes.map((i) => minimum[Math.max(0, i - 1)]);
-      return { nom: station.nom, x: p.x, y: p.y, simple: true, mixte: false, altitude: alt, a: station.a, haut: temperature, bas: minimale, pluieHaut: [], pluieBas: [], orage: [], instantMin };
+      return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple: true, mixte: false, altitude: alt, a: station.a, haut: temperature, bas: minimale, pluieHaut: [], pluieBas: [], orage: [], instantMin, choisie };
     }
     const haut = [0];
     const bas = [0];
@@ -674,7 +680,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     }
     const garder = (serie: number[]) => gardes.map((i) => serie[i]);
     const mixte = grandeur === 'pluie-neige' && !!station.simple && Math.round(haut[n]) >= 1 && Math.round(pluieHaut[n]) >= 1;
-    return { nom: station.nom, x: p.x, y: p.y, simple: !!station.simple, mixte, altitude: station.haut, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage, instantMin: 0 };
+    return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple: !!station.simple, mixte, altitude: station.haut, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage, instantMin: 0, choisie };
   });
   // Échelles : du plus fort cumul final, sur la carte comme dans les bulles.
   const fin = cumuls.length - 1;
@@ -844,14 +850,34 @@ export interface Placement {
 }
 /**
  * Place les bulles des stations (près de leur station, sans se toucher, dans le cadre) puis les noms de villes. Coordonnées logiques.
+ * Villes choisies par l'utilisateur : elles seules ont une bulle (ou, sans place, leur nom).
  * `classer` (France) : les villes les plus enneigées d'abord (pluie / neige : puis les plus arrosées ; total : les plus arrosées).
  */
 export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZone: ZoneNeige['villes'], classer = false): Placement {
+  let ordre = champ.stations.flatMap((s, i) => (s.choisie ? [i] : []));
+  let meilleur = placerUneFois(g, champ, maxStations, villesZone, classer, ordre);
+  // Villes choisies sans place pour leur bulle : d'autres essais, celles-là placées d'abord.
+  for (let essai = 0; essai < 8 && meilleur.stations.length < ordre.length; essai++) {
+    const dernier = essai ? placerUneFois(g, champ, maxStations, villesZone, classer, ordre) : meilleur;
+    if (dernier.stations.length > meilleur.stations.length) meilleur = dernier;
+    const placees = new Set(dernier.stations.map((s) => s.indice));
+    ordre = [...ordre.filter((i) => !placees.has(i)), ...ordre.filter((i) => placees.has(i))];
+  }
+  return meilleur;
+}
+
+/** Une passe de placement ; `choisies` : indices des villes choisies, dans l'ordre où les placer (vide : choix automatique). */
+function placerUneFois(g: Geometrie, champ: Champ, maxStations: number, villesZone: ZoneNeige['villes'], classer: boolean, choisies: number[]): Placement {
   const cadre = g.cadre;
   const pris: Rect[] = [...g.obstacles];
   const stations: Placement['stations'] = [];
   const marqueurs = champ.stations.map((s) => ({ x: s.x / g.ratio, y: s.y / g.ratio }));
-  for (const m of marqueurs) pris.push({ x: m.x - 7, y: m.y - 7, w: 14, h: 12 });
+  if (choisies.length) {
+    classer = false;
+    maxStations = choisies.length;
+    villesZone = choisies.map((i) => [champ.stations[i].nom, champ.stations[i].lat, champ.stations[i].lon]);
+  }
+  for (const m of choisies.length ? choisies.map((i) => marqueurs[i]) : marqueurs) pris.push({ x: m.x - 7, y: m.y - 7, w: 14, h: 12 });
   // La station au plus fort cumul d'abord (celle du sous-titre), puis la plus arrosée, puis dans l'ordre de la zone.
   const n = champ.cumuls.length - 1;
   const premiere = (valeur: (s: Champ['stations'][number]) => number) => champ.stations.reduce((a, s, i) => (valeur(s) > valeur(champ.stations[a]) ? i : a), 0);
@@ -879,10 +905,10 @@ export function placer(g: Geometrie, champ: Champ, maxStations: number, villesZo
     // Au plus la moitié des bulles (et une) pour les lieux classés : le reste montre le pays entier, dans l'ordre de la zone.
     prioritaires.splice(0, prioritaires.length, ...[...new Set(classees)].slice(0, Math.ceil(maxStations / 2) + 1));
   }
-  let ordre = [...new Set([...prioritaires, ...champ.stations.map((_, i) => i)])];
+  let ordre = choisies.length ? choisies : [...new Set([...prioritaires, ...champ.stations.map((_, i) => i)])];
   // Beaucoup de lieux (France) : on retient d'abord ceux qui auront une bulle, assez loin les uns des autres ; seuls leurs repères
   // (les seuls dessinés) gênent alors les bulles et les traits.
-  let actifs = marqueurs.map((_, i) => i);
+  let actifs = choisies.length ? choisies : marqueurs.map((_, i) => i);
   if (classer) {
     const dansCadre = (m: { x: number; y: number }) => m.x >= cadre.gauche + 10 && m.x <= cadre.droite - 10 && m.y >= cadre.haut + 10 && m.y <= cadre.bas - 10;
     const choisis: number[] = [];

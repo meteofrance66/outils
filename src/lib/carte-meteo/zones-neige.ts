@@ -40,6 +40,8 @@ export interface ZoneNeige {
   /** Bulles de la vidéo « pluie / neige » : des villes (la pluie en plaine) et des stations (la neige). Défaut : `stations`. */
   stationsPluie?: StationSki[];
   villes: Lieu[];
+  /** Villes choisies par l'utilisateur : les seules en bulle quand il y en a. */
+  choisies?: StationSki[];
   /** Bulles de la vidéo du total des précipitations : des villes, où le cumul ne dépend pas d'un domaine skiable. */
   lieux: Lieu[];
   /** Grande zone : maille (degrés) des points du modèle, un seul gardé par case (données plus légères). */

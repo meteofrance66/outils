@@ -37,6 +37,7 @@ import { creerPluie } from '@/lib/carte-meteo/video-pluie';
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 import TexteSurCarte from './TexteSurCarte';
+import ChoixVilles, { useVillesChoisies, type VilleChoisie } from './ChoixVilles';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import { preparerPisteSon } from '@/lib/carte-meteo/video-musique';
 const JOURS_MAX = 7;
@@ -108,6 +109,16 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   };
   const zone = zoneNeige(zoneId);
   const info = INFOS[grandeur];
+  // Villes importantes choisies pour la zone (vide : bulles automatiques).
+  const choixVilles = useVillesChoisies(zone.deps);
+  const choisies = choixVilles.villes;
+  const zoneChoisie = useMemo(() => ({ ...zone, choisies: choisies.map((v) => ({ nom: v.nom, lat: v.lat, lon: v.lon, bas: v.alt, haut: v.alt, simple: true })) }), [zone, choisies]);
+  /** Sommets et stations de ski de la zone, proposés avec les communes. */
+  const lieuxZone = useMemo(() => {
+    const vus = new Map<string, VilleChoisie>();
+    for (const s of [...zone.stations, ...(zone.stationsPluie ?? [])]) if (!vus.has(s.nom)) vus.set(s.nom, { nom: s.nom, lat: s.lat, lon: s.lon, alt: s.simple ? s.haut : s.bas, dep: zone.deps.length === 1 ? zone.deps[0] : '' });
+    return zone.id === 'france' ? [] : [...vus.values()];
+  }, [zone]);
   const [modeleChoisi, setModele] = useState<ModeleMeteo>('cep');
   // Modèle qui ne couvre pas la zone : la vidéo passe au CEP, et la page dit pourquoi.
   const raison = horsZone(modeleChoisi, zone.deps);
@@ -234,8 +245,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const ombre = useMemo(() => (reliefs ? ombrageFond(g, reliefs, zone.latitude) : null), [g, reliefs, zone]);
   const contoursCarte = useMemo(() => contours.map((c) => ({ code: c.code, d: c.d, boite: c.boite })), [contours]);
   const champ = useMemo(
-    () => (points && reliefs && ombre && contoursCarte.length ? calculerChamp(g, zone, grandeur, points, reliefs, contoursCarte, joursRetenus, ombre) : null),
-    [g, zone, grandeur, points, reliefs, ombre, contoursCarte, joursRetenus]
+    () => (points && reliefs && ombre && contoursCarte.length ? calculerChamp(g, zoneChoisie, grandeur, points, reliefs, contoursCarte, joursRetenus, ombre) : null),
+    [g, zoneChoisie, grandeur, points, reliefs, ombre, contoursCarte, joursRetenus]
   );
   const fond = useMemo(() => (ombre && contoursCarte.length && terres.anneaux.length ? dessinerFond(g, hab, terres, contoursCarte, ombre) : null), [g, hab, terres, contoursCarte, ombre]);
   const auto = useMemo(() => (champ ? textesAuto(champ, sourceModele, zone) : null), [champ, sourceModele, zone]);
@@ -276,7 +287,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     let avant = performance.now();
     let dernierAffichage = 0;
     const boucle = (maintenant: number) => {
-      tempsRef.current = (tempsRef.current + (maintenant - avant) / 1000) % duree;
+      // L'heure de la première image peut précéder `avant` : jamais de temps négatif.
+      tempsRef.current = (tempsRef.current + Math.max(0, maintenant - avant) / 1000) % duree;
       if (maintenant - dernierAffichage > 200) {
         setTemps(tempsRef.current);
         dernierAffichage = maintenant;
@@ -466,6 +478,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             ))}
           </div>
         </fieldset>
+        <ChoixVilles etat={choixVilles} lieux={lieuxZone} note="Seuls ces lieux ont une bulle, avec la valeur prévue ; celui qui n’a pas la place n’a que son nom." />
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Format</legend>
           <div className="flex flex-wrap gap-1.5">
