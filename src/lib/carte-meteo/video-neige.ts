@@ -935,13 +935,16 @@ function placerUneFois(g: Geometrie, champ: Champ, maxStations: number, villesZo
   // Beaucoup de lieux (France) : on retient d'abord ceux qui auront une bulle, assez loin les uns des autres ; seuls leurs repères
   // (les seuls dessinés) gênent alors les bulles et les traits.
   let actifs = choisies.length ? choisies : marqueurs.map((_, i) => i);
-  if (classer) {
+  // Pluies relevées : même tri, pour que la station la plus arrosée (celle du titre) ait toujours la place de sa bulle.
+  const releves = champ.grandeur === 'pluie-obs' && !choisies.length;
+  const ecartMin = releves && champ.stations.length <= 20 ? 36 : 64;
+  if (classer || releves) {
     const dansCadre = (m: { x: number; y: number }) => m.x >= cadre.gauche + 10 && m.x <= cadre.droite - 10 && m.y >= cadre.haut + 10 && m.y <= cadre.bas - 10;
     const choisis: number[] = [];
     for (const i of ordre) {
-      if (choisis.length >= maxStations + 3) break;
+      if (choisis.length >= maxStations + (releves ? 5 : 3)) break;
       const m = marqueurs[i];
-      if (dansCadre(m) && choisis.every((j) => Math.hypot(marqueurs[j].x - m.x, marqueurs[j].y - m.y) > 64)) choisis.push(i);
+      if (dansCadre(m) && choisis.every((j) => Math.hypot(marqueurs[j].x - m.x, marqueurs[j].y - m.y) > ecartMin)) choisis.push(i);
     }
     ordre = choisis;
     actifs = choisis;
@@ -967,7 +970,9 @@ function placerUneFois(g: Geometrie, champ: Champ, maxStations: number, villesZo
     let choix: Rect | null = null;
     // Au-dessus d'abord (côté France), puis au-dessous (côté Espagne), puis de biais.
     const angles = [-90, -70, -110, -50, -130, 90, 70, 110, -30, -150, 50, 130];
-    for (const rayon of [62, 84, 108, 134, 162, 194]) {
+    // Pluies relevées d'une grande zone : pas de bulle loin de sa ville (au milieu d'une autre région), sauf pour la plus arrosée.
+    const rayonMax = releves && ecartMin === 64 && indice !== prioritaires[0] ? 108 : 194;
+    for (const rayon of [62, 84, 108, 134, 162, 194].filter((r) => r <= rayonMax)) {
       for (const a of angles) {
         const cx = m.x + rayon * Math.cos((a * Math.PI) / 180);
         const cy = m.y + rayon * Math.sin((a * Math.PI) / 180);
@@ -2119,8 +2124,10 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
   } else if (champ.grandeur === 'pluie-obs') {
     // Le plus fort cumul mesuré par une station, jamais une valeur calculée entre deux stations.
     const mesure = meilleure.haut[n];
+    // Villes choisies : la station la plus arrosée n'a pas de bulle si elle n'en fait pas partie, le titre dit alors où elle est.
+    const sansBulle = !meilleure.choisie && champ.stations.some((x) => x.choisie);
     const quand = periodeTitre({ debut: champ.instants[0], fin: champ.instants[n] });
-    titre = mesure < 0.15 ? `[Pas de pluie] ${quand}` : `Jusqu’à [${textePluie(mesure)} mm] de pluie ${quand}`;
+    titre = mesure < 0.15 ? `[Pas de pluie] ${quand}` : `Jusqu’à [${textePluie(mesure)} mm] de pluie ${sansBulle ? `${ou} ` : ''}${quand}`;
     sousTitre = `Pluie tombée ${periode}${mesure >= 0.15 ? ` · ${textePluie(mesure)} mm ${ou}` : ''}`;
     source = `● pluie mesurée par la station. ${sourceModele} ; couleurs estimées entre les stations par Alertes-Météo`;
   } else if (champ.grandeur === 'orages') {

@@ -270,12 +270,12 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     const cleDe = (s: { lat: number; lon: number }) => `${s.lat}|${s.lon}`;
     // Deux villes choisies, même station : une seule bulle.
     const voulues = [...new Map(stationsVilles.flatMap(({ s }) => (s ? [[cleDe(s), s] as const] : [])).reverse()).values()].reverse();
-    const liste = voulues.length ? voulues : stationsDesBulles(cumuls.completes);
+    const liste = voulues.length ? voulues : stationsDesBulles(cumuls.completes, zone.lieux, zone.deps.length > 5 ? 26 : 16);
     // La plus arrosée est toujours dans la liste : c'est elle que cite le titre.
     const premiere = cumuls.completes[0];
     const avec = liste.some((s) => cleDe(s) === cleDe(premiere)) ? liste : [...liste, premiere];
     return { ...cumuls.points, releves: avec.map((s) => ({ nom: s.nom, lat: s.lat, lon: s.lon, alt: s.alt, serie: s.serie, choisie: voulues.includes(s) })) };
-  }, [cumuls, stationsVilles]);
+  }, [cumuls, stationsVilles, zone]);
 
   const points = releves ? pointsReleves : donnees?.cle === cle ? donnees.d : null;
   const dernier = points ? Date.parse(points.t[points.t.length - 1]) : 0;
@@ -300,7 +300,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   );
   const fond = useMemo(() => (ombre && contoursCarte.length && terres.anneaux.length ? dessinerFond(g, hab, terres, contoursCarte, ombre) : null), [g, hab, terres, contoursCarte, ombre]);
   const auto = useMemo(() => (champ ? textesAuto(champ, sourceModele, zone) : null), [champ, sourceModele, zone]);
-  const placement = useMemo(() => (champ ? placer(g, champ, (formatId === '16x9' ? 9 : 8) + (releves ? 3 : 0), zone.villes, !!zone.plaine && !releves) : null), [g, champ, formatId, zone, releves]);
+  const placement = useMemo(() => (champ ? placer(g, champ, (formatId === '16x9' ? 9 : 8) + (releves ? (zone.deps.length > 5 ? 6 : 3) : 0), zone.villes, !!zone.plaine && !releves) : null), [g, champ, formatId, zone, releves]);
   const titre = typographieFr(titreSaisi ?? auto?.titre ?? '');
   const sousTitre = typographieFr(auto?.sousTitre ?? '');
   const dessus = useMemo(

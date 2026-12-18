@@ -135,10 +135,10 @@ export function pluieDeLaPeriode(r: ReponsePluieRelevee, deps: string[], { debut
 const ecart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => Math.hypot((a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180), a.lat - b.lat) * 111.2;
 
 /**
- * Stations proposées pour les bulles, dans l'ordre où les placer : les plus arrosées, la grande ville, puis celles qui couvrent le mieux
- * le reste de la zone.
+ * Stations proposées pour les bulles, dans l'ordre où les placer : les plus arrosées, les villes connues de la zone (celles qui ont une
+ * station à leur nom), puis celles qui couvrent le mieux le reste de la zone.
  */
-export function stationsDesBulles(completes: CumulStation[], nombre = 16): CumulStation[] {
+export function stationsDesBulles(completes: CumulStation[], villes: [string, number, number][], nombre = 16): CumulStation[] {
   if (!completes.length) return [];
   const lats = completes.map((s) => s.lat);
   const lons = completes.map((s) => s.lon);
@@ -152,6 +152,12 @@ export function stationsDesBulles(completes: CumulStation[], nombre = 16): Cumul
   }
   const ville = completes.find((s) => estStationGrandeVille(s.nom, s.dep));
   if (ville && distance(ville) > 0) choisies.splice(1, 0, ville);
+  // Villes connues : les deux tiers des places au plus, le reste pour couvrir la zone.
+  for (const [nom, lat, lon] of villes) {
+    if (choisies.length >= (nombre * 2) / 3) break;
+    const s = completes.filter((x) => ecart({ lat, lon }, x) <= 15 && memeLieu(x.nom, nom)).sort((a, b) => ecart({ lat, lon }, a) - ecart({ lat, lon }, b))[0];
+    if (s && distance(s) >= mini) choisies.push({ ...s, nom });
+  }
   while (choisies.length < nombre) {
     let meilleure: CumulStation | null = null;
     let loin = mini;

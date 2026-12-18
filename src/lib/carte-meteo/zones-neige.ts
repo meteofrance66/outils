@@ -6,7 +6,7 @@ import { COORDS_DEPARTEMENTS } from './departements-coords';
  * (bas et haut du domaine, altitudes arrondies), villes et sommets (une seule altitude), villes repères et lieux des cumuls totaux.
  */
 
-export type IdZoneNeige = 'france' | 'pyrenees' | 'alpes' | 'pyrenees-est' | 'po' | 'mediterranee';
+export type IdZoneNeige = 'france' | 'pyrenees' | 'alpes' | 'pyrenees-est' | 'po' | 'aude' | 'ariege' | 'mediterranee';
 
 export interface StationSki {
   nom: string;
@@ -71,6 +71,8 @@ const GUZET = ski('Guzet', 42.785, 1.305, 1100, 2100);
 const ANGLES = ski('Les Angles', 42.57, 2.075, 1600, 2400);
 const PORTE = ski('Porté-Puymorens', 42.548, 1.832, 1600, 2500);
 const CAMURAC = ski('Camurac', 42.788, 1.915, 1400, 1800);
+const OLMES = ski('Les Monts d’Olmes', 42.843, 1.808, 1400, 2000);
+const ASCOU = ski('Ascou-Pailhères', 42.72, 1.89, 1500, 2030);
 const FORMIGUERES = ski('Formiguères', 42.614, 2.104, 1700, 2350);
 const CAMBRE = ski('Cambre d’Aze', 42.49, 2.11, 1640, 2400);
 const CAUTERETS = ski('Cauterets', 42.868, -0.137, 1730, 2415);
@@ -210,8 +212,8 @@ export const ZONES_NEIGE: ZoneNeige[] = [
     reliefs: ['relief-pyrenees', 'relief-france'],
     boite: boite(43.48, 0.8, 42.32, 3.28),
     stations: [
-      AX, FONT_ROMEU, GUZET, ANGLES, ski('Les Monts d’Olmes', 42.843, 1.808, 1400, 2000), FORMIGUERES, PORTE, CAMURAC,
-      ski('Ascou-Pailhères', 42.72, 1.89, 1500, 2030), CAMBRE,
+      AX, FONT_ROMEU, GUZET, ANGLES, OLMES, FORMIGUERES, PORTE, CAMURAC,
+      ASCOU, CAMBRE,
     ],
     stationsPluie: [
       PERPIGNAN, AX, endroit('Carcassonne', 43.213, 2.351, 110), FONT_ROMEU, FOIX, CANIGOU, endroit('Narbonne', 43.184, 3.003, 10), GUZET, QUILLAN,
@@ -249,6 +251,48 @@ export const ZONES_NEIGE: ZoneNeige[] = [
       ['Perpignan', 42.699, 2.895], ['Céret', 42.486, 2.748], ['Font-Romeu', 42.505, 2.035], ['Banyuls-sur-Mer', 42.483, 3.129], ['Prades', 42.617, 2.422],
       ['Prats-de-Mollo', 42.404, 2.479], ['Le Barcarès', 42.788, 3.036], ['Latour-de-France', 42.768, 2.656], ['Les Angles', 42.57, 2.075],
       ['Bourg-Madame', 42.433, 1.944], ['Vernet-les-Bains', 42.548, 2.387],
+    ],
+  },
+  {
+    id: 'aude',
+    nom: 'Aude',
+    titre: 'AUDE',
+    deps: ['11'],
+    latitude: 43.1,
+    reliefs: ['relief-pyrenees', 'relief-france'],
+    boite: boite(43.5, 1.64, 42.6, 3.29),
+    stations: [CAMURAC, endroit('Pic de Nore', 43.425, 2.463, 1210, 'au pic de Nore'), endroit('Belcaire', 42.817, 1.957, 1000), QUILLAN, endroit('Mouthoumet', 42.962, 2.53, 540)],
+    stationsPluie: [
+      endroit('Carcassonne', 43.213, 2.351, 110), endroit('Narbonne', 43.184, 3.003, 10), QUILLAN, CAMURAC, endroit('Castelnaudary', 43.318, 1.954, 170),
+      endroit('Limoux', 43.055, 2.219, 170), endroit('Pic de Nore', 43.425, 2.463, 1210, 'au pic de Nore'), endroit('Lézignan-Corbières', 43.2, 2.759, 50),
+      endroit('Mouthoumet', 42.962, 2.53, 540), endroit('Leucate', 42.911, 3.029, 20),
+    ],
+    villes: [
+      ['Carcassonne', 43.213, 2.351], ['Narbonne', 43.184, 3.003], ['Castelnaudary', 43.318, 1.954], ['Limoux', 43.055, 2.219], ['Quillan', 42.874, 2.182],
+      ['Lézignan-Corbières', 43.2, 2.759], ['Gruissan', 43.107, 3.086], ['Perpignan', 42.699, 2.895],
+    ],
+    lieux: [
+      ['Carcassonne', 43.213, 2.351], ['Narbonne', 43.184, 3.003], ['Quillan', 42.874, 2.182], ['Castelnaudary', 43.318, 1.954], ['Limoux', 43.055, 2.219],
+      ['Lézignan-Corbières', 43.2, 2.759], ['Mouthoumet', 42.962, 2.53], ['Leucate', 42.911, 3.029], ['Belcaire', 42.817, 1.957], ['Mas-Cabardès', 43.37, 2.371],
+    ],
+  },
+  {
+    id: 'ariege',
+    nom: 'Ariège',
+    titre: 'ARIÈGE',
+    deps: ['09'],
+    latitude: 42.9,
+    reliefs: ['relief-pyrenees', 'relief-france'],
+    boite: boite(43.36, 0.77, 42.53, 2.24),
+    stations: [AX, GUZET, OLMES, ASCOU, FOIX, SAINT_GIRONS],
+    stationsPluie: [FOIX, AX, GUZET, endroit('Pamiers', 43.115, 1.612, 290), SAINT_GIRONS, OLMES, endroit('Mirepoix', 43.088, 1.874, 310), endroit('Tarascon-sur-Ariège', 42.847, 1.605, 480), ASCOU],
+    villes: [
+      ['Foix', 42.965, 1.607], ['Pamiers', 43.115, 1.612], ['Saint-Girons', 42.985, 1.145], ['Mirepoix', 43.088, 1.874], ['Lavelanet', 42.934, 1.849],
+      ['Ax-les-Thermes', 42.72, 1.838], ['Tarascon-sur-Ariège', 42.847, 1.605], ['Andorre-la-Vieille', 42.507, 1.522],
+    ],
+    lieux: [
+      ['Foix', 42.965, 1.607], ['Pamiers', 43.115, 1.612], ['Saint-Girons', 42.985, 1.145], ['Ax-les-Thermes', 42.72, 1.838], ['Mirepoix', 43.088, 1.874],
+      ['Lavelanet', 42.934, 1.849], ['Aulus-les-Bains', 42.79, 1.335], ['Tarascon-sur-Ariège', 42.847, 1.605], ['Castillon-en-Couserans', 42.921, 1.033],
     ],
   },
   {
