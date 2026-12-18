@@ -66,6 +66,7 @@ const LIGNES: Ligne[] = [
     couleur: '#ec4899',
     // France, Pyrénées, Alpes, Pyrénées-Orientales (seules ou avec l'Aude et l'Ariège), pourtour méditerranéen : la zone se choisit sous le menu.
     visuels: [
+      { id: 'pluies-tombees', type: 'video', grandeur: 'pluie-obs', icone: '☔', libelle: 'Pluies tombées (hier…)' },
       { id: 'neige', type: 'video', grandeur: 'neige', icone: '❄️', libelle: 'Chutes de neige' },
       { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
       { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
@@ -136,7 +137,7 @@ export default function ActuAffiches() {
           <QualiteAir />
         </>
       ) : visuel.type === 'video' ? (
-        <VideoMontagne logoId={logoId} grandeur={visuel.grandeur} />
+        <VideoMontagne key={visuel.grandeur === 'pluie-obs' ? 'releves' : 'previsions'} logoId={logoId} grandeur={visuel.grandeur} />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (

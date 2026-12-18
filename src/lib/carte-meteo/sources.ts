@@ -947,6 +947,8 @@ export interface PointsNeige {
   tc: (number | null)[][];
   /** Vidéo des orages : risque d'orage de chaque pas (0 aucun, 1 faible, 2 modéré, 3 fort, 4 sévère ; moyenne pour la moyenne des modèles). */
   o?: (number | null)[][];
+  /** Pluies tombées : stations des bulles (dans l'ordre où les placer), avec la pluie mesurée à chaque pas (mm). */
+  releves?: { nom: string; lat: number; lon: number; alt: number; serie: number[]; choisie: boolean }[];
 }
 
 /** Options des points d'une zone : risque d'orage, et maille (degrés) d'une grande zone, un seul point gardé par case. */
