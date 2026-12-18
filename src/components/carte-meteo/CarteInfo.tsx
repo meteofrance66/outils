@@ -1,5 +1,6 @@
 'use client';
 
+import { rangGrandeVille } from '@/lib/carte-meteo/grandes-villes';
 import type { CSSProperties } from 'react';
 import { cellulesProximite } from '@/lib/carte-meteo/zonage-fin';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -481,8 +482,21 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   }, [pointsCorriges, selection, theme, seuil, seuilMax, plafondSurCarte, altitudeMaxTableau, valeurMax]);
   // Du « meilleur » (le plus chaud, le plus arrosé…) au moins remarquable.
   const tries = useMemo(
-    () => [...dansZone].sort((a, b) => (theme.ordre === 'desc' ? b.valeur - a.valeur : a.valeur - b.valeur) || a.nom.localeCompare(b.nom, 'fr')),
-    [dansZone, theme.ordre]
+    () => {
+      // Carte d'un département : à valeur affichée égale (« 10° »), la plus grande ville passe devant.
+      const grandes = zone.startsWith('dep:') && !theme.toutes;
+      const pas = 10 ** (theme.decimales ?? 0);
+      const affichee = (p: PointInfo) => (grandes ? Math.round(p.valeur * pas) / pas : p.valeur);
+      const rang = (p: PointInfo) => (grandes ? Math.min(99, rangGrandeVille(p.nom, p.dep)) : 0);
+      return [...dansZone].sort(
+        (a, b) =>
+          (theme.ordre === 'desc' ? affichee(b) - affichee(a) : affichee(a) - affichee(b)) ||
+          rang(a) - rang(b) ||
+          (theme.ordre === 'desc' ? b.valeur - a.valeur : a.valeur - b.valeur) ||
+          a.nom.localeCompare(b.nom, 'fr')
+      );
+    },
+    [dansZone, theme, zone]
   );
   // Cartes froid et gel en chiffres : les 3 températures les plus élevées passent en rouge.
   const codesRouges = useMemo(() => {
@@ -678,7 +692,11 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     if (contoursDep.length === 0 || plafond === 0 || enZones) return [];
     // Températures relevées (stations) : la station de la grande ville du département d'abord (Paris-Montsouris, Lyon-Bron,
     // Perpignan…), placée en priorité ; sinon la plus marquante. Le classement garde, lui, les vrais extrêmes.
+    // Prévisions d'un département : ses grandes villes d'abord (Lille, Dunkerque, Valenciennes…), de la plus peuplée à la moins peuplée.
+    const rangs = new Map(enDepartement && !theme.toutes ? tries.map((p) => [p.code, rangGrandeVille(p.nom, p.dep)] as const).filter(([, r]) => r < Infinity) : []);
+    const codesRanges = [...rangs].sort((a, b) => a[1] - b[1]).slice(0, plafond).map(([code]) => code);
     const grandesVilles = new Set(
+      codesRanges.length ? codesRanges :
       theme.unite === '°' && !theme.signe ? tries.filter((p) => p.alt !== undefined && estStationGrandeVille(p.nom, p.dep)).map((p) => p.code) : []
     );
     const ordre = grandesVilles.size ? [...tries].sort((a, b) => Number(grandesVilles.has(b.code)) - Number(grandesVilles.has(a.code))) : tries;
@@ -714,12 +732,16 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
       const villes = ecran.filter((e) => !codesTop.has(e.p.code) && grandesVilles.has(e.p.code)).map(auPlan);
       const autres = ecran.filter((e) => !codesTop.has(e.p.code) && !grandesVilles.has(e.p.code)).map(auPlan);
       ordreReparti = [...ordreRepartition(villes, extremes), ...ordreRepartition(autres, [...extremes, ...villes])];
+    } else if (codesRanges.length) {
+      const villes = ecran.filter((e) => grandesVilles.has(e.p.code)).map(auPlan);
+      ordreReparti = [...codesRanges, ...ordreRepartition(ecran.filter((e) => !grandesVilles.has(e.p.code)).map(auPlan), villes)];
     } else ordreReparti = ordreRepartition(ecran.map(auPlan));
     const rang = new Map(ordreReparti.map((code, i) => [code, i]));
     // Les marquantes d'abord, de la plus extrême à la moins extrême : en cas de voisines serrées (Moselle…), les plus froides gardent leur place.
     const rangMarquante = new Map(marquantes.map((p, i) => [p.code, i]));
     const triees = ecran.sort(
       (a, b) =>
+        (codesRanges.length ? Number(grandesVilles.has(b.p.code)) - Number(grandesVilles.has(a.p.code)) || (grandesVilles.has(a.p.code) ? rang.get(a.p.code)! - rang.get(b.p.code)! : 0) : 0) ||
         (rangMarquante.get(a.p.code) ?? 1e9) - (rangMarquante.get(b.p.code) ?? 1e9) ||
         Number(grandesVilles.has(b.p.code)) - Number(grandesVilles.has(a.p.code)) ||
         (rang.get(a.p.code) ?? 0) - (rang.get(b.p.code) ?? 0)
@@ -813,7 +835,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     // compris. Les premières placées sont gardées (extrêmes, grandes villes, puis les autres dans leur ordre de répartition) : le
     // placement se faisant dans cet ordre, chacune garde exactement la place qu'elle aurait seule avec celles d'avant.
     const horsDensite = (e: { code: string; priorite: number }) => e.priorite <= 0 || codesTop.has(e.code);
-    let restantes = theme.toutes ? Math.round(placees.length * Math.min(1, partValeurs)) - placees.filter(horsDensite).length : plafond;
+    let restantes = theme.toutes ? Math.round(placees.length * Math.min(1, partValeurs)) - placees.filter(horsDensite).length : plafond - placees.filter((e) => codesRanges.includes(e.code)).length;
     return placees
       .filter((e) => horsDensite(e) || restantes-- > 0)
       .map((e) => ({ p: parCode.get(e.code)!, ...positions.get(e.code)!, ...origine.get(e.code)! }));

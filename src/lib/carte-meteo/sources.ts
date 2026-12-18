@@ -1,3 +1,4 @@
+import { rangGrandeVille } from './grandes-villes';
 import 'server-only';
 import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -189,7 +190,7 @@ const etatIndex = ((globalThis as { __etatIndexMeteo?: unknown }).__etatIndexMet
 }) as { enCours: Map<string, Promise<Copie | null>>; echecs: Map<string, number> };
 const dossierCache = join(tmpdir(), 'outils-carte-meteo');
 /** Version du format des extraits : à changer quand « extraire » évolue (les fichiers des versions précédentes sont purgés). */
-const VERSION_CACHE = 'v25'; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
+const VERSION_CACHE = 'v26'; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
 let purgeFaite = false;
 
 /** Supprime les extraits d'anciennes versions restés sur le disque (une seule fois par démarrage). */
@@ -412,10 +413,10 @@ function serieDuPoint(fichier: FichierDepartement, c: Colonnes, pointId: number)
   });
 }
 
-/** `n` villes bien réparties : la plus peuplée d'abord, puis celle qui comble le mieux les zones vides. */
-function repartir<T extends { lat: number; lon: number }>(liste: T[], n: number): T[] {
+/** `n` villes bien réparties : les `imposees` (sinon la plus peuplée) d'abord, puis celle qui comble le mieux les zones vides. */
+function repartir<T extends { lat: number; lon: number }>(liste: T[], n: number, imposees: T[] = []): T[] {
   if (liste.length <= n) return liste;
-  const choisies = [liste[0]];
+  const choisies = imposees.length ? imposees.slice(0, n) : [liste[0]];
   while (choisies.length < n) {
     let meilleure: T | null = null;
     let score = -1;
@@ -500,8 +501,10 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
 
   const retouche = VILLES_RETOUCHEES[dep];
   const gardees = communes.filter((x) => retouche?.garder?.includes(x.nom));
-  const candidates = communes.filter((x) => !retouche?.ecarter?.includes(x.nom) && !gardees.includes(x)).slice(0, CANDIDATES_VILLES);
-  const choisies = [...gardees, ...repartir(candidates, VILLES_PAR_DEPARTEMENT - gardees.length)].sort((a, b) => b.population - a.population);
+  // Grandes villes : toujours retenues, les autres comblent les vides.
+  const grandes = communes.filter((x) => rangGrandeVille(x.nom, dep) < Infinity && !gardees.includes(x) && !retouche?.ecarter?.includes(x.nom));
+  const candidates = communes.filter((x) => !retouche?.ecarter?.includes(x.nom) && !gardees.includes(x) && !grandes.includes(x)).slice(0, CANDIDATES_VILLES);
+  const choisies = [...gardees, ...repartir([...grandes, ...candidates], VILLES_PAR_DEPARTEMENT - gardees.length, grandes)].sort((a, b) => b.population - a.population);
   // Ville de vallée dont le point de grille est en altitude (grille grossière, ex. CEP : Prades, Arles-sur-Tech, Vernet sur un point
   // à 1 245 m) : le vent et les rafales d'altitude (140 km/h) ne sont pas ceux de la ville. On prend ceux du point de plaine le
   // plus proche (500 m au plus), s'il est à moins de 0,4° ; les communes de montagne ont leurs propres cartes (`montagne`).

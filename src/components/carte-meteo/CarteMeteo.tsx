@@ -1,5 +1,6 @@
 'use client';
 
+import { rangGrandeVille } from '@/lib/carte-meteo/grandes-villes';
 import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
@@ -1142,10 +1143,14 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     const choisirVilles = (nombreVoulu: number): string[] => {
       // Les villes sont triées par population : on part de la plus grande, puis on ajoute à chaque fois celle qui comble le
       // mieux les zones vides (grande distance aux villes déjà choisies, pondérée par la taille de la ville).
-      const candidates = points.map((p, rang) => ({ code: p.code, fixe: p.prioritaire === true, poids: 1 / (1 + rang) ** 0.1, ...versMonde(coordsDe(p).lat, coordsDe(p).lon) }));
+      const candidates = points.map((p, rang) => ({ code: p.code, fixe: p.prioritaire === true, rang: rangGrandeVille(p.nom, departement), poids: 1 / (1 + rang) ** 0.1, ...versMonde(coordsDe(p).lat, coordsDe(p).lon) }));
       for (const seuil of [DISTANCE_MIN_VILLES, 78, 66, 55, 45, 0]) {
         const choisies = [...candidates.slice(0, 1), ...candidates.slice(1).filter((c) => c.fixe)];
         const distance = (c: (typeof candidates)[number]) => Math.min(...choisies.map((o) => Math.hypot(o.x - c.x, o.y - c.y) * vue.echelle));
+        // Les grandes villes du département d'abord (sauf liste réglée à la main), puis celles qui comblent les vides.
+        if (!candidates.some((c) => c.fixe)) {
+          for (const c of candidates.filter((x) => x.rang < Infinity).sort((a, b) => a.rang - b.rang)) if (choisies.length < nombreVoulu && !choisies.includes(c) && distance(c) >= Math.min(seuil, 60)) choisies.push(c);
+        }
         while (choisies.length < nombreVoulu) {
           let meilleure: (typeof candidates)[number] | null = null;
           let score = -1;
