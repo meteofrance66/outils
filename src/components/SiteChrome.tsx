@@ -24,6 +24,7 @@ export function Header() {
         <div className="flex shrink-0 items-center gap-3 text-[13px] font-medium">
           <MenuLiens />
           <a href="https://alertes-meteo.systeme.io/meteodujour" className="hidden hover:underline md:inline">Météo par mail</a>
+          <Link href="/acces/compte/" prefetch={false} className="whitespace-nowrap hover:underline">Mon compte</Link>
           <ThemeToggle />
         </div>
       </div>

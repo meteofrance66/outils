@@ -4,6 +4,7 @@ node_modules
 .env.local
 *.tsbuildinfo
 data/acces-demandes.jsonl
+data/comptes.json*
 next-env.d.ts
 .cache
 

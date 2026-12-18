@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { COOKIE_ACCES, cleAcces, egalSur } from '@/lib/acces';
+import { accesAutorise } from '@/lib/comptes';
 import { rateLimit } from '@/lib/rate-limit';
 import { texteVoix } from '@/lib/carte-meteo/texte-voix';
 
@@ -116,13 +116,10 @@ export async function POST(req: Request) {
   if (!azureActif && !process.env.OPENROUTER_API_KEY && !process.env.ELEVENLABS_API_KEY) {
     return NextResponse.json({ erreur: 'La voix n’est pas encore activée sur ce serveur.' }, { status: 503 });
   }
-  // Les routes /api sont ouvertes à tous : la voix (payante au-delà du palier gratuit) exige le cookie d'accès au site.
-  const motDePasse = process.env.SITE_PASSWORD;
-  if (motDePasse) {
-    const cookie = (await cookies()).get(COOKIE_ACCES)?.value ?? '';
-    if (!cookie || !egalSur(cookie, await cleAcces(motDePasse))) {
-      return NextResponse.json({ erreur: 'Accès réservé : connectez-vous au site.' }, { status: 401 });
-    }
+  // Les routes /api sont ouvertes à tous : la voix (payante au-delà du palier gratuit) exige d'être entré sur le site.
+  const jarre = await cookies();
+  if (!(await accesAutorise((nom) => jarre.get(nom)?.value))) {
+    return NextResponse.json({ erreur: 'Accès réservé : connectez-vous au site.' }, { status: 401 });
   }
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
   if (!rateLimit(`carte-voix:${ip}`, 8, 60_000)) {

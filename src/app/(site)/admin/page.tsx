@@ -5,6 +5,8 @@ import { getOverrides } from '@/lib/tools/resolve';
 import { getCategory } from '@/lib/tools/categories';
 import { saveOverride } from './actions';
 import { lireDemandes } from '@/lib/acces-demandes';
+import { listerComptes } from '@/lib/comptes';
+import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Administration', robots: { index: false, follow: false } };
@@ -13,6 +15,7 @@ export default async function Admin() {
   const hasDb = !!getDb();
   const ov = await getOverrides();
   const demandes = await lireDemandes();
+  const enAttente = (await listerComptes()).filter((c) => c.etat === 'attente').length;
   return (
     <>
       <h1 className="text-3xl font-extrabold">Administration</h1>
@@ -20,11 +23,14 @@ export default async function Admin() {
         Textes SEO, FAQ, CTA, sources et activation des outils. Les champs vides reprennent la valeur du code. Les champs de formulaire, les calculs et les catégories
         se modifient dans <code>src/lib/tools</code> (voir <code>docs/ADD_TOOL.md</code>).
       </p>
+      <p className="mt-4">
+        <Link href="/admin/comptes/" prefetch={false} className="btn btn-primary inline-block">
+          Gérer les comptes{enAttente > 0 ? ` (${enAttente} à valider)` : ''}
+        </Link>
+      </p>
+      {demandes.length > 0 && (
       <section className="card mt-6 p-4">
-        <h2 className="text-xl font-bold">Demandes d&apos;accès au site ({demandes.length})</h2>
-        {demandes.length === 0 ? (
-          <p className="mt-2 text-muted">Aucune demande pour l&apos;instant.</p>
-        ) : (
+        <h2 className="text-xl font-bold">Anciennes demandes d&apos;accès ({demandes.length})</h2>
           <ul className="mt-3 space-y-3">
             {demandes.slice(0, 50).map((d) => (
               <li key={d.date + d.email} className="border-t border-border pt-3 first:border-0 first:pt-0">
@@ -36,8 +42,8 @@ export default async function Admin() {
               </li>
             ))}
           </ul>
-        )}
       </section>
+      )}
       {!hasDb && (
         <p role="alert" className="card mt-4 border-danger p-4">
           Aucune base de données (<code>DATABASE_URL</code> absente) : l’édition est désactivée. Le site fonctionne avec les valeurs du code.
