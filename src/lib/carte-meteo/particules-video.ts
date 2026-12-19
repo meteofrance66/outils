@@ -15,7 +15,9 @@ export type TypeParticule =
   | 'brume'
   | 'bulles'
   | 'ballons'
-  | 'notes';
+  | 'notes'
+  | 'vent'
+  | 'feux';
 
 export const PARTICULES: { id: TypeParticule; nom: string; icone: string }[] = [
   { id: 'neige', nom: 'Neige', icone: '❄️' },
@@ -31,6 +33,8 @@ export const PARTICULES: { id: TypeParticule; nom: string; icone: string }[] = [
   { id: 'bulles', nom: 'Bulles', icone: '🫧' },
   { id: 'ballons', nom: 'Ballons de foot', icone: '⚽' },
   { id: 'notes', nom: 'Notes de musique', icone: '🎵' },
+  { id: 'vent', nom: 'Vent', icone: '🌬️' },
+  { id: 'feux', nom: "Feux d'artifice", icone: '🎆' },
 ];
 
 /** Hasard reproductible. */
@@ -59,7 +63,7 @@ const mod = (a: number, b: number) => ((a % b) + b) % b;
 
 /** Nombre d'éléments de chaque sorte pour une image de 1080 px de côté, à intensité 1. */
 const NOMBRE: Record<TypeParticule, number> = {
-  neige: 140, pluie: 260, orage: 300, feuilles: 26, petales: 46, confettis: 90, coeurs: 26, paillettes: 60, braises: 70, brume: 9, bulles: 34, ballons: 7, notes: 18,
+  neige: 140, pluie: 260, orage: 300, feuilles: 26, petales: 46, confettis: 90, coeurs: 26, paillettes: 60, braises: 70, brume: 9, bulles: 34, ballons: 7, notes: 18, vent: 16, feux: 4,
 };
 
 const COULEURS_PAR_DEFAUT: Partial<Record<TypeParticule, string[]>> = {
@@ -70,6 +74,7 @@ const COULEURS_PAR_DEFAUT: Partial<Record<TypeParticule, string[]>> = {
   paillettes: ['#fff6d0', '#ffd34d', '#ffffff'],
   braises: ['#ffb347', '#ff7b2e', '#ffd34d'],
   notes: ['#ffffff', '#ffd34d', '#9fe3ff'],
+  feux: ['#ffd34d', '#ff5a4f', '#5fd3ff', '#ffffff', '#c792ff', '#7dff7a'],
 };
 
 /**
@@ -82,8 +87,8 @@ export function preparerParticules(types: TypeParticule[], L: number, H: number,
   const surface = (L * H) / (1080 * 1080);
   const groupes = types.map((type, g) => {
     const r = hasard(1000 + g * 7919 + type.length * 31);
-    const n = Math.max(type === 'brume' || type === 'ballons' ? 2 : 4, Math.round(NOMBRE[type] * intensite * Math.sqrt(surface) * (type === 'brume' ? 1 : surface > 1.5 ? 1.2 : 1)));
-    const couleurs = (palette?.length && (type === 'confettis' || type === 'coeurs' || type === 'notes') ? palette : COULEURS_PAR_DEFAUT[type]) ?? ['#ffffff'];
+    const n = Math.max(type === 'brume' || type === 'ballons' || type === 'feux' ? 2 : 4, Math.round(NOMBRE[type] * intensite * Math.sqrt(surface) * (type === 'brume' || type === 'feux' ? 1 : surface > 1.5 ? 1.2 : 1)));
+    const couleurs = (palette?.length && (type === 'confettis' || type === 'coeurs' || type === 'notes' || type === 'feux') ? palette : COULEURS_PAR_DEFAUT[type]) ?? ['#ffffff'];
     const elements: Element_[] = Array.from({ length: n }, () => ({
       x: r(),
       y: r(),
@@ -361,6 +366,72 @@ export function preparerParticules(types: TypeParticule[], L: number, H: number,
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(e.r > 0.5 ? '♫' : '♪', 0, 0);
+            ctx.restore();
+            break;
+          }
+          case 'vent': {
+            // Filet d'air qui traverse l'écran de gauche à droite en ondulant, plus visible en son milieu.
+            const long = (160 + e.taille * 260) * s;
+            const vit = (380 + e.v * 420) * s;
+            const x0 = mod(e.x * (L + 2 * long) + vit * t, L + 2 * long) - long;
+            const y0 = H * (0.06 + e.y * 0.88);
+            const amp = (5 + e.r * 9) * s;
+            const g = ctx.createLinearGradient(x0, 0, x0 + long, 0);
+            g.addColorStop(0, 'rgba(255,255,255,0)');
+            g.addColorStop(0.55, 'rgba(255,255,255,0.55)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = g;
+            ctx.lineWidth = Math.max(1, (1.4 + e.taille * 1.6) * s);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let k = 0; k <= 16; k++) {
+              const x = x0 + (long * k) / 16;
+              const y = y0 + Math.sin(x / (70 * s) + t * 2.2 + e.phase) * amp;
+              if (k) ctx.lineTo(x, y);
+              else ctx.moveTo(x, y);
+            }
+            ctx.stroke();
+            break;
+          }
+          case 'feux': {
+            // Chaque emplacement tire une fusée à son rythme : montée, gerbe qui s'ouvre et retombe en s'éteignant.
+            const periode = 2.4 + e.v * 1.6;
+            const k = Math.floor((t + e.phase) / periode);
+            const u = t + e.phase - k * periode;
+            const r = hasard(k * 7907 + Math.round(e.r * 1e6));
+            const bx = L * (0.1 + r() * 0.8);
+            const by = H * (0.08 + r() * 0.3);
+            const couleur = e.couleur;
+            const montee = 0.55;
+            ctx.save();
+            if (u < montee) {
+              const p = u / montee;
+              const y = H + (by - H) * (1 - (1 - p) ** 2);
+              ctx.globalAlpha = 0.9;
+              ctx.strokeStyle = '#fff3c4';
+              ctx.lineWidth = 2.5 * s;
+              ctx.beginPath();
+              ctx.moveTo(bx, y);
+              ctx.lineTo(bx, y + 40 * s);
+              ctx.stroke();
+            } else if (u < montee + 1.5) {
+              const p = (u - montee) / 1.5;
+              const rayon = (90 + e.taille * 120) * s * (1 - (1 - p) ** 3);
+              const chute = 60 * s * p * p;
+              ctx.globalAlpha = Math.max(0, 1 - p ** 1.6);
+              ctx.fillStyle = couleur;
+              ctx.shadowColor = couleur;
+              ctx.shadowBlur = 12 * s;
+              const nb = 34;
+              for (let j = 0; j < nb; j++) {
+                const a = (j / nb) * Math.PI * 2 + k;
+                const rr = rayon * (0.75 + 0.25 * Math.sin(j * 7.3));
+                ctx.beginPath();
+                ctx.arc(bx + Math.cos(a) * rr, by + Math.sin(a) * rr + chute, (2.6 - p * 1.4) * s, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
             ctx.restore();
             break;
           }

@@ -287,7 +287,7 @@ const basLibre = (z: ZoneLibre) => {
   const haut = z.jours.y + z.jours.h + 6;
   return { haut, h: z.H - haut };
 };
-const estVertical = (z: ZoneLibre) => z.H > z.L * 1.3;
+const estVertical = (z: ZoneLibre) => z.H > z.L * 1.2;
 
 /**
  * Emplacement de l'ornement principal : à droite du titre (paysage et carré), à gauche de la bande du bas (stories, où le logo est à droite).
@@ -1062,7 +1062,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   {
     id: 'nouvel-an',
     groupe: 'Fêtes',
-    particules: ['confettis', 'paillettes'],
+    particules: ['feux', 'confettis'],
     icone: '🎆',
     nom: 'Nouvel An',
     fond: 'radial-gradient(ellipse at 50% 0%, #3a1d6e 0%, #150a35 55%, #05030f 100%)',
@@ -1300,7 +1300,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   {
     id: 'fete-nationale',
     groupe: 'Fêtes',
-    particules: ['confettis', 'paillettes'],
+    particules: ['feux', 'confettis'],
     palette: ['#0055a4', '#ffffff', '#ef4135'],
     icone: '🇫🇷',
     nom: '14 Juillet',
@@ -1644,7 +1644,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   {
     id: 'mer',
     groupe: 'Météo',
-    particules: ['bulles'],
+    particules: ['bulles', 'vent'],
     icone: '⛵',
     nom: 'Méditerranée',
     fond: 'linear-gradient(180deg, #063b6b 0%, #0f6fa8 45%, #39a6d6 75%, #8fd6ee 100%)',

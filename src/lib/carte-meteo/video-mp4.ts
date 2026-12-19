@@ -18,6 +18,8 @@ export interface OptionsVideo {
   progres?: (part: number) => void;
   /** Dessiné par-dessus chaque image de la vidéo (neige, pluie… qui passent devant l'écran) ; `t` en secondes. */
   surcouche?: (ctx: CanvasRenderingContext2D, t: number) => void;
+  /** Fondu au noir (s) à la fin de la vidéo, surcouche comprise (aucun par défaut). */
+  fonduNoir?: number;
 }
 
 /**
@@ -25,9 +27,47 @@ export interface OptionsVideo {
  * fondu enchaîné vers la suivante. Les images sont mises à la taille `largeur` × `hauteur` (nombres pairs) sans déformation.
  */
 export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur: number, options: OptionsVideo = {}): Promise<Blob> {
+  if (images.length === 0) throw new Error('Aucune image pour la vidéo.');
+  const total = images.reduce((s, i) => s + i.duree, 0);
+  const fondu = Math.min(options.fondu ?? 0.35, Math.min(...images.map((i) => i.duree)) / 2);
+  const dessiner = (ctx: CanvasRenderingContext2D, im: HTMLCanvasElement, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(im, 0, 0, largeur, hauteur);
+    ctx.globalAlpha = 1;
+  };
+  let image = 0;
+  let debutImage = 0;
+  return encoderMp4Anime(
+    total,
+    largeur,
+    hauteur,
+    (ctx, t) => {
+      while (image < images.length - 1 && t >= debutImage + images[image].duree) {
+        debutImage += images[image].duree;
+        image++;
+      }
+      const reste = debutImage + images[image].duree - t;
+      dessiner(ctx, images[image].canevas, 1);
+      // Fondu vers l'image suivante pendant la fin de celle-ci.
+      if (image < images.length - 1 && reste < fondu) dessiner(ctx, images[image + 1].canevas, 1 - reste / fondu);
+    },
+    options,
+  );
+}
+
+/**
+ * Vidéo MP4 (H.264, 30 images par seconde constantes) de `duree` secondes dont chaque image est dessinée par `dessiner(ctx, t)`
+ * (t en secondes, croissant) ; la surcouche et la musique des options sont ajoutées.
+ */
+export async function encoderMp4Anime(
+  duree: number,
+  largeur: number,
+  hauteur: number,
+  dessiner: (ctx: CanvasRenderingContext2D, t: number) => void,
+  options: OptionsVideo = {},
+): Promise<Blob> {
   const fps = options.fps ?? 30;
   const debit = options.debit ?? 8_000_000;
-  if (images.length === 0) throw new Error('Aucune image pour la vidéo.');
   if (!(await canEncodeVideo('avc', { width: largeur, height: hauteur, bitrate: debit }).catch(() => false))) {
     throw new Error("Ce navigateur ne sait pas créer de vidéo MP4 (encodage H.264). Essayez avec Chrome ou Edge à jour.");
   }
@@ -39,31 +79,24 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
   if (!ctx) throw new Error('Canevas indisponible.');
   const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 1 });
   sortie.addVideoTrack(source, { frameRate: fps });
-  const total = images.reduce((s, i) => s + i.duree, 0);
-  const envoyerSon = await preparerPisteSon(sortie, options.musique, total);
+  const envoyerSon = await preparerPisteSon(sortie, options.musique, duree);
   await sortie.start();
   await envoyerSon();
 
-  const dessiner = (im: HTMLCanvasElement, alpha: number) => {
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(im, 0, 0, largeur, hauteur);
-    ctx.globalAlpha = 1;
-  };
-  const fondu = Math.min(options.fondu ?? 0.35, Math.min(...images.map((i) => i.duree)) / 2);
-  let image = 0;
-  let debutImage = 0;
-  const nb = Math.round(total * fps);
+  const nb = Math.round(duree * fps);
   for (let n = 0; n < nb; n++) {
     const t = n / fps;
-    while (image < images.length - 1 && t >= debutImage + images[image].duree) {
-      debutImage += images[image].duree;
-      image++;
-    }
-    const reste = debutImage + images[image].duree - t;
-    dessiner(images[image].canevas, 1);
-    // Fondu vers l'image suivante pendant la fin de celle-ci.
-    if (image < images.length - 1 && reste < fondu) dessiner(images[image + 1].canevas, 1 - reste / fondu);
+    ctx.save();
+    dessiner(ctx, t);
+    ctx.restore();
     options.surcouche?.(ctx, t);
+    const noir = options.fonduNoir ? Math.min(1, Math.max(0, 1 - (duree - t - 1 / fps) / options.fonduNoir)) : 0;
+    if (noir > 0) {
+      ctx.globalAlpha = noir;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, largeur, hauteur);
+      ctx.globalAlpha = 1;
+    }
     await source.add(t, 1 / fps);
     if (n % 6 === 0) {
       options.progres?.(n / nb);

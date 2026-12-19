@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { capturerCanevas } from '@/lib/carte-meteo/ExportJpg';
-import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
+import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
@@ -20,6 +20,7 @@ import TexteSurCarte from './TexteSurCarte';
 const FORMATS = [
   { id: 'facebook', nom: 'Facebook', L: 1200, H: 630 },
   { id: 'instagram', nom: 'Instagram', L: 1080, H: 1080 },
+  { id: 'portrait', nom: 'Instagram portrait', L: 1080, H: 1350 },
   { id: 'tiktok', nom: 'TikTok / Reels', L: 1080, H: 1920 },
   { id: 'tv', nom: 'TV / YouTube', L: 1920, H: 1080 },
 ] as const;
@@ -42,6 +43,20 @@ function modelesProposes(dep: string) {
 
 /** Durée de l'affiche complète à la fin de la vidéo (secondes). */
 const DUREES_FIN = [4, 8, 12, 20, 30];
+
+/**
+ * Ce que montre l'affiche : tout, ou un seul calque de la vidéo (le fond sans titre ni jours, le titre seul, ou un jour seul sur fond
+ * transparent), pour que la vidéo fasse glisser le titre et arriver les jours un par un au-dessus du fond.
+ */
+type Couche = 'tout' | 'fond' | 'titre' | number;
+
+/** Calendrier de l'entrée animée : titre, puis les jours un par un (secondes). */
+const ENTREE = { titre: 0.6, premierJour: 0.45, pas: 0.32, jour: 0.7 };
+const dureeEntree = (n: number) => ENTREE.premierJour + Math.max(0, n - 1) * ENTREE.pas + ENTREE.jour;
+const borne = (x: number) => Math.max(0, Math.min(1, x));
+const sortieDouce = (p: number) => 1 - (1 - p) ** 3;
+/** Arrivée avec un léger dépassement, puis retour en place. */
+const rebond = (p: number) => 1 + 2.70158 * (p - 1) ** 3 + 1.70158 * (p - 1) ** 2;
 
 interface Jour {
   date: string;
@@ -94,14 +109,16 @@ const nomVent = (deg: number, dep: string) => {
 
 /** Mise en page d'un format : zone du titre, zone des sept jours, tailles de police. */
 function miseEnPage(L: number, H: number, avecLogo = false) {
-  const vertical = H > L * 1.3;
+  const vertical = H > L * 1.2;
   const s = Math.min(L, H) / 1080;
+  // Hauteurs des stories (1080×1920) ramenées au portrait 1080×1350.
+  const kv = vertical ? Math.min(1, H / 1920) : 1;
   const pad = Math.round((vertical ? 56 : H < 700 ? 34 : 56) * (vertical ? 1 : Math.max(0.7, s)));
-  const hTitre = vertical ? 300 : H < 700 ? 118 : Math.round(200 * s);
+  const hTitre = vertical ? Math.round(300 * Math.max(0.75, kv)) : H < 700 ? 118 : Math.round(200 * s);
   // Pied plus haut quand le logo y est posé (en bas à droite), pour qu'il reste lisible.
-  const hPied = (vertical ? 230 : H < 700 ? 52 : Math.round(110 * s)) + (avecLogo && !vertical ? Math.round(34 * Math.max(0.7, s)) : 0);
+  const hPied = (vertical ? Math.round(230 * kv) : H < 700 ? 52 : Math.round(110 * s)) + (avecLogo && !vertical ? Math.round(34 * Math.max(0.7, s)) : 0);
   const jours = { x: pad, y: pad + hTitre, w: L - 2 * pad, h: H - pad - hTitre - hPied };
-  return { vertical, s, pad, hTitre, hPied, jours, titre: { x: 0, y: Math.round(pad * 0.7), w: pad + L * (vertical ? 0.86 : 0.62), h: Math.round(pad * 0.3) + hTitre - 10 } };
+  return { vertical, kv, s, pad, hTitre, hPied, jours, titre: { x: 0, y: Math.round(pad * 0.7), w: pad + L * (vertical ? 0.86 : 0.62), h: Math.round(pad * 0.3) + hTitre - 10 } };
 }
 
 export default function MeteoSemaine({ logoId }: { logoId: string }) {
@@ -126,7 +143,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const [sousTitreSaisi, setSousTitre] = useState<string | null>(null);
   const [secteurSaisi, setSecteurSaisi] = useState<string | null>(null);
   const [retouches, setRetouches] = useState<Record<string, Partial<Pick<Jour, 'mini' | 'maxi' | 'rafale' | 'pluie'>>>>({});
-  const [apparition, setApparition] = useState(7);
+  const [couche, setCouche] = useState<Couche>('tout');
+  const [fonduNoir, setFonduNoir] = useState(true);
   const [export_, setExport] = useState<string | null>(null);
   const [largeurDispo, setLargeurDispo] = useState(900);
   const colonne = useRef<HTMLDivElement>(null);
@@ -179,8 +197,12 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const m = miseEnPage(L, H, !!logoUrl);
   const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre, club };
   // Hauteur du logo : tient dans le pied de l'affiche.
-  const hLogo = m.vertical ? 110 : Math.min((H < 700 ? 62 : 96) * Math.max(0.75, m.s), m.hPied - 12);
+  const hLogo = m.vertical ? 110 * m.kv : Math.min((H < 700 ? 62 : 96) * Math.max(0.75, m.s), m.hPied - 12);
   const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
+  // Calques de la vidéo (voir `Couche`) : ce qui reste visible pendant leur capture.
+  const avecFond = couche === 'tout' || couche === 'fond';
+  const avecTitre = couche === 'tout' || couche === 'titre';
+  const avecJours = couche === 'tout' || typeof couche === 'number';
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
 
   // Aperçu animé : les éléments de la vidéo passent devant l'affiche (calque à part, jamais pris dans les images JPEG, PNG, WEBP).
@@ -254,22 +276,50 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     const nom = `meteo-semaine-${secteur.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${donnees?.debut ?? ''}-${format.id}`;
     try {
       if (type === 'mp4') {
-        // Apparition en cascade : les jours arrivent un par un (fondu enchaîné entre les images), puis l'affiche complète reste
-        // `dureeFin` secondes ; neige, pluie, feuilles… passent devant l'écran tout du long, la musique choisie est ajoutée.
-        const images: ImageVideo[] = [];
-        for (let k = 0; k <= 7; k++) {
-          setExport(`Images de la vidéo… ${k + 1}/8`);
-          flushSync(() => setApparition(k));
+        // Entrée animée : le titre glisse depuis la gauche, puis les jours arrivent un par un (avec un léger rebond) au-dessus du fond ;
+        // l'affiche complète reste ensuite `dureeFin` secondes. Neige, pluie, feuilles… passent devant l'écran tout du long, la musique
+        // choisie est ajoutée. Chaque calque est capturé à part puis assemblé image par image.
+        const n = jours.length;
+        const capture = async (c: Couche, k: number) => {
+          setExport(`Images de la vidéo… ${k}/${n + 2}`);
+          flushSync(() => setCouche(c));
           await new Promise((r) => setTimeout(r, 120));
-          images.push({ canevas: await capturerCanevas(affiche.current, L, H, 1, theme.uni), duree: k === 7 ? dureeFin : k === 0 ? 1 : 0.6 });
-        }
+          return capturerCanevas(affiche.current!, L, H, 1, typeof c === 'number' || c === 'titre' ? 'transparent' : theme.uni);
+        };
+        const fond = await capture('fond', 1);
+        const calqueTitre = await capture('titre', 2);
+        const calquesJours: HTMLCanvasElement[] = [];
+        for (let i = 0; i < n; i++) calquesJours.push(await capture(i, i + 3));
+        setCouche('tout');
         const surcouche = particules.length ? preparerParticules(particules, L, H, intensite, palette) : undefined;
-        const blob = await encoderMp4(images, L, H, {
-          fondu: 0.45,
-          musique: musique.musique,
-          surcouche,
-          progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),
-        });
+        const blob = await encoderMp4Anime(
+          dureeEntree(n) + dureeFin,
+          L,
+          H,
+          (ctx, t) => {
+            ctx.drawImage(fond, 0, 0, L, H);
+            const pt = borne(t / ENTREE.titre);
+            if (pt > 0) {
+              ctx.globalAlpha = pt;
+              ctx.drawImage(calqueTitre, -(1 - sortieDouce(pt)) * m.titre.w * 0.5, 0, L, H);
+            }
+            calquesJours.forEach((c, i) => {
+              const p = borne((t - ENTREE.premierJour - i * ENTREE.pas) / ENTREE.jour);
+              if (p <= 0) return;
+              const d = 1 - rebond(p);
+              ctx.globalAlpha = borne(p * 1.8);
+              // Stories : les lignes arrivent de la droite ; colonnes : elles montent du bas.
+              ctx.drawImage(c, m.vertical ? d * L * 0.3 : 0, m.vertical ? 0 : d * H * 0.16, L, H);
+            });
+            ctx.globalAlpha = 1;
+          },
+          {
+            musique: musique.musique,
+            surcouche,
+            fonduNoir: fonduNoir ? 0.8 : 0,
+            progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),
+          },
+        );
         telechargerBlob(blob, `${nom}.mp4`);
       } else {
         setExport('Export…');
@@ -283,7 +333,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
       console.error('Météo de la semaine', e);
       setExport(e instanceof Error && e.message ? e.message : "L'export a échoué. Réessayez dans un instant.");
     } finally {
-      setApparition(7);
+      setCouche('tout');
     }
   }
 
@@ -441,7 +491,11 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
                 ))}
               </select>
             </label>
-            <span className="text-muted">Durée totale : {Math.round(1 + 6 * 0.6 + dureeFin)} s</span>
+            <span className="text-muted">Durée totale : {Math.round(dureeEntree(jours.length) + dureeFin)} s</span>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={fonduNoir} onChange={(e) => setFonduNoir(e.target.checked)} />
+              Fondu au noir à la fin
+            </label>
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={apercuAnime} onChange={(e) => setApercuAnime(e.target.checked)} />
               Aperçu animé
@@ -490,8 +544,10 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
 
       {jours.length > 0 && (
         <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8, position: 'relative' }}>
-          <div ref={affiche} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: theme.fond, color: '#fff', fontFamily: TITRE }}>
-            {voir.deco && (
+          {/* Texte posé sur l'affiche : seulement sur le calque du fond de la vidéo. */}
+          {!avecFond && <style>{'.cmap-annotation{visibility:hidden}'}</style>}
+          <div ref={affiche} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: avecFond ? theme.fond : 'transparent', color: '#fff', fontFamily: TITRE }}>
+            {voir.deco && avecFond && (
               <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', inset: 0 }} aria-hidden>
                 <defs>
                   <radialGradient id="reflet-boule" cx="35%" cy="30%" r="75%">
@@ -515,25 +571,25 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             )}
 
             {/* Titre */}
-            <div style={{ position: 'absolute', left: m.pad, top: m.pad - (m.vertical ? 0 : 6), width: m.titre.w - m.pad }}>
-              <div style={{ fontSize: Math.min((m.vertical ? 82 : H < 700 ? 46 : 74) * (m.vertical ? 1 : Math.max(0.75, m.s)), (m.titre.w - m.pad) / (Math.max(8, titre.length) * 0.7)), whiteSpace: 'nowrap', fontWeight: 900, lineHeight: 1, letterSpacing: -0.5, textTransform: 'uppercase', textShadow: '0 3px 14px rgba(0,0,0,0.45)' }}>{titre}</div>
-              <div style={{ marginTop: m.vertical ? 16 : 8, fontSize: (m.vertical ? 40 : H < 700 ? 23 : 34) * (m.vertical ? 1 : Math.max(0.75, m.s)), fontWeight: 700, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
+            <div style={{ position: 'absolute', left: m.pad, top: m.pad - (m.vertical ? 0 : 6), width: m.titre.w - m.pad, visibility: avecTitre ? undefined : 'hidden' }}>
+              <div style={{ fontSize: Math.min((m.vertical ? 82 : H < 700 ? 46 : 74) * (m.vertical ? Math.max(0.85, m.kv) : Math.max(0.75, m.s)), (m.titre.w - m.pad) / (Math.max(8, titre.length) * 0.7)), whiteSpace: 'nowrap', fontWeight: 900, lineHeight: 1, letterSpacing: -0.5, textTransform: 'uppercase', textShadow: '0 3px 14px rgba(0,0,0,0.45)' }}>{titre}</div>
+              <div style={{ marginTop: m.vertical ? 16 : 8, fontSize: (m.vertical ? 40 : H < 700 ? 23 : 34) * (m.vertical ? Math.max(0.85, m.kv) : Math.max(0.75, m.s)), fontWeight: 700, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
                 {sousTitre}
               </div>
-              <div style={{ marginTop: m.vertical ? 14 : 8, display: 'inline-block', background: theme.accent, color: '#1a1300', borderRadius: 999, padding: m.vertical ? '6px 22px' : '3px 14px', fontSize: (m.vertical ? 34 : H < 700 ? 19 : 28) * (m.vertical ? 1 : Math.max(0.75, m.s)), fontWeight: 800, boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>
+              <div style={{ marginTop: m.vertical ? 14 : 8, display: 'inline-block', background: theme.accent, color: '#1a1300', borderRadius: 999, padding: m.vertical ? '6px 22px' : '3px 14px', fontSize: (m.vertical ? 34 : H < 700 ? 19 : 28) * (m.vertical ? Math.max(0.85, m.kv) : Math.max(0.75, m.s)), fontWeight: 800, boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>
                 📍 {secteur}
               </div>
             </div>
-            {logoUrl && (
+            {logoUrl && avecFond && (
               // eslint-disable-next-line @next/next/no-img-element
               // Logo en bas à droite, dans le pied (au-dessus de la source en stories).
-              <img src={logoUrl} alt="" style={{ position: 'absolute', right: m.pad, bottom: m.vertical ? 100 : (m.hPied - hLogo) / 2, height: hLogo, background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
+              <img src={logoUrl} alt="" style={{ position: 'absolute', right: m.pad, bottom: m.vertical ? 100 * m.kv : (m.hPied - hLogo) / 2, height: hLogo, background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
             )}
 
             {/* Les sept jours : colonnes (paysage et carré) ou lignes (stories). */}
-            <div style={{ position: 'absolute', left: m.jours.x, top: m.jours.y, width: m.jours.w, height: m.jours.h, display: 'grid', gap: m.vertical ? 16 : Math.round(12 * Math.max(0.7, m.s)), ...(m.vertical ? { gridTemplateRows: 'repeat(7, 1fr)' } : { gridTemplateColumns: 'repeat(7, 1fr)' }) }}>
+            <div style={{ position: 'absolute', left: m.jours.x, top: m.jours.y, width: m.jours.w, height: m.jours.h, visibility: avecJours ? undefined : 'hidden', display: 'grid', gap: m.vertical ? 16 : Math.round(12 * Math.max(0.7, m.s)), ...(m.vertical ? { gridTemplateRows: 'repeat(7, 1fr)' } : { gridTemplateColumns: 'repeat(7, 1fr)' }) }}>
               {jours.map((j, i) => {
-                const o = Math.max(0, Math.min(1, apparition - i));
+                const o = couche === 'tout' || couche === i ? 1 : 0;
                 return (
                   <Colonne key={j.date} j={j} vertical={m.vertical} l={m.vertical ? m.jours.w : (m.jours.w - 6 * 12) / 7} h={m.vertical ? (m.jours.h - 6 * 16) / 7 : m.jours.h} voir={voir} opacite={o} />
                 );
@@ -541,7 +597,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </div>
 
             {/* Pied : source, sur une pastille sombre pour rester lisible sur les décorations. */}
-            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 : Math.round(14 * Math.max(0.7, m.s)), display: 'flex', justifyContent: logoUrl && !m.vertical ? 'flex-start' : 'center' }}>
+            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 * m.kv : Math.round(14 * Math.max(0.7, m.s)), visibility: avecFond ? undefined : 'hidden', display: 'flex', justifyContent: logoUrl && !m.vertical ? 'flex-start' : 'center' }}>
               <span style={{ background: 'rgba(5,12,28,0.62)', borderRadius: 999, padding: '4px 16px', fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: m.vertical ? 24 : H < 700 ? 14 : 19 * Math.max(0.75, m.s), fontWeight: 600 }}>
                 Prévisions {modelesCites} · www.alertes-meteo.com
               </span>
