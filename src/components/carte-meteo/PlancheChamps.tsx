@@ -11,6 +11,8 @@ import { REPERES_66, useGeoChamps } from './useGeoChamps';
 import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
 import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleCanevas, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
 import { ChoixFormatExport } from './FormatExport';
+import TableauChamps from './TableauChamps';
+import RetenirChamps from './RetenirChamps';
 
 /** Formats propres à cette planche, en plus des quatre formats communs (4:5, 16:9, 9:16, presse imprimée). */
 const FORMATS = [
@@ -115,6 +117,29 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
   const modelesUtilises = [...new Set(isos.map((iso) => connus[iso]?.modele).filter((m): m is ModeleJour => !!m))];
   const sourceTexte = modelesUtilises.length ? `Prévisions : ${modelesUtilises.map((m) => NOMS_MODELES[m]).join(', ')}` : 'Prévisions indisponibles';
 
+  // Passage (run) de chaque modèle utilisé, écrit dans le tableau : « run 12z du 19/12 ».
+  const [runs, setRuns] = useState<Partial<Record<ModeleJour, string>>>({});
+  const modelesALire = modelesUtilises.filter((m) => !(m in runs)).join(',');
+  useEffect(() => {
+    if (!modelesALire) return;
+    let actif = true;
+    for (const m of modelesALire.split(',') as ModeleJour[]) {
+      fetch(`/api/carte-meteo/run/?modele=${m}`)
+        .then((r) => (r.ok ? (r.json() as Promise<{ z?: string | null; date?: string | null }>) : null))
+        .catch(() => null)
+        .then((j) => actif && setRuns((x) => ({ ...x, [m]: j?.z ? `run ${j.z}${j.date ? ` du ${j.date.slice(8, 10)}/${j.date.slice(5, 7)}` : ''}` : '' })));
+    }
+    return () => {
+      actif = false;
+    };
+  }, [modelesALire]);
+  const modelesEcrits = isos.map((iso) => {
+    if (!(iso in connus)) return '…';
+    const m = connus[iso].modele;
+    return m ? [NOMS_MODELES[m], runs[m]].filter(Boolean).join(' · ') : 'Pas de prévision';
+  });
+  const nomFichierZone = `${nomZone.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}-${theme}-${isos[0]}-${duree}-jours`;
+
   useEffect(() => {
     const c = canvasRef.current;
     const ctx = c?.getContext('2d');
@@ -134,7 +159,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
     // Presse imprimée : le dessin est refait à l'échelle voulue (texte et formes nets), pas agrandi après coup.
     ctx.scale(dessin.echelle, dessin.echelle);
     dessinerPlancheChamps({ ctx, largeur: format.l, hauteur: format.h, theme, jours: joursPlanche, titre, geo, source: sourceTexte, veille });
-    await exporterCanevas(cv, `carte-${nomZone.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}-${theme}-${isos[0]}-${duree}-jours-${format.id}`, 'jpg', dessin.dpi);
+    await exporterCanevas(cv, `carte-${nomFichierZone}-${format.id}`, 'jpg', dessin.dpi);
   };
 
   return (
@@ -216,6 +241,16 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
           )}
         </div>
       </div>
+      <TableauChamps jours={joursPlanche} theme={theme} titre={titre} modeles={modelesEcrits} france={codes === null} depSeul={codes?.length === 1 ? codes[0] : null} aujourdhui={aujourdhui} nomFichier={`tableau-${nomFichierZone}`} />
+      <RetenirChamps
+        jours={joursPlanche}
+        pret={pret}
+        theme={theme}
+        codes={codes}
+        nomZone={zoneId === 'FR' ? 'France' : zoneId.startsWith('dep:') ? `${DEPARTEMENTS_FR[zoneId.slice(4)] ?? zoneId.slice(4)} (${zoneId.slice(4)})` : zoneId.slice(4)}
+        source={sourceTexte}
+        nomFichier={`a-retenir-${nomFichierZone}`}
+      />
     </section>
   );
 }

@@ -25,6 +25,10 @@ export interface PointChampJour {
   /** Pluie de 5 h à minuit : remplace `pluie` pour aujourd'hui (J0). */
   pluie5?: number | null;
   rafale: number | null;
+  /** Heure de Paris de chaque valeur (tableau sous les cartes). */
+  heures?: { tx: number | null; tn: number | null; tap: number | null; rafale: number | null };
+  /** Département de la ville (carte d'une région). */
+  dep?: string;
   /** Temps de la journée (icône Alertes Météo « am:… ») : pictos des cartes du résumé sans pluie. */
   picto?: string;
   /** Neige du jour sur les hauteurs (commune de montagne du département, ou le point lui-même) : petit flocon du résumé. */

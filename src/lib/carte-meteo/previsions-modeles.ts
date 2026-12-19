@@ -129,6 +129,8 @@ export interface PointCarte {
   pluieApresMidi: number | null;
   nuagesJournee: number | null;
   pluieJournee: number | null;
+  /** Heure de Paris (0 à 23) de la maximale, de la minimale, de la température de l'après-midi et de la rafale la plus forte du jour. Absentes des anciennes réponses. */
+  heuresJournee?: { tx: number | null; tn: number | null; tap: number | null; rafale: number | null };
   /** Pluie cumulée de 5 h à minuit (cartes en couleurs d'aujourd'hui, J0). Absente des anciennes réponses. */
   pluieDes5h?: number | null;
   /** Cartes infos : neige (mm d'eau, ~1 cm de neige par mm), risque d'orage (0 à 4, nul sans pluie), vent moyen max (km/h),
@@ -647,6 +649,12 @@ export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateIS
   const apresMidiNuit = locaux.map((l, i) => ({ ...l, i })).filter((l) => (l.date === dateISO && l.heure >= 14) || (l.date === lendemain && l.heure <= 5)).map((l) => l.i);
   const soiree21 = jour.filter((l) => l.heure >= 19 && l.heure <= 22 && serie.temp[l.i] != null).sort((a, b) => Math.abs(a.heure - 21) - Math.abs(b.heure - 21) || a.heure - b.heure);
   const toute = jour.map((l) => l.i);
+  // Heure de la première échéance qui atteint la valeur la plus haute (`sens` 1) ou la plus basse (-1) parmi `indices`.
+  const heureExtreme = (champ: (number | null)[], indices: number[], sens: 1 | -1): number | null => {
+    let k = -1;
+    for (const i of indices) if (champ[i] != null && (k < 0 || (champ[i] as number) * sens > (champ[k] as number) * sens)) k = i;
+    return k < 0 ? null : locaux[k].heure;
+  };
   const debutCouvert = jour.length ? Math.min(...jour.map((l) => l.heure)) <= 7 : false;
 
   return {
@@ -674,6 +682,12 @@ export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateIS
     pluieApresMidi: arrondi(somme(apresMidi.map((i) => serie.pluie[i])), 1),
     nuagesJournee: arrondi(moyenne(ciel.map((i) => serie.nuages[i]))),
     pluieJournee: arrondi(somme(toute.map((i) => serie.pluie[i])), 1),
+    heuresJournee: {
+      tx: heureExtreme(serie.temp, toute, 1),
+      tn: debutCouvert ? heureExtreme(serie.temp, toute, -1) : null,
+      tap: heureExtreme(serie.temp, chaleurApresMidi, 1),
+      rafale: heureExtreme(serie.rafale, toute, 1),
+    },
     pluieDes5h: arrondi(somme(jour.filter((l) => l.heure >= 5).map((l) => serie.pluie[l.i])), 1),
     neigeJournee: arrondi(somme(toute.map((i) => serie.neige[i])), 1),
     // Comme pour les pictos : sans précipitations, l'indicateur d'orage (convection) n'est pas retenu.
