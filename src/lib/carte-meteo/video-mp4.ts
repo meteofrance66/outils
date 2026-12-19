@@ -16,6 +16,8 @@ export interface OptionsVideo {
   musique?: MusiqueChoisie | null;
   /** Avancement, de 0 à 1. */
   progres?: (part: number) => void;
+  /** Dessiné par-dessus chaque image de la vidéo (neige, pluie… qui passent devant l'écran) ; `t` en secondes. */
+  surcouche?: (ctx: CanvasRenderingContext2D, t: number) => void;
 }
 
 /**
@@ -61,6 +63,7 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
     dessiner(images[image].canevas, 1);
     // Fondu vers l'image suivante pendant la fin de celle-ci.
     if (image < images.length - 1 && reste < fondu) dessiner(images[image + 1].canevas, 1 - reste / fondu);
+    options.surcouche?.(ctx, t);
     await source.add(t, 1 / fps);
     if (n % 6 === 0) {
       options.progres?.(n / nb);

@@ -7,9 +7,11 @@ import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
-import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
+import { CODES_DEPARTEMENTS, ECHEANCE_MAX, MODELES as MODELES_METEO, modeleDisponible } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { THEMES_SEMAINE, type IdThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
+import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type IdThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
+import { PARTICULES, preparerParticules, type TypeParticule } from '@/lib/carte-meteo/particules-video';
+import ChoixMusique, { useMusique } from './ChoixMusique';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
 import TexteSurCarte from './TexteSurCarte';
@@ -23,12 +25,23 @@ const FORMATS = [
 ] as const;
 type IdFormat = (typeof FORMATS)[number]['id'];
 
-const MODELES = [
-  { id: 'melange', nom: 'Les meilleurs modèles selon le jour' },
-  { id: 'cep', nom: 'CEP (ECMWF)' },
-  { id: 'gfs', nom: 'GFS (NOAA)' },
-  { id: 'aifs', nom: 'AIFS (ECMWF, IA)' },
-] as const;
+/**
+ * Choix des prévisions : le mélange selon l'échéance, la moyenne de tous les modèles, ou chacun des modèles publiés pour le département.
+ * Un modèle qui ne va pas jusqu'au 7e jour est complété par le CEP (les modèles de chaque jour sont cités sur l'affiche).
+ */
+function modelesProposes(dep: string) {
+  return [
+    { id: 'melange', nom: 'Les meilleurs modèles selon le jour (AROME, Harmonie, WRF, puis ARPEGE et CEP)' },
+    { id: 'tous', nom: 'Moyenne de tous les modèles disponibles chaque jour' },
+    ...MODELES_METEO.filter((m) => m.id !== 'moyenne' && modeleDisponible(m.id, dep)).map((m) => ({
+      id: m.id as string,
+      nom: `${m.libelle} (${m.fournisseur.split(',')[0]})${ECHEANCE_MAX[m.id] < 6 ? ` – jusqu'à J+${ECHEANCE_MAX[m.id]}, puis CEP` : ''}`,
+    })),
+  ];
+}
+
+/** Durée de l'affiche complète à la fin de la vidéo (secondes). */
+const DUREES_FIN = [4, 8, 12, 20, 30];
 
 interface Jour {
   date: string;
@@ -93,11 +106,19 @@ function miseEnPage(L: number, H: number, avecLogo = false) {
 
 export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const [dep, setDep] = useState('66');
-  const [modele, setModele] = useState<(typeof MODELES)[number]['id']>('melange');
+  const [modeleChoisi, setModele] = useState('melange');
   const [donnees, setDonnees] = useState<{ cle: string; debut: string; villes: Ville[] } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [codeVille, setCodeVille] = useState<string | null>(null);
   const [themeId, setThemeId] = useState<IdThemeSemaine>('noel');
+  const [club, setClub] = useState<CouleursClub>(PALETTES_CLUB[0].couleurs);
+  // Vidéo : éléments qui passent devant l'écran (ceux du thème tant qu'on n'a rien changé), intensité, durée de la fin, aperçu animé.
+  const [particulesSaisies, setParticules] = useState<TypeParticule[] | null>(null);
+  const [intensite, setIntensite] = useState(1);
+  const [dureeFin, setDureeFin] = useState(8);
+  const [apercuAnime, setApercuAnime] = useState(true);
+  const musique = useMusique();
+  const calqueAnime = useRef<HTMLCanvasElement>(null);
   const [formatId, setFormatId] = useState<IdFormat>('facebook');
   const [voir, setVoir] = useState({ temperatures: true, pictos: true, rafales: true, direction: true, pluie: false, deco: true, logo: true });
   const [calquesCoupes, setCalquesCoupes] = useState<Set<string>>(new Set());
@@ -111,6 +132,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const colonne = useRef<HTMLDivElement>(null);
   const affiche = useRef<HTMLDivElement>(null);
 
+  const modeles = useMemo(() => modelesProposes(dep), [dep]);
+  const modele = modeles.some((m) => m.id === modeleChoisi) ? modeleChoisi : 'melange';
   const cle = `${dep}|${modele}`;
   useEffect(() => {
     if (donnees?.cle === cle) return;
@@ -144,17 +167,44 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const titre = titreSaisi ?? (debutLundi || !jours.length ? 'Météo de la semaine' : 'Météo des prochains jours');
   // Ligne des dates sous le titre, modifiable elle aussi.
   const sousTitre = sousTitreSaisi ?? (jours.length ? periode(jours[0].date, jours[jours.length - 1].date) : '');
-  const theme = THEMES_SEMAINE.find((t) => t.id === themeId)!;
+  const themeBrut = THEMES_SEMAINE.find((t) => t.id === themeId)!;
+  // Thèmes Foot et Rugby : fond, couleur unie et surlignage viennent des couleurs du club.
+  const theme = themeBrut.selonClub ? { ...themeBrut, ...themeBrut.selonClub(club) } : themeBrut;
+  const particules = particulesSaisies ?? theme.particules;
+  const palette = theme.selonClub ? [club[0], club[1], '#ffffff'] : theme.palette;
   const format = FORMATS.find((f) => f.id === formatId)!;
   const { L, H } = format;
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = voir.logo ? logo?.fichier ?? null : null;
   const m = miseEnPage(L, H, !!logoUrl);
-  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre };
+  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre, club };
   // Hauteur du logo : tient dans le pied de l'affiche.
   const hLogo = m.vertical ? 110 : Math.min((H < 700 ? 62 : 96) * Math.max(0.75, m.s), m.hPied - 12);
   const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
+
+  // Aperçu animé : les éléments de la vidéo passent devant l'affiche (calque à part, jamais pris dans les images JPEG, PNG, WEBP).
+  const cleParticules = particules.join(',');
+  useEffect(() => {
+    const c = calqueAnime.current;
+    if (!c || !apercuAnime || !particules.length) return;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    const dessiner = preparerParticules(particules, L, H, intensite, palette);
+    let id = 0;
+    const debut = performance.now();
+    const image = (maintenant: number) => {
+      ctx.clearRect(0, 0, L, H);
+      dessiner(ctx, (maintenant - debut) / 1000);
+      id = requestAnimationFrame(image);
+    };
+    id = requestAnimationFrame(image);
+    return () => {
+      cancelAnimationFrame(id);
+      ctx.clearRect(0, 0, L, H);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleParticules, L, H, intensite, apercuAnime, palette?.join(','), jours.length > 0]);
 
   const jourLong = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric' }).format(dateUtc(iso));
 
@@ -204,15 +254,22 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     const nom = `meteo-semaine-${secteur.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${donnees?.debut ?? ''}-${format.id}`;
     try {
       if (type === 'mp4') {
-        // Apparition en cascade : les jours arrivent un par un (fondu enchaîné entre les images), puis l'affiche complète reste 4 s.
+        // Apparition en cascade : les jours arrivent un par un (fondu enchaîné entre les images), puis l'affiche complète reste
+        // `dureeFin` secondes ; neige, pluie, feuilles… passent devant l'écran tout du long, la musique choisie est ajoutée.
         const images: ImageVideo[] = [];
         for (let k = 0; k <= 7; k++) {
           setExport(`Images de la vidéo… ${k + 1}/8`);
           flushSync(() => setApparition(k));
           await new Promise((r) => setTimeout(r, 120));
-          images.push({ canevas: await capturerCanevas(affiche.current, L, H, 1, theme.uni), duree: k === 7 ? 4 : k === 0 ? 0.8 : 0.55 });
+          images.push({ canevas: await capturerCanevas(affiche.current, L, H, 1, theme.uni), duree: k === 7 ? dureeFin : k === 0 ? 1 : 0.6 });
         }
-        const blob = await encoderMp4(images, L, H, { fondu: 0.45, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
+        const surcouche = particules.length ? preparerParticules(particules, L, H, intensite, palette) : undefined;
+        const blob = await encoderMp4(images, L, H, {
+          fondu: 0.45,
+          musique: musique.musique,
+          surcouche,
+          progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),
+        });
         telechargerBlob(blob, `${nom}.mp4`);
       } else {
         setExport('Export…');
@@ -257,22 +314,45 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
           </label>
           <label className="text-sm font-medium">
             <span className="mb-1 block">Modèle</span>
-            <select value={modele} onChange={(e) => setModele(e.target.value as typeof modele)} className={champ}>
-              {MODELES.map((x) => (
+            <select value={modele} onChange={(e) => setModele(e.target.value)} className={`${champ} max-w-[26rem]`}>
+              {modeles.map((x) => (
                 <option key={x.id} value={x.id}>{x.nom}</option>
               ))}
             </select>
           </label>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Thème">
-          <span className="mr-1 text-sm font-medium">Thème</span>
-          {THEMES_SEMAINE.map((t) => (
-            <button key={t.id} type="button" aria-pressed={t.id === themeId} onClick={() => setThemeId(t.id)} className={bouton(t.id === themeId)}>
-              <span aria-hidden className="mr-1">{t.icone}</span>
-              {t.nom}
-            </button>
+        <div className="grid gap-1.5" role="group" aria-label="Thème">
+          {GROUPES_THEMES.map((g) => (
+            <div key={g} className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 w-28 text-sm font-medium">{g === 'Classiques' ? 'Thème' : g}</span>
+              {THEMES_SEMAINE.filter((t) => t.groupe === g).map((t) => (
+                <button key={t.id} type="button" aria-pressed={t.id === themeId} onClick={() => { setThemeId(t.id); setParticules(null); }} className={bouton(t.id === themeId)}>
+                  <span aria-hidden className="mr-1">{t.icone}</span>
+                  {t.nom}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
+        {themeBrut.selonClub && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Couleurs du club">
+            <span className="mr-1 text-sm font-medium">Couleurs du club</span>
+            {PALETTES_CLUB.map((p) => {
+              const actif = p.couleurs[0] === club[0] && p.couleurs[1] === club[1];
+              return (
+                <button key={p.nom} type="button" aria-pressed={actif} onClick={() => setClub(p.couleurs)} className={bouton(actif)}>
+                  <span aria-hidden className="mr-1 inline-block h-3 w-3 rounded-full align-[-1px]" style={{ background: `linear-gradient(90deg, ${p.couleurs[0]} 50%, ${p.couleurs[1]} 50%)`, boxShadow: '0 0 0 1px rgba(0,0,0,0.25)' }} />
+                  {p.nom}
+                </button>
+              );
+            })}
+            <label className="flex items-center gap-1 text-sm">
+              Sur mesure
+              <input type="color" value={club[0]} onChange={(e) => setClub([e.target.value, club[1]])} aria-label="Couleur principale" className="h-7 w-9 cursor-pointer rounded border border-border" />
+              <input type="color" value={club[1]} onChange={(e) => setClub([club[0], e.target.value])} aria-label="Couleur secondaire" className="h-7 w-9 cursor-pointer rounded border border-border" />
+            </label>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Format">
           <span className="mr-1 text-sm font-medium">Format</span>
           {FORMATS.map((f) => (
@@ -331,11 +411,49 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
                 {t === 'jpeg' ? 'JPEG' : t.toUpperCase()}
               </button>
             ))}
-            <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg border border-[#e00020] px-3 py-1.5 text-sm font-semibold text-[#e00020] disabled:opacity-60">
-              🎞️ Vidéo MP4 (cascade)
-            </button>
           </div>
         </div>
+        <fieldset className="grid gap-2 rounded-lg border border-border p-3">
+          <legend className="px-1 text-sm font-semibold">🎬 Vidéo animée</legend>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Ce qui passe devant l'écran">
+            <span className="mr-1 text-sm font-medium">Devant l’écran</span>
+            {PARTICULES.map((p) => {
+              const actif = particules.includes(p.id);
+              return (
+                <button key={p.id} type="button" aria-pressed={actif} onClick={() => setParticules(actif ? particules.filter((x) => x !== p.id) : [...particules, p.id])} className={bouton(actif)}>
+                  <span aria-hidden className="mr-1">{p.icone}</span>
+                  {p.nom}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <label className="flex items-center gap-2">
+              Quantité
+              <input type="range" min={0.3} max={2} step={0.1} value={intensite} onChange={(e) => setIntensite(Number(e.target.value))} />
+              <span className="w-10 tabular-nums">{Math.round(intensite * 100)} %</span>
+            </label>
+            <label className="flex items-center gap-2">
+              Affiche complète pendant
+              <select value={dureeFin} onChange={(e) => setDureeFin(Number(e.target.value))} className={champ}>
+                {DUREES_FIN.map((d) => (
+                  <option key={d} value={d}>{d} s</option>
+                ))}
+              </select>
+            </label>
+            <span className="text-muted">Durée totale : {Math.round(1 + 6 * 0.6 + dureeFin)} s</span>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={apercuAnime} onChange={(e) => setApercuAnime(e.target.checked)} />
+              Aperçu animé
+            </label>
+          </div>
+          <ChoixMusique etat={musique} />
+          <div>
+            <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+              🎞️ Créer la vidéo MP4 ({format.nom} {L}×{H})
+            </button>
+          </div>
+        </fieldset>
         {export_ && <p className="text-sm text-muted" aria-live="polite">{export_}</p>}
         <TexteSurCarte cible={affiche} donnees={donneesTexte} redacteur={redigerSemaine} />
         {jours.length > 0 && (
@@ -371,7 +489,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
       {!donnees && !erreur && <p className="text-sm text-muted">Chargement des prévisions…</p>}
 
       {jours.length > 0 && (
-        <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8 }}>
+        <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8, position: 'relative' }}>
           <div ref={affiche} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: theme.fond, color: '#fff', fontFamily: TITRE }}>
             {voir.deco && (
               <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', inset: 0 }} aria-hidden>
@@ -429,6 +547,9 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               </span>
             </div>
           </div>
+          {apercuAnime && particules.length > 0 && (
+            <canvas ref={calqueAnime} width={L} height={H} aria-hidden style={{ position: 'absolute', left: 0, top: 0, width: L * facteur, height: H * facteur, pointerEvents: 'none' }} />
+          )}
         </div>
       )}
     </div>

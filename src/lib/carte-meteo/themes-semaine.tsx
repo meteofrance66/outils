@@ -1,11 +1,33 @@
 import type { ReactNode } from 'react';
+import type { TypeParticule } from './particules-video';
 
 /**
  * Thèmes de l'affiche « Météo de la semaine » : fond, couleurs et calque décoratif dessiné en SVG (aucune image externe).
  * Les décorations ne vont que dans les bandes libres (haut, bas, coins) : un masque retire la zone des sept jours et le titre,
  * elles ne cachent donc jamais une donnée. Chaque calque peut être coupé.
  */
-export type IdThemeSemaine = 'sobre' | 'noel' | 'nouvel-an' | 'hiver' | 'printemps' | 'ete' | 'automne' | 'catalan';
+export type IdThemeSemaine =
+  | 'sobre' | 'nuit' | 'noel' | 'nouvel-an' | 'saint-valentin' | 'paques' | 'fete-nationale' | 'fete-musique' | 'halloween'
+  | 'hiver' | 'printemps' | 'ete' | 'automne' | 'catalan' | 'sang-or' | 'saint-jean' | 'vendanges'
+  | 'foot' | 'rugby' | 'orage' | 'canicule' | 'montagne' | 'mer';
+
+export const GROUPES_THEMES = ['Classiques', 'Saisons', 'Fêtes', 'Pays catalan', 'Sport', 'Météo'] as const;
+export type GroupeTheme = (typeof GROUPES_THEMES)[number];
+
+/** Couleurs d'un club (principale, secondaire), pour les thèmes Foot et Rugby. Des couleurs seulement, jamais d'écusson ni de nom de club. */
+export type CouleursClub = [string, string];
+export const PALETTES_CLUB: { nom: string; couleurs: CouleursClub }[] = [
+  { nom: 'Sang et Or', couleurs: ['#c8102e', '#f2c14e'] },
+  { nom: 'Bleu et blanc', couleurs: ['#1d4ed8', '#ffffff'] },
+  { nom: 'Rouge et blanc', couleurs: ['#d0102c', '#ffffff'] },
+  { nom: 'Rouge et noir', couleurs: ['#c8102e', '#141414'] },
+  { nom: 'Vert et blanc', couleurs: ['#0f8a3c', '#ffffff'] },
+  { nom: 'Ciel et blanc', couleurs: ['#4fb3ea', '#ffffff'] },
+  { nom: 'Violet et blanc', couleurs: ['#5b2a86', '#ffffff'] },
+  { nom: 'Marine et or', couleurs: ['#0b2a5b', '#e2b33c'] },
+  { nom: 'Jaune et bleu', couleurs: ['#ffd200', '#0b3c8c'] },
+  { nom: 'Orange et noir', couleurs: ['#f47b20', '#141414'] },
+];
 
 export interface ZoneLibre {
   L: number;
@@ -14,6 +36,8 @@ export interface ZoneLibre {
   jours: { x: number; y: number; w: number; h: number };
   /** Rectangle du titre (jamais décoré). */
   titre: { x: number; y: number; w: number; h: number };
+  /** Couleurs du club (thèmes Foot et Rugby). */
+  club: CouleursClub;
 }
 
 export interface ThemeSemaine {
@@ -27,6 +51,13 @@ export interface ThemeSemaine {
   accent: string;
   /** Calques décoratifs, dans l'ordre d'affichage. */
   calques: { id: string; nom: string; dessin: (z: ZoneLibre) => ReactNode }[];
+  groupe: GroupeTheme;
+  /** Éléments qui passent devant l'écran dans la vidéo, proposés par défaut. */
+  particules: TypeParticule[];
+  /** Couleurs des confettis, cœurs et notes de la vidéo. */
+  palette?: string[];
+  /** Thème aux couleurs d'un club : fond, couleur unie et surlignage viennent des couleurs choisies. */
+  selonClub?: (c: CouleursClub) => { fond: string; uni: string; accent: string };
 }
 
 /** Hasard reproductible : les décorations restent à la même place d'une image à l'autre. */
@@ -248,9 +279,744 @@ function sangEtOr(z: ZoneLibre) {
   );
 }
 
+
+/* ───────────────────────── Outils des thèmes ajoutés ───────────────────────── */
+
+/** Bande libre sous les sept jours. */
+const basLibre = (z: ZoneLibre) => {
+  const haut = z.jours.y + z.jours.h + 6;
+  return { haut, h: z.H - haut };
+};
+const estVertical = (z: ZoneLibre) => z.H > z.L * 1.3;
+
+/**
+ * Emplacement de l'ornement principal : à droite du titre (paysage et carré), à gauche de la bande du bas (stories, où le logo est à droite).
+ * `t` : taille de référence de l'ornement.
+ */
+function emplacement(z: ZoneLibre) {
+  if (estVertical(z)) {
+    const { haut, h } = basLibre(z);
+    return { cx: z.L * 0.2, cy: haut + h * 0.42, t: Math.max(30, Math.min(h * 0.4, 100)) };
+  }
+  const x0 = z.titre.w;
+  const w = z.L - x0;
+  const h = z.jours.y;
+  return { cx: x0 + w * 0.55, cy: h * 0.5, t: Math.max(24, Math.min(w * 0.3, h * 0.4)) };
+}
+
+function hexRvb(c: string): [number, number, number] {
+  let h = c.replace('#', '');
+  if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+  const n = parseInt(h.slice(0, 6), 16) || 0;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+/** Mélange de deux couleurs « #rrggbb » (`f` : part de la première). */
+function melange(a: string, b: string, f: number) {
+  const A = hexRvb(a);
+  const B = hexRvb(b);
+  return `#${A.map((v, i) => Math.round(v * f + B[i] * (1 - f)).toString(16).padStart(2, '0')).join('')}`;
+}
+const luminance = (c: string) => {
+  const [r, g, b] = hexRvb(c);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+};
+
+/** Fond, couleur unie et surlignage d'un thème aux couleurs d'un club : la couleur la plus « franche » fait le fond, la plus claire le surlignage. */
+function fondClub(c: CouleursClub) {
+  const base = c.filter((x) => luminance(x) >= 0.12 && luminance(x) <= 0.65).sort((x, y) => luminance(x) - luminance(y))[0] ?? '#0b2a5b';
+  const clair = [...c].sort((x, y) => luminance(y) - luminance(x))[0];
+  return {
+    fond: `linear-gradient(170deg, #040a14 0%, ${melange(base, '#040a14', 0.4)} 38%, ${melange(base, '#040a14', 0.85)} 78%, ${melange(base, '#ffffff', 0.8)} 100%)`,
+    uni: melange(base, '#040a14', 0.4),
+    accent: luminance(clair) > 0.35 ? clair : '#ffd34d',
+  };
+}
+
+/** Drapeau qui flotte (hampe à gauche) : bandes horizontales ou verticales, plis en lumière et en ombre. */
+function drapeau(x: number, y: number, w: number, h: number, bandes: string[], cle: string, sens: 'horizontal' | 'vertical' = 'horizontal') {
+  const N = 28;
+  const onde = (f: number) => Math.sin(f * Math.PI * 2.1) * h * 0.09 * f;
+  const ligne = (yy: number, f0 = 0, f1 = 1) =>
+    Array.from({ length: N + 1 }, (_, i) => {
+      const f = f0 + ((f1 - f0) * i) / N;
+      return `${(x + w * f).toFixed(1)} ${(yy + onde(f)).toFixed(1)}`;
+    });
+  const morceau = (y0: number, y1: number, f0: number, f1: number) => `M${ligne(y0, f0, f1).join(' L')} L${ligne(y1, f0, f1).reverse().join(' L')} Z`;
+  const n = bandes.length;
+  return (
+    <g key={cle}>
+      <defs>
+        <linearGradient id={`pli-${cle}`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="0.18" stopColor="#ffffff" stopOpacity="0.22" />
+          <stop offset="0.38" stopColor="#000000" stopOpacity="0.18" />
+          <stop offset="0.6" stopColor="#ffffff" stopOpacity="0.16" />
+          <stop offset="0.8" stopColor="#000000" stopOpacity="0.2" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0.05" />
+        </linearGradient>
+      </defs>
+      <line x1={x} y1={y - h * 0.14} x2={x} y2={y + h * 1.9} stroke="#e4dfd2" strokeWidth={Math.max(2, h * 0.05)} strokeLinecap="round" />
+      <circle cx={x} cy={y - h * 0.16} r={Math.max(2, h * 0.06)} fill="#e8c35a" />
+      {bandes.map((c, k) => (
+        <path key={k} d={sens === 'horizontal' ? morceau(y + (h * k) / n, y + (h * (k + 1)) / n, 0, 1) : morceau(y, y + h, k / n, (k + 1) / n)} fill={c} />
+      ))}
+      <path d={morceau(y, y + h, 0, 1)} fill={`url(#pli-${cle})`} />
+    </g>
+  );
+}
+const SENYERA = ['#f2c14e', '#c8102e', '#f2c14e', '#c8102e', '#f2c14e', '#c8102e', '#f2c14e', '#c8102e', '#f2c14e'];
+const TRICOLORE = ['#0055a4', '#ffffff', '#ef4135'];
+
+/** Ballon de football (pentagones noirs, ombre au sol). */
+function ballonFoot(x: number, y: number, r: number, cle: string) {
+  const penta = (cx: number, cy: number, rr: number, a0: number) =>
+    Array.from({ length: 5 }, (_, k) => {
+      const a = a0 + (k * 2 * Math.PI) / 5;
+      return `${cx + Math.cos(a) * rr},${cy + Math.sin(a) * rr}`;
+    }).join(' ');
+  return (
+    <g key={cle}>
+      <defs>
+        <clipPath id={`clip-${cle}`}>
+          <circle cx={x} cy={y} r={r} />
+        </clipPath>
+      </defs>
+      <ellipse cx={x + r * 0.15} cy={y + r * 1.08} rx={r * 0.8} ry={r * 0.15} fill="#000" opacity={0.25} />
+      <circle cx={x} cy={y} r={r} fill="#ffffff" />
+      <g clipPath={`url(#clip-${cle})`} fill="#1b1b1b">
+        <polygon points={penta(x, y, r * 0.36, -Math.PI / 2)} />
+        {Array.from({ length: 5 }, (_, k) => {
+          const a = -Math.PI / 2 + Math.PI / 5 + (k * 2 * Math.PI) / 5;
+          return <polygon key={k} points={penta(x + Math.cos(a) * r * 0.98, y + Math.sin(a) * r * 0.98, r * 0.3, a + Math.PI / 5)} />;
+        })}
+        {Array.from({ length: 5 }, (_, k) => {
+          const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5;
+          return <line key={`l${k}`} x1={x + Math.cos(a) * r * 0.36} y1={y + Math.sin(a) * r * 0.36} x2={x + Math.cos(a) * r * 0.78} y2={y + Math.sin(a) * r * 0.78} stroke="#1b1b1b" strokeWidth={r * 0.05} />;
+        })}
+      </g>
+      <circle cx={x} cy={y} r={r} fill="url(#reflet-boule)" />
+      <circle cx={x} cy={y} r={r} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth={r * 0.05} />
+    </g>
+  );
+}
+
+/** Ballon de rugby, avec deux bandes aux couleurs du club. */
+function ballonRugby(x: number, y: number, r: number, angle: number, club: CouleursClub, cle: string) {
+  return (
+    <g key={cle} transform={`translate(${x} ${y}) rotate(${angle})`}>
+      <defs>
+        <clipPath id={`clip-${cle}`}>
+          <ellipse cx={0} cy={0} rx={r} ry={r * 0.6} />
+        </clipPath>
+      </defs>
+      <ellipse cx={0} cy={0} rx={r} ry={r * 0.6} fill="#f4f1ea" />
+      <g clipPath={`url(#clip-${cle})`}>
+        {[-1, 1].map((sg) => (
+          <g key={sg}>
+            <rect x={sg * r * 0.55 - r * 0.07} y={-r} width={r * 0.14} height={r * 2} fill={club[0]} />
+            <rect x={sg * r * 0.55 + (sg > 0 ? r * 0.07 : -r * 0.12)} y={-r} width={r * 0.05} height={r * 2} fill={luminance(club[1]) > 0.9 ? '#1b1b1b' : club[1]} />
+          </g>
+        ))}
+      </g>
+      <path d={`M${-r} 0 Q 0 ${-r * 0.62} ${r} 0`} fill="none" stroke="#b7aa92" strokeWidth={r * 0.025} />
+      <path d={`M${-r} 0 Q 0 ${r * 0.62} ${r} 0`} fill="none" stroke="#b7aa92" strokeWidth={r * 0.025} />
+      <line x1={-r * 0.28} y1={-r * 0.27} x2={r * 0.28} y2={-r * 0.27} stroke="#6b5a44" strokeWidth={r * 0.03} />
+      {Array.from({ length: 6 }, (_, k) => (
+        <line key={k} x1={-r * 0.22 + k * r * 0.088} y1={-r * 0.33} x2={-r * 0.22 + k * r * 0.088} y2={-r * 0.21} stroke="#6b5a44" strokeWidth={r * 0.03} strokeLinecap="round" />
+      ))}
+      <ellipse cx={0} cy={0} rx={r} ry={r * 0.6} fill="url(#reflet-boule)" />
+      <ellipse cx={0} cy={0} rx={r} ry={r * 0.6} fill="none" stroke="#9c8f78" strokeWidth={r * 0.03} />
+    </g>
+  );
+}
+
+/** Poteaux de rugby en H, protections aux couleurs du club ; `base` : le sol. */
+function poteaux(x: number, base: number, h: number, club: CouleursClub, cle: string) {
+  const w = h * 0.5;
+  const e = Math.max(2, h * 0.03);
+  const barre = base - h * 0.32;
+  return (
+    <g key={cle}>
+      {[-1, 1].map((sg) => (
+        <g key={sg}>
+          <rect x={x + (sg * w) / 2 - e / 2} y={base - h} width={e} height={h} fill="#ffffff" />
+          <rect x={x + (sg * w) / 2 - e * 1.8} y={base - h * 0.2} width={e * 3.6} height={h * 0.2} rx={e * 0.8} fill={club[0]} />
+          <rect x={x + (sg * w) / 2 - e * 1.8} y={base - h * 0.13} width={e * 3.6} height={h * 0.04} fill={club[1]} />
+        </g>
+      ))}
+      <rect x={x - w / 2} y={barre - e / 2} width={w} height={e} fill="#ffffff" />
+    </g>
+  );
+}
+
+/** Projecteur de stade : rampe de lampes sur un mât, faisceau vers le bas et vers la gauche. */
+function projecteur(x: number, y: number, t: number, cle: string) {
+  return (
+    <g key={cle}>
+      <defs>
+        <linearGradient id={`faisceau-${cle}`} x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fffbe0" stopOpacity="0.5" />
+          <stop offset="1" stopColor="#fffbe0" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={`${x - t * 0.35},${y + t * 0.2} ${x + t * 0.35},${y + t * 0.2} ${x - t * 1.2},${y + t * 3.2} ${x - t * 3.4},${y + t * 2.4}`} fill={`url(#faisceau-${cle})`} />
+      <rect x={x - t * 0.04} y={y + t * 0.3} width={t * 0.08} height={t * 3} fill="#5b6574" />
+      <rect x={x - t * 0.4} y={y - t * 0.2} width={t * 0.8} height={t * 0.5} rx={t * 0.05} fill="#1b2230" stroke="#8a94a6" strokeWidth={t * 0.02} />
+      {Array.from({ length: 8 }, (_, k) => {
+        const cx = x - t * 0.3 + (k % 4) * t * 0.2;
+        const cy = y - t * 0.08 + Math.floor(k / 4) * t * 0.24;
+        return (
+          <g key={k}>
+            <circle cx={cx} cy={cy} r={t * 0.14} fill="#fffbe0" opacity={0.3} />
+            <circle cx={cx} cy={cy} r={t * 0.075} fill="#fffef5" />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** Pelouse rayée et lignes blanches dans la bande du bas. */
+function pelouse(z: ZoneLibre) {
+  const { haut, h } = basLibre(z);
+  if (h < 16) return null;
+  const s = echelle(z);
+  const n = 14;
+  const ligne = haut + Math.min(h * 0.18, 16 * s);
+  const R = Math.min(h * 0.75, 110 * s);
+  return (
+    <g>
+      {Array.from({ length: n }, (_, k) => (
+        <rect key={k} x={(k * z.L) / n} y={haut} width={z.L / n + 1} height={h} fill={k % 2 ? '#2f8f3a' : '#3aa647'} />
+      ))}
+      <g stroke="#ffffff" strokeOpacity={0.85} strokeWidth={Math.max(2, 3 * s)} fill="none">
+        <line x1={0} y1={ligne} x2={z.L} y2={ligne} />
+        <line x1={z.L / 2} y1={ligne} x2={z.L / 2} y2={z.H} />
+        <circle cx={z.L / 2} cy={ligne + R} r={R} />
+      </g>
+    </g>
+  );
+}
+
+/** Place d'un ballon posé sur la pelouse (bande du bas) ; à défaut, à gauche de l'ornement du haut. */
+function surLaPelouse(z: ZoneLibre) {
+  const { haut, h } = basLibre(z);
+  const s = echelle(z);
+  if (h >= 34) {
+    const r = Math.min(h * 0.32, 46 * s);
+    return { x: z.L * 0.27, y: z.H - r * 1.35, r };
+  }
+  const e = emplacement(z);
+  return { x: e.cx - e.t * 1.7, y: e.cy + e.t * 0.15, r: e.t * 0.45 };
+}
+
+/** Écharpe de supporter aux couleurs du club, en travers du coin haut droit (en bas sur les stories). */
+function echarpe(z: ZoneLibre) {
+  const s = echelle(z);
+  const [a, b] = z.club;
+  const long = 560 * s;
+  const large = 54 * s;
+  const n = 12;
+  const x0 = estVertical(z) ? z.L * 0.5 : z.L - 300 * s;
+  const y0 = estVertical(z) ? z.H - 120 * s : 60 * s;
+  return (
+    <g transform={`translate(${x0} ${y0}) rotate(-16)`}>
+      {Array.from({ length: n }, (_, k) => (
+        <rect key={k} x={(k * long) / n} y={0} width={long / n + 0.5} height={large} fill={k % 2 ? b : a} />
+      ))}
+      <rect x={0} y={large * 0.12} width={long} height={large * 0.08} fill="#ffffff" opacity={0.35} />
+      <rect x={0} y={large * 0.8} width={long} height={large * 0.08} fill="#ffffff" opacity={0.35} />
+      {Array.from({ length: 9 }, (_, k) => (
+        <g key={k} stroke={k % 2 ? b : a} strokeWidth={3 * s} strokeLinecap="round">
+          <line x1={-2} y1={(k * large) / 8} x2={-18 * s} y2={(k * large) / 8} />
+          <line x1={long + 2} y1={(k * large) / 8} x2={long + 18 * s} y2={(k * large) / 8} />
+        </g>
+      ))}
+      <rect x={0} y={0} width={long} height={large} fill="none" stroke="#000" strokeOpacity={0.25} strokeWidth={2 * s} />
+    </g>
+  );
+}
+
+function coeurSvg(x: number, y: number, r: number, couleur: string, cle: string | number, opacite = 0.9) {
+  return (
+    <path
+      key={cle}
+      d={`M${x} ${y + r * 0.9} C ${x - r * 1.3} ${y + r * 0.1}, ${x - r * 0.9} ${y - r * 0.9}, ${x} ${y - r * 0.3} C ${x + r * 0.9} ${y - r * 0.9}, ${x + r * 1.3} ${y + r * 0.1}, ${x} ${y + r * 0.9} Z`}
+      fill={couleur}
+      opacity={opacite}
+    />
+  );
+}
+
+/** Œuf de Pâques décoré (zigzag, bande, pois). */
+function oeuf(x: number, y: number, r: number, c: [string, string, string], cle: string) {
+  const zig = Array.from({ length: 9 }, (_, k) => `${x - r * 0.8 + k * r * 0.2},${y - r * 0.15 + (k % 2 ? -r * 0.14 : r * 0.14)}`).join(' ');
+  return (
+    <g key={cle}>
+      <defs>
+        <clipPath id={`clip-${cle}`}>
+          <ellipse cx={x} cy={y} rx={r * 0.75} ry={r} />
+        </clipPath>
+      </defs>
+      <ellipse cx={x} cy={y} rx={r * 0.75} ry={r} fill={c[0]} />
+      <g clipPath={`url(#clip-${cle})`}>
+        <polyline points={zig} fill="none" stroke={c[1]} strokeWidth={r * 0.14} strokeLinejoin="round" />
+        <rect x={x - r} y={y + r * 0.28} width={r * 2} height={r * 0.16} fill={c[2]} />
+        {[-0.35, 0, 0.35].map((d, k) => (
+          <circle key={k} cx={x + d * r} cy={y - r * 0.58} r={r * 0.08} fill={c[1]} />
+        ))}
+        {[-0.45, -0.15, 0.15, 0.45].map((d, k) => (
+          <circle key={`b${k}`} cx={x + d * r} cy={y + r * 0.68} r={r * 0.06} fill={c[2]} />
+        ))}
+      </g>
+      <ellipse cx={x} cy={y} rx={r * 0.75} ry={r} fill="url(#reflet-boule)" />
+    </g>
+  );
+}
+
+/** Herbe au bas de l'affiche. */
+function herbe(z: ZoneLibre, couleurs: [string, string] = ['#2f7d32', '#43a047']) {
+  const { h } = basLibre(z);
+  if (h < 12) return null;
+  const s = echelle(z);
+  const n = Math.round(z.L / (9 * s));
+  const r = hasard(55);
+  return (
+    <g>
+      <rect x={0} y={z.H - Math.min(h, 14 * s)} width={z.L} height={Math.min(h, 14 * s)} fill={couleurs[0]} />
+      {Array.from({ length: n }, (_, k) => {
+        const x = (k / n) * z.L;
+        const hh = Math.min(h, (18 + r() * 26) * s);
+        return <path key={k} d={`M${x} ${z.H} Q ${x + 3 * s} ${z.H - hh * 0.6} ${x + (r() - 0.3) * 10 * s} ${z.H - hh} Q ${x + 6 * s} ${z.H - hh * 0.5} ${x + 7 * s} ${z.H} Z`} fill={k % 3 ? couleurs[1] : couleurs[0]} />;
+      })}
+    </g>
+  );
+}
+
+/** Citrouille sculptée ; `y` : le sol. */
+function citrouille(x: number, y: number, r: number, cle: string) {
+  const cy = y - r * 0.8;
+  const cotes: [number, number, string][] = [
+    [-0.48, 0.52, '#d9621a'],
+    [0.48, 0.52, '#d9621a'],
+    [-0.24, 0.56, '#ea7a22'],
+    [0.24, 0.56, '#ea7a22'],
+    [0, 0.5, '#f28c2a'],
+  ];
+  return (
+    <g key={cle}>
+      <ellipse cx={x} cy={cy} rx={r * 1.25} ry={r * 0.9} fill="#ffb347" opacity={0.18} />
+      <path d={`M${x - r * 0.06} ${cy - r * 0.72} Q ${x - r * 0.1} ${cy - r * 1.05} ${x + r * 0.12} ${cy - r * 1.12}`} stroke="#3f6b25" strokeWidth={r * 0.14} fill="none" strokeLinecap="round" />
+      {cotes.map(([d, rx, c], k) => (
+        <ellipse key={k} cx={x + d * r} cy={cy} rx={r * rx} ry={r * 0.8} fill={c} stroke="#a8460f" strokeWidth={r * 0.03} />
+      ))}
+      <g fill="#ffd34d">
+        <path d={`M${x - r * 0.42} ${cy - r * 0.08} l${r * 0.17} ${-r * 0.26} l${r * 0.17} ${r * 0.26} Z`} />
+        <path d={`M${x + r * 0.08} ${cy - r * 0.08} l${r * 0.17} ${-r * 0.26} l${r * 0.17} ${r * 0.26} Z`} />
+        <path d={`M${x - r * 0.46} ${cy + r * 0.2} L${x - r * 0.28} ${cy + r * 0.36} L${x - r * 0.12} ${cy + r * 0.24} L${x + r * 0.04} ${cy + r * 0.38} L${x + r * 0.2} ${cy + r * 0.24} L${x + r * 0.46} ${cy + r * 0.2} Q ${x} ${cy + r * 0.66} ${x - r * 0.46} ${cy + r * 0.2} Z`} />
+      </g>
+    </g>
+  );
+}
+
+function chauveSouris(x: number, y: number, r: number, cle: string | number) {
+  const aile = `M0 0 C ${-r * 0.25} ${-r * 0.35}, ${-r * 0.6} ${-r * 0.4}, ${-r} ${-r * 0.15} C ${-r * 0.85} ${-r * 0.05}, ${-r * 0.8} ${r * 0.1}, ${-r * 0.75} ${r * 0.2} C ${-r * 0.6} ${r * 0.05}, ${-r * 0.45} ${r * 0.05}, ${-r * 0.38} ${r * 0.22} C ${-r * 0.28} ${r * 0.08}, ${-r * 0.15} ${r * 0.08}, 0 ${r * 0.25} Z`;
+  return (
+    <g key={cle} transform={`translate(${x} ${y})`} fill="#120a1c">
+      <path d={aile} />
+      <path d={aile} transform="scale(-1 1)" />
+      <ellipse cx={0} cy={r * 0.05} rx={r * 0.13} ry={r * 0.22} />
+      <path d={`M${-r * 0.11} ${-r * 0.1} L${-r * 0.08} ${-r * 0.3} L${-r * 0.02} ${-r * 0.14} Z M${r * 0.11} ${-r * 0.1} L${r * 0.08} ${-r * 0.3} L${r * 0.02} ${-r * 0.14} Z`} />
+    </g>
+  );
+}
+
+/** Lune : pleine (avec cratères) ou en croissant, dans un halo. */
+function lune(x: number, y: number, r: number, cle: string, croissant = false) {
+  return (
+    <g key={cle}>
+      <defs>
+        <radialGradient id={`halo-${cle}`}>
+          <stop offset="0.45" stopColor="#fff3c4" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#fff3c4" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx={x} cy={y} r={r * 2} fill={`url(#halo-${cle})`} />
+      {croissant ? (
+        <path d={`M${x} ${y - r} A ${r} ${r} 0 1 0 ${x} ${y + r} A ${r * 0.78} ${r} 0 1 1 ${x} ${y - r} Z`} fill="#fff3c4" transform={`rotate(-20 ${x} ${y})`} />
+      ) : (
+        <>
+          <circle cx={x} cy={y} r={r} fill="#fff3c4" />
+          <circle cx={x - r * 0.3} cy={y - r * 0.2} r={r * 0.18} fill="#e8d9a0" opacity={0.7} />
+          <circle cx={x + r * 0.28} cy={y + r * 0.25} r={r * 0.24} fill="#e8d9a0" opacity={0.6} />
+          <circle cx={x + r * 0.1} cy={y - r * 0.45} r={r * 0.1} fill="#e8d9a0" opacity={0.7} />
+        </>
+      )}
+    </g>
+  );
+}
+
+/** Toile d'araignée accrochée au coin haut droit. */
+function toile(z: ZoneLibre) {
+  const s = echelle(z);
+  const R = 190 * s;
+  const cx = z.L;
+  const cy = 0;
+  const rayons = Array.from({ length: 7 }, (_, k) => Math.PI / 2 + (k / 6) * (Math.PI / 2));
+  return (
+    <g stroke="#ffffff" strokeOpacity={0.55} strokeWidth={Math.max(1, 1.6 * s)} fill="none">
+      {rayons.map((a, k) => (
+        <line key={k} x1={cx} y1={cy} x2={cx + Math.cos(a) * R} y2={cy + Math.sin(a) * R} />
+      ))}
+      {[0.3, 0.5, 0.7, 0.9].map((f, j) => (
+        <path
+          key={`a${j}`}
+          d={rayons
+            .map((a, k) => {
+              const px = cx + Math.cos(a) * R * f;
+              const py = cy + Math.sin(a) * R * f;
+              if (!k) return `M${px} ${py}`;
+              const am = (a + rayons[k - 1]) / 2;
+              return `Q ${cx + Math.cos(am) * R * f * 0.86} ${cy + Math.sin(am) * R * f * 0.86} ${px} ${py}`;
+            })
+            .join(' ')}
+        />
+      ))}
+      <line x1={cx - R * 0.42} y1={cy + R * 0.42} x2={cx - R * 0.42} y2={cy + R * 0.95} />
+      <circle cx={cx - R * 0.42} cy={cy + R * 1} r={7 * s} fill="#120a1c" stroke="none" />
+    </g>
+  );
+}
+
+/** Éclair : zigzag jaune avec un halo. */
+function eclairSvg(x: number, y: number, h: number, cle: string) {
+  const w = h * 0.45;
+  const pts = [
+    [0.55, 0], [0.1, 0.52], [0.42, 0.52], [0.18, 1], [0.92, 0.38], [0.56, 0.38], [0.85, 0],
+  ].map(([px, py]) => `${x - w / 2 + px * w},${y + py * h}`).join(' ');
+  return (
+    <g key={cle}>
+      <polygon points={pts} fill="none" stroke="#ffe14d" strokeOpacity={0.3} strokeWidth={h * 0.08} strokeLinejoin="round" />
+      <polygon points={pts} fill="#ffe14d" stroke="#fff6b0" strokeWidth={h * 0.015} strokeLinejoin="round" />
+    </g>
+  );
+}
+
+/** Nuage (sombre ou clair) ; `x`, `y` : centre de sa base, `w` : largeur. */
+function nuage(x: number, y: number, w: number, couleur: string, clair: string, cle: string) {
+  const bulles: [number, number, number][] = [[-0.3, -0.05, 0.2], [-0.1, -0.2, 0.28], [0.17, -0.14, 0.24], [0.36, -0.03, 0.16]];
+  return (
+    <g key={cle}>
+      {bulles.map(([dx, dy, r], k) => (
+        <circle key={k} cx={x + dx * w} cy={y + dy * w} r={r * w} fill={couleur} />
+      ))}
+      <rect x={x - w * 0.46} y={y - w * 0.08} width={w * 0.92} height={w * 0.16} rx={w * 0.08} fill={couleur} />
+      {bulles.slice(0, 3).map(([dx, dy, r], k) => (
+        <circle key={`c${k}`} cx={x + dx * w - r * w * 0.2} cy={y + dy * w - r * w * 0.25} r={r * w * 0.55} fill={clair} opacity={0.45} />
+      ))}
+    </g>
+  );
+}
+
+/** Grand soleil avec halo. */
+function soleilHalo(x: number, y: number, r: number, cle: string, rayons = true) {
+  return (
+    <g key={cle}>
+      <defs>
+        <radialGradient id={`halo-${cle}`}>
+          <stop offset="0.3" stopColor="#fff2a8" stopOpacity="0.9" />
+          <stop offset="0.6" stopColor="#ffb52e" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#ff7b2e" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx={x} cy={y} r={r * 2.4} fill={`url(#halo-${cle})`} />
+      {rayons &&
+        Array.from({ length: 16 }, (_, k) => {
+          const a = (k / 16) * Math.PI * 2;
+          const l = k % 2 ? 1.45 : 1.75;
+          return <line key={k} x1={x + Math.cos(a) * r * 1.2} y1={y + Math.sin(a) * r * 1.2} x2={x + Math.cos(a) * r * l} y2={y + Math.sin(a) * r * l} stroke="#ffd34d" strokeWidth={r * 0.12} strokeLinecap="round" />;
+        })}
+      <circle cx={x} cy={y} r={r} fill="#ffcf3a" />
+      <circle cx={x - r * 0.25} cy={y - r * 0.25} r={r * 0.55} fill="#fff3b0" opacity={0.45} />
+    </g>
+  );
+}
+
+/** Ondes de chaleur (traits ondulés). */
+function ondesChaleur(z: ZoneLibre) {
+  const s = echelle(z);
+  return pointsLibres(z, 8, 91).map((p, k) => {
+    const l = 120 * s;
+    const d = Array.from({ length: 13 }, (_, i) => `${i ? 'L' : 'M'}${p.x + (i / 12) * l} ${p.y + Math.sin((i / 12) * Math.PI * 3) * 7 * s}`).join(' ');
+    return <path key={k} d={d} fill="none" stroke="#fff3d6" strokeOpacity={0.45} strokeWidth={4 * s} strokeLinecap="round" />;
+  });
+}
+
+function thermometre(x: number, y: number, h: number, cle: string) {
+  const w = h * 0.16;
+  return (
+    <g key={cle}>
+      <rect x={x - w / 2} y={y} width={w} height={h * 0.8} rx={w / 2} fill="#ffffff" stroke="#c9d3de" strokeWidth={h * 0.02} />
+      <circle cx={x} cy={y + h * 0.86} r={w * 0.85} fill="#e0242b" stroke="#ffffff" strokeWidth={h * 0.02} />
+      <rect x={x - w * 0.2} y={y + h * 0.12} width={w * 0.4} height={h * 0.74} rx={w * 0.2} fill="#e0242b" />
+      {Array.from({ length: 5 }, (_, k) => (
+        <line key={k} x1={x + w * 0.55} y1={y + h * (0.15 + k * 0.13)} x2={x + w * 0.95} y2={y + h * (0.15 + k * 0.13)} stroke="#ffffff" strokeWidth={h * 0.015} />
+      ))}
+    </g>
+  );
+}
+
+/** Chaîne de montagnes (sommets enneigés) dans la bande du bas, en deux plans. */
+function montagnes(z: ZoneLibre, couleurs: [string, string] = ['#9dbbdc', '#3f6188']) {
+  const { haut, h } = basLibre(z);
+  if (h < 18) return null;
+  const plan = (pics: [number, number][], fill: string, k: number) => {
+    const pts = pics.map(([fx, fy]) => [fx * z.L, haut + fy * h] as const);
+    const calottes = pts.map((p, i) => {
+      const g = pts[i - 1];
+      const d = pts[i + 1];
+      if (!g || !d || p[1] > g[1] || p[1] > d[1]) return null;
+      // Neige sur le tiers haut des deux pentes, bord inférieur en dents de scie.
+      const a = [p[0] + (g[0] - p[0]) * 0.3, p[1] + (g[1] - p[1]) * 0.3];
+      const b = [p[0] + (d[0] - p[0]) * 0.3, p[1] + (d[1] - p[1]) * 0.3];
+      const bas = Math.min(a[1], b[1]);
+      return <path key={i} d={`M${a[0]} ${a[1]} L${p[0]} ${p[1]} L${b[0]} ${b[1]} L${(p[0] + b[0]) / 2} ${bas - (bas - p[1]) * 0.15} L${p[0]} ${bas + (bas - p[1]) * 0.05} L${(p[0] + a[0]) / 2} ${bas - (bas - p[1]) * 0.2} Z`} fill="#ffffff" />;
+    });
+    return (
+      <g key={k}>
+        <path d={`M0 ${z.H} L${pts.map((p) => p.join(' ')).join(' L')} L${z.L} ${z.H} Z`} fill={fill} />
+        {calottes}
+      </g>
+    );
+  };
+  return (
+    <g>
+      {plan([[0, 0.55], [0.12, 0.12], [0.24, 0.45], [0.36, 0.02], [0.5, 0.42], [0.63, 0.1], [0.78, 0.48], [0.9, 0.06], [1, 0.4]], couleurs[0], 0)}
+      {plan([[0, 0.72], [0.18, 0.32], [0.31, 0.62], [0.46, 0.26], [0.6, 0.66], [0.75, 0.28], [0.88, 0.58], [1, 0.42]], couleurs[1], 1)}
+    </g>
+  );
+}
+
+/** Vagues de la Méditerranée dans la bande du bas, avec l'écume. */
+function vagues(z: ZoneLibre) {
+  const { haut, h } = basLibre(z);
+  if (h < 14) return null;
+  const s = echelle(z);
+  const couche = (f: number, a: number, lambda: number, phase: number, fill: string, k: number) => {
+    const y0 = haut + h * f;
+    const N = 60;
+    const pts = Array.from({ length: N + 1 }, (_, i) => {
+      const x = (i / N) * z.L;
+      return `${x.toFixed(1)} ${(y0 + Math.sin((x / lambda) * Math.PI * 2 + phase) * a).toFixed(1)}`;
+    });
+    return (
+      <g key={k}>
+        <path d={`M0 ${z.H} L${pts.join(' L')} L${z.L} ${z.H} Z`} fill={fill} />
+        <path d={`M${pts.join(' L')}`} fill="none" stroke="#ffffff" strokeOpacity={0.55} strokeWidth={Math.max(1.5, 2.5 * s)} />
+      </g>
+    );
+  };
+  return (
+    <g>
+      {couche(0.15, 6 * s, 160 * s, 0, '#1b8fc4', 0)}
+      {couche(0.45, 5 * s, 120 * s, 1.3, '#1576aa', 1)}
+      {couche(0.75, 4 * s, 90 * s, 2.4, '#0f5e8c', 2)}
+    </g>
+  );
+}
+
+/** Voilier ; `y` : ligne de flottaison. */
+function voilier(x: number, y: number, t: number, cle: string, foc = '#e94b3c') {
+  return (
+    <g key={cle}>
+      <path d={`M${x - t * 0.55} ${y - t * 0.08} L${x + t * 0.6} ${y - t * 0.08} Q ${x + t * 0.45} ${y + t * 0.12} ${x + t * 0.3} ${y + t * 0.12} L${x - t * 0.4} ${y + t * 0.12} Z`} fill="#ffffff" stroke="#24456b" strokeWidth={t * 0.02} />
+      <line x1={x} y1={y - t * 0.08} x2={x} y2={y - t * 1.2} stroke="#5b3a1e" strokeWidth={t * 0.035} />
+      <path d={`M${x + t * 0.03} ${y - t * 1.15} L${x + t * 0.03} ${y - t * 0.15} L${x + t * 0.55} ${y - t * 0.15} Z`} fill="#fdf6e3" />
+      <path d={`M${x - t * 0.03} ${y - t * 1.05} L${x - t * 0.03} ${y - t * 0.15} L${x - t * 0.45} ${y - t * 0.15} Z`} fill={foc} />
+    </g>
+  );
+}
+
+function mouette(x: number, y: number, r: number, cle: string | number) {
+  return <path key={cle} d={`M${x - r} ${y} Q ${x - r * 0.5} ${y - r * 0.55} ${x} ${y} Q ${x + r * 0.5} ${y - r * 0.55} ${x + r} ${y}`} fill="none" stroke="#ffffff" strokeWidth={Math.max(1.5, r * 0.14)} strokeLinecap="round" strokeLinejoin="round" />;
+}
+
+/** Grappe de raisin ; `y` : haut de la grappe (la queue). */
+function grappe(x: number, y: number, r: number, cle: string, couleur = '#5b2a6e') {
+  const rangs = [4, 3, 3, 2, 1];
+  const g = r * 0.2;
+  return (
+    <g key={cle}>
+      <path d={`M${x} ${y + r * 0.2} Q ${x + r * 0.05} ${y - r * 0.05} ${x + r * 0.2} ${y - r * 0.15}`} stroke="#6b4a2a" strokeWidth={r * 0.06} fill="none" strokeLinecap="round" />
+      <path d={`M${x + r * 0.1} ${y} q ${r * 0.3} ${-r * 0.1} ${r * 0.25} ${r * 0.12} q ${-r * 0.05} ${r * 0.1} ${-r * 0.12} 0`} stroke="#5e8c2c" strokeWidth={r * 0.03} fill="none" />
+      {rangs.flatMap((n, i) =>
+        Array.from({ length: n }, (_, k) => {
+          const cx = x + (k - (n - 1) / 2) * g * 1.9;
+          const cy = y + r * 0.35 + i * g * 1.65;
+          return (
+            <g key={`${i}-${k}`}>
+              <circle cx={cx} cy={cy} r={g} fill={couleur} stroke="#2e1238" strokeWidth={g * 0.08} />
+              <circle cx={cx - g * 0.35} cy={cy - g * 0.35} r={g * 0.28} fill="#ffffff" opacity={0.35} />
+            </g>
+          );
+        })
+      )}
+    </g>
+  );
+}
+
+/** Feuille de vigne (cinq lobes, queue en bas) avec ses nervures. */
+function feuilleVigne(x: number, y: number, r: number, angle: number, couleur: string, cle: string | number) {
+  // Lobes autour du centre, dans le sens des aiguilles d'une montre ; la queue (90°) est entre le dernier et le premier.
+  const lobes = [160, 215, 270, 325, 20].map((a) => (a * Math.PI) / 180);
+  const pt = (a: number, rr: number) => `${(Math.cos(a) * rr).toFixed(2)} ${(Math.sin(a) * rr).toFixed(2)}`;
+  let d = `M${pt(lobes[0], r)}`;
+  for (let k = 0; k < lobes.length; k++) {
+    const a = lobes[k];
+    const b = k + 1 < lobes.length ? lobes[k + 1] : lobes[0] + Math.PI * 2;
+    const creux = (a + b) / 2;
+    const profond = k === lobes.length - 1 ? 0.2 : 0.52;
+    d += ` Q ${pt(a + (creux - a) * 0.55, r * 0.92)} ${pt(creux, r * profond)} Q ${pt(b - (b - creux) * 0.55, r * 0.92)} ${pt(b, r)}`;
+  }
+  d += ' Z';
+  return (
+    <g key={cle} transform={`translate(${x} ${y}) rotate(${angle})`}>
+      <path d={d} fill={couleur} stroke="rgba(0,0,0,0.25)" strokeWidth={r * 0.03} />
+      {lobes.map((a, k) => (
+        <line key={k} x1={0} y1={0} x2={Math.cos(a) * r * 0.85} y2={Math.sin(a) * r * 0.85} stroke="rgba(255,255,255,0.35)" strokeWidth={r * 0.03} />
+      ))}
+      <line x1={0} y1={0} x2={0} y2={r * 0.55} stroke="#6b4a2a" strokeWidth={r * 0.06} />
+    </g>
+  );
+}
+
+/** Feu de joie (bûches, flammes, lueur) ; `y` : le sol. */
+function feuDeJoie(x: number, y: number, t: number, cle: string) {
+  const flamme = (cx: number, w: number, h: number, c: string, k: string, pente = 0) => (
+    <path key={k} d={`M${cx - w / 2} ${y - t * 0.12} Q ${cx - w * 0.65} ${y - h * 0.45} ${cx + pente} ${y - h} Q ${cx + w * 0.65} ${y - h * 0.45} ${cx + w / 2} ${y - t * 0.12} Z`} fill={c} />
+  );
+  return (
+    <g key={cle}>
+      <defs>
+        <radialGradient id={`lueur-${cle}`}>
+          <stop offset="0" stopColor="#ffb347" stopOpacity="0.6" />
+          <stop offset="1" stopColor="#ff7b2e" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx={x} cy={y - t * 0.5} r={t * 1.5} fill={`url(#lueur-${cle})`} />
+      <rect x={x - t * 0.6} y={y - t * 0.16} width={t * 1.2} height={t * 0.14} rx={t * 0.06} fill="#5b3a1e" transform={`rotate(-12 ${x} ${y})`} />
+      <rect x={x - t * 0.6} y={y - t * 0.16} width={t * 1.2} height={t * 0.14} rx={t * 0.06} fill="#6e4524" transform={`rotate(12 ${x} ${y})`} />
+      {flamme(x - t * 0.28, t * 0.4, t * 0.8, '#e8461b', 'a', -t * 0.1)}
+      {flamme(x + t * 0.28, t * 0.4, t * 0.85, '#e8461b', 'b', t * 0.12)}
+      {flamme(x, t * 0.85, t * 1.35, '#e8461b', 'c')}
+      {flamme(x, t * 0.62, t * 1.05, '#f7931e', 'd', t * 0.05)}
+      {flamme(x, t * 0.34, t * 0.65, '#ffd34d', 'e', -t * 0.03)}
+    </g>
+  );
+}
+
+/** Guirlande de fanions sur toute la largeur, en haut. */
+function fanions(z: ZoneLibre, couleurs: string[]) {
+  const s = echelle(z);
+  const pas = 46 * s;
+  const n = Math.ceil(z.L / pas);
+  const corde = (x: number) => 8 * s + Math.sin(((x % (z.L / 3)) / (z.L / 3)) * Math.PI) * 20 * s;
+  return (
+    <g>
+      <path d={Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${(i / 60) * z.L} ${corde((i / 60) * z.L)}`).join(' ')} fill="none" stroke="#e9e3d0" strokeWidth={2 * s} />
+      {Array.from({ length: n }, (_, k) => {
+        const x = k * pas + pas / 2;
+        const y = corde(x);
+        return <path key={k} d={`M${x - 15 * s} ${y} L${x + 15 * s} ${y} L${x} ${y + 30 * s} Z`} fill={couleurs[k % couleurs.length]} stroke="rgba(0,0,0,0.15)" strokeWidth={s} />;
+      })}
+    </g>
+  );
+}
+
+/** Note de musique (croche, ou double croche). */
+function noteMusique(x: number, y: number, t: number, couleur: string, double: boolean, cle: string | number) {
+  return (
+    <g key={cle} fill={couleur} stroke={couleur}>
+      <ellipse cx={x} cy={y} rx={t * 0.28} ry={t * 0.2} transform={`rotate(-20 ${x} ${y})`} stroke="none" />
+      <line x1={x + t * 0.25} y1={y - t * 0.05} x2={x + t * 0.25} y2={y - t} strokeWidth={t * 0.07} />
+      {double ? (
+        <>
+          <ellipse cx={x + t * 0.75} cy={y - t * 0.12} rx={t * 0.28} ry={t * 0.2} transform={`rotate(-20 ${x + t * 0.75} ${y - t * 0.12})`} stroke="none" />
+          <line x1={x + t} y1={y - t * 0.17} x2={x + t} y2={y - t * 1.12} strokeWidth={t * 0.07} />
+          <path d={`M${x + t * 0.22} ${y - t} L${x + t * 1.03} ${y - t * 1.12} L${x + t * 1.03} ${y - t * 0.98} L${x + t * 0.22} ${y - t * 0.86} Z`} stroke="none" />
+        </>
+      ) : (
+        <path d={`M${x + t * 0.25} ${y - t} q ${t * 0.35} ${t * 0.15} ${t * 0.3} ${t * 0.55}`} fill="none" strokeWidth={t * 0.07} strokeLinecap="round" />
+      )}
+    </g>
+  );
+}
+
+/** Portée musicale ondulée (cinq lignes) en travers de l'affiche. */
+function portee(z: ZoneLibre) {
+  const s = echelle(z);
+  const y0 = estVertical(z) ? z.H - 170 * s : 40 * s;
+  return (
+    <g stroke="#ffffff" strokeOpacity={0.35} strokeWidth={2 * s} fill="none">
+      {Array.from({ length: 5 }, (_, k) => (
+        <path key={k} d={Array.from({ length: 41 }, (_, i) => `${i ? 'L' : 'M'}${(i / 40) * z.L} ${y0 + k * 11 * s + Math.sin((i / 40) * Math.PI * 2.5) * 22 * s}`).join(' ')} />
+      ))}
+    </g>
+  );
+}
+
+/** Étoiles : points et quelques étoiles à quatre branches. */
+const etoiles = (graine: number, n: number) => (z: ZoneLibre) => {
+  const s = echelle(z);
+  return pointsLibres(z, n, graine).map((p, k) =>
+    k % 7 === 0 ? (
+      <path key={k} d={`M${p.x} ${p.y - 9 * s} Q ${p.x + 1.5 * s} ${p.y - 1.5 * s} ${p.x + 9 * s} ${p.y} Q ${p.x + 1.5 * s} ${p.y + 1.5 * s} ${p.x} ${p.y + 9 * s} Q ${p.x - 1.5 * s} ${p.y + 1.5 * s} ${p.x - 9 * s} ${p.y} Q ${p.x - 1.5 * s} ${p.y - 1.5 * s} ${p.x} ${p.y - 9 * s} Z`} fill="#fff6d0" opacity={0.9} />
+    ) : (
+      <circle key={k} cx={p.x} cy={p.y} r={(0.8 + p.r * 2.2) * s} fill="#ffffff" opacity={0.35 + p.r * 0.6} />
+    )
+  );
+};
+
+function etoileFilante(z: ZoneLibre) {
+  const s = echelle(z);
+  const { cx, cy } = emplacement(z);
+  const l = 220 * s;
+  return (
+    <g>
+      <defs>
+        <linearGradient id="trainee" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0.9" />
+        </linearGradient>
+      </defs>
+      <g transform={`translate(${cx - l * 0.3} ${cy - 30 * s}) rotate(18)`}>
+        <rect x={-l} y={-2 * s} width={l} height={4 * s} fill="url(#trainee)" rx={2 * s} />
+        <circle cx={0} cy={0} r={5 * s} fill="#ffffff" />
+      </g>
+    </g>
+  );
+}
+
+/** Canigou en silhouette, aux couleurs choisies (sommet enneigé), sans la mer. */
+function canigouSilhouette(z: ZoneLibre, couleur: string, lisere: string) {
+  const { haut, h } = basLibre(z);
+  if (h < 24) return null;
+  const sx = z.L * 0.3;
+  const sommet = haut + h * 0.05;
+  const d = `M0 ${z.H} L0 ${haut + h * 0.7} L ${z.L * 0.12} ${haut + h * 0.48} L ${sx - z.L * 0.06} ${haut + h * 0.3} L ${sx} ${sommet} L ${sx + z.L * 0.05} ${haut + h * 0.22} L ${sx + z.L * 0.16} ${haut + h * 0.42} L ${z.L * 0.62} ${haut + h * 0.72} L ${z.L} ${haut + h * 0.8} L ${z.L} ${z.H} Z`;
+  return (
+    <g>
+      <path d={d} fill={couleur} stroke={lisere} strokeWidth={Math.max(1.5, 3 * echelle(z))} strokeLinejoin="round" />
+      <path d={`M ${sx - z.L * 0.035} ${haut + h * 0.2} L ${sx} ${sommet} L ${sx + z.L * 0.03} ${haut + h * 0.16} L ${sx + z.L * 0.01} ${haut + h * 0.21} L ${sx - z.L * 0.012} ${haut + h * 0.17} Z`} fill="#ffffff" />
+    </g>
+  );
+}
+
 export const THEMES_SEMAINE: ThemeSemaine[] = [
   {
     id: 'sobre',
+    groupe: 'Classiques',
+    particules: [],
     icone: '💼',
     nom: 'Professionnel sobre',
     fond: 'linear-gradient(160deg, #0b2a4a 0%, #134a80 60%, #1f6aa8 100%)',
@@ -260,6 +1026,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'noel',
+    groupe: 'Fêtes',
+    particules: ['neige'],
     icone: '🎄',
     nom: 'Noël',
     fond: 'linear-gradient(170deg, #071430 0%, #13356a 45%, #2b6a9b 75%, #b98a2c 100%)',
@@ -293,6 +1061,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'nouvel-an',
+    groupe: 'Fêtes',
+    particules: ['confettis', 'paillettes'],
     icone: '🎆',
     nom: 'Nouvel An',
     fond: 'radial-gradient(ellipse at 50% 0%, #3a1d6e 0%, #150a35 55%, #05030f 100%)',
@@ -313,6 +1083,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'hiver',
+    groupe: 'Saisons',
+    particules: ['neige'],
     icone: '❄️',
     nom: 'Hiver',
     fond: 'linear-gradient(175deg, #0b2c4d 0%, #1e5f8f 50%, #7fb8dc 85%, #d9eef9 100%)',
@@ -326,6 +1098,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'printemps',
+    groupe: 'Saisons',
+    particules: ['petales'],
     icone: '🌷',
     nom: 'Printemps',
     fond: 'linear-gradient(170deg, #1d5a3a 0%, #3f8f5c 50%, #9fd39a 82%, #f6dbe6 100%)',
@@ -354,6 +1128,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'ete',
+    groupe: 'Saisons',
+    particules: ['paillettes'],
     icone: '☀️',
     nom: 'Été',
     fond: 'linear-gradient(175deg, #0a5f93 0%, #1f9ccc 50%, #6fd0e8 78%, #f7d48a 100%)',
@@ -400,6 +1176,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'automne',
+    groupe: 'Saisons',
+    particules: ['feuilles'],
     icone: '🍂',
     nom: 'Automne',
     fond: 'linear-gradient(170deg, #3a1c0c 0%, #7a3614 45%, #b9621f 80%, #e2a14a 100%)',
@@ -418,6 +1196,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
   },
   {
     id: 'catalan',
+    groupe: 'Pays catalan',
+    particules: ['paillettes'],
     icone: '🟨',
     nom: 'Pays catalan',
     fond: 'linear-gradient(175deg, #0d3358 0%, #1b5f92 55%, #4f9cc8 85%, #9fd0e8 100%)',
@@ -437,6 +1217,451 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         },
       },
       { id: 'tramontane', nom: 'Tramontane', dessin: tramontane },
+    ],
+  },
+  {
+    id: 'nuit',
+    groupe: 'Classiques',
+    particules: ['paillettes'],
+    icone: '🌙',
+    nom: 'Nuit étoilée',
+    fond: 'radial-gradient(ellipse at 75% 0%, #1c3b70 0%, #0b1a3a 50%, #040913 100%)',
+    uni: '#0b1a3a',
+    accent: '#ffe9a8',
+    calques: [
+      { id: 'lune', nom: 'Croissant de lune', dessin: (z) => { const e = emplacement(z); return lune(e.cx, e.cy, e.t * 0.55, 'nuit-lune', true); } },
+      { id: 'etoiles', nom: 'Étoiles', dessin: etoiles(23, 70) },
+      { id: 'filante', nom: 'Étoile filante', dessin: etoileFilante },
+    ],
+  },
+  {
+    id: 'saint-valentin',
+    groupe: 'Fêtes',
+    particules: ['coeurs'],
+    palette: ['#ff4d6d', '#ff8fab', '#ffffff', '#ffd1dc'],
+    icone: '💘',
+    nom: 'Saint-Valentin',
+    fond: 'linear-gradient(165deg, #4a0820 0%, #8f1239 45%, #d6336c 80%, #f7a1bf 100%)',
+    uni: '#4a0820',
+    accent: '#ffd1dc',
+    calques: [
+      {
+        id: 'grand-coeur',
+        nom: 'Cœurs entrelacés',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [coeurSvg(e.cx - e.t * 0.35, e.cy, e.t * 0.6, '#ff4d6d', 'c1', 0.95), coeurSvg(e.cx + e.t * 0.4, e.cy + e.t * 0.1, e.t * 0.45, '#ffd1dc', 'c2', 0.9)];
+        },
+      },
+      {
+        id: 'coeurs',
+        nom: 'Petits cœurs',
+        dessin: (z) => {
+          const couleurs = ['#ff4d6d', '#ff8fab', '#ffffff', '#c9184a'];
+          return pointsLibres(z, 34, 14).map((p, k) => coeurSvg(p.x, p.y, (6 + p.r * 12) * echelle(z), couleurs[k % 4], k, 0.55 + p.r * 0.4));
+        },
+      },
+    ],
+  },
+  {
+    id: 'paques',
+    groupe: 'Fêtes',
+    particules: ['petales'],
+    icone: '🥚',
+    nom: 'Pâques',
+    fond: 'linear-gradient(170deg, #1c5a4a 0%, #3c9a7c 50%, #a6dcc0 82%, #f9e7b5 100%)',
+    uni: '#1c5a4a',
+    accent: '#ffd34d',
+    calques: [
+      { id: 'herbe', nom: 'Herbe', dessin: (z) => herbe(z) },
+      {
+        id: 'oeufs',
+        nom: 'Œufs décorés',
+        dessin: (z) => {
+          const e = emplacement(z);
+          const r = e.t * 0.5;
+          return [
+            oeuf(e.cx - r * 1.5, e.cy + r * 0.2, r * 0.85, ['#ff9ec4', '#ffffff', '#7b5cd6'], 'paques-o1'),
+            oeuf(e.cx, e.cy, r, ['#ffd34d', '#e94b3c', '#3c9a7c'], 'paques-o2'),
+            oeuf(e.cx + r * 1.5, e.cy + r * 0.25, r * 0.8, ['#7ec8ff', '#ffd34d', '#ffffff'], 'paques-o3'),
+          ];
+        },
+      },
+      {
+        id: 'fleurs',
+        nom: 'Fleurs',
+        dessin: (z) => {
+          const couleurs = ['#ff7eb6', '#ffffff', '#ffb347', '#c38dff'];
+          return pointsLibres(z, 14, 88).map((p, k) => fleur(p.x, p.y, (9 + p.r * 9) * echelle(z), couleurs[k % 4], k));
+        },
+      },
+    ],
+  },
+  {
+    id: 'fete-nationale',
+    groupe: 'Fêtes',
+    particules: ['confettis', 'paillettes'],
+    palette: ['#0055a4', '#ffffff', '#ef4135'],
+    icone: '🇫🇷',
+    nom: '14 Juillet',
+    fond: 'linear-gradient(170deg, #000f2a 0%, #00225a 55%, #0a3f8f 100%)',
+    uni: '#00225a',
+    accent: '#ffffff',
+    calques: [
+      { id: 'fanions', nom: 'Fanions tricolores', dessin: (z) => fanions(z, TRICOLORE) },
+      {
+        id: 'feux',
+        nom: "Feux d'artifice tricolores",
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [feuArtifice(e.cx, e.cy, e.t * 0.8, '#ffffff', 'f1'), feuArtifice(e.cx - e.t * 1.4, e.cy + e.t * 0.2, e.t * 0.5, '#4f8bff', 'f2'), feuArtifice(e.cx + e.t * 1.3, e.cy - e.t * 0.1, e.t * 0.55, '#ff5a4f', 'f3')];
+        },
+      },
+      {
+        id: 'drapeau',
+        nom: 'Drapeau',
+        dessin: (z) => {
+          const { haut, h } = basLibre(z);
+          const t = Math.min(h * 0.45, 70 * echelle(z));
+          if (t < 14) return null;
+          return drapeau(z.L - t * 2.6, haut + h * 0.12, t * 1.6, t, TRICOLORE, 'fn-drapeau', 'vertical');
+        },
+      },
+    ],
+  },
+  {
+    id: 'fete-musique',
+    groupe: 'Fêtes',
+    particules: ['notes', 'paillettes'],
+    palette: ['#ffffff', '#ffd34d', '#9fe3ff', '#ff8fd0'],
+    icone: '🎶',
+    nom: 'Fête de la musique',
+    fond: 'linear-gradient(160deg, #1a0b3d 0%, #3b1a7a 45%, #7a2fb0 75%, #e0569b 100%)',
+    uni: '#1a0b3d',
+    accent: '#ffd34d',
+    calques: [
+      { id: 'portee', nom: 'Portée', dessin: portee },
+      {
+        id: 'notes',
+        nom: 'Notes',
+        dessin: (z) => {
+          const couleurs = ['#ffffff', '#ffd34d', '#9fe3ff', '#ff8fd0'];
+          return pointsLibres(z, 12, 61).map((p, k) => noteMusique(p.x, p.y, (26 + p.r * 22) * echelle(z), couleurs[k % 4], k % 3 === 0, k));
+        },
+      },
+    ],
+  },
+  {
+    id: 'halloween',
+    groupe: 'Fêtes',
+    particules: ['feuilles', 'paillettes'],
+    icone: '🎃',
+    nom: 'Halloween',
+    fond: 'radial-gradient(ellipse at 80% 10%, #4a2a6a 0%, #24123a 45%, #0e0718 85%)',
+    uni: '#0e0718',
+    accent: '#ff9b2f',
+    calques: [
+      { id: 'lune', nom: 'Pleine lune', dessin: (z) => { const e = emplacement(z); return lune(e.cx, e.cy, e.t * 0.6, 'hw-lune'); } },
+      {
+        id: 'chauves-souris',
+        nom: 'Chauves-souris',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [chauveSouris(e.cx - e.t * 1.1, e.cy - e.t * 0.3, e.t * 0.45, 'b1'), chauveSouris(e.cx + e.t * 0.9, e.cy + e.t * 0.5, e.t * 0.32, 'b2'), chauveSouris(e.cx - e.t * 0.2, e.cy + e.t * 0.75, e.t * 0.25, 'b3')];
+        },
+      },
+      { id: 'toile', nom: "Toile d'araignée", dessin: toile },
+      {
+        id: 'citrouilles',
+        nom: 'Citrouilles',
+        dessin: (z) => {
+          const { h } = basLibre(z);
+          const r = Math.min(h * 0.55, 60 * echelle(z));
+          if (r < 12) return null;
+          return [citrouille(r * 1.6, z.H - 2, r, 'c1'), citrouille(r * 3.4, z.H - 2, r * 0.7, 'c2'), citrouille(z.L - r * 1.8, z.H - 2, r * 0.85, 'c3')];
+        },
+      },
+    ],
+  },
+  {
+    id: 'sang-or',
+    groupe: 'Pays catalan',
+    particules: ['confettis'],
+    palette: ['#c8102e', '#f2c14e', '#ffffff'],
+    icone: '🟥',
+    nom: 'Sang et Or',
+    fond: 'linear-gradient(165deg, #3d0610 0%, #7c0f20 40%, #b3142b 72%, #d9902a 100%)',
+    uni: '#5a0a14',
+    accent: '#f2c14e',
+    calques: [
+      {
+        id: 'senyera',
+        nom: 'Senyera qui flotte',
+        dessin: (z) => {
+          const e = emplacement(z);
+          const h = e.t * 1.1;
+          return drapeau(e.cx - h * 0.7, e.cy - h * 0.55, h * 1.5, h, SENYERA, 'so-drapeau');
+        },
+      },
+      { id: 'canigou', nom: 'Canigou doré', dessin: (z) => canigouSilhouette(z, '#4a0812', '#f2c14e') },
+      {
+        id: 'bandeau',
+        nom: 'Bandeau Sang et Or',
+        dessin: (z) => {
+          const h = 3 * echelle(z);
+          return (
+            <g>
+              {SENYERA.map((c, k) => (
+                <rect key={k} x={0} y={z.H - (SENYERA.length - k) * h} width={z.L} height={h} fill={c} />
+              ))}
+            </g>
+          );
+        },
+      },
+      {
+        id: 'etoiles',
+        nom: 'Étoiles dorées',
+        dessin: (z) => pointsLibres(z, 22, 41).map((p, k) => <circle key={k} cx={p.x} cy={p.y} r={(1.2 + p.r * 2.6) * echelle(z)} fill="#f2c14e" opacity={0.5 + p.r * 0.5} />),
+      },
+    ],
+  },
+  {
+    id: 'saint-jean',
+    groupe: 'Pays catalan',
+    particules: ['braises'],
+    icone: '🔥',
+    nom: 'Feux de la Saint-Jean',
+    fond: 'radial-gradient(ellipse at 50% 115%, #f28c28 0%, #a8361a 24%, #3a1030 52%, #0d0b26 85%)',
+    uni: '#0d0b26',
+    accent: '#ffd34d',
+    calques: [
+      { id: 'etoiles', nom: 'Ciel étoilé', dessin: etoiles(9, 45) },
+      { id: 'canigou', nom: 'Canigou', dessin: (z) => canigouSilhouette(z, '#1a0c22', '#ff9b2f') },
+      {
+        id: 'feux',
+        nom: 'Feux de joie',
+        dessin: (z) => {
+          const { h } = basLibre(z);
+          const t = Math.min(h * 0.6, 80 * echelle(z));
+          if (t < 14) return null;
+          return [feuDeJoie(z.L * 0.62, z.H - 4, t, 'sj-f1'), feuDeJoie(z.L * 0.84, z.H - 4, t * 0.75, 'sj-f2')];
+        },
+      },
+      {
+        id: 'senyera',
+        nom: 'Senyera',
+        dessin: (z) => {
+          const e = emplacement(z);
+          const h = e.t * 0.9;
+          return drapeau(e.cx - h * 0.6, e.cy - h * 0.5, h * 1.4, h, SENYERA, 'sj-drapeau');
+        },
+      },
+    ],
+  },
+  {
+    id: 'vendanges',
+    groupe: 'Pays catalan',
+    particules: ['feuilles'],
+    icone: '🍇',
+    nom: 'Vendanges',
+    fond: 'linear-gradient(165deg, #2a0a18 0%, #5c1530 45%, #8f2d3f 75%, #c98a3d 100%)',
+    uni: '#2a0a18',
+    accent: '#f2c14e',
+    calques: [
+      {
+        id: 'grappes',
+        nom: 'Grappes de raisin',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [
+            feuilleVigne(e.cx + e.t * 0.2, e.cy - e.t * 0.55, e.t * 0.55, -20, '#6b8e23', 'v1'),
+            grappe(e.cx - e.t * 0.35, e.cy - e.t * 0.5, e.t * 0.9, 'g1'),
+            grappe(e.cx + e.t * 0.75, e.cy - e.t * 0.35, e.t * 0.75, 'g2', '#7b3f8c'),
+          ];
+        },
+      },
+      {
+        id: 'feuilles',
+        nom: 'Feuilles de vigne',
+        dessin: (z) => {
+          const couleurs = ['#6b8e23', '#b5461b', '#d9a12b', '#8c3b12'];
+          return pointsLibres(z, 12, 73).map((p, k) => feuilleVigne(p.x, p.y, (12 + p.r * 14) * echelle(z), p.r * 360, couleurs[k % 4], k));
+        },
+      },
+      { id: 'collines', nom: 'Coteaux', dessin: (z) => collines(z, ['#6b3a2a', '#4a2418']) },
+    ],
+  },
+  {
+    id: 'foot',
+    groupe: 'Sport',
+    particules: ['confettis'],
+    icone: '⚽',
+    nom: 'Foot (couleurs du club)',
+    fond: '#0b2a5b',
+    uni: '#0b2a5b',
+    accent: '#ffd34d',
+    selonClub: fondClub,
+    calques: [
+      { id: 'pelouse', nom: 'Pelouse', dessin: pelouse },
+      {
+        id: 'projecteurs',
+        nom: 'Projecteurs du stade',
+        dessin: (z) => {
+          if (estVertical(z)) return null;
+          const s = echelle(z);
+          return [projecteur(z.L - 60 * s, 34 * s, 70 * s, 'p1'), projecteur(z.L - 220 * s, 22 * s, 55 * s, 'p2')];
+        },
+      },
+      { id: 'echarpe', nom: 'Écharpe de supporter', dessin: echarpe },
+      {
+        id: 'ballon',
+        nom: 'Ballon',
+        dessin: (z) => {
+          const b = surLaPelouse(z);
+          return ballonFoot(b.x, b.y, b.r, 'foot-ballon');
+        },
+      },
+      {
+        id: 'confettis',
+        nom: 'Confettis du club',
+        dessin: (z) => {
+          const s = echelle(z);
+          return pointsLibres(z, 40, 27).map((p, k) => (
+            <rect key={k} x={p.x} y={p.y} width={(7 + p.r * 8) * s} height={(3 + p.r * 4) * s} fill={k % 3 === 2 ? '#ffffff' : z.club[k % 2]} transform={`rotate(${p.r * 360} ${p.x} ${p.y})`} opacity={0.9} />
+          ));
+        },
+      },
+    ],
+  },
+  {
+    id: 'rugby',
+    groupe: 'Sport',
+    particules: ['confettis'],
+    icone: '🏉',
+    nom: 'Rugby (couleurs du club)',
+    fond: '#5a0a14',
+    uni: '#5a0a14',
+    accent: '#f2c14e',
+    selonClub: fondClub,
+    calques: [
+      { id: 'pelouse', nom: 'Pelouse', dessin: pelouse },
+      { id: 'echarpe', nom: 'Écharpe de supporter', dessin: echarpe },
+      {
+        id: 'poteaux',
+        nom: 'Poteaux',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return poteaux(e.cx + e.t * 0.6, e.cy + e.t * 1.0, e.t * 2, z.club, 'rg-poteaux');
+        },
+      },
+      {
+        id: 'ballon',
+        nom: 'Ballon ovale',
+        dessin: (z) => {
+          const b = surLaPelouse(z);
+          return ballonRugby(b.x, b.y, b.r * 1.3, -18, z.club, 'rg-ballon');
+        },
+      },
+    ],
+  },
+  {
+    id: 'orage',
+    groupe: 'Météo',
+    particules: ['orage'],
+    icone: '⛈️',
+    nom: 'Orage',
+    fond: 'linear-gradient(170deg, #070b16 0%, #1a2436 45%, #323f55 80%, #56657c 100%)',
+    uni: '#1a2436',
+    accent: '#ffe14d',
+    calques: [
+      {
+        id: 'nuages',
+        nom: 'Nuages noirs',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [nuage(e.cx - e.t * 0.6, e.cy, e.t * 2.2, '#2a3344', '#5b6a82', 'n1'), nuage(e.cx + e.t * 0.9, e.cy - e.t * 0.3, e.t * 1.6, '#353f52', '#6b7a92', 'n2')];
+        },
+      },
+      {
+        id: 'eclairs',
+        nom: 'Éclairs',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [eclairSvg(e.cx - e.t * 0.4, e.cy + e.t * 0.05, e.t * 1.2, 'e1'), eclairSvg(e.cx + e.t * 1.0, e.cy - e.t * 0.1, e.t * 0.8, 'e2')];
+        },
+      },
+      {
+        id: 'pluie',
+        nom: 'Pluie',
+        dessin: (z) => {
+          const s = echelle(z);
+          return pointsLibres(z, 60, 33).map((p, k) => <line key={k} x1={p.x} y1={p.y} x2={p.x - 6 * s} y2={p.y + (18 + p.r * 14) * s} stroke="#bcd7ff" strokeOpacity={0.5} strokeWidth={2 * s} strokeLinecap="round" />);
+        },
+      },
+    ],
+  },
+  {
+    id: 'canicule',
+    groupe: 'Météo',
+    particules: ['paillettes'],
+    palette: ['#fff2a8', '#ffd34d'],
+    icone: '🥵',
+    nom: 'Canicule',
+    fond: 'linear-gradient(170deg, #4a0e05 0%, #9b220b 40%, #dc5219 72%, #f7b13a 100%)',
+    uni: '#4a0e05',
+    accent: '#ffe27a',
+    calques: [
+      { id: 'soleil', nom: 'Soleil brûlant', dessin: (z) => { const e = emplacement(z); return soleilHalo(e.cx, e.cy, e.t * 0.45, 'can-soleil'); } },
+      { id: 'thermometre', nom: 'Thermomètre', dessin: (z) => { const e = emplacement(z); return estVertical(z) ? null : thermometre(e.cx - e.t * 1.6, e.cy - e.t * 0.8, e.t * 1.6, 'can-thermo'); } },
+      { id: 'ondes', nom: 'Ondes de chaleur', dessin: ondesChaleur },
+    ],
+  },
+  {
+    id: 'montagne',
+    groupe: 'Météo',
+    particules: ['neige'],
+    icone: '🏔️',
+    nom: 'Montagne et ski',
+    fond: 'linear-gradient(180deg, #0d3b66 0%, #2f6fa6 50%, #8ec1e6 85%, #e6f3fb 100%)',
+    uni: '#0d3b66',
+    accent: '#ffd34d',
+    calques: [
+      { id: 'montagnes', nom: 'Sommets enneigés', dessin: (z) => montagnes(z) },
+      {
+        id: 'sapins',
+        nom: 'Sapins',
+        dessin: (z) => {
+          const { h } = basLibre(z);
+          const t = Math.min(h * 0.9, 120 * echelle(z));
+          if (t < 20) return null;
+          return [sapin(t * 0.5, z.H - 4, t, 'm1'), sapin(t * 1.1, z.H - 4, t * 0.7, 'm2'), sapin(z.L - t * 0.6, z.H - 4, t * 0.9, 'm3')];
+        },
+      },
+      { id: 'soleil', nom: 'Soleil d\'hiver', dessin: (z) => { const e = emplacement(z); return estVertical(z) ? null : soleilHalo(e.cx, e.cy, e.t * 0.35, 'mt-soleil', false); } },
+      { id: 'neige', nom: 'Flocons', dessin: neige(17, 30) },
+    ],
+  },
+  {
+    id: 'mer',
+    groupe: 'Météo',
+    particules: ['bulles'],
+    icone: '⛵',
+    nom: 'Méditerranée',
+    fond: 'linear-gradient(180deg, #063b6b 0%, #0f6fa8 45%, #39a6d6 75%, #8fd6ee 100%)',
+    uni: '#063b6b',
+    accent: '#ffd34d',
+    calques: [
+      { id: 'soleil', nom: 'Soleil', dessin: (z) => { const e = emplacement(z); return soleilHalo(e.cx + e.t * 0.8, e.cy - e.t * 0.1, e.t * 0.32, 'mer-soleil'); } },
+      {
+        id: 'voiliers',
+        nom: 'Voiliers',
+        dessin: (z) => {
+          const e = emplacement(z);
+          return [voilier(e.cx - e.t * 0.6, e.cy + e.t * 0.7, e.t * 0.9, 'v1'), voilier(e.cx + e.t * 0.5, e.cy + e.t * 0.8, e.t * 0.55, 'v2', '#ffd34d')];
+        },
+      },
+      { id: 'mouettes', nom: 'Mouettes', dessin: (z) => pointsLibres(z, 7, 52).map((p, k) => mouette(p.x, p.y, (10 + p.r * 10) * echelle(z), k)) },
+      { id: 'vagues', nom: 'Vagues', dessin: vagues },
     ],
   },
 ];

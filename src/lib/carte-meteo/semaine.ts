@@ -1,14 +1,22 @@
 import 'server-only';
-import { ajouterJours, aujourdhuiParis, ECHEANCE_MAX, modeleDisponible, type ModeleMeteo, type PointCarte } from './previsions-modeles';
+import { ajouterJours, aujourdhuiParis, ECHEANCE_MAX, MODELES, modeleDisponible, type ModeleMeteo, type ModeleSource, type PointCarte } from './previsions-modeles';
 import { chargerPrevisionsVilles } from './sources';
 import { pictoDepuisPrevision } from './pictos';
 
-/** Choix des prévisions de la semaine : mélange des modèles selon l'échéance (par défaut), ou un seul modèle à longue échéance. */
-export type ChoixSemaine = 'melange' | 'cep' | 'gfs' | 'aifs';
-export const CHOIX_SEMAINE: ChoixSemaine[] = ['melange', 'cep', 'gfs', 'aifs'];
+/**
+ * Choix des prévisions de la semaine : mélange des modèles selon l'échéance (par défaut), moyenne de tous les modèles qui couvrent
+ * chaque jour (« tous »), ou un seul modèle. Un modèle à courte échéance est complété par le CEP au-delà de sa portée : les modèles
+ * retenus chaque jour sont rendus avec le jour, l'affiche les cite.
+ */
+export type ChoixSemaine = 'melange' | 'tous' | ModeleSource;
+const MODELES_SEULS = MODELES.filter((m) => m.id !== 'moyenne').map((m) => m.id as ModeleSource);
+export const CHOIX_SEMAINE: ChoixSemaine[] = ['melange', 'tous', ...MODELES_SEULS];
 export const NOMBRE_JOURS_SEMAINE = 7;
 
-const NOMS: Partial<Record<ModeleMeteo, string>> = { arome: 'AROME', harmonie2km: 'Harmonie', harmonie: 'Harmonie', wrf: 'WRF', arpege: 'ARPEGE', cep: 'CEP', gfs: 'GFS', aifs: 'AIFS' };
+const NOMS: Partial<Record<ModeleMeteo, string>> = {
+  arome: 'AROME', aromeifs: 'AROME-IFS', harmonie2km: 'Harmonie', harmonie: 'Harmonie', wrf: 'WRF', arpege: 'ARPEGE', arpege025: 'ARPEGE',
+  cep: 'CEP', gfs: 'GFS', aifs: 'AIFS', icon: 'ICON', iconeu: 'ICON-EU', iconch1: 'ICON-CH1', iconch2: 'ICON-CH2', ukmo: 'UKMO',
+};
 
 export interface JourSemaine {
   date: string;
@@ -39,7 +47,15 @@ export interface VilleSemaine {
  * Un modèle absent du département ou trop court pour ce jour est laissé de côté ; à défaut, le CEP.
  */
 function modelesDuJour(n: number, dep: string, choix: ChoixSemaine): ModeleMeteo[][] {
-  if (choix !== 'melange') return [[choix]];
+  if (choix === 'tous') {
+    // Chaque modèle qui couvre ce jour compte une fois (Harmonie 2 km remplace Harmonie KNMI, ARPEGE 0,25° double ARPEGE : écarté).
+    const tous = MODELES_SEULS.filter((m) => modeleDisponible(m, dep) && ECHEANCE_MAX[m] >= n);
+    const groupes = tous.filter((m) => m !== 'harmonie2km' && m !== 'harmonie' && m !== 'arpege025').map((m) => [m] as ModeleMeteo[]);
+    const harmonie = (['harmonie2km', 'harmonie'] as ModeleMeteo[]).filter((m) => tous.includes(m as ModeleSource));
+    if (harmonie.length) groupes.push(harmonie);
+    return groupes.length ? groupes : [['cep']];
+  }
+  if (choix !== 'melange') return modeleDisponible(choix, dep) && ECHEANCE_MAX[choix] >= n ? [[choix]] : [['cep']];
   // Harmonie : la version 2 km quand elle est publiée pour le département et ce jour, sinon l'Harmonie européenne.
   const harmonie: ModeleMeteo[] = ['harmonie2km', 'harmonie'];
   const voulus: ModeleMeteo[][] = n <= 1 ? [['arome'], harmonie, ['wrf']] : n === 2 ? [harmonie, ['wrf']] : n === 3 ? [['cep'], ['arpege']] : [['cep']];
@@ -71,7 +87,7 @@ const codeMajoritaire = (v: (number | null | undefined)[]) => {
   return [...n.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
 };
 
-function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointCarte }[]): JourSemaine {
+function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointCarte }[], choix: ChoixSemaine): JourSemaine {
   const pp = points.map((x) => x.p);
   const mini = moyenne(pp.map((p) => p.mini));
   const maxi = moyenne(pp.map((p) => p.maxi));
@@ -80,7 +96,13 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
   const code = codeMajoritaire(pp.map((p) => p.codeJournee));
   const voile = pp.filter((p) => p.voileJournee).length * 2 > pp.length;
   // Rafale : la plus forte des modèles, avec la direction donnée par ce modèle (une moyenne de directions n'a pas de sens).
-  const avecRafale = pp.filter((p) => p.rafaleJournee != null).sort((a, b) => b.rafaleJournee! - a.rafaleJournee!)[0];
+  // Moyenne de tous les modèles : la rafale du modèle le plus proche de la moyenne (la plus forte d'une dizaine de modèles exagérerait).
+  const rafales = pp.filter((p) => p.rafaleJournee != null);
+  const rafaleMoyenne = moyenne(rafales.map((p) => p.rafaleJournee));
+  const avecRafale =
+    choix === 'tous' && rafaleMoyenne != null
+      ? rafales.sort((a, b) => Math.abs(a.rafaleJournee! - rafaleMoyenne) - Math.abs(b.rafaleJournee! - rafaleMoyenne))[0]
+      : rafales.sort((a, b) => b.rafaleJournee! - a.rafaleJournee!)[0];
   const picto = pp.length ? (pictoDepuisPrevision({ code, nuages, pluie, temperature: maxi, voile }, 'alertes') as string) : null;
   return {
     date,
@@ -88,7 +110,7 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
     maxi: maxi == null ? null : Math.round(maxi * 10) / 10,
     pluie: pluie == null ? null : Math.round(Math.max(0, pluie) * 10) / 10,
     // Rafales annoncées de 5 en 5 km/h, comme sur les autres cartes.
-    rafale: avecRafale?.rafaleJournee != null ? Math.round(avecRafale.rafaleJournee / 5) * 5 : null,
+    rafale: (choix === 'tous' ? rafaleMoyenne : avecRafale?.rafaleJournee) != null ? Math.round((choix === 'tous' ? rafaleMoyenne! : avecRafale!.rafaleJournee!) / 5) * 5 : null,
     direction: avecRafale?.directionRafaleJournee ?? null,
     picto,
     modeles: [...new Set(points.map((x) => NOMS[x.modele] ?? x.modele))],
@@ -104,8 +126,8 @@ export async function previsionsSemaine(dep: string, choix: ChoixSemaine): Promi
       const modeles = modelesDuJour(n, dep, choix);
       const res = await Promise.all(modeles.map((g) => villesDuPremier(g, date, dep)));
       let points = res.flat();
-      // Aucun modèle fin ce jour-là : le CEP, pour ne laisser aucun jour vide.
-      if (!points.length && choix === 'melange') points = await villesDuPremier(['cep'], date, dep);
+      // Aucun modèle choisi n'a ce jour-là : le CEP, pour ne laisser aucun jour vide (cité dans les modèles du jour).
+      if (!points.length && choix !== 'cep') points = await villesDuPremier(['cep'], date, dep);
       return points;
     })
   );
@@ -118,7 +140,7 @@ export async function previsionsSemaine(dep: string, choix: ChoixSemaine): Promi
     debut,
     villes: [...villes.values()].map((v) => ({
       ...v,
-      jours: dates.map((date, n) => jourDepuisPoints(date, parJour[n].filter((x) => x.p.code === v.code))),
+      jours: dates.map((date, n) => jourDepuisPoints(date, parJour[n].filter((x) => x.p.code === v.code), choix)),
     })),
   };
 }

@@ -6,7 +6,7 @@ import { CHOIX_SEMAINE, previsionsSemaine, type ChoixSemaine } from '@/lib/carte
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/carte-meteo/semaine/?dep=66[&modele=melange|cep|gfs|aifs]
+ * GET /api/carte-meteo/semaine/?dep=66[&modele=melange|tous|arome|harmonie|arpege|cep|gfs|aifs|icon|ukmo|…]
  * Prévisions des 7 prochains jours pour les villes d'un département (mini, maxi, pluie, rafale et sa direction, picto),
  * pour l'affiche « Météo de la semaine » d'Actu. Par défaut, mélange des modèles selon l'échéance (les modèles fins d'abord).
  */
