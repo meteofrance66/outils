@@ -1101,7 +1101,19 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const s = echelle(z);
           // Vidéo : chaque boule se balance au bout de son fil.
           const b = (x: number, y: number, r: number, c: string, fil: number, cle: string, ph: number) => bouge(z, cle, rotation(7 * sinus(z, 2.4, ph), x, y - r - fil), boule(x, y, r, c, fil, cle));
-          return [b(z.L - 70 * s, 95 * s, 30 * s, '#c8102e', 55 * s, 'b1', 0), b(z.L - 150 * s, 70 * s, 22 * s, '#e0b13a', 30 * s, 'b2', 1.4), b(z.L - 220 * s, 100 * s, 26 * s, '#1f8a4c', 60 * s, 'b3', 2.7)];
+          // Jamais à moitié cachées par le titre : si l'une le touche, les trois se serrent dans la bande libre à sa droite.
+          const larges: [number, number, number][] = [[z.L - 70 * s, 95 * s, 30 * s], [z.L - 150 * s, 70 * s, 22 * s], [z.L - 220 * s, 100 * s, 26 * s]];
+          const touche = larges.some(([x, y, r]) => x - r < z.titre.x + z.titre.w && y + r > z.titre.y && y - r < z.titre.y + z.titre.h);
+          const bord = z.titre.x + z.titre.w;
+          const libre = Math.max(0, z.L - bord);
+          const serres: [number, number, number][] = [
+            [bord + libre * 0.62, 110 * s, Math.min(30 * s, libre * 0.24)],
+            [bord + libre * 0.3, 55 * s, Math.min(20 * s, libre * 0.16)],
+            [bord + libre * 0.38, 190 * s, Math.min(24 * s, libre * 0.19)],
+          ];
+          const [p1, p2, p3] = touche ? serres : larges;
+          const fils = touche ? [80 * s, 30 * s, 160 * s] : [55 * s, 30 * s, 60 * s];
+          return [b(p1[0], p1[1], p1[2], '#c8102e', fils[0], 'b1', 0), b(p2[0], p2[1], p2[2], '#e0b13a', fils[1], 'b2', 1.4), b(p3[0], p3[1], p3[2], '#1f8a4c', fils[2], 'b3', 2.7)];
         },
       },
       {
