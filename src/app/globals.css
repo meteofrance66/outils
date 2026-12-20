@@ -339,6 +339,8 @@ body {
 .cmap-local.cmap-gros .cmap-ligne-simple .cmap-valeur { font-size: calc(1.1em * 1.15 * 1.07); }
 
 /* Altitude sous un picto de neige (ex. « 2000 m »). */
+/* Flocon sans nombre : dessin cadré serré, ramené à la taille des autres icônes (sans changer la place du picto). */
+.cmap-picto-image.cmap-flocon-seul { transform: scale(0.8); }
 .cmap-altitude { margin-top: 0.05em; padding: 0.08em 0.4em; border-radius: 0.6em; background: rgba(13, 20, 40, 0.85); color: #fff; font-family: Arial, sans-serif; font-weight: 700; font-size: 0.55em; white-space: nowrap; }
 .cmap-palette-altitude { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin: 0 2px 6px; }
 .cmap-palette-altitude input { width: 70px; padding: 2px 4px; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #0f172a; }

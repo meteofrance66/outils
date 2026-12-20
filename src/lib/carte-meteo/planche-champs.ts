@@ -951,6 +951,7 @@ function floconsNeige(points: PointChampJour[], vue: Vue, r: Rect, taille: numbe
   const neiges = points.flatMap((p) => (p.flocon && p.flocon.neige >= SEUIL_FLOCON ? [{ ...p.flocon, code: p.code }] : [])).sort((a, b) => b.neige - a.neige);
   const cadres: Rect[] = [];
   const codes: string[] = [];
+  const cm: number[] = [];
   for (const f of neiges) {
     const e = versEcran(versMonde(f.lat, f.lon), vue);
     const b = { x: e.x - cote / 2, y: e.y - cote / 2, w: cote, h: cote };
@@ -958,11 +959,14 @@ function floconsNeige(points: PointChampJour[], vue: Vue, r: Rect, taille: numbe
     if (occupes.some((o) => seChevauchent(b, o)) || cadres.some((o) => seChevauchent(b, o, 22 * taille))) continue;
     cadres.push(b);
     codes.push(f.code);
+    cm.push(f.neige);
     if (cadres.length >= 8) break;
   }
   return {
     cadres,
     codes,
+    /** Neige prévue (cm) de chaque flocon. */
+    cm,
     dessiner(ctx: CanvasRenderingContext2D) {
       const img = images.get(FICHIER_FLOCON);
       for (const b of cadres) {
@@ -1127,7 +1131,7 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
     for (const b of bandes) ecrits.push({ genre: 'bande', texte: b.texte, lieux: proches(b.x, b.y).slice(0, 1), rang: b.bande });
     for (const x of resume?.rafales ?? []) ecrits.push({ genre: 'rafale', texte: `${x.v} km/h`, lieux: [x.code], rang: x.v });
     for (const x of resume?.gel ?? []) ecrits.push({ genre: 'gel', texte: 'GEL', lieux: x.codes, rang: x.codes.length });
-    flocons?.codes.forEach((c, i) => ecrits.push({ genre: 'neige', texte: 'Flocon', lieux: [c], rang: -i }));
+    flocons?.codes.forEach((c, i) => ecrits.push({ genre: 'neige', texte: `${Math.round(flocons.cm[i])} cm`, lieux: [c], rang: flocons.cm[i] }));
   }
   // Pictos du temps dans les zones sèches (toute la carte si elle est presque sans pluie), à l'écart de tout ce qui est déjà posé.
   if (resume) pictosCarteVierge(ctx, points!, vue, r, taille, interdits.filter((b) => !boitesReperes.includes(b)), boitesReperes, geo.terres);

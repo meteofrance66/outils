@@ -983,7 +983,7 @@ export default function CarteRendu({
                       src={cheminPictoImage(m.picto, !!(m.altitude?.trim() || altitudeDuPicto(m.picto)))}
                       draggable={false}
                       alt=""
-                      className={`cmap-picto-image ${pictosEmoji && PICTOS_DEFAUT_IMAGES.some((p) => p.id === m.picto) ? 'cmap-picto-defaut' : ''}`}
+                      className={`cmap-picto-image ${pictosEmoji && PICTOS_DEFAUT_IMAGES.some((p) => p.id === m.picto) ? 'cmap-picto-defaut' : ''} ${/neige-flocon-seul/.test(cheminPictoImage(m.picto, !!(m.altitude?.trim() || altitudeDuPicto(m.picto))) ?? '') ? 'cmap-flocon-seul' : ''}`}
                     />
                   ) : (
                     m.picto
