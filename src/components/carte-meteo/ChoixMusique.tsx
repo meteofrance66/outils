@@ -9,6 +9,13 @@ import type { MusiqueChoisie } from '@/lib/carte-meteo/video-musique';
 const CLE = 'son:actu-musique';
 const CLE_VOLUME = 'actu-musique-volume';
 
+/** Morceaux fournis avec le site (instrumentaux de Noël, une minute chacun), proposés en un clic. */
+export const MUSIQUES_FOURNIES = [
+  { nom: 'Traîneau sur les toits', fichier: '/musiques/noel/01-traineau-sur-les-toits.mp3' },
+  { nom: 'Valse des flocons', fichier: '/musiques/noel/02-valse-des-flocons.mp3' },
+  { nom: 'Noël en Cerdagne', fichier: '/musiques/noel/03-noel-en-cerdagne.mp3' },
+];
+
 interface Son {
   nom: string;
   buffer: AudioBuffer;
@@ -71,6 +78,19 @@ export function useMusique() {
     chargement,
     erreur,
     choisir: (fichier: File) => void charger(fichier, true),
+    /** Un des morceaux fournis : téléchargé puis gardé comme un fichier choisi. */
+    choisirFourni: async (m: (typeof MUSIQUES_FOURNIES)[number]) => {
+      setErreur(null);
+      setChargement(true);
+      try {
+        const r = await fetch(m.fichier);
+        if (!r.ok) throw new Error('Morceau indisponible.');
+        void charger(new File([await r.blob()], `${m.nom}.mp3`, { type: 'audio/mpeg' }), true);
+      } catch (e) {
+        setErreur((e as Error).message);
+        setChargement(false);
+      }
+    },
     retirer: () => {
       tour.current++;
       setSon(null);
@@ -97,6 +117,17 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
   return (
     <fieldset className="w-full">
       <legend className="mb-1 text-sm font-medium">🎵 Musique de la vidéo (facultatif)</legend>
+      <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Musiques de Noël">
+        <span className="mr-1 text-sm">🎄 Noël :</span>
+        {MUSIQUES_FOURNIES.map((m) => {
+          const actif = son?.nom === `${m.nom}.mp3`;
+          return (
+            <button key={m.fichier} type="button" aria-pressed={actif} onClick={() => void etat.choisirFourni(m)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
+              {m.nom}
+            </button>
+          );
+        })}
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-sm font-semibold focus-within:border-[#e00020] hover:border-[#e00020]">
           {son ? 'Changer de musique' : 'Choisir un fichier audio'}
@@ -130,8 +161,8 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
         )}
       </div>
       <p className="mt-1 text-xs text-muted">
-        Ajoutée à la vidéo MP4 (pas au GIF ni au JPG), répétée si elle est trop courte, avec un fondu au début et à la fin. Le fichier reste
-        dans ce navigateur. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
+        Ajoutée à la vidéo MP4 (pas au GIF ni au JPG), répétée si elle est trop courte, avec un fondu au début et à la fin. Votre fichier
+        reste dans ce navigateur ; les morceaux de Noël sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
       </p>
       {erreur && (
         <p role="alert" className="mt-1 text-xs text-danger">
