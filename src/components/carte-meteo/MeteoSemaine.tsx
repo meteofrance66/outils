@@ -215,6 +215,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const [sousTitreSaisi, setSousTitre] = useState<string | null>(null);
   const [secteurSaisi, setSecteurSaisi] = useState<string | null>(null);
   const [retouches, setRetouches] = useState<Record<string, Partial<Pick<Jour, 'mini' | 'maxi' | 'rafale' | 'pluie'>>>>({});
+  /** Jours retirés de l'affiche (dates) : on choisit les jours à montrer. */
+  const [joursRetires, setJoursRetires] = useState<Set<string>>(new Set());
   const [couche, setCouche] = useState<Couche>('tout');
   const [fonduNoir, setFonduNoir] = useState(true);
   const [export_, setExport] = useState<string | null>(null);
@@ -250,7 +252,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
 
   const villes = useMemo(() => (donnees?.villes ?? []).slice().sort((a, b) => Number(!!b.prioritaire) - Number(!!a.prioritaire) || a.nom.localeCompare(b.nom, 'fr')), [donnees]);
   const ville = villes.find((v) => v.code === codeVille) ?? villes.find((v) => v.nom === 'Perpignan') ?? villes[0];
-  const jours: Jour[] = (ville?.jours ?? []).map((j) => ({ ...j, ...retouches[j.date] }));
+  const tousJours: Jour[] = (ville?.jours ?? []).map((j) => ({ ...j, ...retouches[j.date] }));
+  const jours = tousJours.filter((j) => !joursRetires.has(j.date));
   const secteur = secteurSaisi ?? ville?.nom ?? '';
   // « Météo de la semaine » seulement quand les jours partent d'un lundi ; sinon « Météo des prochains jours ».
   const debutLundi = !!jours[0] && dateUtc(jours[0].date).getUTCDay() === 1;
@@ -276,6 +279,11 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const avecPied = couche === 'tout' || couche === 'pied';
   const avecTitre = couche === 'tout' || couche === 'titre';
   const avecJours = couche === 'tout' || typeof couche === 'number';
+  // Cases des jours : elles se partagent la largeur (ou la hauteur), sans devenir démesurées quand il n'y a que 1 à 3 jours.
+  const nCases = Math.max(1, jours.length);
+  const ecartJours = m.vertical ? 16 : Math.round(12 * Math.max(0.7, m.s));
+  const lCase = (m.jours.w - (Math.max(3, nCases) - 1) * ecartJours) / Math.max(3, nCases);
+  const hCase = (m.jours.h - (Math.max(4, nCases) - 1) * ecartJours) / Math.max(4, nCases);
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
 
   // Aperçu animé : les éléments de la vidéo passent devant l'affiche (calque à part, jamais pris dans les images JPEG, PNG, WEBP).
@@ -449,6 +457,32 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </select>
           </label>
         </div>
+        {tousJours.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Jours">
+            <span className="mr-1 w-28 text-sm font-medium">Jours</span>
+            {tousJours.map((j) => {
+              const actif = !joursRetires.has(j.date);
+              return (
+                <button
+                  key={j.date}
+                  type="button"
+                  aria-pressed={actif}
+                  // Au moins un jour reste sur l'affiche.
+                  disabled={actif && jours.length === 1}
+                  onClick={() => setJoursRetires((x) => { const n = new Set(x); if (n.has(j.date)) n.delete(j.date); else n.add(j.date); return n; })}
+                  className={bouton(actif)}
+                >
+                  {jourCourt(j.date)} {Number(j.date.slice(8, 10))}
+                </button>
+              );
+            })}
+            {joursRetires.size > 0 && (
+              <button type="button" onClick={() => setJoursRetires(new Set())} className="text-sm text-primary underline">
+                Tous
+              </button>
+            )}
+          </div>
+        )}
         <div className="grid gap-1.5" role="group" aria-label="Thème">
           {GROUPES_THEMES.map((g) => (
             <div key={g} className="flex flex-wrap items-center gap-1.5">
@@ -644,11 +678,11 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             )}
 
             {/* Les sept jours : colonnes (paysage et carré) ou lignes (stories). */}
-            <div style={{ position: 'absolute', left: m.jours.x, top: m.jours.y, width: m.jours.w, height: m.jours.h, visibility: avecJours ? undefined : 'hidden', display: 'grid', gap: m.vertical ? 16 : Math.round(12 * Math.max(0.7, m.s)), ...(m.vertical ? { gridTemplateRows: 'repeat(7, 1fr)' } : { gridTemplateColumns: 'repeat(7, 1fr)' }) }}>
+            <div style={{ position: 'absolute', left: m.jours.x, top: m.jours.y, width: m.jours.w, height: m.jours.h, visibility: avecJours ? undefined : 'hidden', display: 'grid', gap: m.vertical ? 16 : Math.round(12 * Math.max(0.7, m.s)), justifyContent: 'center', alignContent: 'center', ...(m.vertical ? { gridTemplateRows: `repeat(${nCases}, ${hCase}px)` } : { gridTemplateColumns: `repeat(${nCases}, ${lCase}px)` }) }}>
               {jours.map((j, i) => {
                 const o = couche === 'tout' || couche === i ? 1 : 0;
                 return (
-                  <Colonne key={j.date} j={j} vertical={m.vertical} l={m.vertical ? m.jours.w : (m.jours.w - 6 * 12) / 7} h={m.vertical ? (m.jours.h - 6 * 16) / 7 : m.jours.h} voir={voir} opacite={o} />
+                  <Colonne key={j.date} j={j} vertical={m.vertical} l={m.vertical ? m.jours.w : lCase} h={m.vertical ? hCase : m.jours.h} voir={voir} opacite={o} />
                 );
               })}
             </div>
