@@ -49,7 +49,7 @@ const LIGNES: Ligne[] = [
   {
     titre: 'Prévisions',
     couleur: '#6366f1',
-    visuels: [{ id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo de la semaine (7 jours)' }],
+    visuels: [{ id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo à plusieurs jours' }],
   },
   {
     titre: 'Radar',
@@ -72,6 +72,7 @@ const LIGNES: Ligne[] = [
       { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
       { id: 'orages', type: 'video', grandeur: 'orages', icone: '⛈️', libelle: 'Précipitations et orages' },
       { id: 'froid', type: 'video', grandeur: 'froid', icone: '🥶', libelle: 'Vague de froid' },
+      { id: 'rafales-video', type: 'video', grandeur: 'rafales', icone: '💨', libelle: 'Rafales (km/h)' },
     ],
   },
 ];

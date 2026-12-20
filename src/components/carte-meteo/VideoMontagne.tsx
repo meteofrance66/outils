@@ -81,6 +81,11 @@ const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication:
     explication:
       'Total des précipitations prévues (pluie et neige comptées en eau), avec le risque d’orage heure par heure : hachures jaunes (faible), orange (modéré), rouges (fort) ou violettes (sévère), et éclairs là où le risque est au moins modéré. Risque d’orage du modèle (pas de risque sans pluie)',
   },
+  rafales: {
+    fichier: 'rafales',
+    aria: 'Vidéo des rafales de vent',
+    explication: 'Rafales de vent prévues : la plus forte depuis le début de la vidéo, coloriée à partir de 35 km/h (vert) jusqu’aux tempêtes (rouge puis violet)',
+  },
   froid: {
     fichier: 'froid',
     aria: 'Vidéo de la vague de froid',
@@ -214,12 +219,13 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   }, [logoId]);
 
   const orages = grandeur === 'orages';
-  const cle = `${zone.id}|${modele}|${orages ? 'orage' : ''}`;
+  const rafales = grandeur === 'rafales';
+  const cle = `${zone.id}|${modele}|${orages ? 'orage' : ''}${rafales ? 'rafale' : ''}`;
   useEffect(() => {
     if (releves || donnees?.cle === cle) return;
     const controleur = new AbortController();
     setErreur(null);
-    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}${orages ? '&orage=1' : ''}&v=5`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}${orages ? '&orage=1' : ''}${rafales ? '&rafale=1' : ''}&v=5`, { signal: controleur.signal })
       .then(async (r) => {
         if (r.ok) return (await r.json()) as PointsNeige;
         // Le serveur explique pourquoi (modèle arrêté, rien publié pour la zone…).
@@ -459,6 +465,26 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             unite: '°C',
             sens: 'plus basses',
             classement: [...valeurs].sort((a, b) => a.valeur - b.valeur).slice(0, 8),
+            stats: statsDe(valeurs.map((v) => v.valeur)),
+          },
+        ],
+      };
+    }
+    if (grandeur === 'rafales') {
+      const court = titre.replace(/[[\]]/g, '');
+      const valeurs = champ.stations.map((s) => ({ lieu: s.a?.startsWith('au ') ? `Le ${s.a.slice(3)}` : s.nom, valeur: Math.round(s.haut[n]) }));
+      return {
+        type: `Prévision (${sourceModele}) : rafales de vent maximales`,
+        titre: court.startsWith(zone.titre) && court.includes(':') ? court.slice(court.indexOf(':') + 1).trim() : court,
+        periode: periodeChamp(champ),
+        zone: zone.nom,
+        source: `${sourceModele}, calcul Alertes-Météo`,
+        rubriques: [
+          {
+            nom: 'Rafale la plus forte prévue',
+            unite: 'km/h',
+            sens: 'plus hautes',
+            classement: [...valeurs].sort((a, b) => b.valeur - a.valeur).slice(0, 8),
             stats: statsDe(valeurs.map((v) => v.valeur)),
           },
         ],
@@ -783,6 +809,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             ? 'avec la température la plus basse prévue en chaque point et dans chaque ville.'
             : grandeur === 'orages'
               ? 'avec les cumuls de fin de période et, en hachures, le risque d’orage le plus fort de la période (anneau jaune : orage prévu dans la ville).'
+              : grandeur === 'rafales'
+                ? 'avec la rafale la plus forte prévue sur la période, en chaque point et dans chaque ville.'
               : 'avec les cumuls de fin de période.'}
         </p>
       )}
@@ -791,6 +819,12 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
           {info.explication}. Bulles : pluie mesurée par la station depuis le début de la période. Entre deux stations, la couleur est une estimation
           d&apos;après les 8 stations les plus proches : une averse tombée entre deux stations n&apos;y est pas. Relevés en direct, avant contrôle par
           Météo-France.
+        </p>
+      ) : grandeur === 'rafales' ? (
+        <p className="mt-2 text-xs text-muted">
+          {info.explication}. {sourceModele}. Les rafales des points du modèle sont interpolées entre eux, sans correction d&apos;altitude. Bulles : plus
+          forte rafale prévue dans la ville depuis le début de la vidéo, les villes les plus ventées d&apos;abord. Calcul Alertes-Météo, pas une prévision
+          officielle de Météo-France.
         </p>
       ) : grandeur === 'froid' ? (
         <p className="mt-2 text-xs text-muted">

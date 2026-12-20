@@ -6,8 +6,8 @@ import { horsZone, nomCompletModele } from '@/lib/carte-meteo/modeles-video';
 import { ZONES_NEIGE } from '@/lib/carte-meteo/zones-neige';
 
 /**
- * GET /api/carte-meteo/neige-massif/?massif=pyrenees&modele=cep[&orage=1] : points de grille du massif (altitude, pluie, température, et
- * risque d'orage avec `orage=1`) pour les vidéos de neige, de précipitations et d'orages (massif : voir zones-neige.ts).
+ * GET /api/carte-meteo/neige-massif/?massif=pyrenees&modele=cep[&orage=1][&rafale=1] : points de grille du massif (altitude, pluie, température,
+ * risque d'orage avec `orage=1`, rafales avec `rafale=1`) pour les vidéos de neige, de précipitations et d'orages (massif : voir zones-neige.ts).
  */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const zone = ZONES_NEIGE.find((z) => z.id === massif);
   if (!zone) return NextResponse.json({ erreur: 'Massif inconnu.' }, { status: 400 });
   const deps = zone.deps;
-  const options = { orage: url.searchParams.get('orage') === '1', maille: zone.maille };
+  const options = { orage: url.searchParams.get('orage') === '1', rafale: url.searchParams.get('rafale') === '1', maille: zone.maille };
   const demande = url.searchParams.get('modele');
   const modele: ModeleMeteo = estModele(demande) ? demande : 'cep';
   const raison = horsZone(modele, deps);

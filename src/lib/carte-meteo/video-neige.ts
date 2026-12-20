@@ -24,7 +24,9 @@ import { arrondiPluie, memeLieu, periodeTitre, textePluie } from './pluie-releve
  * Ce que la vidéo cumule (« orages » : le total des précipitations, avec le risque d'orage et des éclairs animés ; « froid » : rien de
  * cumulé, la température de chaque heure ; « pluie-obs » : la pluie tombée, mesurée heure par heure par les stations).
  */
-export type GrandeurVideo = 'neige' | 'pluie-neige' | 'total' | 'orages' | 'froid' | 'pluie-obs';
+export type GrandeurVideo = 'neige' | 'pluie-neige' | 'total' | 'orages' | 'froid' | 'pluie-obs' | 'rafales';
+/** Vidéo des rafales : la plus forte rafale depuis le début, en km/h (pas de cumul ni de relief). */
+export const enVent = (g: GrandeurVideo) => g === 'rafales';
 /** Vidéo qui cumule l'eau (pluie et neige comptées en mm) : total et orages. */
 export const enEau = (g: GrandeurVideo) => g === 'total' || g === 'orages' || g === 'pluie-obs';
 
@@ -69,6 +71,18 @@ const RAMPE_NEIGE: Rvb[] = [[202, 222, 247], [170, 200, 240], [138, 177, 232], [
 const RAMPE_PLUIE: Rvb[] = [[200, 244, 236], [142, 229, 219], [80, 208, 203], [34, 180, 184], [14, 148, 160], [10, 114, 134], [242, 206, 74], [247, 163, 40], [240, 108, 42], [216, 54, 60], [146, 24, 66]];
 /** Total des précipitations (mm) : de l'eau claire au bleu roi, puis indigo, violet, magenta, corail et or. */
 const RAMPE_TOTAL: Rvb[] = [[222, 244, 255], [168, 222, 255], [104, 190, 250], [46, 150, 235], [32, 106, 210], [52, 72, 180], [104, 62, 180], [160, 50, 166], [214, 48, 130], [244, 88, 82], [255, 182, 56]];
+/** Rafales (km/h) : du vert au jaune, orange, rouge, puis violet pour les tempêtes (couleurs des cartes de vent). */
+const RAMPE_VENT: Rvb[] = [[150, 214, 120], [205, 228, 90], [250, 222, 60], [250, 176, 46], [244, 122, 42], [228, 64, 46], [196, 30, 72], [150, 30, 120], [104, 40, 150]];
+/** Échelles des rafales (km/h) : la première qui contient la plus forte rafale de la vidéo. */
+const ECHELLES_VENT: number[][] = [
+  [40, 50, 60, 70, 80],
+  [40, 50, 60, 70, 80, 90, 100],
+  [40, 50, 60, 70, 80, 90, 100, 110, 120],
+  [40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 150],
+  [40, 60, 80, 100, 120, 140, 160, 180, 200],
+];
+/** Rafale (km/h) en dessous de laquelle la carte n'est pas coloriée ; elle se colore pleinement 10 km/h plus haut. */
+export const SEUIL_VENT = 35;
 /** Teinte à la position f (0 à 1) d'une rampe de couleurs régulièrement réparties. */
 function teinte(rampe: Rvb[], f: number): Rvb {
   const x = Math.max(0, Math.min(1, f)) * (rampe.length - 1);
@@ -98,6 +112,11 @@ const ECHELLES: number[][] = [
 export function paletteAdaptee(rampe: Rvb[], maximum: number): Palette {
   const paliers = ECHELLES.find((e) => e[e.length - 1] >= maximum * 0.85) ?? ECHELLES[ECHELLES.length - 1];
   return palette(paliers, paliers.map((_, i) => teinte(rampe, i / (paliers.length - 1))));
+}
+/** Échelle des rafales adaptée à la plus forte de la vidéo. */
+function paletteVent(maximum: number): Palette {
+  const paliers = ECHELLES_VENT.find((e) => e[e.length - 1] >= maximum * 0.9) ?? ECHELLES_VENT[ECHELLES_VENT.length - 1];
+  return palette(paliers, paliers.map((_, i) => teinte(RAMPE_VENT, i / (paliers.length - 1))));
 }
 /** Échelle de la pluie par défaut (celle des affiches). */
 const PLUIE = paletteAdaptee(RAMPE_PLUIE, 300);
@@ -375,6 +394,7 @@ function ombrage(g: Geometrie, reliefs: Relief[], latitude: number): Float32Arra
 export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurVideo, donnees: PointsNeige, reliefs: Relief[], contours: ContourDep[], jours: number, ombreFond: Float32Array): Champ {
   const { L, H, vue, ratio } = g;
   const froid = grandeur === 'froid';
+  const vent = enVent(grandeur);
   const tous = donnees.t.map((t) => Date.parse(t));
   const pas0 = tous.length > 1 ? tous[1] - tous[0] : 3600_000;
   // Départ : minuit à Paris (donné par le serveur) ; un passage parti plus tard dans la journée (12 h UTC)
@@ -535,6 +555,19 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
     }
     return wt ? st / wt : null;
   };
+  // Rafale d'un pas en un endroit (km/h) : moyenne pondérée des points du modèle.
+  const rafaleDuPas = (ids: number[], ws: number[], k: number): number | null => {
+    const r = donnees.r;
+    if (!r) return null;
+    let sr = 0, w = 0;
+    for (let q = 0; q < ids.length; q++) {
+      const v = r[ids[q]][k];
+      if (v == null) continue;
+      sr += v * ws[q];
+      w += ws[q];
+    }
+    return w ? sr / w : null;
+  };
   // Risque d'orage d'un pas en un endroit : moyenne pondérée des points, un point sans pluie (moins de 0,1 mm/h) comptant pour 0.
   const heuresPas = (k: number) => Math.max(1, (tous[k] - (k ? tous[k - 1] : depart)) / 3600_000);
   const orageDuPas = (ids: number[], ws: number[], k: number): number => {
@@ -602,6 +635,23 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       if ((k + 1) % tous_les === 0 || k === n - 1) cumuls.push(temperaturesPas(k));
       continue;
     }
+    // Rafales : la plus forte depuis le début, pixel par pixel.
+    if (vent) {
+      for (let q = 0; q < gx * gy; q++) gP[q] = rafaleDuPas(poidsGrille[q][0], poidsGrille[q][1], k) ?? 0;
+      for (let a = 0; a < nb; a++) {
+        const u = (px[a] - x) / G;
+        const v = (py[a] - y) / G;
+        const i = Math.min(gx - 2, Math.floor(u));
+        const j = Math.min(gy - 2, Math.floor(v));
+        const fu = u - i;
+        const fv = v - j;
+        const q = j * gx + i;
+        const r = (gP[q] * (1 - fu) + gP[q + 1] * fu) * (1 - fv) + (gP[q + gx] * (1 - fu) + gP[q + gx + 1] * fu) * fv;
+        if (r > cumul[a]) cumul[a] = r;
+      }
+      if ((k + 1) % tous_les === 0 || k === n - 1) cumuls.push(figer(cumul));
+      continue;
+    }
     for (let q = 0; q < gx * gy; q++) {
       const v = valeursPas(poidsGrille[q][0], poidsGrille[q][1], k);
       gOk[q] = v ? 1 : 0;
@@ -643,7 +693,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
   const duModule: ZoneNeige['stations'] =
     froid
       ? (zone.stationsPluie ?? zone.stations)
-      : enEau(grandeur)
+      : enEau(grandeur) || vent
       ? zone.lieux.map(([nom, lat, lon]) => ({ nom, lat, lon, bas: 0, haut: 0, simple: true }))
       : grandeur === 'pluie-neige'
         ? (zone.stationsPluie ?? zone.stations)
@@ -688,6 +738,14 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       const minimale = gardes.map((i) => minimum[Math.max(0, i - 1)]);
       return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple: true, mixte: false, altitude: alt, a: station.a, haut: temperature, bas: minimale, pluieHaut: [], pluieBas: [], orage: [], instantMin, choisie };
     }
+    if (vent) {
+      // Ville : la plus forte rafale depuis le début.
+      const serie = [0];
+      for (let k = 0; k < n; k++) serie.push(Math.max(serie[k], rafaleDuPas(ids, ws, k) ?? 0));
+      const gardee = gardes.map((i) => serie[i]);
+      const rien = gardee.map(() => 0);
+      return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple: true, mixte: false, altitude: station.haut, a: station.a, haut: gardee, bas: gardee, pluieHaut: rien, pluieBas: rien, orage: [], instantMin: 0, choisie };
+    }
     const haut = [0];
     const bas = [0];
     const pluieHaut = [0];
@@ -719,12 +777,12 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
         tMax = Math.max(tMax, t);
       }
   const palettes = {
-    principale: froid ? paletteTemperature(tMin, tMax) : paletteAdaptee(enEau(grandeur) ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
+    principale: froid ? paletteTemperature(tMin, tMax) : vent ? paletteVent(neigeMax) : paletteAdaptee(enEau(grandeur) ? RAMPE_TOTAL : RAMPE_NEIGE, neigeMax),
     pluie: pluies ? paletteAdaptee(RAMPE_PLUIE, plusFort(pluies[fin], ...stations.flatMap((s) => [s.pluieHaut[fin], s.pluieBas[fin]]))) : null,
   };
   // Altitude où la neige commence à tenir : celle sous laquelle se trouve 1 % des pixels enneigés (1 cm et plus), par tranches de 50 m.
   let neigeDes: number | null = null;
-  if (!enEau(grandeur) && !froid) {
+  if (!enEau(grandeur) && !froid && !vent) {
     const tranches = new Uint32Array(100);
     let enneiges = 0;
     for (let a = 0; a < nb; a++)
@@ -1204,7 +1262,7 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
     dessinerEchelle(ctx, hab, palettes.principale, reperesRepartis(palettes.principale, 6), P.x + w + 26, bas, w, 'NEIGE FRAÎCHE (cm)');
   } else {
     const p = palettes.principale;
-    const titreEchelle = grandeur === 'orages' ? 'PRÉCIPITATIONS (mm)' : grandeur === 'pluie-obs' ? 'PLUIE TOMBÉE (mm)' : enEau(grandeur) ? 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)' : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)';
+    const titreEchelle = grandeur === 'rafales' ? 'RAFALES MAXIMALES PRÉVUES (km/h)' : grandeur === 'orages' ? 'PRÉCIPITATIONS (mm)' : grandeur === 'pluie-obs' ? 'PLUIE TOMBÉE (mm)' : enEau(grandeur) ? 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)' : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)';
     const ligneTitre = dessinerEchelle(ctx, hab, p, p.paliers.map((_, k) => k), P.x, bas, W, titreEchelle);
     if (grandeur === 'orages') dessinerCleOrages(ctx, hab, P.x, W, ligneTitre.y, ligneTitre.largeur);
   }
@@ -1644,6 +1702,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const f = Math.max(0, Math.min(1, (cible - ins[k]) / (ins[k + 1] - ins[k] || 1)));
   const tau = k + f;
   const total = enEau(champ.grandeur);
+  const vent = enVent(champ.grandeur);
   const froid = champ.grandeur === 'froid';
   // Vague de froid en carte fixe : la température la plus basse de la période.
   const ca = fixe && froid ? temperatureMin(champ) : champ.cumuls[k];
@@ -1661,7 +1720,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const principale = champ.palettes.principale;
   const palPluie = champ.palettes.pluie ?? PLUIE;
   /** La neige n'a pas de filets entre ses classes (pluie et total seulement). */
-  const palNeige = total ? null : principale;
+  const palNeige = total || vent ? null : principale;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(fond, 0, 0);
@@ -1702,13 +1761,15 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       }
     }
     const o = i * 4;
-    if (v >= 0.6) {
+    // Seuil de couleur : 0,6 mm ou cm ; rafales : 35 km/h, pleine couleur 10 km/h plus haut.
+    const seuil = vent ? SEUIL_VENT : 0.6;
+    if (v >= seuil) {
       const t = caseTable(pal, v);
       const m = 1 + 0.6 * (ombre[a] - 0.71);
       px[o] = pal.table[t] * m;
       px[o + 1] = pal.table[t + 1] * m;
       px[o + 2] = pal.table[t + 2] * m;
-      px[o + 3] = Math.round(240 * Math.min(1, (v - 0.6) / 0.4));
+      px[o + 3] = Math.round(240 * Math.min(1, (v - seuil) / (vent ? 10 : 0.4)));
       if (pal !== palNeige && !orageIci) {
         let c = 0;
         while (c < pal.paliers.length && v >= pal.paliers[c]) c++;
@@ -1810,7 +1871,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   const neigeA = (a: number) => (total ? 0 : taux(champ.cumuls, a));
   const pluieA = (a: number) => (total ? taux(champ.cumuls, a) : champ.pluies ? taux(champ.pluies, a) : 0);
   // La neige seule garde ses flocons ; la pluie ajoute nuages (sous les noms), averses et impacts.
-  const avecPluie = champ.grandeur !== 'neige' && !froid && tau < n;
+  const avecPluie = champ.grandeur !== 'neige' && !froid && !vent && tau < n;
   if (avecPluie) dessinerNuages(ctx, scene.pluie, champ, (a) => neigeA(a) + pluieA(a), s, ratio);
   // Givre là où il gèle à l'heure affichée (sous les noms des villes).
   if (froid) dessinerGivre(ctx, champ, flocons, (a) => (ca[a] + (cb[a] - ca[a]) * f) / 100 - DECALAGE_T, s, ratio);
@@ -1820,7 +1881,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   if (orageIci && !fixe) dessinerEclairs(ctx, champ, orageIci, s, ratio);
 
   // Flocons là où il neige à cet instant, d'autant plus visibles que la neige tombe fort.
-  if (tau < n && !total && !froid) {
+  if (tau < n && !total && !froid && !vent) {
     const { w: lc, h: hc } = champ;
     const sombre = hab.id === 'marine';
     ctx.lineCap = 'round';
@@ -1875,8 +1936,10 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
   }
   const enCours = (serie: number[]) => serie[k] + (serie[k + 1] - serie[k]) * f;
   /** Valeur d'une ligne de bulle : en « pluie / neige », ce qui domine à cet endroit. */
-  const lecture = (principal: number[], pluie: number[], simple: boolean): { v: number; unite: 'cm' | 'mm' | '°C'; pal: Palette } => {
+  const lecture = (principal: number[], pluie: number[], simple: boolean): { v: number; unite: 'cm' | 'mm' | '°C' | 'km/h'; pal: Palette } => {
     const a = enCours(principal);
+    // Rafales de 5 en 5, comme sur les autres cartes de vent.
+    if (vent) return { v: Math.round(a / 5) * 5, unite: 'km/h', pal: principale };
     if (total) return { v: champ.grandeur === 'pluie-obs' ? arrondiPluie(a) : Math.round(a), unite: 'mm', pal: principale };
     // Une ville ou un sommet n'a qu'une valeur : la neige y est lue sur « haut » (= « bas »).
     const b = champ.grandeur === 'pluie-neige' ? enCours(pluie) : 0;
@@ -1895,7 +1958,7 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
     const degres = (serie: number[]) => ({ v: Math.round(enCours(serie)), unite: '°C' as const, pal: principale });
     const haut = froid ? degres(st.haut) : st.mixte ? (pluieDomine ? eau : neige) : lecture(st.haut, st.pluieHaut, st.simple);
     const bas = froid ? degres(st.bas) : st.mixte ? (pluieDomine ? neige : eau) : lecture(st.bas, st.pluieBas, st.simple);
-    const rvb = froid ? rvbTemperature(enCours(fixe ? st.bas : st.haut)) : couleurCumul(haut.pal, haut.v);
+    const rvb = froid ? rvbTemperature(enCours(fixe ? st.bas : st.haut)) : vent && haut.v < SEUIL_VENT ? null : couleurCumul(haut.pal, haut.v);
     const fondBulle = rvb ? `rgb(${rvb.join(',')})` : hab.date.fond;
     // Orage prévu dans la ville à cette heure : anneau jaune qui palpite, éclair à la place de la goutte.
     const orageVille = orageIci && (fixe ? Math.max(0, ...st.orage) : risqueSerie(st.orage, tau)) >= 1.5;
@@ -1971,9 +2034,9 @@ export function dessinerImage(ctx: CanvasRenderingContext2D, scene: Scene, s: nu
       const wu = ctx.measureText(l.unite).width;
       const e = grande ? 1 : 0.72;
       // Température au-dessus de 0 °C : pas de flocon devant.
-      const sansSymbole = !sens && l.unite === '°C' && l.v > 0;
+      const sansSymbole = (!sens && l.unite === '°C' && l.v > 0) || l.unite === 'km/h';
       // Haut et bas du domaine, carte « pluie / neige » seulement : le triangle, puis le flocon (neige) ou la goutte (pluie).
-      const avecSymbole = !sansSymbole && l.unite !== '°C' && (!sens || champ.grandeur === 'pluie-neige');
+      const avecSymbole = !sansSymbole && l.unite !== '°C' && l.unite !== 'km/h' && (!sens || champ.grandeur === 'pluie-neige');
       const wTri = sens ? tri + 5 : 0;
       const wt = wTri + (sens ? (avecSymbole ? 15 * e : 0) : sansSymbole ? 0 : 17 * e);
       const x0 = b.x + (b.w - (wt + wv + 3 + wu)) / 2;
@@ -2121,6 +2184,11 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
       sousTitre = `Températures prévues ${periode}${ville ? ` · ${degres(ville.bas[n])} ${ouVille}` : ''}`;
     }
     source = `● température prévue à l’heure affichée, ▼ la plus basse depuis le début. Cristaux de givre : il gèle. Ligne bleu nuit : 0 °C ; filets blancs tous les 5 °C. ${sourceModele}, température ramenée à l’altitude du relief par Alertes-Météo (0,6 °C par 100 m)`;
+  } else if (champ.grandeur === 'rafales') {
+    const rafale = Math.round(maximum(champ.cumuls[n]) / 5) * 5;
+    titre = rafale >= 40 ? `Rafales jusqu’à [${rafale} km/h]` : '[Vent faible]';
+    sousTitre = `Rafales maximales prévues ${periode}${max >= 40 ? ` · ${Math.round(max / 5) * 5} km/h ${ou}` : ''}`;
+    source = `● plus forte rafale prévue dans la ville depuis le début. ${sourceModele}, calcul Alertes-Météo`;
   } else if (champ.grandeur === 'pluie-obs') {
     // Le plus fort cumul mesuré par une station, jamais une valeur calculée entre deux stations.
     const mesure = meilleure.haut[n];

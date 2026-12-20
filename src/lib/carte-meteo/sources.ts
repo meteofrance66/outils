@@ -947,6 +947,8 @@ export interface PointsNeige {
   tc: (number | null)[][];
   /** Vidéo des orages : risque d'orage de chaque pas (0 aucun, 1 faible, 2 modéré, 3 fort, 4 sévère ; moyenne pour la moyenne des modèles). */
   o?: (number | null)[][];
+  /** Vidéo des rafales : rafale de chaque pas (km/h). */
+  r?: (number | null)[][];
   /** Pluies tombées : stations des bulles (dans l'ordre où les placer), avec la pluie mesurée à chaque pas (mm). */
   releves?: { nom: string; lat: number; lon: number; alt: number; serie: number[]; choisie: boolean }[];
 }
@@ -954,6 +956,7 @@ export interface PointsNeige {
 /** Options des points d'une zone : risque d'orage, et maille (degrés) d'une grande zone, un seul point gardé par case. */
 export interface OptionsPoints {
   orage?: boolean;
+  rafale?: boolean;
   maille?: number;
 }
 
@@ -967,7 +970,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
   const passages = (await Promise.all(deps.map((d) => passageCourant(modele, d)))).map((p) => p ?? '');
   const versions = [...new Set(passages)].sort();
   const runTime = versions.at(-1) ?? '';
-  const cle = `${modele}|${deps.join(',')}|${debutISO}|${jours}|${options.orage ? 'o' : ''}|${options.maille ?? ''}`;
+  const cle = `${modele}|${deps.join(',')}|${debutISO}|${jours}|${options.orage ? 'o' : ''}${options.rafale ? 'r' : ''}|${options.maille ?? ''}`;
   const connu = cacheNeige.get(cle);
   if (connu && connu.versions === versions.join(' ') && Date.now() - connu.lu < 6 * 3600_000) return connu.donnees;
   const donnees = (async () => {
@@ -975,7 +978,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
     const midi = Date.parse(`${debutISO}T00:00:00Z`);
     const debut = [3600_000, 7200_000].map((d) => midi - d).find((x) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(x)).startsWith('00')) ?? midi - 3600_000;
     const fin = debut + jours * 86_400_000;
-    const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [], ...(options.orage ? { o: [] } : {}) };
+    const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [], ...(options.orage ? { o: [] } : {}), ...(options.rafale ? { r: [] } : {}) };
     const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => {
       const brut = await lireDepartement(modele, dep);
       if ('time' in brut || !brut.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
@@ -990,6 +993,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
       const cT = cols.indexOf('temperature_c');
       // Absente de certains modèles (Harmonie du DMI) : pas de risque d'orage (valeurs nulles).
       const cO = options.orage ? cols.indexOf('thunder_risk_code') : -1;
+      const cR = options.rafale ? cols.indexOf('wind_gust_kmh') : -1;
       if (cP < 0 || cT < 0) continue;
       const etapes = f.forecast.filter(([t]) => Date.parse(t) > debut && Date.parse(t) <= fin);
       if (!etapes.length) continue;
@@ -1006,6 +1010,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
         const p: (number | null)[] = sortie.t.map(() => null);
         const tc: (number | null)[] = sortie.t.map(() => null);
         const o: (number | null)[] = sortie.t.map(() => null);
+        const rf: (number | null)[] = sortie.t.map(() => null);
         for (const [t, valeurs] of etapes) {
           const k = index.get(t);
           const j = k == null ? -1 : sortie.t.indexOf(t);
@@ -1018,6 +1023,10 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
             const vo = valeurs[id]?.[cO];
             o[j] = typeof vo === 'number' ? vo : null;
           }
+          if (cR >= 0) {
+            const vr = valeurs[id]?.[cR];
+            rf[j] = typeof vr === 'number' ? Math.round(vr) : null;
+          }
         }
         sortie.lat.push(Math.round(pt[1] * 1e4) / 1e4);
         sortie.lon.push(Math.round(pt[2] * 1e4) / 1e4);
@@ -1025,6 +1034,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
         sortie.p.push(p);
         sortie.tc.push(tc);
         sortie.o?.push(o);
+        sortie.r?.push(rf);
       }
     }
     if (sortie.t.length < 2 || sortie.lat.length < 4) {
@@ -1089,6 +1099,7 @@ export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string
     p: base.lat.map(() => []),
     tc: base.lat.map(() => []),
     ...(options.orage ? { o: base.lat.map(() => []) } : {}),
+    ...(options.rafale ? { r: base.lat.map(() => []) } : {}),
   };
   const entres = new Set<ModeleSource>();
   fins.forEach((fin, j) => {
@@ -1098,14 +1109,17 @@ export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string
     sortie.t.push(new Date(fin).toISOString().replace('.000Z', 'Z'));
     for (const s of couvrants) entres.add(s.modele);
     for (let i = 0; i < base.lat.length; i++) {
-      let sp = 0, np = 0, st = 0, nt = 0, so = 0, no = 0;
+      let sp = 0, np = 0, st = 0, nt = 0, so = 0, no = 0, sr = 0, nr = 0;
       for (const s of couvrants) {
         const k = s.proche[i];
         const { recouvrements, apres, part } = s.parFin[j];
         // Pluie : part de chaque pas du modèle qui tombe dans ces 3 h ; orage : le plus fort de ces pas.
         let pluie: number | null = null;
         let orage: number | null = null;
+        let rafale: number | null = null;
         for (const [e, frac] of recouvrements) {
+          const r = s.d.r?.[k][e];
+          if (r != null) rafale = Math.max(rafale ?? 0, r);
           const v = s.d.p[k][e];
           if (v != null) pluie = (pluie ?? 0) + v * frac;
           const o = s.d.o?.[k][e];
@@ -1119,6 +1133,10 @@ export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string
           so += orage;
           no++;
         }
+        if (rafale != null) {
+          sr += rafale;
+          nr++;
+        }
         const t1 = s.d.tc[k][apres];
         const t0 = apres > 0 ? (s.d.tc[k][apres - 1] ?? t1) : t1;
         if (t1 != null && t0 != null) {
@@ -1129,6 +1147,7 @@ export async function chargerPointsNeigeMoyenne(deps: string[], debutISO: string
       sortie.p[i].push(np ? Math.round((sp / np) * 100) / 100 : null);
       sortie.tc[i].push(nt ? Math.round((st / nt) * 10) / 10 : null);
       sortie.o?.[i].push(no ? Math.round((so / no) * 10) / 10 : null);
+      sortie.r?.[i].push(nr ? Math.round(sr / nr) : null);
     }
   });
   if (sortie.t.length < 2) throw new PrevisionsIndisponibles('Aucun modèle n’a de prévision pour cette zone et cette période.');
