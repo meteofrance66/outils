@@ -247,6 +247,11 @@ export function estPictoNeige(picto: string): boolean {
   return false;
 }
 
+/** Altitude écrite dans les flocons « 800 », « 1000 »… (am:neige-flocon-1200 → « 1200 ») ; undefined pour les autres pictos. */
+export function altitudeDuPicto(picto: string | undefined): string | undefined {
+  return picto ? /neige-flocon-(\d+)$/.exec(picto)?.[1] : undefined;
+}
+
 /** `altitudeAffichee` : une altitude est déjà écrite sous le picto ; les flocons « 800 », « 1000 »… passent alors au flocon sans nombre, pour ne pas en montrer deux. */
 export function cheminPictoImage(picto: string, altitudeAffichee = false): string | undefined {
   const jeu = picto.startsWith('mc:') ? PICTOS_METEOCONS : picto.startsWith('am:') ? PICTOS_ALERTES : picto.startsWith('ap:') ? PICTOS_ALERTES_PRO : estPictoTheme(picto) ? TOUS_PICTOS_THEMES : PICTOS_IMAGES;

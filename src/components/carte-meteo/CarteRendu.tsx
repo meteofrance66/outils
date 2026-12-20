@@ -4,7 +4,7 @@ import { estThemeDessine, themeCarte } from '@/lib/carte-meteo/themes-carte';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
 import type { Vue } from '@/lib/carte-meteo/projection-france';
 import { MATRICE_RELIEF, TAILLE_TUILE_VIDE, coucheParDefaut, tuileParente, tuilesVisibles, type Couche, type Tuile } from '@/lib/carte-meteo/tuiles';
-import { PICTOS_DEFAUT_IMAGES, estPictoImage, cheminPictoImage, type PictoMeteo } from '@/lib/carte-meteo/pictos';
+import { PICTOS_DEFAUT_IMAGES, estPictoImage, cheminPictoImage, altitudeDuPicto, type PictoMeteo } from '@/lib/carte-meteo/pictos';
 import { ChoixPicto, FenetrePicto } from './ChoixPicto';
 import { EchelleApercu } from './FormatExport';
 import DecorThemeIllustration from './DecorThemeIllustration';
@@ -980,7 +980,7 @@ export default function CarteRendu({
                     <ThermometreCarte valeur={m.valeur} />
                   ) : estPictoImage(m.picto) ? (
                     <img
-                      src={cheminPictoImage(m.picto, !!m.altitude?.trim())}
+                      src={cheminPictoImage(m.picto, !!(m.altitude?.trim() || altitudeDuPicto(m.picto)))}
                       draggable={false}
                       alt=""
                       className={`cmap-picto-image ${pictosEmoji && PICTOS_DEFAUT_IMAGES.some((p) => p.id === m.picto) ? 'cmap-picto-defaut' : ''}`}
@@ -1015,7 +1015,7 @@ export default function CarteRendu({
                 )}
               </div>
             </div>
-            {m.altitude && m.altitude.trim() && <div className="cmap-altitude">{m.altitude.trim().replace(/\s*m$/i, '')} m</div>}
+            {(m.altitude?.trim() || altitudeDuPicto(m.picto)) && <div className="cmap-altitude">{(m.altitude?.trim() || altitudeDuPicto(m.picto))!.replace(/\s*m$/i, '')} m</div>}
             {onSupprimer && (
               // Picto ajouté : croix toujours visible ; picto du modèle : croix au survol seulement.
               <button type="button" className={`cmap-supprimer cmap-sans-export cmap-supprimer-survol ${m.ajoute ? 'cmap-supprimer-tactile' : ''}`} title="Retirer ce picto" onClick={() => onSupprimer(m.code)}>
