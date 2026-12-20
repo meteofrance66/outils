@@ -63,7 +63,7 @@ export async function encoderMp4Anime(
   duree: number,
   largeur: number,
   hauteur: number,
-  dessiner: (ctx: CanvasRenderingContext2D, t: number) => void,
+  dessiner: (ctx: CanvasRenderingContext2D, t: number) => void | Promise<void>,
   options: OptionsVideo = {},
 ): Promise<Blob> {
   const fps = options.fps ?? 30;
@@ -87,7 +87,7 @@ export async function encoderMp4Anime(
   for (let n = 0; n < nb; n++) {
     const t = n / fps;
     ctx.save();
-    dessiner(ctx, t);
+    await dessiner(ctx, t);
     ctx.restore();
     options.surcouche?.(ctx, t);
     const noir = options.fonduNoir ? Math.min(1, Math.max(0, 1 - (duree - t - 1 / fps) / options.fonduNoir)) : 0;

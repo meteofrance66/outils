@@ -9,7 +9,7 @@ import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
 import { CODES_DEPARTEMENTS, ECHEANCE_MAX, MODELES as MODELES_METEO, modeleDisponible } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
-import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type IdThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
+import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type IdThemeSemaine, type ThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
 import { PARTICULES, preparerParticules, type TypeParticule } from '@/lib/carte-meteo/particules-video';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
@@ -45,10 +45,82 @@ function modelesProposes(dep: string) {
 const DUREES_FIN = [4, 8, 12, 20, 30];
 
 /**
- * Ce que montre l'affiche : tout, ou un seul calque de la vidéo (le fond sans titre ni jours, le titre seul, ou un jour seul sur fond
- * transparent), pour que la vidéo fasse glisser le titre et arriver les jours un par un au-dessus du fond.
+ * Ce que montre l'affiche : tout, ou un seul calque de la vidéo, capturé à part puis assemblé image par image. De bas en haut : le fond
+ * (couleurs seules), les décorations (redessinées à chaque image pour qu'elles bougent), le pied (source, logo, texte posé), le titre
+ * (qui glisse), et chaque jour (qui arrive à son tour). Tous sauf le fond sont capturés sur fond transparent.
  */
-type Couche = 'tout' | 'fond' | 'titre' | number;
+type Couche = 'tout' | 'fond' | 'pied' | 'titre' | number;
+
+/** Décorations du thème (SVG). `zone.t` présent : l'instant de la vidéo, les décorations bougent. */
+function DecorSemaine({ theme, zone, coupes, L, H }: { theme: ThemeSemaine; zone: ZoneLibre; coupes: Set<string>; L: number; H: number }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', inset: 0 }} aria-hidden>
+      <defs>
+        <radialGradient id="reflet-boule" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.35" />
+          <stop offset="60%" stopColor="#000000" stopOpacity="0" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
+        </radialGradient>
+        {/* Jamais de décoration sur les jours ni sur le titre. */}
+        <mask id="hors-donnees">
+          <rect width={L} height={H} fill="#fff" />
+          <rect x={zone.jours.x - 8} y={zone.jours.y - 8} width={zone.jours.w + 16} height={zone.jours.h + 16} rx={26} fill="#000" />
+          <rect x={zone.titre.x} y={zone.titre.y} width={zone.titre.w} height={zone.titre.h - 10} fill="#000" />
+        </mask>
+      </defs>
+      <g mask="url(#hors-donnees)">
+        {theme.calques.filter((c) => !coupes.has(`${theme.id}:${c.id}`)).map((c) => (
+          <g key={c.id}>{c.dessin(zone)}</g>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+/** Décorations de l'aperçu : animées (environ 30 images par seconde) quand `anime`, sinon au repos. */
+function DecorApercu(props: { theme: ThemeSemaine; zone: ZoneLibre; coupes: Set<string>; L: number; H: number; anime: boolean }) {
+  const [t, setT] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!props.anime) {
+      setT(undefined);
+      return;
+    }
+    let id = 0;
+    let dernier = 0;
+    const debut = performance.now();
+    const image = (maintenant: number) => {
+      if (maintenant - dernier > 32) {
+        dernier = maintenant;
+        setT((maintenant - debut) / 1000);
+      }
+      id = requestAnimationFrame(image);
+    };
+    id = requestAnimationFrame(image);
+    return () => cancelAnimationFrame(id);
+  }, [props.anime]);
+  return <DecorSemaine theme={props.theme} zone={t == null ? props.zone : { ...props.zone, t }} coupes={props.coupes} L={props.L} H={props.H} />;
+}
+
+/**
+ * Prépare le dessin des décorations à l'instant `t` sur un canevas : le SVG est rendu en texte, puis chargé comme image (la même image
+ * resservant tant que rien ne bouge).
+ */
+async function preparerDecor(theme: ThemeSemaine, zone: ZoneLibre, coupes: Set<string>, L: number, H: number) {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  let dernier = '';
+  let image: HTMLImageElement | null = null;
+  return async (ctx: CanvasRenderingContext2D, t: number) => {
+    const svg = renderToStaticMarkup(<DecorSemaine theme={theme} zone={{ ...zone, t }} coupes={coupes} L={L} H={H} />);
+    if (svg !== dernier) {
+      const im = new Image();
+      im.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      await im.decode();
+      image = im;
+      dernier = svg;
+    }
+    if (image) ctx.drawImage(image, 0, 0, L, H);
+  };
+}
 
 /** Calendrier de l'entrée animée : titre, puis les jours un par un (secondes). */
 const ENTREE = { titre: 0.6, premierJour: 0.45, pas: 0.32, jour: 0.7 };
@@ -201,6 +273,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
   // Calques de la vidéo (voir `Couche`) : ce qui reste visible pendant leur capture.
   const avecFond = couche === 'tout' || couche === 'fond';
+  const avecPied = couche === 'tout' || couche === 'pied';
   const avecTitre = couche === 'tout' || couche === 'titre';
   const avecJours = couche === 'tout' || typeof couche === 'number';
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
@@ -281,23 +354,28 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
         // choisie est ajoutée. Chaque calque est capturé à part puis assemblé image par image.
         const n = jours.length;
         const capture = async (c: Couche, k: number) => {
-          setExport(`Images de la vidéo… ${k}/${n + 2}`);
+          setExport(`Images de la vidéo… ${k}/${n + 3}`);
           flushSync(() => setCouche(c));
           await new Promise((r) => setTimeout(r, 120));
-          return capturerCanevas(affiche.current!, L, H, 1, typeof c === 'number' || c === 'titre' ? 'transparent' : theme.uni);
+          return capturerCanevas(affiche.current!, L, H, 1, c === 'fond' ? theme.uni : 'transparent');
         };
         const fond = await capture('fond', 1);
-        const calqueTitre = await capture('titre', 2);
+        const pied = await capture('pied', 2);
+        const calqueTitre = await capture('titre', 3);
         const calquesJours: HTMLCanvasElement[] = [];
-        for (let i = 0; i < n; i++) calquesJours.push(await capture(i, i + 3));
+        for (let i = 0; i < n; i++) calquesJours.push(await capture(i, i + 4));
         setCouche('tout');
+        // Décorations : redessinées à chaque image, elles bougent (soleil qui tourne, drapeau qui flotte, bateaux qui tanguent…).
+        const decor = voir.deco ? await preparerDecor(theme, zone, calquesCoupes, L, H) : null;
         const surcouche = particules.length ? preparerParticules(particules, L, H, intensite, palette) : undefined;
         const blob = await encoderMp4Anime(
           dureeEntree(n) + dureeFin,
           L,
           H,
-          (ctx, t) => {
+          async (ctx, t) => {
             ctx.drawImage(fond, 0, 0, L, H);
+            if (decor) await decor(ctx, t);
+            ctx.drawImage(pied, 0, 0, L, H);
             const pt = borne(t / ENTREE.titre);
             if (pt > 0) {
               ctx.globalAlpha = pt;
@@ -544,31 +622,10 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
 
       {jours.length > 0 && (
         <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8, position: 'relative' }}>
-          {/* Texte posé sur l'affiche : seulement sur le calque du fond de la vidéo. */}
-          {!avecFond && <style>{'.cmap-annotation{visibility:hidden}'}</style>}
+          {/* Texte posé sur l'affiche : seulement sur le calque du pied de la vidéo. */}
+          {!avecPied && <style>{'.cmap-annotation{visibility:hidden}'}</style>}
           <div ref={affiche} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: avecFond ? theme.fond : 'transparent', color: '#fff', fontFamily: TITRE }}>
-            {voir.deco && avecFond && (
-              <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', inset: 0 }} aria-hidden>
-                <defs>
-                  <radialGradient id="reflet-boule" cx="35%" cy="30%" r="75%">
-                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.35" />
-                    <stop offset="60%" stopColor="#000000" stopOpacity="0" />
-                    <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
-                  </radialGradient>
-                  {/* Jamais de décoration sur les jours ni sur le titre. */}
-                  <mask id="hors-donnees">
-                    <rect width={L} height={H} fill="#fff" />
-                    <rect x={m.jours.x - 8} y={m.jours.y - 8} width={m.jours.w + 16} height={m.jours.h + 16} rx={26} fill="#000" />
-                    <rect x={m.titre.x} y={m.titre.y} width={m.titre.w} height={m.titre.h - 10} fill="#000" />
-                  </mask>
-                </defs>
-                <g mask="url(#hors-donnees)">
-                  {theme.calques.filter((c) => !calquesCoupes.has(`${theme.id}:${c.id}`)).map((c) => (
-                    <g key={c.id}>{c.dessin(zone)}</g>
-                  ))}
-                </g>
-              </svg>
-            )}
+            {voir.deco && couche === 'tout' && <DecorApercu theme={theme} zone={zone} coupes={calquesCoupes} L={L} H={H} anime={apercuAnime} />}
 
             {/* Titre */}
             <div style={{ position: 'absolute', left: m.pad, top: m.pad - (m.vertical ? 0 : 6), width: m.titre.w - m.pad, visibility: avecTitre ? undefined : 'hidden' }}>
@@ -580,7 +637,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
                 📍 {secteur}
               </div>
             </div>
-            {logoUrl && avecFond && (
+            {logoUrl && avecPied && (
               // eslint-disable-next-line @next/next/no-img-element
               // Logo en bas à droite, dans le pied (au-dessus de la source en stories).
               <img src={logoUrl} alt="" style={{ position: 'absolute', right: m.pad, bottom: m.vertical ? 100 * m.kv : (m.hPied - hLogo) / 2, height: hLogo, background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
@@ -597,7 +654,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </div>
 
             {/* Pied : source, sur une pastille sombre pour rester lisible sur les décorations. */}
-            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 * m.kv : Math.round(14 * Math.max(0.7, m.s)), visibility: avecFond ? undefined : 'hidden', display: 'flex', justifyContent: logoUrl && !m.vertical ? 'flex-start' : 'center' }}>
+            <div style={{ position: 'absolute', left: m.pad, right: m.pad, bottom: m.vertical ? 40 * m.kv : Math.round(14 * Math.max(0.7, m.s)), visibility: avecPied ? undefined : 'hidden', display: 'flex', justifyContent: logoUrl && !m.vertical ? 'flex-start' : 'center' }}>
               <span style={{ background: 'rgba(5,12,28,0.62)', borderRadius: 999, padding: '4px 16px', fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: m.vertical ? 24 : H < 700 ? 14 : 19 * Math.max(0.75, m.s), fontWeight: 600 }}>
                 Prévisions {modelesCites} · www.alertes-meteo.com
               </span>

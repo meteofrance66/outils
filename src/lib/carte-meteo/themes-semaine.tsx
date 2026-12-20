@@ -38,6 +38,8 @@ export interface ZoneLibre {
   titre: { x: number; y: number; w: number; h: number };
   /** Couleurs du club (thèmes Foot et Rugby). */
   club: CouleursClub;
+  /** Temps (s) de la vidéo : les décorations bougent. Absent sur l'affiche fixe, où tout reste au repos. */
+  t?: number;
 }
 
 export interface ThemeSemaine {
@@ -87,6 +89,26 @@ function pointsLibres(z: ZoneLibre, n: number, graine: number): { x: number; y: 
 }
 
 const echelle = (z: ZoneLibre) => Math.min(z.L, z.H) / 1080;
+
+/* ── Animation des décorations (vidéo) : tout dépend de `z.t` ; sans lui, chaque élément est dessiné au repos. ── */
+/** Oscillation de -1 à 1 (période en secondes), 0 au repos. */
+const sinus = (z: ZoneLibre, periode: number, phase = 0) => (z.t == null ? 0 : Math.sin((z.t / periode) * Math.PI * 2 + phase));
+/** Avancement de 0 à 1 dans un cycle (période en secondes), -1 au repos. */
+const cycle = (z: ZoneLibre, periode: number, decalage = 0) => (z.t == null ? -1 : (((z.t / periode + decalage) % 1) + 1) % 1);
+/** Scintillement (facteur d'opacité), 1 au repos. */
+const scint = (z: ZoneLibre, k: number, r: number) => (z.t == null ? 1 : 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(z.t * (1.4 + r * 2.2) + k * 1.7)));
+const rotation = (a: number, x: number, y: number) => `rotate(${a.toFixed(2)} ${x.toFixed(1)} ${y.toFixed(1)})`;
+/** Transformation appliquée autour du point (x, y). */
+const autour = (x: number, y: number, transformation: string) => `translate(${x.toFixed(1)} ${y.toFixed(1)}) ${transformation} translate(${(-x).toFixed(1)} ${(-y).toFixed(1)})`;
+/** Élément animé : enveloppé dans un groupe transformé pendant la vidéo, rendu tel quel sur l'affiche fixe. */
+function bouge(z: ZoneLibre, cle: string | number, transformation: string, enfant: ReactNode, opacite?: number) {
+  if (z.t == null) return enfant;
+  return (
+    <g key={cle} transform={transformation || undefined} opacity={opacite}>
+      {enfant}
+    </g>
+  );
+}
 
 function flocon(x: number, y: number, t: number, couleur = '#ffffff', opacite = 0.9, cle?: string | number) {
   const bras = [0, 60, 120].map((a) => (
@@ -146,12 +168,15 @@ function guirlande(z: ZoneLibre) {
   return (
     <g>
       <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#1d3b2a" strokeWidth={3 * s} />
-      {pts.map((p, k) => (
-        <g key={k}>
-          <circle cx={p.x} cy={p.y + 9 * s} r={9 * s} fill={couleurs[k % 4]} opacity={0.35} />
-          <ellipse cx={p.x} cy={p.y + 9 * s} rx={4.5 * s} ry={6.5 * s} fill={couleurs[k % 4]} />
-        </g>
-      ))}
+      {pts.map((p, k) => {
+        const b = z.t == null ? null : 0.5 + 0.5 * Math.sin(z.t * 4 + k * 2.1);
+        return (
+          <g key={k}>
+            <circle cx={p.x} cy={p.y + 9 * s} r={9 * s} fill={couleurs[k % 4]} opacity={b == null ? 0.35 : 0.08 + 0.5 * b} />
+            <ellipse cx={p.x} cy={p.y + 9 * s} rx={4.5 * s} ry={6.5 * s} fill={couleurs[k % 4]} opacity={b == null ? undefined : 0.55 + 0.45 * b} />
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -169,6 +194,14 @@ function feuArtifice(x: number, y: number, r: number, couleur: string, cle: stri
       })}
     </g>
   );
+}
+
+/** Feu d'artifice animé : la gerbe s'ouvre puis s'éteint, en boucle (décalage `d` de 0 à 1). */
+function feuAnime(z: ZoneLibre, x: number, y: number, r: number, couleur: string, cle: string, d: number) {
+  const p = cycle(z, 2.2, d);
+  if (p < 0) return feuArtifice(x, y, r, couleur, cle);
+  const e = 0.3 + 0.8 * (1 - (1 - p) ** 3);
+  return bouge(z, cle, autour(x, y, `scale(${e.toFixed(3)})`), feuArtifice(x, y, r, couleur, cle), p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3));
 }
 
 const confettis = (graine: number, n: number) => (z: ZoneLibre) => {
@@ -261,9 +294,21 @@ function barque(x: number, y: number, t: number) {
 /** Tramontane : traits de vent venant du nord-ouest. */
 function tramontane(z: ZoneLibre) {
   const s = echelle(z);
-  return pointsLibres(z, 7, 77).map((p, k) => (
-    <path key={k} d={`M ${p.x} ${p.y} q ${40 * s} ${-12 * s} ${80 * s} 0 t ${70 * s} ${4 * s}`} fill="none" stroke="#ffffff" strokeOpacity={0.55} strokeWidth={3 * s} strokeLinecap="round" />
-  ));
+  return pointsLibres(z, 7, 77).map((p, k) => {
+    const c = cycle(z, 1.9, k * 0.37);
+    return (
+      <path
+        key={k}
+        d={`M ${p.x} ${p.y} q ${40 * s} ${-12 * s} ${80 * s} 0 t ${70 * s} ${4 * s}`}
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity={c < 0 ? 0.55 : 0.6 * Math.sin(Math.PI * c)}
+        strokeWidth={3 * s}
+        strokeLinecap="round"
+        transform={c < 0 ? undefined : `translate(${((c - 0.5) * 140 * s).toFixed(1)} 0)`}
+      />
+    );
+  });
 }
 
 /** Bandes Sang et Or, discrètes, en haut de l'affiche. */
@@ -333,9 +378,10 @@ function fondClub(c: CouleursClub) {
 }
 
 /** Drapeau qui flotte (hampe à gauche) : bandes horizontales ou verticales, plis en lumière et en ombre. */
-function drapeau(x: number, y: number, w: number, h: number, bandes: string[], cle: string, sens: 'horizontal' | 'vertical' = 'horizontal') {
+function drapeau(x: number, y: number, w: number, h: number, bandes: string[], cle: string, sens: 'horizontal' | 'vertical' = 'horizontal', t?: number) {
   const N = 28;
-  const onde = (f: number) => Math.sin(f * Math.PI * 2.1) * h * 0.09 * f;
+  // Vidéo : l'onde court le long du drapeau, de la hampe vers le bout.
+  const onde = (f: number) => Math.sin(f * Math.PI * 2.1 - (t ?? 0) * 5) * h * (t == null ? 0.09 : 0.11) * f;
   const ligne = (yy: number, f0 = 0, f1 = 1) =>
     Array.from({ length: N + 1 }, (_, i) => {
       const f = f0 + ((f1 - f0) * i) / N;
@@ -520,9 +566,9 @@ function echarpe(z: ZoneLibre) {
   const x0 = estVertical(z) ? z.L * 0.5 : z.L - 300 * s;
   const y0 = estVertical(z) ? z.H - 120 * s : 60 * s;
   return (
-    <g transform={`translate(${x0} ${y0}) rotate(-16)`}>
+    <g transform={`translate(${x0} ${y0}) rotate(${(-16 + 4 * sinus(z, 1.8)).toFixed(2)})`}>
       {Array.from({ length: n }, (_, k) => (
-        <rect key={k} x={(k * long) / n} y={0} width={long / n + 0.5} height={large} fill={k % 2 ? b : a} />
+        <rect key={k} x={(k * long) / n} y={sinus(z, 1.1, -k * 0.6) * large * 0.12} width={long / n + 0.5} height={large} fill={k % 2 ? b : a} />
       ))}
       <rect x={0} y={large * 0.12} width={long} height={large * 0.08} fill="#ffffff" opacity={0.35} />
       <rect x={0} y={large * 0.8} width={long} height={large * 0.08} fill="#ffffff" opacity={0.35} />
@@ -719,7 +765,7 @@ function nuage(x: number, y: number, w: number, couleur: string, clair: string, 
 }
 
 /** Grand soleil avec halo. */
-function soleilHalo(x: number, y: number, r: number, cle: string, rayons = true) {
+function soleilHalo(x: number, y: number, r: number, cle: string, rayons = true, t?: number) {
   return (
     <g key={cle}>
       <defs>
@@ -729,13 +775,16 @@ function soleilHalo(x: number, y: number, r: number, cle: string, rayons = true)
           <stop offset="1" stopColor="#ff7b2e" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle cx={x} cy={y} r={r * 2.4} fill={`url(#halo-${cle})`} />
-      {rayons &&
-        Array.from({ length: 16 }, (_, k) => {
-          const a = (k / 16) * Math.PI * 2;
-          const l = k % 2 ? 1.45 : 1.75;
-          return <line key={k} x1={x + Math.cos(a) * r * 1.2} y1={y + Math.sin(a) * r * 1.2} x2={x + Math.cos(a) * r * l} y2={y + Math.sin(a) * r * l} stroke="#ffd34d" strokeWidth={r * 0.12} strokeLinecap="round" />;
-        })}
+      <circle cx={x} cy={y} r={r * 2.4 * (t == null ? 1 : 1 + 0.07 * Math.sin(t * 2.2))} fill={`url(#halo-${cle})`} />
+      {rayons && (
+        <g transform={t == null ? undefined : rotation(t * 10, x, y)}>
+          {Array.from({ length: 16 }, (_, k) => {
+            const a = (k / 16) * Math.PI * 2;
+            const l = k % 2 ? 1.45 : 1.75;
+            return <line key={k} x1={x + Math.cos(a) * r * 1.2} y1={y + Math.sin(a) * r * 1.2} x2={x + Math.cos(a) * r * l} y2={y + Math.sin(a) * r * l} stroke="#ffd34d" strokeWidth={r * 0.12} strokeLinecap="round" />;
+          })}
+        </g>
+      )}
       <circle cx={x} cy={y} r={r} fill="#ffcf3a" />
       <circle cx={x - r * 0.25} cy={y - r * 0.25} r={r * 0.55} fill="#fff3b0" opacity={0.45} />
     </g>
@@ -747,7 +796,7 @@ function ondesChaleur(z: ZoneLibre) {
   const s = echelle(z);
   return pointsLibres(z, 8, 91).map((p, k) => {
     const l = 120 * s;
-    const d = Array.from({ length: 13 }, (_, i) => `${i ? 'L' : 'M'}${p.x + (i / 12) * l} ${p.y + Math.sin((i / 12) * Math.PI * 3) * 7 * s}`).join(' ');
+    const d = Array.from({ length: 13 }, (_, i) => `${i ? 'L' : 'M'}${p.x + (i / 12) * l} ${p.y + Math.sin((i / 12) * Math.PI * 3 - (z.t ?? 0) * 3.5) * 7 * s}`).join(' ');
     return <path key={k} d={d} fill="none" stroke="#fff3d6" strokeOpacity={0.45} strokeWidth={4 * s} strokeLinecap="round" />;
   });
 }
@@ -807,7 +856,7 @@ function vagues(z: ZoneLibre) {
     const N = 60;
     const pts = Array.from({ length: N + 1 }, (_, i) => {
       const x = (i / N) * z.L;
-      return `${x.toFixed(1)} ${(y0 + Math.sin((x / lambda) * Math.PI * 2 + phase) * a).toFixed(1)}`;
+      return `${x.toFixed(1)} ${(y0 + Math.sin((x / lambda) * Math.PI * 2 + phase - (z.t ?? 0) * (k === 1 ? -1.4 : 1.8 + k * 0.4)) * a).toFixed(1)}`;
     });
     return (
       <g key={k}>
@@ -891,10 +940,14 @@ function feuilleVigne(x: number, y: number, r: number, angle: number, couleur: s
 }
 
 /** Feu de joie (bûches, flammes, lueur) ; `y` : le sol. */
-function feuDeJoie(x: number, y: number, t: number, cle: string) {
-  const flamme = (cx: number, w: number, h: number, c: string, k: string, pente = 0) => (
-    <path key={k} d={`M${cx - w / 2} ${y - t * 0.12} Q ${cx - w * 0.65} ${y - h * 0.45} ${cx + pente} ${y - h} Q ${cx + w * 0.65} ${y - h * 0.45} ${cx + w / 2} ${y - t * 0.12} Z`} fill={c} />
-  );
+function feuDeJoie(x: number, y: number, t: number, cle: string, temps?: number) {
+  const flamme = (cx: number, w: number, h0: number, c: string, k: string, pente0 = 0) => {
+    // Vidéo : chaque flamme grandit, rapetisse et penche à son rythme.
+    const v = temps == null ? 0 : Math.sin(temps * 9 + k.charCodeAt(0) * 1.3);
+    const h = h0 * (1 + 0.1 * v);
+    const pente = pente0 + (temps == null ? 0 : Math.sin(temps * 5 + k.charCodeAt(0)) * t * 0.06);
+    return <path key={k} d={`M${cx - w / 2} ${y - t * 0.12} Q ${cx - w * 0.65} ${y - h * 0.45} ${cx + pente} ${y - h} Q ${cx + w * 0.65} ${y - h * 0.45} ${cx + w / 2} ${y - t * 0.12} Z`} fill={c} />;
+  };
   return (
     <g key={cle}>
       <defs>
@@ -903,7 +956,7 @@ function feuDeJoie(x: number, y: number, t: number, cle: string) {
           <stop offset="1" stopColor="#ff7b2e" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle cx={x} cy={y - t * 0.5} r={t * 1.5} fill={`url(#lueur-${cle})`} />
+      <circle cx={x} cy={y - t * 0.5} r={t * 1.5} fill={`url(#lueur-${cle})`} opacity={temps == null ? undefined : 0.8 + 0.2 * Math.sin(temps * 7)} />
       <rect x={x - t * 0.6} y={y - t * 0.16} width={t * 1.2} height={t * 0.14} rx={t * 0.06} fill="#5b3a1e" transform={`rotate(-12 ${x} ${y})`} />
       <rect x={x - t * 0.6} y={y - t * 0.16} width={t * 1.2} height={t * 0.14} rx={t * 0.06} fill="#6e4524" transform={`rotate(12 ${x} ${y})`} />
       {flamme(x - t * 0.28, t * 0.4, t * 0.8, '#e8461b', 'a', -t * 0.1)}
@@ -927,7 +980,7 @@ function fanions(z: ZoneLibre, couleurs: string[]) {
       {Array.from({ length: n }, (_, k) => {
         const x = k * pas + pas / 2;
         const y = corde(x);
-        return <path key={k} d={`M${x - 15 * s} ${y} L${x + 15 * s} ${y} L${x} ${y + 30 * s} Z`} fill={couleurs[k % couleurs.length]} stroke="rgba(0,0,0,0.15)" strokeWidth={s} />;
+        return <path key={k} d={`M${x - 15 * s} ${y} L${x + 15 * s} ${y} L${x} ${y + 30 * s} Z`} fill={couleurs[k % couleurs.length]} stroke="rgba(0,0,0,0.15)" strokeWidth={s} transform={z.t == null ? undefined : rotation(9 * sinus(z, 1.5, k * 0.8), x, y)} />;
       })}
     </g>
   );
@@ -959,7 +1012,7 @@ function portee(z: ZoneLibre) {
   return (
     <g stroke="#ffffff" strokeOpacity={0.35} strokeWidth={2 * s} fill="none">
       {Array.from({ length: 5 }, (_, k) => (
-        <path key={k} d={Array.from({ length: 41 }, (_, i) => `${i ? 'L' : 'M'}${(i / 40) * z.L} ${y0 + k * 11 * s + Math.sin((i / 40) * Math.PI * 2.5) * 22 * s}`).join(' ')} />
+        <path key={k} d={Array.from({ length: 41 }, (_, i) => `${i ? 'L' : 'M'}${(i / 40) * z.L} ${y0 + k * 11 * s + Math.sin((i / 40) * Math.PI * 2.5 + (z.t ?? 0) * 1.6) * 22 * s}`).join(' ')} />
       ))}
     </g>
   );
@@ -970,9 +1023,9 @@ const etoiles = (graine: number, n: number) => (z: ZoneLibre) => {
   const s = echelle(z);
   return pointsLibres(z, n, graine).map((p, k) =>
     k % 7 === 0 ? (
-      <path key={k} d={`M${p.x} ${p.y - 9 * s} Q ${p.x + 1.5 * s} ${p.y - 1.5 * s} ${p.x + 9 * s} ${p.y} Q ${p.x + 1.5 * s} ${p.y + 1.5 * s} ${p.x} ${p.y + 9 * s} Q ${p.x - 1.5 * s} ${p.y + 1.5 * s} ${p.x - 9 * s} ${p.y} Q ${p.x - 1.5 * s} ${p.y - 1.5 * s} ${p.x} ${p.y - 9 * s} Z`} fill="#fff6d0" opacity={0.9} />
+      <path key={k} d={`M${p.x} ${p.y - 9 * s} Q ${p.x + 1.5 * s} ${p.y - 1.5 * s} ${p.x + 9 * s} ${p.y} Q ${p.x + 1.5 * s} ${p.y + 1.5 * s} ${p.x} ${p.y + 9 * s} Q ${p.x - 1.5 * s} ${p.y + 1.5 * s} ${p.x - 9 * s} ${p.y} Q ${p.x - 1.5 * s} ${p.y - 1.5 * s} ${p.x} ${p.y - 9 * s} Z`} fill="#fff6d0" opacity={0.9 * scint(z, k, p.r)} />
     ) : (
-      <circle key={k} cx={p.x} cy={p.y} r={(0.8 + p.r * 2.2) * s} fill="#ffffff" opacity={0.35 + p.r * 0.6} />
+      <circle key={k} cx={p.x} cy={p.y} r={(0.8 + p.r * 2.2) * s} fill="#ffffff" opacity={(0.35 + p.r * 0.6) * scint(z, k, p.r)} />
     )
   );
 };
@@ -981,8 +1034,13 @@ function etoileFilante(z: ZoneLibre) {
   const s = echelle(z);
   const { cx, cy } = emplacement(z);
   const l = 220 * s;
+  // Vidéo : passe pendant le premier quart de chaque cycle de 4,5 s, invisible le reste du temps.
+  const p = cycle(z, 4.5, 0.1);
+  const u = p < 0 ? 0.5 : p / 0.25;
+  if (u > 1) return null;
+  const d = (u - 0.5) * l * 2.4;
   return (
-    <g>
+    <g transform={p < 0 ? undefined : `translate(${(d * Math.cos(0.314)).toFixed(1)} ${(d * Math.sin(0.314)).toFixed(1)})`} opacity={p < 0 ? undefined : Math.sin(Math.PI * u)}>
       <defs>
         <linearGradient id="trainee" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
@@ -1041,11 +1099,9 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Boules de Noël',
         dessin: (z) => {
           const s = echelle(z);
-          return [
-            boule(z.L - 70 * s, 95 * s, 30 * s, '#c8102e', 55 * s, 'b1'),
-            boule(z.L - 150 * s, 70 * s, 22 * s, '#e0b13a', 30 * s, 'b2'),
-            boule(z.L - 220 * s, 100 * s, 26 * s, '#1f8a4c', 60 * s, 'b3'),
-          ];
+          // Vidéo : chaque boule se balance au bout de son fil.
+          const b = (x: number, y: number, r: number, c: string, fil: number, cle: string, ph: number) => bouge(z, cle, rotation(7 * sinus(z, 2.4, ph), x, y - r - fil), boule(x, y, r, c, fil, cle));
+          return [b(z.L - 70 * s, 95 * s, 30 * s, '#c8102e', 55 * s, 'b1', 0), b(z.L - 150 * s, 70 * s, 22 * s, '#e0b13a', 30 * s, 'b2', 1.4), b(z.L - 220 * s, 100 * s, 26 * s, '#1f8a4c', 60 * s, 'b3', 2.7)];
         },
       },
       {
@@ -1074,11 +1130,11 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: "Feux d'artifice",
         dessin: (z) => {
           const s = echelle(z);
-          return [feuArtifice(z.L - 110 * s, 110 * s, 80 * s, '#ffd34d', 'f1'), feuArtifice(z.L - 260 * s, 70 * s, 50 * s, '#ff5fa2', 'f2'), feuArtifice(90 * s, z.H - 90 * s, 60 * s, '#5fd3ff', 'f3')];
+          return [feuAnime(z, z.L - 110 * s, 110 * s, 80 * s, '#ffd34d', 'f1', 0), feuAnime(z, z.L - 260 * s, 70 * s, 50 * s, '#ff5fa2', 'f2', 0.4), feuAnime(z, 90 * s, z.H - 90 * s, 60 * s, '#5fd3ff', 'f3', 0.7)];
         },
       },
       { id: 'confettis', nom: 'Confettis dorés', dessin: confettis(31, 60) },
-      { id: 'etoiles', nom: 'Particules scintillantes', dessin: (z) => pointsLibres(z, 50, 5).map((p, k) => <circle key={k} cx={p.x} cy={p.y} r={(1 + p.r * 2.5) * echelle(z)} fill="#fff6d0" opacity={0.5 + p.r * 0.5} />) },
+      { id: 'etoiles', nom: 'Particules scintillantes', dessin: (z) => pointsLibres(z, 50, 5).map((p, k) => <circle key={k} cx={p.x} cy={p.y} r={(1 + p.r * 2.5) * echelle(z)} fill="#fff6d0" opacity={(0.5 + p.r * 0.5) * scint(z, k, p.r)} />) },
     ],
   },
   {
@@ -1092,7 +1148,16 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
     accent: '#bfe6ff',
     calques: [
       { id: 'paysage', nom: 'Paysage enneigé', dessin: (z) => collines(z, ['#cfe6f5', '#ffffff']) },
-      { id: 'cristaux', nom: 'Cristaux de glace', dessin: (z) => [flocon(z.L - 90 * echelle(z), 90 * echelle(z), 55 * echelle(z), '#e6f6ff', 0.9, 'c1'), flocon(z.L - 190 * echelle(z), 60 * echelle(z), 30 * echelle(z), '#e6f6ff', 0.8, 'c2')] },
+      {
+        id: 'cristaux',
+        nom: 'Cristaux de glace',
+        dessin: (z) => {
+          const s = echelle(z);
+          // Vidéo : les cristaux tournent lentement sur eux-mêmes.
+          const c = (x: number, y: number, t: number, o: number, cle: string, v: number) => bouge(z, cle, rotation((z.t ?? 0) * v, x, y), flocon(x, y, t, '#e6f6ff', o, cle));
+          return [c(z.L - 90 * s, 90 * s, 55 * s, 0.9, 'c1', 14), c(z.L - 190 * s, 60 * s, 30 * s, 0.8, 'c2', -20)];
+        },
+      },
       { id: 'neige', nom: 'Flocons', dessin: neige(7, 45) },
     ],
   },
@@ -1113,7 +1178,11 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const s = echelle(z);
           const y = z.H - 40 * s;
           const couleurs = ['#ff7eb6', '#ffffff', '#ffb347', '#c38dff'];
-          return Array.from({ length: Math.round(z.L / (70 * s)) }, (_, k) => fleur(30 * s + k * 70 * s, y - (k % 2) * 22 * s, (16 + (k % 3) * 5) * s, couleurs[k % 4], k));
+          return Array.from({ length: Math.round(z.L / (70 * s)) }, (_, k) => {
+            const x = 30 * s + k * 70 * s;
+            const yy = y - (k % 2) * 22 * s;
+            return bouge(z, k, rotation(12 * sinus(z, 3, k), x, yy), fleur(x, yy, (16 + (k % 3) * 5) * s, couleurs[k % 4], k));
+          });
         },
       },
       {
@@ -1121,7 +1190,10 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Papillons',
         dessin: (z) => {
           const s = echelle(z);
-          return [papillon(z.L - 90 * s, 80 * s, 26 * s, '#ffb347', 'p1'), papillon(z.L - 190 * s, 120 * s, 18 * s, '#7ec8ff', 'p2')];
+          // Vidéo : les ailes battent, le papillon monte et descend.
+          const p = (x: number, y: number, r: number, c: string, cle: string, ph: number) =>
+            bouge(z, cle, autour(x, y, `translate(${(r * 0.5 * sinus(z, 3.1, ph)).toFixed(1)} ${(r * 0.35 * sinus(z, 1.7, ph)).toFixed(1)}) scale(${(1 - 0.6 * Math.abs(sinus(z, 0.38, ph))).toFixed(3)} 1)`), papillon(x, y, r, c, cle));
+          return [p(z.L - 90 * s, 80 * s, 26 * s, '#ffb347', 'p1', 0), p(z.L - 190 * s, 120 * s, 18 * s, '#7ec8ff', 'p2', 2)];
         },
       },
     ],
@@ -1145,10 +1217,12 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const y = 105 * s;
           return (
             <g>
-              {Array.from({ length: 12 }, (_, k) => {
-                const a = (k / 12) * Math.PI * 2;
-                return <line key={k} x1={x + Math.cos(a) * 58 * s} y1={y + Math.sin(a) * 58 * s} x2={x + Math.cos(a) * 82 * s} y2={y + Math.sin(a) * 82 * s} stroke="#ffd34d" strokeWidth={7 * s} strokeLinecap="round" />;
-              })}
+              <g transform={z.t == null ? undefined : rotation(z.t * 12, x, y)}>
+                {Array.from({ length: 12 }, (_, k) => {
+                  const a = (k / 12) * Math.PI * 2;
+                  return <line key={k} x1={x + Math.cos(a) * 58 * s} y1={y + Math.sin(a) * 58 * s} x2={x + Math.cos(a) * 82 * s} y2={y + Math.sin(a) * 82 * s} stroke="#ffd34d" strokeWidth={7 * s} strokeLinecap="round" />;
+                })}
+              </g>
               <circle cx={x} cy={y} r={48 * s} fill="#ffcf3a" />
             </g>
           );
@@ -1189,7 +1263,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Feuilles mortes',
         dessin: (z) => {
           const couleurs = ['#d9822b', '#b5461b', '#e8b04a', '#8c3b12'];
-          return pointsLibres(z, 26, 19).map((p, k) => feuille(p.x, p.y, (12 + p.r * 16) * echelle(z), couleurs[k % 4], p.r * 360, k));
+          return pointsLibres(z, 26, 19).map((p, k) => bouge(z, k, rotation(16 * sinus(z, 2 + p.r, k), p.x, p.y), feuille(p.x, p.y, (12 + p.r * 16) * echelle(z), couleurs[k % 4], p.r * 360, k)));
         },
       },
     ],
@@ -1213,7 +1287,11 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const haut = z.jours.y + z.jours.h + 6;
           const h = z.H - haut;
           if (h < 40) return null;
-          return barque(z.L * 0.86, haut + h * 0.7, Math.min(70, h * 0.5) * Math.max(0.6, echelle(z)));
+          const x = z.L * 0.86;
+          const y = haut + h * 0.7;
+          const t = Math.min(70, h * 0.5) * Math.max(0.6, echelle(z));
+          // Vidéo : la barque tangue sur l'eau.
+          return bouge(z, 'barque', autour(x, y, `translate(0 ${(t * 0.05 * sinus(z, 2.6)).toFixed(1)}) rotate(${(3.5 * sinus(z, 2.6, 1.2)).toFixed(2)})`), barque(x, y, t));
         },
       },
       { id: 'tramontane', nom: 'Tramontane', dessin: tramontane },
@@ -1250,7 +1328,12 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Cœurs entrelacés',
         dessin: (z) => {
           const e = emplacement(z);
-          return [coeurSvg(e.cx - e.t * 0.35, e.cy, e.t * 0.6, '#ff4d6d', 'c1', 0.95), coeurSvg(e.cx + e.t * 0.4, e.cy + e.t * 0.1, e.t * 0.45, '#ffd1dc', 'c2', 0.9)];
+          // Vidéo : les cœurs battent (double battement).
+          const p = cycle(z, 1.2);
+          const pic = (q: number, c: number) => Math.exp(-(((q - c) / 0.05) ** 2));
+          const b = (d: number) => (p < 0 ? 1 : 1 + 0.1 * pic((p + d) % 1, 0.1) + 0.07 * pic((p + d) % 1, 0.3));
+          const c = (x: number, y: number, r: number, couleur: string, cle: string, o: number, d: number) => bouge(z, cle, autour(x, y, `scale(${b(d).toFixed(3)})`), coeurSvg(x, y, r, couleur, cle, o));
+          return [c(e.cx - e.t * 0.35, e.cy, e.t * 0.6, '#ff4d6d', 'c1', 0.95, 0), c(e.cx + e.t * 0.4, e.cy + e.t * 0.1, e.t * 0.45, '#ffd1dc', 'c2', 0.9, 0.15)];
         },
       },
       {
@@ -1258,7 +1341,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Petits cœurs',
         dessin: (z) => {
           const couleurs = ['#ff4d6d', '#ff8fab', '#ffffff', '#c9184a'];
-          return pointsLibres(z, 34, 14).map((p, k) => coeurSvg(p.x, p.y, (6 + p.r * 12) * echelle(z), couleurs[k % 4], k, 0.55 + p.r * 0.4));
+          return pointsLibres(z, 34, 14).map((p, k) => bouge(z, k, `translate(0 ${(6 * echelle(z) * sinus(z, 2 + p.r, k)).toFixed(1)})`, coeurSvg(p.x, p.y, (6 + p.r * 12) * echelle(z), couleurs[k % 4], k, 0.55 + p.r * 0.4)));
         },
       },
     ],
@@ -1280,10 +1363,12 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const e = emplacement(z);
           const r = e.t * 0.5;
+          // Vidéo : les œufs se dandinent sur leur base.
+          const o = (x: number, y: number, rr: number, c: [string, string, string], cle: string, ph: number) => bouge(z, cle, rotation(8 * sinus(z, 1.6, ph), x, y + rr), oeuf(x, y, rr, c, cle));
           return [
-            oeuf(e.cx - r * 1.5, e.cy + r * 0.2, r * 0.85, ['#ff9ec4', '#ffffff', '#7b5cd6'], 'paques-o1'),
-            oeuf(e.cx, e.cy, r, ['#ffd34d', '#e94b3c', '#3c9a7c'], 'paques-o2'),
-            oeuf(e.cx + r * 1.5, e.cy + r * 0.25, r * 0.8, ['#7ec8ff', '#ffd34d', '#ffffff'], 'paques-o3'),
+            o(e.cx - r * 1.5, e.cy + r * 0.2, r * 0.85, ['#ff9ec4', '#ffffff', '#7b5cd6'], 'paques-o1', 0),
+            o(e.cx, e.cy, r, ['#ffd34d', '#e94b3c', '#3c9a7c'], 'paques-o2', 2),
+            o(e.cx + r * 1.5, e.cy + r * 0.25, r * 0.8, ['#7ec8ff', '#ffd34d', '#ffffff'], 'paques-o3', 4),
           ];
         },
       },
@@ -1292,7 +1377,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Fleurs',
         dessin: (z) => {
           const couleurs = ['#ff7eb6', '#ffffff', '#ffb347', '#c38dff'];
-          return pointsLibres(z, 14, 88).map((p, k) => fleur(p.x, p.y, (9 + p.r * 9) * echelle(z), couleurs[k % 4], k));
+          return pointsLibres(z, 14, 88).map((p, k) => bouge(z, k, rotation(14 * sinus(z, 2.6, k), p.x, p.y), fleur(p.x, p.y, (9 + p.r * 9) * echelle(z), couleurs[k % 4], k)));
         },
       },
     ],
@@ -1314,7 +1399,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: "Feux d'artifice tricolores",
         dessin: (z) => {
           const e = emplacement(z);
-          return [feuArtifice(e.cx, e.cy, e.t * 0.8, '#ffffff', 'f1'), feuArtifice(e.cx - e.t * 1.4, e.cy + e.t * 0.2, e.t * 0.5, '#4f8bff', 'f2'), feuArtifice(e.cx + e.t * 1.3, e.cy - e.t * 0.1, e.t * 0.55, '#ff5a4f', 'f3')];
+          return [feuAnime(z, e.cx, e.cy, e.t * 0.8, '#ffffff', 'f1', 0), feuAnime(z, e.cx - e.t * 1.4, e.cy + e.t * 0.2, e.t * 0.5, '#4f8bff', 'f2', 0.35), feuAnime(z, e.cx + e.t * 1.3, e.cy - e.t * 0.1, e.t * 0.55, '#ff5a4f', 'f3', 0.7)];
         },
       },
       {
@@ -1324,7 +1409,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const { haut, h } = basLibre(z);
           const t = Math.min(h * 0.45, 70 * echelle(z));
           if (t < 14) return null;
-          return drapeau(z.L - t * 2.6, haut + h * 0.12, t * 1.6, t, TRICOLORE, 'fn-drapeau', 'vertical');
+          return drapeau(z.L - t * 2.6, haut + h * 0.12, t * 1.6, t, TRICOLORE, 'fn-drapeau', 'vertical', z.t);
         },
       },
     ],
@@ -1346,7 +1431,10 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Notes',
         dessin: (z) => {
           const couleurs = ['#ffffff', '#ffd34d', '#9fe3ff', '#ff8fd0'];
-          return pointsLibres(z, 12, 61).map((p, k) => noteMusique(p.x, p.y, (26 + p.r * 22) * echelle(z), couleurs[k % 4], k % 3 === 0, k));
+          // Vidéo : les notes dansent.
+          return pointsLibres(z, 12, 61).map((p, k) =>
+            bouge(z, k, autour(p.x, p.y, `translate(0 ${(9 * echelle(z) * sinus(z, 1.6, k)).toFixed(1)}) rotate(${(12 * sinus(z, 1.1, k)).toFixed(2)})`), noteMusique(p.x, p.y, (26 + p.r * 22) * echelle(z), couleurs[k % 4], k % 3 === 0, k)),
+          );
         },
       },
     ],
@@ -1367,7 +1455,10 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Chauves-souris',
         dessin: (z) => {
           const e = emplacement(z);
-          return [chauveSouris(e.cx - e.t * 1.1, e.cy - e.t * 0.3, e.t * 0.45, 'b1'), chauveSouris(e.cx + e.t * 0.9, e.cy + e.t * 0.5, e.t * 0.32, 'b2'), chauveSouris(e.cx - e.t * 0.2, e.cy + e.t * 0.75, e.t * 0.25, 'b3')];
+          // Vidéo : les chauves-souris volettent en battant des ailes.
+          const c = (x: number, y: number, r: number, cle: string, ph: number) =>
+            bouge(z, cle, autour(x, y, `translate(${(e.t * 0.2 * sinus(z, 3.2, ph)).toFixed(1)} ${(e.t * 0.1 * sinus(z, 1.3, ph)).toFixed(1)}) scale(1 ${(1 - 0.65 * Math.abs(sinus(z, 0.42, ph))).toFixed(3)})`), chauveSouris(x, y, r, cle));
+          return [c(e.cx - e.t * 1.1, e.cy - e.t * 0.3, e.t * 0.45, 'b1', 0), c(e.cx + e.t * 0.9, e.cy + e.t * 0.5, e.t * 0.32, 'b2', 2), c(e.cx - e.t * 0.2, e.cy + e.t * 0.75, e.t * 0.25, 'b3', 4)];
         },
       },
       { id: 'toile', nom: "Toile d'araignée", dessin: toile },
@@ -1400,7 +1491,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const e = emplacement(z);
           const h = e.t * 1.1;
-          return drapeau(e.cx - h * 0.7, e.cy - h * 0.55, h * 1.5, h, SENYERA, 'so-drapeau');
+          return drapeau(e.cx - h * 0.7, e.cy - h * 0.55, h * 1.5, h, SENYERA, 'so-drapeau', 'horizontal', z.t);
         },
       },
       { id: 'canigou', nom: 'Canigou doré', dessin: (z) => canigouSilhouette(z, '#4a0812', '#f2c14e') },
@@ -1421,7 +1512,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
       {
         id: 'etoiles',
         nom: 'Étoiles dorées',
-        dessin: (z) => pointsLibres(z, 22, 41).map((p, k) => <circle key={k} cx={p.x} cy={p.y} r={(1.2 + p.r * 2.6) * echelle(z)} fill="#f2c14e" opacity={0.5 + p.r * 0.5} />),
+        dessin: (z) => pointsLibres(z, 22, 41).map((p, k) => <circle key={k} cx={p.x} cy={p.y} r={(1.2 + p.r * 2.6) * echelle(z)} fill="#f2c14e" opacity={(0.5 + p.r * 0.5) * scint(z, k, p.r)} />),
       },
     ],
   },
@@ -1444,7 +1535,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const { h } = basLibre(z);
           const t = Math.min(h * 0.6, 80 * echelle(z));
           if (t < 14) return null;
-          return [feuDeJoie(z.L * 0.62, z.H - 4, t, 'sj-f1'), feuDeJoie(z.L * 0.84, z.H - 4, t * 0.75, 'sj-f2')];
+          return [feuDeJoie(z.L * 0.62, z.H - 4, t, 'sj-f1', z.t), feuDeJoie(z.L * 0.84, z.H - 4, t * 0.75, 'sj-f2', z.t)];
         },
       },
       {
@@ -1453,7 +1544,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const e = emplacement(z);
           const h = e.t * 0.9;
-          return drapeau(e.cx - h * 0.6, e.cy - h * 0.5, h * 1.4, h, SENYERA, 'sj-drapeau');
+          return drapeau(e.cx - h * 0.6, e.cy - h * 0.5, h * 1.4, h, SENYERA, 'sj-drapeau', 'horizontal', z.t);
         },
       },
     ],
@@ -1475,8 +1566,8 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const e = emplacement(z);
           return [
             feuilleVigne(e.cx + e.t * 0.2, e.cy - e.t * 0.55, e.t * 0.55, -20, '#6b8e23', 'v1'),
-            grappe(e.cx - e.t * 0.35, e.cy - e.t * 0.5, e.t * 0.9, 'g1'),
-            grappe(e.cx + e.t * 0.75, e.cy - e.t * 0.35, e.t * 0.75, 'g2', '#7b3f8c'),
+            bouge(z, 'g1', rotation(4 * sinus(z, 2.8), e.cx - e.t * 0.35, e.cy - e.t * 0.5), grappe(e.cx - e.t * 0.35, e.cy - e.t * 0.5, e.t * 0.9, 'g1')),
+            bouge(z, 'g2', rotation(4 * sinus(z, 2.8, 1.5), e.cx + e.t * 0.75, e.cy - e.t * 0.35), grappe(e.cx + e.t * 0.75, e.cy - e.t * 0.35, e.t * 0.75, 'g2', '#7b3f8c')),
           ];
         },
       },
@@ -1485,7 +1576,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Feuilles de vigne',
         dessin: (z) => {
           const couleurs = ['#6b8e23', '#b5461b', '#d9a12b', '#8c3b12'];
-          return pointsLibres(z, 12, 73).map((p, k) => feuilleVigne(p.x, p.y, (12 + p.r * 14) * echelle(z), p.r * 360, couleurs[k % 4], k));
+          return pointsLibres(z, 12, 73).map((p, k) => bouge(z, k, rotation(15 * sinus(z, 2.2 + p.r, k), p.x, p.y), feuilleVigne(p.x, p.y, (12 + p.r * 14) * echelle(z), p.r * 360, couleurs[k % 4], k)));
         },
       },
       { id: 'collines', nom: 'Coteaux', dessin: (z) => collines(z, ['#6b3a2a', '#4a2418']) },
@@ -1509,7 +1600,11 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           if (estVertical(z)) return null;
           const s = echelle(z);
-          return [projecteur(z.L - 60 * s, 34 * s, 70 * s, 'p1'), projecteur(z.L - 220 * s, 22 * s, 55 * s, 'p2')];
+          // Vidéo : les projecteurs balaient le terrain.
+          return [
+            bouge(z, 'p1', rotation(6 * sinus(z, 3.5), z.L - 60 * s, 34 * s), projecteur(z.L - 60 * s, 34 * s, 70 * s, 'p1')),
+            bouge(z, 'p2', rotation(6 * sinus(z, 3.5, 2), z.L - 220 * s, 22 * s), projecteur(z.L - 220 * s, 22 * s, 55 * s, 'p2')),
+          ];
         },
       },
       { id: 'echarpe', nom: 'Écharpe de supporter', dessin: echarpe },
@@ -1518,7 +1613,9 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Ballon',
         dessin: (z) => {
           const b = surLaPelouse(z);
-          return ballonFoot(b.x, b.y, b.r, 'foot-ballon');
+          // Vidéo : le ballon rebondit.
+          const p = cycle(z, 1.1);
+          return bouge(z, 'foot-ballon', `translate(0 ${(p < 0 ? 0 : -Math.abs(Math.sin(Math.PI * p)) * b.r * 0.9).toFixed(1)})`, ballonFoot(b.x, b.y, b.r, 'foot-ballon'));
         },
       },
       {
@@ -1559,7 +1656,10 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Ballon ovale',
         dessin: (z) => {
           const b = surLaPelouse(z);
-          return ballonRugby(b.x, b.y, b.r * 1.3, -18, z.club, 'rg-ballon');
+          // Vidéo : le ballon ovale rebondit en vacillant.
+          const p = cycle(z, 1.3);
+          const saut = p < 0 ? 0 : -Math.abs(Math.sin(Math.PI * p)) * b.r * 0.8;
+          return bouge(z, 'rg-ballon', autour(b.x, b.y, `translate(0 ${saut.toFixed(1)}) rotate(${(14 * sinus(z, 1.3)).toFixed(2)})`), ballonRugby(b.x, b.y, b.r * 1.3, -18, z.club, 'rg-ballon'));
         },
       },
     ],
@@ -1579,7 +1679,11 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Nuages noirs',
         dessin: (z) => {
           const e = emplacement(z);
-          return [nuage(e.cx - e.t * 0.6, e.cy, e.t * 2.2, '#2a3344', '#5b6a82', 'n1'), nuage(e.cx + e.t * 0.9, e.cy - e.t * 0.3, e.t * 1.6, '#353f52', '#6b7a92', 'n2')];
+          // Vidéo : les nuages dérivent lentement.
+          return [
+            bouge(z, 'n1', `translate(${(e.t * 0.3 * sinus(z, 7)).toFixed(1)} 0)`, nuage(e.cx - e.t * 0.6, e.cy, e.t * 2.2, '#2a3344', '#5b6a82', 'n1')),
+            bouge(z, 'n2', `translate(${(e.t * 0.3 * sinus(z, 9, 2)).toFixed(1)} 0)`, nuage(e.cx + e.t * 0.9, e.cy - e.t * 0.3, e.t * 1.6, '#353f52', '#6b7a92', 'n2')),
+          ];
         },
       },
       {
@@ -1587,7 +1691,15 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         nom: 'Éclairs',
         dessin: (z) => {
           const e = emplacement(z);
-          return [eclairSvg(e.cx - e.t * 0.4, e.cy + e.t * 0.05, e.t * 1.2, 'e1'), eclairSvg(e.cx + e.t * 1.0, e.cy - e.t * 0.1, e.t * 0.8, 'e2')];
+          // Vidéo : chaque éclair jaillit deux fois de suite, puis s'éteint presque.
+          const flash = (d: number) => {
+            const p = cycle(z, 2.8, d);
+            return p < 0 || p < 0.05 || (p > 0.09 && p < 0.15) ? 1 : 0.08;
+          };
+          return [
+            bouge(z, 'e1', '', eclairSvg(e.cx - e.t * 0.4, e.cy + e.t * 0.05, e.t * 1.2, 'e1'), flash(0)),
+            bouge(z, 'e2', '', eclairSvg(e.cx + e.t * 1.0, e.cy - e.t * 0.1, e.t * 0.8, 'e2'), flash(0.45)),
+          ];
         },
       },
       {
@@ -1611,7 +1723,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
     uni: '#4a0e05',
     accent: '#ffe27a',
     calques: [
-      { id: 'soleil', nom: 'Soleil brûlant', dessin: (z) => { const e = emplacement(z); return soleilHalo(e.cx, e.cy, e.t * 0.45, 'can-soleil'); } },
+      { id: 'soleil', nom: 'Soleil brûlant', dessin: (z) => { const e = emplacement(z); return soleilHalo(e.cx, e.cy, e.t * 0.45, 'can-soleil', true, z.t); } },
       { id: 'thermometre', nom: 'Thermomètre', dessin: (z) => { const e = emplacement(z); return estVertical(z) ? null : thermometre(e.cx - e.t * 1.6, e.cy - e.t * 0.8, e.t * 1.6, 'can-thermo'); } },
       { id: 'ondes', nom: 'Ondes de chaleur', dessin: ondesChaleur },
     ],
@@ -1637,7 +1749,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           return [sapin(t * 0.5, z.H - 4, t, 'm1'), sapin(t * 1.1, z.H - 4, t * 0.7, 'm2'), sapin(z.L - t * 0.6, z.H - 4, t * 0.9, 'm3')];
         },
       },
-      { id: 'soleil', nom: 'Soleil d\'hiver', dessin: (z) => { const e = emplacement(z); return estVertical(z) ? null : soleilHalo(e.cx, e.cy, e.t * 0.35, 'mt-soleil', false); } },
+      { id: 'soleil', nom: 'Soleil d\'hiver', dessin: (z) => { const e = emplacement(z); return estVertical(z) ? null : soleilHalo(e.cx, e.cy, e.t * 0.35, 'mt-soleil', false, z.t); } },
       { id: 'neige', nom: 'Flocons', dessin: neige(17, 30) },
     ],
   },
@@ -1651,16 +1763,28 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
     uni: '#063b6b',
     accent: '#ffd34d',
     calques: [
-      { id: 'soleil', nom: 'Soleil', dessin: (z) => { const e = emplacement(z); return soleilHalo(e.cx + e.t * 0.8, e.cy - e.t * 0.1, e.t * 0.32, 'mer-soleil'); } },
+      { id: 'soleil', nom: 'Soleil', dessin: (z) => { const e = emplacement(z); return soleilHalo(e.cx + e.t * 0.8, e.cy - e.t * 0.1, e.t * 0.32, 'mer-soleil', true, z.t); } },
       {
         id: 'voiliers',
         nom: 'Voiliers',
         dessin: (z) => {
           const e = emplacement(z);
-          return [voilier(e.cx - e.t * 0.6, e.cy + e.t * 0.7, e.t * 0.9, 'v1'), voilier(e.cx + e.t * 0.5, e.cy + e.t * 0.8, e.t * 0.55, 'v2', '#ffd34d')];
+          // Vidéo : les voiliers tanguent.
+          const v = (x: number, y: number, t: number, cle: string, ph: number, foc?: string) =>
+            bouge(z, cle, autour(x, y, `translate(0 ${(t * 0.05 * sinus(z, 2.4, ph)).toFixed(1)}) rotate(${(4 * sinus(z, 2.4, ph + 1.2)).toFixed(2)})`), voilier(x, y, t, cle, foc));
+          return [v(e.cx - e.t * 0.6, e.cy + e.t * 0.7, e.t * 0.9, 'v1', 0), v(e.cx + e.t * 0.5, e.cy + e.t * 0.8, e.t * 0.55, 'v2', 1.7, '#ffd34d')];
         },
       },
-      { id: 'mouettes', nom: 'Mouettes', dessin: (z) => pointsLibres(z, 7, 52).map((p, k) => mouette(p.x, p.y, (10 + p.r * 10) * echelle(z), k)) },
+      {
+        id: 'mouettes',
+        nom: 'Mouettes',
+        // Vidéo : les mouettes planent en battant des ailes.
+        dessin: (z) =>
+          pointsLibres(z, 7, 52).map((p, k) => {
+            const r = (10 + p.r * 10) * echelle(z);
+            return bouge(z, k, autour(p.x, p.y, `translate(${(r * 2 * sinus(z, 5, k)).toFixed(1)} ${(r * 0.6 * sinus(z, 2, k)).toFixed(1)}) scale(1 ${(1 - 0.7 * Math.abs(sinus(z, 0.7, k))).toFixed(3)})`), mouette(p.x, p.y, r, k));
+          }),
+      },
       { id: 'vagues', nom: 'Vagues', dessin: vagues },
     ],
   },
