@@ -136,6 +136,8 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
   const raison = horsZone(modeleChoisi, zone.deps);
   const modele: ModeleMeteo = raison ? 'cep' : modeleChoisi;
   const [jours, setJours] = useState(3);
+  /** Jour de début de la vidéo : 0 aujourd'hui (minuit), 1 demain… */
+  const [debutJour, setDebutJour] = useState(0);
   // Vitesse de l'animation en %, de 5 en 5 (100 % : vitesse normale), gardée d'une visite à l'autre.
   const [pourcent, setPourcent] = useState(100);
   useEffect(() => {
@@ -283,10 +285,32 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     return { ...cumuls.points, releves: avec.map((s) => ({ nom: s.nom, lat: s.lat, lon: s.lon, alt: s.alt, serie: s.serie, choisie: voulues.includes(s) })) };
   }, [cumuls, stationsVilles, zone]);
 
-  const points = releves ? pointsReleves : donnees?.cle === cle ? donnees.d : null;
-  const dernier = points ? Date.parse(points.t[points.t.length - 1]) : 0;
-  const joursMax = points ? Math.max(1, Math.min(JOURS_MAX, Math.floor((dernier - Date.parse(points.debut ?? points.t[0])) / 86_400_000 + 0.25))) : JOURS_MAX;
+  const pointsComplets = releves ? pointsReleves : donnees?.cle === cle ? donnees.d : null;
+  const dernier = pointsComplets ? Date.parse(pointsComplets.t[pointsComplets.t.length - 1]) : 0;
+  const minuitDepart = pointsComplets ? Date.parse(pointsComplets.debut ?? pointsComplets.t[0]) : 0;
+  /** Jours couverts par le modèle depuis minuit aujourd'hui. */
+  const joursModele = pointsComplets ? Math.max(1, Math.min(JOURS_MAX, Math.floor((dernier - minuitDepart) / 86_400_000 + 0.25))) : JOURS_MAX;
+  const decalage = releves ? 0 : Math.min(debutJour, joursModele - 1);
+  // Vidéo qui commence un autre jour : les pas avant ce minuit-là sont retirés (les cumuls et les extrêmes repartent de zéro).
+  const points = useMemo((): PointsNeige | null => {
+    if (!pointsComplets || decalage === 0) return pointsComplets;
+    const debut = minuitDepart + decalage * 86_400_000;
+    const gardes = pointsComplets.t.flatMap((t, i) => (Date.parse(t) > debut + 60_000 ? [i] : []));
+    const couper = <T,>(serie: T[]) => gardes.map((i) => serie[i]);
+    return {
+      ...pointsComplets,
+      debut: new Date(debut).toISOString(),
+      t: couper(pointsComplets.t),
+      p: pointsComplets.p.map(couper),
+      tc: pointsComplets.tc.map(couper),
+      ...(pointsComplets.o ? { o: pointsComplets.o.map(couper) } : {}),
+      ...(pointsComplets.r ? { r: pointsComplets.r.map(couper) } : {}),
+    };
+  }, [pointsComplets, decalage, minuitDepart]);
+  const joursMax = Math.max(1, joursModele - decalage);
   const joursRetenus = releves ? (periode ? (periode.fin - periode.debut) / 86_400_000 : 1) : Math.min(jours, joursMax);
+  /** « dim. 20 déc. » d'un jour de la période proposée. */
+  const jourDuDebut = (k: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(minuitDepart + k * 86_400_000 + 12 * 3_600_000));
   // « Modèle CEP (ECMWF) », ou « Moyenne de 12 modèles » (leur liste est écrite sous les boutons : trop longue pour l'image).
   const moyennes = points?.modeles?.map((m) => `${infoModeleVideo(m).libelle}${points.runs?.[m] ? ` (${texteRun(points.runs[m], true)})` : ''}`).join(', ');
   // Passage (run) du modèle choisi.
@@ -686,12 +710,24 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
               ))}
             </ul>
           )}
-          {points && joursMax < JOURS_MAX && (
+          {points && joursModele < JOURS_MAX && (
             <p className="mt-1 text-xs text-muted">
-              {infoModeleVideo(modele).libelle} : prévisions jusqu’à {jourEtHeure(dernier)}, soit {joursMax} jour{joursMax > 1 ? 's' : ''} au plus. Pour 7 jours : CEP, GFS, AIFS, ICON ou UKMO.
+              {infoModeleVideo(modele).libelle} : prévisions jusqu’à {jourEtHeure(dernier)}, soit {joursModele} jour{joursModele > 1 ? 's' : ''} au plus. Pour 7 jours : CEP, GFS, AIFS, ICON ou UKMO.
             </p>
           )}
           {modele === 'moyenne' && moyennes && <p className="mt-1 text-xs text-muted">Les modèles à courte échéance ne comptent que sur les jours qu’ils couvrent.</p>}
+        </fieldset>
+        )}
+        {!releves && (
+        <fieldset>
+          <legend className="mb-1 text-sm font-medium">Début de la vidéo</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from({ length: JOURS_MAX }, (_, k) => k).map((k) => (
+              <button key={k} type="button" aria-pressed={k === decalage} disabled={!pointsComplets || k >= joursModele} onClick={() => setDebutJour(k)} className={`${bouton(k === decalage)} disabled:opacity-40`}>
+                {k === 0 ? 'Aujourd’hui' : k === 1 ? 'Demain' : ''}{k < 2 ? ' · ' : ''}{pointsComplets ? jourDuDebut(k) : `J+${k}`} 0h00
+              </button>
+            ))}
+          </div>
         </fieldset>
         )}
         {!releves && (
