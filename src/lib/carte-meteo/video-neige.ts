@@ -1434,6 +1434,20 @@ function dessinerDate(ctx: CanvasRenderingContext2D, g: Geometrie, champ: Champ,
   ctx.fillText(heure, pivot, milieu);
   ctx.textAlign = 'left';
   ctx.fillText('h00', pivot, milieu);
+
+  // Sous le cartouche : le début de la vidéo (les cumuls et les extrêmes partent de là).
+  const debut = champ.instants[0];
+  const texteDebut = `DEPUIS ${dateCourte(debut)} ${heureParis(new Date(debut).toISOString())}`;
+  police(ctx, serre ? 11 : 12.5, 800, 0.4);
+  const wd = ctx.measureText(texteDebut).width + 16;
+  const yd = y + h + 6;
+  arrondi(ctx, x + w - wd, yd, wd, 22, 8);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fill();
+  ctx.fillStyle = ROUGE;
+  ctx.textAlign = 'right';
+  ctx.fillText(texteDebut, x + w - 8, yd + 11.5);
+  ctx.textAlign = 'left';
 }
 
 /** Carte fixe : la période (« DU 17 AU 19 DÉC. ») dans un cartouche rouge, à la place du jour et de l'heure. */
