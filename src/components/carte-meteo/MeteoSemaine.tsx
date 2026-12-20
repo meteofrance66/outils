@@ -483,19 +483,18 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             )}
           </div>
         )}
-        <div className="grid gap-1.5" role="group" aria-label="Thème">
-          {GROUPES_THEMES.map((g) => (
-            <div key={g} className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 w-28 text-sm font-medium">{g === 'Classiques' ? 'Thème' : g}</span>
-              {THEMES_SEMAINE.filter((t) => t.groupe === g).map((t) => (
-                <button key={t.id} type="button" aria-pressed={t.id === themeId} onClick={() => { setThemeId(t.id); setParticules(null); }} className={bouton(t.id === themeId)}>
-                  <span aria-hidden className="mr-1">{t.icone}</span>
-                  {t.nom}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <span>Thème</span>
+          <select value={themeId} onChange={(e) => { setThemeId(e.target.value as IdThemeSemaine); setParticules(null); }} className={champ}>
+            {GROUPES_THEMES.map((g) => (
+              <optgroup key={g} label={g}>
+                {THEMES_SEMAINE.filter((t) => t.groupe === g).map((t) => (
+                  <option key={t.id} value={t.id}>{t.icone} {t.nom}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         {themeBrut.selonClub && (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Couleurs du club">
             <span className="mr-1 text-sm font-medium">Couleurs du club</span>
