@@ -6,7 +6,7 @@ import { ajouterJours } from '@/lib/carte-meteo/previsions-modeles';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { avecFlocons, chargerJourChamps } from '@/lib/carte-meteo/donnees-champs';
-import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, prechargerPictos, titreAuto, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
+import { THEMES_CHAMPS, dessinerPlancheChamps, jourLong, prechargerPictos, titreAuto, type EcritCarte, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { REPERES_66, useGeoChamps } from './useGeoChamps';
 import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
 import { LARGEUR_IMPRESSION_DEFAUT_CM, suffixeFichier, tailleCanevas, type IdFormatExport } from '@/lib/carte-meteo/formats-export';
@@ -140,13 +140,17 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
   });
   const nomFichierZone = `${nomZone.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}-${theme}-${isos[0]}-${duree}-jours`;
 
+  /** Ce que le dernier dessin a écrit sur chaque carte : repris dans le tableau des valeurs. */
+  const [ecrits, setEcrits] = useState<EcritCarte[][]>([]);
   useEffect(() => {
     const c = canvasRef.current;
     const ctx = c?.getContext('2d');
     if (!c || !ctx || !geo) return;
     c.width = format.l;
     c.height = format.h;
-    dessinerPlancheChamps({ ctx, largeur: format.l, hauteur: format.h, theme, jours: joursPlanche, titre, geo, source: sourceTexte, veille });
+    const journal: EcritCarte[][] = [];
+    dessinerPlancheChamps({ ctx, largeur: format.l, hauteur: format.h, theme, jours: joursPlanche, titre, geo, source: sourceTexte, veille, journal });
+    setEcrits(journal);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geo, format.l, format.h, theme, joursPlanche, veille, titre[0], titre[1], sourceTexte]);
 
@@ -241,7 +245,7 @@ export default function PlancheChamps({ aujourdhui, jours: joursFrance, departem
           )}
         </div>
       </div>
-      <TableauChamps jours={joursPlanche} theme={theme} titre={titre} modeles={modelesEcrits} france={codes === null} depSeul={codes?.length === 1 ? codes[0] : null} aujourdhui={aujourdhui} nomFichier={`tableau-${nomFichierZone}`} />
+      <TableauChamps jours={joursPlanche} ecrits={ecrits} theme={theme} titre={titre} modeles={modelesEcrits} france={codes === null} nomFichier={`tableau-${nomFichierZone}`} />
       <RetenirChamps
         jours={joursPlanche}
         pret={pret}

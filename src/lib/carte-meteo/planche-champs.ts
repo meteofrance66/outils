@@ -35,6 +35,18 @@ export interface PointChampJour {
   flocon?: { lat: number; lon: number; neige: number };
 }
 
+/** Ce qui est écrit sur une carte (tableau des valeurs) : texte tel qu'affiché et départements (ou points) où il est posé. */
+export interface EcritCarte {
+  genre: 'temperature' | 'bande' | 'rafale' | 'gel' | 'neige';
+  texte: string;
+  /** Codes des points concernés (département pour la France), du plus proche de l'étiquette au plus lointain. */
+  lieux: string[];
+  /** Flèche de tendance des températures. */
+  sens?: 'haut' | 'bas' | 'stable' | null;
+  /** Rang dans le tableau : la valeur la plus forte d'abord. */
+  rang: number;
+}
+
 type RGB = [number, number, number];
 type Palier = [number, RGB];
 
@@ -347,7 +359,8 @@ function lisser(pts: Pt[], passes: number): Pt[] {
 }
 
 /** Une étiquette par zone d'une même bande, au point le plus éloigné de ses bords, sans chevauchement. */
-function placerEtiquettes(ctx: CanvasRenderingContext2D, g: Grille, niveaux: number[], theme: DefTheme, r: Rect, taille: number, interdits: Rect[]) {
+function placerEtiquettes(ctx: CanvasRenderingContext2D, g: Grille, niveaux: number[], theme: DefTheme, r: Rect, taille: number, interdits: Rect[]): { texte: string; x: number; y: number; bande: number }[] {
+  const posees: { texte: string; x: number; y: number; bande: number }[] = [];
   const { nx, ny, v, terre, pas } = g;
   const bandeDe = (x: number) => {
     let b = 0;
@@ -358,7 +371,7 @@ function placerEtiquettes(ctx: CanvasRenderingContext2D, g: Grille, niveaux: num
   for (let k = 0; k < nx * ny; k++) if (terre[k]) bande[k] = bandeDe(v[k]);
   const zone = new Int32Array(nx * ny).fill(-1);
   const minimum = Math.max(30, (70 * 70) / (pas * pas));
-  const candidats: { texte: string; noeuds: number[]; prof: Int16Array; taille: number }[] = [];
+  const candidats: { texte: string; noeuds: number[]; prof: Int16Array; taille: number; bande: number }[] = [];
   let n = 0;
   for (let k0 = 0; k0 < nx * ny; k0++) {
     if (bande[k0] < 0 || zone[k0] >= 0) continue;
@@ -418,7 +431,7 @@ function placerEtiquettes(ctx: CanvasRenderingContext2D, g: Grille, niveaux: num
         }
         front = suivant;
       }
-      candidats.push({ texte, noeuds, prof, taille: noeuds.length });
+      candidats.push({ texte, noeuds, prof, taille: noeuds.length, bande: b });
     }
     n++;
   }
@@ -452,11 +465,13 @@ function placerEtiquettes(ctx: CanvasRenderingContext2D, g: Grille, niveaux: num
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.fillText(c.texte, x, y + 1);
+      posees.push({ texte: c.texte, x, y, bande: c.bande });
       break;
     }
   }
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
+  return posees;
 }
 
 // ── Planche ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -488,6 +503,8 @@ export interface ParamsPlancheChamps {
   source: string;
   /** Prévisions de la veille du premier jour : sert à la flèche de tendance du thème « Résumé » (absentes : pas de flèche sur la première carte). */
   veille?: PointChampJour[] | null;
+  /** Rempli pendant le dessin : ce qui est écrit sur chaque carte, un tableau par jour. */
+  journal?: EcritCarte[][];
 }
 
 const POLICE = "Impact, 'Arial Narrow Bold', 'Arial Black', sans-serif";
@@ -731,17 +748,19 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
 
   // « GEL » : matin gelé en plaine (points de la France, tous à 500 m ou moins) sur plus de 3 départements.
   const gelees = national ? pts.filter((p) => p.tn != null && p.tn <= 0) : [];
-  const etiquettesGel: { x: number; y: number }[] = [];
+  const etiquettesGel: { x: number; y: number; codes: string[] }[] = [];
   if (gelees.length > DEPARTEMENTS_GEL) {
     for (const g of groupes(gelees, 230)) {
       if (g.length < 2) continue;
       const centre = g.map((p) => versEcran(versMonde(p.lat, p.lon), vue));
-      etiquettesGel.push({ x: centre.reduce((s, c) => s + c.x, 0) / centre.length, y: centre.reduce((s, c) => s + c.y, 0) / centre.length });
+      etiquettesGel.push({ x: centre.reduce((s, c) => s + c.x, 0) / centre.length, y: centre.reduce((s, c) => s + c.y, 0) / centre.length, codes: g.map((p) => p.code) });
     }
   }
 
   return {
     /** Cadres à garder libres d'étiquettes de pluie ; `ctx` sert à mesurer les textes. */
+    /** Lignes de températures écrites en bas à gauche. */
+    lignes,
     reserver(ctx: CanvasRenderingContext2D): Rect[] {
       const o: Rect[] = [];
       const e = boiteEncart(ctx);
@@ -750,9 +769,9 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
       for (const p of etiquettesGel) {
         const w = mesure(ctx, 'GEL', policeGel) + 30 * taille;
         const b = { x: p.x - w / 2, y: p.y - 22 * taille, w, h: 44 * taille };
-        if (dansLaCarte(b) && !(e && seChevauchent(b, e)) && !this.gel.some((x) => seChevauchent(b, x, 40 * taille))) this.gel.push(b);
+        if (dansLaCarte(b) && !(e && seChevauchent(b, e)) && !this.gel.some((x) => seChevauchent(b, x.b, 40 * taille))) this.gel.push({ b, codes: p.codes });
       }
-      o.push(...this.gel);
+      o.push(...this.gel.map((x) => x.b));
       // Rafales de 80 km/h et plus : valeur écrite au point du département, les plus fortes d'abord, sans chevaucher le reste.
       this.rafales = [];
       const fortes = pts.filter((p) => p.rafale != null && p.rafale >= SEUIL_RAFALE_RESUME).sort((a, b) => b.rafale! - a.rafale!);
@@ -762,20 +781,20 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
         const w = mesure(ctx, `${v} km/h`, Math.round(19 * taille)) + 18 * taille;
         const b = { x: e2.x - w / 2, y: e2.y - 16 * taille, w, h: 32 * taille };
         if (!dansLaCarte(b) || o.some((x) => seChevauchent(b, x, 6)) || this.rafales.some((x) => seChevauchent(b, x.b, 6))) continue;
-        this.rafales.push({ b, v });
+        this.rafales.push({ b, v, code: p.code });
         if (this.rafales.length >= 9) break;
       }
       o.push(...this.rafales.map((x) => x.b));
       return o;
     },
-    gel: [] as Rect[],
-    rafales: [] as { b: Rect; v: number }[],
+    gel: [] as { b: Rect; codes: string[] }[],
+    rafales: [] as { b: Rect; v: number; code: string }[],
     dessiner(ctx: CanvasRenderingContext2D) {
       ctx.save();
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       // GEL.
-      for (const b of this.gel) {
+      for (const { b } of this.gel) {
         ctx.fillStyle = 'rgba(190,232,255,0.96)';
         ctx.beginPath();
         ctx.roundRect(b.x, b.y, b.w, b.h, 10 * taille);
@@ -929,18 +948,21 @@ function pictosCarteVierge(ctx: CanvasRenderingContext2D, points: PointChampJour
 /** Petits flocons là où il neige : un par massif (le point le plus enneigé d'abord). Renvoie leurs cadres et la fonction de dessin. */
 function floconsNeige(points: PointChampJour[], vue: Vue, r: Rect, taille: number, occupes: Rect[]) {
   const cote = 34 * taille;
-  const neiges = points.flatMap((p) => (p.flocon && p.flocon.neige >= SEUIL_FLOCON ? [p.flocon] : [])).sort((a, b) => b.neige - a.neige);
+  const neiges = points.flatMap((p) => (p.flocon && p.flocon.neige >= SEUIL_FLOCON ? [{ ...p.flocon, code: p.code }] : [])).sort((a, b) => b.neige - a.neige);
   const cadres: Rect[] = [];
+  const codes: string[] = [];
   for (const f of neiges) {
     const e = versEcran(versMonde(f.lat, f.lon), vue);
     const b = { x: e.x - cote / 2, y: e.y - cote / 2, w: cote, h: cote };
     if (b.x < r.x + 2 || b.y < r.y + 2 || b.x + b.w > r.x + r.w - 2 || b.y + b.h > r.y + r.h - 2) continue;
     if (occupes.some((o) => seChevauchent(b, o)) || cadres.some((o) => seChevauchent(b, o, 22 * taille))) continue;
     cadres.push(b);
+    codes.push(f.code);
     if (cadres.length >= 8) break;
   }
   return {
     cadres,
+    codes,
     dessiner(ctx: CanvasRenderingContext2D) {
       const img = images.get(FICHIER_FLOCON);
       for (const b of cadres) {
@@ -964,7 +986,7 @@ const nomCourt = (nom: string) => nom.replace('Font-Romeu-Odeillo-Via', 'Font-Ro
  * Une carte : terres voisines, champ coloré sur la zone, isolignes, limites, villes repères, étiquettes de fourchette, puis le jour.
  * `jour` : étiquette violette dans un coin (null : aucune).
  */
-export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, niveaux: number[], points: PointChampJour[] | null, iso: string, r: Rect, geo: GeoChamps, coinJour: 'gauche' | 'droite' | null, avant: PointChampJour[] | null = null) {
+export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, niveaux: number[], points: PointChampJour[] | null, iso: string, r: Rect, geo: GeoChamps, coinJour: 'gauche' | 'droite' | null, avant: PointChampJour[] | null = null, ecrits?: EcritCarte[]) {
   const theme = THEMES_CHAMPS[idTheme];
   ctx.save();
   ctx.beginPath();
@@ -1067,8 +1089,8 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   if (resume) interdits.push(...resume.reserver(ctx));
   const flocons = resume ? floconsNeige(points!, vue, r, taille, interdits) : null;
   if (flocons) interdits.push(...flocons.cadres);
-  if (g) placerEtiquettes(ctx, g, niveaux, theme, r, taille, interdits);
-  else {
+  const bandes = g ? placerEtiquettes(ctx, g, niveaux, theme, r, taille, interdits) : [];
+  if (!g) {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px Arial, sans-serif';
@@ -1097,6 +1119,16 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
   ctx.textBaseline = 'alphabetic';
   resume?.dessiner(ctx);
   flocons?.dessiner(ctx);
+  if (ecrits && points) {
+    // Points à l'écran : une étiquette est rattachée aux départements (ou points) les plus proches de l'endroit où elle est écrite.
+    const ecran = points.map((p) => ({ code: p.code, ...versEcran(versMonde(p.lat, p.lon), vue) }));
+    const proches = (x: number, y: number) => [...ecran].sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 3).map((e) => e.code);
+    resume?.lignes.forEach((l, i) => ecrits.push({ genre: 'temperature', texte: l.texte, lieux: [], sens: l.sens, rang: -i }));
+    for (const b of bandes) ecrits.push({ genre: 'bande', texte: b.texte, lieux: proches(b.x, b.y).slice(0, 1), rang: b.bande });
+    for (const x of resume?.rafales ?? []) ecrits.push({ genre: 'rafale', texte: `${x.v} km/h`, lieux: [x.code], rang: x.v });
+    for (const x of resume?.gel ?? []) ecrits.push({ genre: 'gel', texte: 'GEL', lieux: x.codes, rang: x.codes.length });
+    flocons?.codes.forEach((c, i) => ecrits.push({ genre: 'neige', texte: 'Flocon', lieux: [c], rang: -i }));
+  }
   // Pictos du temps dans les zones sèches (toute la carte si elle est presque sans pluie), à l'écart de tout ce qui est déjà posé.
   if (resume) pictosCarteVierge(ctx, points!, vue, r, taille, interdits.filter((b) => !boitesReperes.includes(b)), boitesReperes, geo.terres);
   // Jour.
@@ -1147,7 +1179,8 @@ export function titreCadre(ctx: CanvasRenderingContext2D, texte: string, r: Rect
   ctx.textAlign = 'left';
 }
 
-export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTheme, jours, titre, geo, source, veille }: ParamsPlancheChamps) {
+export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTheme, jours, titre, geo, source, veille, journal }: ParamsPlancheChamps) {
+  if (journal) journal.splice(0, journal.length, ...jours.map(() => []));
   const theme = THEMES_CHAMPS[idTheme];
   const niveaux = niveauxPlanche(idTheme, jours);
   ctx.save();
@@ -1208,7 +1241,7 @@ export function dessinerPlancheChamps({ ctx, largeur: W, hauteur: H, theme: idTh
       // Tendance : températures de la carte précédente (la veille du premier jour pour la première carte de la planche).
       const rang = jours.indexOf(j);
       const avant = resume ? (rang === 0 ? (veille ?? null) : jours[rang - 1].points) : null;
-      carteChamp(ctx, idTheme, niveaux, j.points, j.iso, { x: pad + k * largeurCarte, y, w: largeurCarte, h: hCarte }, geo, k === 0 ? 'gauche' : 'droite', avant);
+      carteChamp(ctx, idTheme, niveaux, j.points, j.iso, { x: pad + k * largeurCarte, y, w: largeurCarte, h: hCarte }, geo, k === 0 ? 'gauche' : 'droite', avant, journal?.[rang]);
     });
     y += hCarte + gap;
   }
