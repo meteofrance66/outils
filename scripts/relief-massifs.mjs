@@ -1,22 +1,23 @@
 // Relief fin des massifs (vidéos de montagne : la neige suit l'altitude, vallée par vallée) : tuiles d'altitude « Terrarium »
 // (Mapzen / AWS Terrain Tiles, données SRTM et autres sources publiques) au zoom 9 (≈ 220 m par pixel à 43° N).
-// Usage : node scripts/relief-massifs.mjs pyrenees | alpes
+// Usage : node scripts/relief-massifs.mjs pyrenees | alpes | france-fin
 // Écrit public/geo/relief-<massif>.png (niveaux de gris : altitude = valeur × pas, plafonnée à 255 pas ; mer = 0) et
 // public/geo/relief-<massif>.json ({ x0, y0 } en pixels monde du zoom 7 (projection-france.ts), `parPixelMonde` pixels de l'image par pixel monde).
 import { writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 
-const Z = 9;
 // `pas` en mètres par niveau de gris : 15 m jusqu'à 3 825 m (Pyrénées), 20 m jusqu'à 5 100 m (Alpes, mont Blanc).
 const MASSIFS = {
   pyrenees: { pas: 15, no: { lat: 43.75, lon: -2.3 }, se: { lat: 41.95, lon: 3.45 } },
   alpes: { pas: 20, no: { lat: 46.7, lon: 4.4 }, se: { lat: 43.2, lon: 8.0 } },
+  // Toute la France au zoom 8 (≈ 450 m) : cartes d'une région ou d'un département hors de ces deux massifs.
+  'france-fin': { z: 8, pas: 20, no: { lat: 51.2, lon: -5.3 }, se: { lat: 41.3, lon: 9.65 } },
 };
 
 const nom = process.argv[2];
 const massif = MASSIFS[nom];
 if (!massif) throw new Error(`Usage : node scripts/relief-massifs.mjs ${Object.keys(MASSIFS).join(' | ')}`);
-const { pas, no, se } = massif;
+const { z: Z = 9, pas, no, se } = massif;
 const tx = (lon) => ((lon + 180) / 360) * 2 ** Z;
 const ty = (lat) => {
   const s = Math.sin((lat * Math.PI) / 180);

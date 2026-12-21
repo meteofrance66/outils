@@ -29,7 +29,7 @@ export default function PageNeigeFrance() {
       <h1 className="text-3xl font-extrabold">La neige en France depuis 1958</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Chaque maille de 8 km garde la date de sa dernière neige. En blanc, la neige du jour ; du bleu glacé au gris, une dernière neige de plus en plus ancienne ; en ambre, aucune neige depuis dix ans.
-        Lancez la lecture, choisissez un jour, puis exportez l’image ou la vidéo.
+        Choisissez la France, une région, un département ou le pourtour méditerranéen, lancez la lecture ou prenez un jour, puis exportez l’image ou la vidéo.
       </p>
 
       <div className="mt-6">
@@ -50,6 +50,10 @@ export default function PageNeigeFrance() {
           <li>
             <strong>Surface enneigée</strong> : somme, sur toutes les mailles, de la part de maille couverte par la neige (SNOW_FRAC) multipliée par sa surface (64 km²). Le pourcentage est rapporté à la
             superficie de la France métropolitaine, Corse comprise (543 940 km²). Les barres du graphique sont la moyenne de chaque hiver, du 1er septembre au 31 août.
+          </li>
+          <li>
+            <strong>Régions, départements et pourtour méditerranéen</strong> : la surface enneigée y est celle des mailles ayant au moins 1 cm de neige, chacune comptée pour sa part située dans la zone. Ce
+            calcul diffère de celui de la France entière : les surfaces des régions ne s’additionnent pas exactement. Un petit département ne compte que quelques mailles.
           </li>
           <li>
             <strong>Dessin de la carte</strong> : les limites entre les mailles de 8 km sont lissées, puis suivent le relief (altitude au pas d’environ 900 m) : au bord d’une zone enneigée, un versant garde sa

@@ -199,7 +199,7 @@ export default async function AllTools() {
             <span>
               <strong className="block leading-snug">La neige en France depuis 1958</strong>
               <span className="mt-1 block text-sm text-muted">
-                Dernière neige de chaque lieu et surface enneigée du pays, jour après jour (Météo-France, SIM2), en image et en vidéo.
+                Dernière neige de chaque lieu et surface enneigée, jour après jour : France, régions, départements, pourtour méditerranéen (Météo-France, SIM2), en image et en vidéo.
               </span>
             </span>
           </Link>

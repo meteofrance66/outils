@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { chargerNeige, dateDuJour, depuisLambert2e, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, neigeLe, PAS_HM, SURFACE_FRANCE, versLambert2e, type DonneesNeige } from '@/lib/neige-france/donnees';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { HABILLAGES } from '@/lib/carte-meteo/affiche-style';
+import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
+import { surfaceZone, VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville, type ZoneNeige } from '@/lib/neige-france/zones';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 
 /**
@@ -59,10 +61,11 @@ const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
 const milliers = (v: number) => Math.round(v).toLocaleString('fr-FR').replace(/ | /g, ' ');
 /** Surface arrondie comme on la dit : 483 000 km², 13 500 km², 1 100 km². */
 function surfaceArrondie(v: number) {
-  const pas = v >= 100_000 ? 1000 : v >= 10_000 ? 500 : 100;
+  if (v > 0 && v < 10) return v.toFixed(1).replace('.', ',');
+  const pas = v >= 100_000 ? 1000 : v >= 10_000 ? 500 : v >= 1000 ? 100 : v >= 100 ? 10 : 1;
   return milliers(Math.round(v / pas) * pas);
 }
-const pourcent = (v: number) => (v < 10 ? v.toFixed(1).replace('.', ',') : String(Math.round(v)));
+const pourcent = (v: number) => (v === 0 ? '0' : v < 10 ? v.toFixed(1).replace('.', ',') : String(Math.round(v)));
 
 interface Cadre {
   x: number;
@@ -81,7 +84,14 @@ interface Mise {
 }
 
 /** Mise en page de chaque format (TikTok : dans les zones que l'application ne recouvre pas). */
-function miseEnPage(id: IdFormat): Mise {
+function miseEnPage(id: IdFormat, zone: boolean, allongee = false): Mise {
+  if (zone) {
+    // Un département ou une région remplit son cadre : rien ne se pose sur la carte, contrairement à la France entourée de mer.
+    if (id === 'carre' && allongee) return { u: 1, titre: { x: 50, y: 36 }, panneau: { x: 50, y: 156, aligne: 'left' }, carte: { x: 50, y: 432, w: 980, h: 396 }, legende: { x: 650, y: 210 }, graphe: { x: 90, y: 880, w: 920, h: 104 }, pied: { x: 50, y: 1056 } };
+    if (id === 'carre') return { u: 1, titre: { x: 50, y: 44 }, panneau: { x: 50, y: 190, aligne: 'left' }, carte: { x: 400, y: 172, w: 640, h: 650 }, legende: { x: 50, y: 610 }, graphe: { x: 90, y: 880, w: 920, h: 104 }, pied: { x: 50, y: 1056 } };
+    if (id === 'portrait') return { u: 1, titre: { x: 56, y: 50 }, panneau: { x: 56, y: 186, aligne: 'left' }, carte: { x: 50, y: 450, w: 980, h: 585 }, legende: { x: 640, y: 240 }, graphe: { x: 96, y: 1096, w: 924, h: 134 }, pied: { x: 56, y: 1318 } };
+    if (id === 'tiktok') return { ...miseEnPage(id, false), carte: { x: 56, y: 585, w: 850, h: 660 } };
+  }
   switch (id) {
     case 'portrait':
       return { u: 1, titre: { x: 56, y: 64 }, panneau: { x: 1024, y: 64, aligne: 'right' }, carte: { x: 112, y: 240, w: 960, h: 790 }, legende: { x: 30, y: 872 }, graphe: { x: 80, y: 1090, w: 940, h: 140 }, pied: { x: 56, y: 1318 } };
@@ -99,33 +109,29 @@ interface Relief {
   y0: number;
   largeur: number;
   hauteur: number;
-  /** Altitude (m) des « pixels monde » du zoom 7 (environ 900 m). */
+  /** Pixels du relief par « pixel monde » du zoom 7 (environ 900 m). */
+  ppm: number;
+  /** Altitude (m) de chaque pixel. */
   alt: Float32Array;
 }
 interface Geo {
   /** Anneaux (longitude, latitude) des départements. */
-  deps: number[][][];
+  deps: { code: string; anneaux: number[][] }[];
   terres: number[][];
   frontieres: number[][];
   relief: Relief;
 }
 
-async function chargerGeo(): Promise<Geo> {
-  const json = async (u: string) => {
-    const r = await fetch(u);
-    if (!r.ok) throw new Error(u);
-    return r.json();
-  };
-  const [dep, eu, meta] = await Promise.all([json('/geo/departements.geojson'), json('/geo/europe.json'), json('/geo/relief-france.json')]);
-  // Un canevas n'attend pas les polices : les charger avant le premier dessin.
-  await Promise.all([`900 64px 'Montserrat Meteo'`, ...[500, 600, 800].map((g) => `${g} 20px 'Inter Meteo'`)].map((p) => document.fonts.load(p).catch(() => [])));
-  const deps: number[][][] = [];
-  for (const f of dep.features as { geometry: { type: string; coordinates: unknown } }[]) {
-    const polys = (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
-    for (const p of polys) deps.push(...p);
-  }
+const json = async (u: string) => {
+  const r = await fetch(u);
+  if (!r.ok) throw new Error(u);
+  return r.json();
+};
+
+async function chargerRelief(nom: string): Promise<Relief> {
+  const meta = await json(`/geo/relief-${nom}.json`);
   const image = new Image();
-  image.src = '/geo/relief-france.png';
+  image.src = `/geo/relief-${nom}.png`;
   await image.decode();
   const c = document.createElement('canvas');
   c.width = meta.largeur;
@@ -135,15 +141,86 @@ async function chargerGeo(): Promise<Geo> {
   const px = ctx.getImageData(0, 0, c.width, c.height).data;
   const alt = new Float32Array(c.width * c.height);
   for (let k = 0; k < alt.length; k++) alt[k] = px[k * 4] * meta.pasMetres;
-  return { deps, terres: eu.terres, frontieres: eu.frontieres, relief: { x0: meta.x0, y0: meta.y0, largeur: meta.largeur, hauteur: meta.hauteur, alt } };
+  return { x0: meta.x0, y0: meta.y0, largeur: meta.largeur, hauteur: meta.hauteur, ppm: meta.parPixelMonde ?? 1, alt };
+}
+
+/** Zone nettement plus large que haute (pourtour méditerranéen, Pyrénées-Orientales) : la carte prend toute la largeur. */
+function estAllongee(geo: Geo, codes: string[]): boolean {
+  const pts = geo.deps.filter((d) => codes.includes(d.code)).flatMap((d) => d.anneaux.flatMap((a) => a.flatMap((_, i) => (i % 2 ? [] : [versLambert2e(a[i], a[i + 1])]))));
+  const etendue = (q: 0 | 1) => pts.reduce((m, p) => Math.max(m, p[q]), -Infinity) - pts.reduce((m, p) => Math.min(m, p[q]), Infinity);
+  return etendue(0) > 1.6 * etendue(1);
+}
+
+/** Relief le plus fin qui couvre la zone : 220 m dans les Pyrénées et les Alpes, 450 m ailleurs. */
+function reliefDeLaZone(geo: Geo, codes: string[]): string {
+  let o = Infinity;
+  let e = -Infinity;
+  let s = Infinity;
+  let n = -Infinity;
+  for (const d of geo.deps) if (codes.includes(d.code)) for (const a of d.anneaux) for (let i = 0; i < a.length; i += 2) {
+    o = Math.min(o, a[i]);
+    e = Math.max(e, a[i]);
+    s = Math.min(s, a[i + 1]);
+    n = Math.max(n, a[i + 1]);
+  }
+  if (o > -2.7 && e < 3.4 && s > 42 && n < 43.9) return 'pyrenees';
+  if (o > 4.3 && e < 8.3 && s > 42.95 && n < 47) return 'alpes';
+  return 'france-fin';
+}
+
+/** Part (0 à 1) de chaque maille de 8 km située dans les départements donnés. */
+function partsZone(d: DonneesNeige, geo: Geo, codes: string[]): Float32Array {
+  const xmin = d.x.reduce((a, b) => Math.min(a, b));
+  const xmax = d.x.reduce((a, b) => Math.max(a, b));
+  const ymin = d.y.reduce((a, b) => Math.min(a, b));
+  const ymax = d.y.reduce((a, b) => Math.max(a, b));
+  const F = 10; // pixels par côté de maille
+  const c = document.createElement('canvas');
+  c.width = ((xmax - xmin) / PAS_HM + 1) * F;
+  c.height = ((ymax - ymin) / PAS_HM + 1) * F;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  const chemin = new Path2D();
+  for (const dep of geo.deps) {
+    if (!codes.includes(dep.code)) continue;
+    for (const a of dep.anneaux) {
+      for (let i = 0; i < a.length; i += 2) {
+        const [x, y] = versLambert2e(a[i], a[i + 1]);
+        chemin[i ? 'lineTo' : 'moveTo'](((x - xmin) / PAS_HM + 0.5) * F, ((ymax - y) / PAS_HM + 0.5) * F);
+      }
+      chemin.closePath();
+    }
+  }
+  ctx.fill(chemin, 'evenodd');
+  const px = ctx.getImageData(0, 0, c.width, c.height).data;
+  const parts = new Float32Array(d.x.length);
+  for (let i = 0; i < parts.length; i++) {
+    const x0 = ((d.x[i] - xmin) / PAS_HM) * F;
+    const y0 = ((ymax - d.y[i]) / PAS_HM) * F;
+    let s = 0;
+    for (let v = 0; v < F; v++) for (let u = 0; u < F; u++) s += px[((y0 + v) * c.width + x0 + u) * 4 + 3];
+    parts[i] = s / (255 * F * F);
+  }
+  return parts;
+}
+
+async function chargerGeo(): Promise<Geo> {
+  const [dep, eu, relief] = await Promise.all([json('/geo/departements.geojson'), json('/geo/europe.json'), chargerRelief('france')]);
+  // Un canevas n'attend pas les polices : les charger avant le premier dessin.
+  await Promise.all([`900 64px 'Montserrat Meteo'`, ...[500, 600, 800].map((g) => `${g} 20px 'Inter Meteo'`)].map((p) => document.fonts.load(p).catch(() => [])));
+  const deps: Geo['deps'] = [];
+  for (const f of dep.features as { properties: { code: string }; geometry: { type: string; coordinates: unknown } }[]) {
+    const polys = (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
+    deps.push({ code: f.properties.code, anneaux: polys.flatMap((p) => p.map((a) => a.flat())) });
+  }
+  return { deps, terres: eu.terres, frontieres: eu.frontieres, relief };
 }
 
 /** Altitude (m) en un point, interpolée entre les pixels du relief. */
 function altitude(r: Relief, lon: number, lat: number, dx = 0, dy = 0): number {
   const monde = 256 * 2 ** 7;
   const s = Math.sin((lat * Math.PI) / 180);
-  const x = Math.max(0, Math.min(r.largeur - 1.001, ((lon + 180) / 360) * monde - r.x0 - 0.5 + dx));
-  const y = Math.max(0, Math.min(r.hauteur - 1.001, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * monde - r.y0 - 0.5 + dy));
+  const x = Math.max(0, Math.min(r.largeur - 1.001, (((lon + 180) / 360) * monde - r.x0) * r.ppm - 0.5 + dx));
+  const y = Math.max(0, Math.min(r.hauteur - 1.001, ((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * monde - r.y0) * r.ppm - 0.5 + dy));
   const i = Math.floor(x);
   const j = Math.floor(y);
   const u = x - i;
@@ -193,9 +270,21 @@ interface Fixe {
   traits: HTMLCanvasElement;
   masque: HTMLCanvasElement;
   calque: HTMLCanvasElement;
+  villes: VillePlacee[];
 }
 
-function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, k: number): Fixe {
+/** Zone choisie et ce qu'il faut pour la dessiner. */
+interface Vue {
+  zone: ZoneNeige;
+  relief: Relief;
+  villes: Ville[];
+  /** Part de chaque maille dans la zone, et leur somme. */
+  parts: Float32Array;
+  total: number;
+}
+
+function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, k: number, vue: Vue | null): Fixe {
+  const relief = vue?.relief ?? geo.relief;
   let xmin = Infinity;
   let xmax = -Infinity;
   let ymin = Infinity;
@@ -208,11 +297,24 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
   }
   const gw = Math.round((xmax - xmin) / PAS_HM) + 1;
   const gh = Math.round((ymax - ymin) / PAS_HM) + 1;
-  const largeur = xmax - xmin + PAS_HM;
-  const hauteur = ymax - ymin + PAS_HM;
+  // Cadre à montrer : toute la grille, ou les contours de la zone choisie.
+  let [vx0, vx1, vy0, vy1] = [xmin - PAS_HM / 2, xmax + PAS_HM / 2, ymin - PAS_HM / 2, ymax + PAS_HM / 2];
+  const depsZone = vue ? geo.deps.filter((x) => vue.zone.codes.includes(x.code)) : geo.deps;
+  if (vue) {
+    [vx0, vx1, vy0, vy1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const x of depsZone) for (const a of x.anneaux) for (let i = 0; i < a.length; i += 2) {
+      const [px, py] = versLambert2e(a[i], a[i + 1]);
+      vx0 = Math.min(vx0, px);
+      vx1 = Math.max(vx1, px);
+      vy0 = Math.min(vy0, py);
+      vy1 = Math.max(vy1, py);
+    }
+  }
+  const largeur = vx1 - vx0;
+  const hauteur = vy1 - vy0;
   const echelle = Math.min(m.carte.w / largeur, m.carte.h / hauteur) * k;
-  const ox = (m.carte.x + m.carte.w / 2) * k - ((xmin + xmax) / 2) * echelle;
-  const oy = (m.carte.y + m.carte.h / 2) * k + ((ymin + ymax) / 2) * echelle;
+  const ox = (m.carte.x + m.carte.w / 2) * k - ((vx0 + vx1) / 2) * echelle;
+  const oy = (m.carte.y + m.carte.h / 2) * k + ((vy0 + vy1) / 2) * echelle;
   const taille = echelle * PAS_HM;
   const pix = new Int32Array(d.x.length);
   const occupe = new Uint8Array(gw * gh);
@@ -252,7 +354,7 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
     }
     return c;
   };
-  const france = tracer(geo.deps.map((a) => a.flat()), true);
+  const france = tracer(depsZone.flatMap((x) => x.anneaux), true);
   const toile = (w: number, h: number) => {
     const c = document.createElement('canvas');
     c.width = w;
@@ -260,18 +362,19 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
     return c;
   };
 
-  // Zone de travail : la grille et une maille de marge.
-  const zx = Math.max(0, Math.floor(ox + xmin * echelle - taille * 1.5));
-  const zy = Math.max(0, Math.floor(oy - ymax * echelle - taille * 1.5));
-  const zw = Math.min(L * k, Math.ceil(ox + xmax * echelle + taille * 1.5)) - zx;
-  const zh = Math.min(H * k, Math.ceil(oy - ymin * echelle + taille * 1.5)) - zy;
+  // Zone de travail : le cadre et une marge.
+  const marge = vue ? 24 * k : taille;
+  const zx = Math.max(0, Math.floor(ox + vx0 * echelle - marge));
+  const zy = Math.max(0, Math.floor(oy - vy1 * echelle - marge));
+  const zw = Math.min(L * k, Math.ceil(ox + vx1 * echelle + marge)) - zx;
+  const zh = Math.min(H * k, Math.ceil(oy - vy0 * echelle + marge)) - zy;
 
   const masque = toile(zw, zh);
   const cm = masque.getContext('2d', { willReadFrequently: true })!;
   cm.translate(-zx, -zy);
   cm.lineJoin = 'round';
   cm.lineWidth = 1.2 * k;
-  cm.fill(france);
+  cm.fill(france, vue ? 'evenodd' : 'nonzero');
   cm.stroke(france);
   const alpha = cm.getImageData(0, 0, zw, zh).data;
 
@@ -306,6 +409,14 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
   cf.lineWidth = 1.2 * k;
   cf.lineJoin = 'round';
   cf.stroke(tracer(geo.frontieres, false));
+  if (vue) {
+    const voisins = tracer(geo.deps.flatMap((x) => x.anneaux), true);
+    cf.fill(voisins);
+    cf.globalAlpha = 0.55;
+    cf.lineWidth = 0.9 * k;
+    cf.stroke(voisins);
+    cf.globalAlpha = 1;
+  }
   cf.shadowColor = 'rgba(0,0,0,0.65)';
   cf.shadowBlur = 26 * k;
   cf.shadowOffsetY = 6 * k;
@@ -338,11 +449,13 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
     for (let a = -2; a <= 2; a++) {
       for (let b = -2; b <= 2; b++) {
         const [lo, la] = depuisLambert2e(cx + (a * PAS_HM) / 5, cy + (b * PAS_HM) / 5);
-        s += altitude(geo.relief, lo, la);
+        s += altitude(relief, lo, la);
       }
     }
     moyenne[p] = s / 25;
   }
+  const pas = 860 / relief.ppm; // m par pixel de relief, à la latitude de la France
+  const de = Math.max(0.8, relief.ppm * 0.4); // écart de mesure de la pente, en pixels de relief
   let nb = 0;
   for (let p = 0; p < zw * zh; p++) if (alpha[p * 4 + 3]) nb++;
   const idx = new Int32Array(nb);
@@ -355,15 +468,14 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
       if (!alpha[p * 4 + 3]) continue;
       idx[o] = p;
       const [lo, la] = depuisLambert2e((x + 0.5 + zx - ox) / echelle, (oy - (y + 0.5 + zy)) / echelle);
-      const pas = 860; // m par pixel de relief, à la latitude de la France
-      const ex = (altitude(geo.relief, lo, la, 0.8, 0) - altitude(geo.relief, lo, la, -0.8, 0)) / (1.6 * pas);
-      const ey = (altitude(geo.relief, lo, la, 0, 0.8) - altitude(geo.relief, lo, la, 0, -0.8)) / (1.6 * pas);
+      const ex = (altitude(relief, lo, la, de, 0) - altitude(relief, lo, la, -de, 0)) / (2 * de * pas);
+      const ey = (altitude(relief, lo, la, 0, de) - altitude(relief, lo, la, 0, -de)) / (2 * de * pas);
       // Lumière du nord-ouest ; les pentes faibles (pas de 20 m du relief) restent sans grain.
       const pente = (ex + ey) * 1.5;
-      ombre[o] = 1 - Math.max(-0.12, Math.min(0.42, pente * Math.min(1, Math.abs(pente) / 0.05)));
+      ombre[o] = 1 - Math.max(-0.12, Math.min(vue ? 0.3 : 0.42, pente * Math.min(1, Math.abs(pente) / 0.05)));
       let zm = 0;
       for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) zm += moyenne[lig.base[y * 4 + a] * gw + col.base[x * 4 + b]] * lig.w[y * 4 + a] * col.w[x * 4 + b];
-      decalage[o] = Math.max(-0.35, Math.min(0.35, (altitude(geo.relief, lo, la) - zm) / 900));
+      decalage[o] = Math.max(-0.35, Math.min(0.35, (altitude(relief, lo, la) - zm) / 900));
       o++;
     }
   }
@@ -375,8 +487,40 @@ function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, 
     champs: { neige: new Float32Array(gw * gh), ambre: new Float32Array(gw * gh), age: new Float32Array(gw * gh) },
     temp: new Float32Array(gh * zw * 3),
     image: calque.getContext('2d')!.createImageData(zw, zh),
-    fond, traits, masque, calque,
+    fond, traits, masque, calque, villes: vue ? placerVilles(vue.villes, m, (lo, la) => { const [x, y] = versLambert2e(lo, la); return [(ox + x * echelle) / k, (oy - y * echelle) / k]; }) : [],
   };
+}
+
+interface VillePlacee {
+  nom: string;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+}
+const POLICE_VILLE = `600 19px ${POLICE}`;
+
+/** Place les noms des villes dans le cadre de la carte, sans chevauchement : une ville qui ne tient pas est laissée de côté. */
+function placerVilles(villes: Ville[], m: Mise, vers: (lon: number, lat: number) => [number, number]): VillePlacee[] {
+  const ctx = document.createElement('canvas').getContext('2d')!;
+  ctx.font = POLICE_VILLE;
+  const pris: [number, number, number, number][] = [];
+  const res: VillePlacee[] = [];
+  const c = m.carte;
+  for (const v of villes) {
+    if (res.length >= 12) break;
+    const [x, y] = vers(v.lon, v.lat);
+    const w = ctx.measureText(v.nom).width;
+    for (const [tx, ty] of [[x + 9, y + 7], [x - 9 - w, y + 7], [x - w / 2, y - 11], [x - w / 2, y + 25]]) {
+      const b: [number, number, number, number] = [Math.min(tx, x - 6) - 5, Math.min(ty - 17, y - 6) - 3, Math.max(tx + w, x + 6) + 5, Math.max(ty + 5, y + 6) + 3];
+      if (b[0] < c.x - 20 || b[2] > c.x + c.w + 30 || b[1] < c.y - 10 || b[3] > c.y + c.h + 10) continue;
+      if (pris.some((p) => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1])) continue;
+      pris.push(b);
+      res.push({ nom: v.nom, x, y, tx, ty });
+      break;
+    }
+  }
+  return res;
 }
 
 /** Couleur de chaque âge, de 0 à 10 ans, en 256 pas. */
@@ -443,28 +587,34 @@ function peindreCarte(f: Fixe) {
 }
 
 /** Graphique de la surface enneigée (fond fixe) : courbe jour par jour et barres de la moyenne de chaque hiver. */
-function preparerGraphe(d: DonneesNeige, m: Mise, hivers: ReturnType<typeof moyennesHivers>, debutVue: number, k: number) {
+function preparerGraphe(d: DonneesNeige, m: Mise, hivers: ReturnType<typeof moyennesHivers>, debutVue: number, k: number, vue: Vue | null) {
   const g = m.graphe;
   const c = document.createElement('canvas');
   c.width = Math.ceil(g.x + g.w + 10) * k;
   c.height = Math.ceil(g.y + g.h + 40) * k;
   const ctx = c.getContext('2d')!;
   ctx.scale(k, k);
-  const vmax = 500_000;
+  // France : milliers de km². Zone : part du territoire, sur une échelle qui s'arrête juste au-dessus de son record.
+  const cent = vue ? vue.total * 64 : 0;
+  let max = 0;
+  if (vue) for (const v of d.surface) if (v > max) max = v;
+  const plafond = [0.1, 0.2, 0.5, 1].find((p) => max <= p * cent * 1.0001) ?? 1;
+  const vmax = vue ? cent * plafond : 500_000;
   const xj = (j: number) => g.x + ((j - debutVue) / (d.nbJours - 1 - debutVue)) * g.w;
   const yv = (v: number) => g.y + g.h - (Math.min(v, vmax) / vmax) * g.h;
   ctx.font = `500 18px ${POLICE}`;
   ctx.fillStyle = 'rgba(220,230,245,0.75)';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  for (const v of [0, 100_000, 200_000, 300_000, 400_000, 500_000]) {
+  for (const n of [0, 1, 2, 3, 4, 5]) {
+    const v = (n / 5) * vmax;
     ctx.strokeStyle = 'rgba(255,255,255,0.12)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(g.x, yv(v));
     ctx.lineTo(g.x + g.w, yv(v));
     ctx.stroke();
-    if (v % 200_000 === 0) ctx.fillText(String(v / 1000), g.x - 8, yv(v));
+    if (vue ? n === 0 || n === 5 : n % 2 === 0) ctx.fillText(vue ? `${Math.round(n * 20 * plafond)} %` : String(v / 1000), g.x - 8, yv(v));
   }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -502,11 +652,12 @@ interface Rendu {
   H: number;
   /** Pixels réels par pixel de la mise en page (2 : image haute définition). */
   k: number;
+  vue: Vue | null;
 }
 
 /** Dessine l'image du jour `n` (état des dernières neiges fourni). Renvoie la part des mailles sans neige depuis dix ans. */
 function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: Int32Array) {
-  const { d, m, fixe, L, k } = r;
+  const { d, m, fixe, L, k, vue } = r;
   // Une valeur par maille : neige ce jour-là, sans neige depuis dix ans, ancienneté de la dernière neige (0 à 1).
   let sansNeige = 0;
   for (let i = 0; i < d.x.length; i++) {
@@ -515,7 +666,7 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
     const vieux = age > DIX_ANS;
     // Avant 1968, moins de dix ans de recul : « aucune neige depuis dix ans » ne peut pas encore se dire.
     const sans = vieux && n >= DIX_ANS;
-    if (sans) sansNeige++;
+    if (sans) sansNeige += vue ? vue.parts[i] : 1;
     fixe.champs.neige[p] = age === 0 && neigeLe(d, n, i) ? 1 : 0;
     fixe.champs.ambre[p] = sans ? 1 : 0;
     fixe.champs.age[p] = vieux ? 1 : age / DIX_ANS;
@@ -525,13 +676,38 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   ctx.drawImage(fixe.fond, 0, 0);
   ctx.drawImage(fixe.calque, fixe.zx, fixe.zy);
   ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (fixe.villes.length) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = POLICE_VILLE;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(8,16,38,0.85)';
+    ctx.fillStyle = '#ffffff';
+    for (const v of fixe.villes) {
+      ctx.lineWidth = 4.5;
+      ctx.strokeText(v.nom, v.tx, v.ty);
+      ctx.fillText(v.nom, v.tx, v.ty);
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 4.5, 0, 2 * Math.PI);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fill();
+    }
+  }
 
   // Titre.
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#ffffff';
-  ctx.font = `900 64px ${POLICE_TITRE}`;
-  ctx.fillText('La neige en France', m.titre.x, m.titre.y + 52);
+  const lignes = !vue ? ['La neige en France'] : L > 1080 ? ['La neige', vue.zone.lieu] : [`La neige ${vue.zone.lieu}`];
+  let corps = 64;
+  ctx.font = `900 ${corps}px ${POLICE_TITRE}`;
+  // Un titre long rapetisse pour tenir (TikTok : à gauche des boutons de l'application).
+  const place = (r.H > 1500 ? 900 : L - 40) - m.titre.x;
+  if (vue) corps = Math.floor(Math.min(64, (64 * place) / Math.max(...lignes.map((l) => ctx.measureText(l).width))));
+  ctx.font = `900 ${corps}px ${POLICE_TITRE}`;
+  // Deux lignes (paysage) : la première remonte, le sous-titre reste à sa place.
+  lignes.forEach((l, i) => ctx.fillText(l, m.titre.x, m.titre.y + 52 - (lignes.length - 1 - i) * (corps + 6)));
   ctx.font = `500 26px ${POLICE}`;
   ctx.fillStyle = 'rgba(225,235,248,0.85)';
   ctx.fillText('La dernière neige de chaque lieu, jour après jour', m.titre.x, m.titre.y + 94);
@@ -552,8 +728,13 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   ctx.fillText(Number.isNaN(surface) ? '–' : `${surfaceArrondie(surface)} km²`, pa.x, pa.y + 196);
   ctx.font = `600 20px ${POLICE}`;
   ctx.fillStyle = 'rgba(225,235,248,0.85)';
-  ctx.fillText(Number.isNaN(surface) ? '' : `ENNEIGÉS · ${pourcent((surface / SURFACE_FRANCE) * 100)} % DE LA FRANCE`, pa.x, pa.y + 226);
-  const partSans = (sansNeige / d.x.length) * 100;
+  const partSurface = pourcent((surface / (vue ? vue.total * 64 : SURFACE_FRANCE)) * 100);
+  if (Number.isNaN(surface)) ctx.fillText('', pa.x, pa.y + 226);
+  else if (vue) {
+    ctx.fillText('SOUS LA NEIGE, SOIT', pa.x, pa.y + 226);
+    ctx.fillText(`${partSurface} % ${vue.zone.de.toUpperCase()}`, pa.x, pa.y + 252);
+  } else ctx.fillText(`ENNEIGÉS · ${partSurface} % DE LA FRANCE`, pa.x, pa.y + 226);
+  const partSans = (sansNeige / (vue ? vue.total : d.x.length)) * 100;
 
   // Légende.
   const lg = m.legende;
@@ -571,7 +752,7 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   pastille(lg.y + 34, AMBRE, 'Pas de neige depuis 10 ans');
   if (n >= DIX_ANS) {
     ctx.fillStyle = 'rgb(240,190,120)';
-    ctx.fillText(`${pourcent(partSans)} % du pays`, lg.x + 34, lg.y + 62);
+    ctx.fillText(`${pourcent(partSans)} % ${vue ? vue.zone.de : 'du pays'}`, lg.x + 34, lg.y + 62);
     ctx.fillStyle = '#ffffff';
   }
   ctx.fillText('Dernière neige il y a…', lg.x, lg.y + 106);
@@ -597,13 +778,14 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   const lt = ctx.measureText('SURFACE ENNEIGÉE  ').width;
   ctx.font = `500 18px ${POLICE}`;
   ctx.fillStyle = 'rgba(225,235,248,0.8)';
-  const sousTitre = 'milliers de km² · barres : moyenne de chaque hiver (sept. à août)';
+  const unite = vue ? `en % ${vue.zone.de}` : 'milliers de km²';
+  const sousTitre = `${unite} · barres : moyenne de chaque hiver (sept. à août)`;
   // Trop long pour la ligne (paysage) : l'unité seule, à côté du titre.
-  ctx.fillText(g.x - 50 + lt + ctx.measureText(sousTitre).width > L - 20 ? 'milliers de km² · barres : moyenne de l’hiver' : sousTitre, g.x - 50 + lt, g.y - 16);
+  ctx.fillText(g.x - 50 + lt + ctx.measureText(sousTitre).width > L - 20 ? `${unite} · barres : moyenne de l’hiver` : sousTitre, g.x - 50 + lt, g.y - 16);
   const xc = r.graphe.xj(n);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, g.y - 4, xc + 1, g.h + 50);
+  ctx.rect(0, g.y - 12, xc + 1, g.h + 58);
   ctx.rect(0, g.y + g.h + 3, L, 47);
   ctx.clip();
   ctx.drawImage(r.graphe.image, 0, 0, r.graphe.image.width / k, r.graphe.image.height / k);
@@ -629,7 +811,9 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
 }
 
 export default function NeigeFrance() {
-  const [d, setD] = useState<DonneesNeige | null>(null);
+  const [toutes, setToutes] = useState<DonneesNeige | null>(null);
+  const [zoneId, setZoneId] = useState('france');
+  const [decor, setDecor] = useState<{ id: string; relief: Relief; villes: Ville[] } | null>(null);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
   const [geo, setGeo] = useState<Geo | null>(null);
@@ -647,7 +831,7 @@ export default function NeigeFrance() {
   useEffect(() => {
     chargerNeige(setProgres)
       .then((x) => {
-        setD(x);
+        setToutes(x);
         setJour(x.nbJours - 1);
         setFinVideo(dateDuJour(x, x.nbJours - 1).toISOString().slice(0, 10));
       })
@@ -658,7 +842,34 @@ export default function NeigeFrance() {
   }, []);
 
   const format = FORMATS.find((f) => f.id === formatId)!;
-  const m = useMemo(() => miseEnPage(formatId), [formatId]);
+  const m = useMemo(() => {
+    const zone = zoneNeige(zoneId);
+    return miseEnPage(formatId, !!zone, !!zone && !!geo && estAllongee(geo, zone.codes));
+  }, [formatId, zoneId, geo]);
+  // Zone : relief fin et villes repères, chargés à la demande.
+  useEffect(() => {
+    const zone = zoneNeige(zoneId);
+    if (!zone || !geo) return;
+    let actif = true;
+    Promise.all([chargerRelief(reliefDeLaZone(geo, zone.codes)).catch(() => geo.relief), villesDeLaZone(zone.codes).catch(() => [])]).then(([relief, villes]) => {
+      if (actif) setDecor({ id: zoneId, relief, villes });
+    });
+    return () => {
+      actif = false;
+    };
+  }, [zoneId, geo]);
+  // Données de la zone : les mêmes mailles, avec la surface enneigée de la zone à la place de celle du pays.
+  const calcul = useMemo(() => {
+    const zone = zoneNeige(zoneId);
+    if (!zone || !toutes || !geo) return null;
+    const parts = partsZone(toutes, geo, zone.codes);
+    return { zone, parts, total: parts.reduce((a, b) => a + b, 0), d: { ...toutes, surface: surfaceZone(toutes, parts) } as DonneesNeige };
+  }, [zoneId, toutes, geo]);
+  const d = calcul?.d ?? toutes;
+  const vue = useMemo<Vue | null>(() => (calcul && decor?.id === zoneId ? { zone: calcul.zone, parts: calcul.parts, total: calcul.total, relief: decor.relief, villes: decor.villes } : null), [calcul, decor, zoneId]);
+  const attente = !!calcul && !vue;
+  const zone = calcul?.zone ?? null;
+  const aireZone = calcul ? calcul.total * 64 : SURFACE_FRANCE;
   const hivers = useMemo(() => (d ? moyennesHivers(d) : []), [d]);
   const minJour = 0;
   // Double définition à l'arrêt et pour l'image ; taille simple pendant la lecture, pour rester fluide.
@@ -666,21 +877,24 @@ export default function NeigeFrance() {
   const fabriquer = useMemo(() => {
     const faits = new Map<number, Rendu>();
     return (kk: number): Rendu | null => {
-      if (!d || !geo) return null;
+      if (!d || !geo || attente) return null;
       let r = faits.get(kk);
       if (!r) {
-        r = { d, m, fixe: preparerFixe(d, m, geo, format.L, format.H, kk), graphe: preparerGraphe(d, m, hivers, minJour, kk), L: format.L, H: format.H, k: kk };
+        r = { d, m, fixe: preparerFixe(d, m, geo, format.L, format.H, kk, vue), graphe: preparerGraphe(d, m, hivers, minJour, kk, vue), L: format.L, H: format.H, k: kk, vue };
         faits.set(kk, r);
       }
       return r;
     };
-  }, [d, geo, m, hivers, minJour, format.L, format.H]);
+  }, [d, geo, m, hivers, minJour, format.L, format.H, vue, attente]);
 
   // Statistiques de la page : record, moyennes des dix premiers et des dix derniers hivers, tendance par décennie.
   const stats = useMemo(() => {
     if (!d || !hivers.length) return null;
     let rec = 0;
-    for (let j = 1; j < d.nbJours; j++) if (!(d.surface[j] <= d.surface[rec])) rec = j;
+    // Une petite zone peut être couverte en entier plusieurs fois : le record montré est le plus récent.
+    for (let j = 1; j < d.nbJours; j++) if (d.surface[j] >= (d.surface[rec] || 0)) rec = j;
+    let fois = 0;
+    for (const v of d.surface) if (v === d.surface[rec]) fois++;
     const complets = hivers.filter((h) => h.fin - h.debut >= 360 && h.annee >= 1968);
     const moy = (l: typeof complets) => l.reduce((s, h) => s + h.moyenne, 0) / l.length;
     const premiers = complets.slice(0, 10);
@@ -689,7 +903,7 @@ export default function NeigeFrance() {
     const xm = complets.reduce((s, h) => s + h.annee, 0) / complets.length;
     const ym = moy(complets);
     const pente = complets.reduce((s, h) => s + (h.annee - xm) * (h.moyenne - ym), 0) / complets.reduce((s, h) => s + (h.annee - xm) ** 2, 0);
-    return { rec, premiers, derniers, mp: moy(premiers), md: moy(derniers), parDecennie: ((pente * 10) / ym) * 100 };
+    return { rec, fois, premiers, derniers, mp: moy(premiers), md: moy(derniers), parDecennie: ((pente * 10) / ym) * 100 };
   }, [d, hivers]);
 
   // Image affichée : recalculée à chaque jour (avance d'un pas si possible).
@@ -730,7 +944,7 @@ export default function NeigeFrance() {
     return () => cancelAnimationFrame(id);
   }, [lecture, vitesse, d]);
 
-  const nomFichier = (ext: string) => `neige-france-${d ? dateDuJour(d, jour).toISOString().slice(0, 10) : ''}-${formatId}.${ext}`;
+  const nomFichier = (ext: string) => `neige-${zone?.id ?? 'france'}-${d ? dateDuJour(d, jour).toISOString().slice(0, 10) : ''}-${formatId}.${ext}`;
 
   async function exporterImage() {
     const c = toile.current;
@@ -769,7 +983,7 @@ export default function NeigeFrance() {
         },
         { musique: musique.musique, fonduNoir: 0.8, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
       );
-      telechargerBlob(blob, `neige-france-${debutVideo}-${finVideo}-${formatId}.mp4`);
+      telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-${formatId}.mp4`);
       setExport(null);
     } catch (err) {
       setExport(err instanceof Error ? err.message : "La vidéo n'a pas pu être créée.");
@@ -788,6 +1002,13 @@ export default function NeigeFrance() {
   return (
     <div className="grid gap-4">
       <div className="grid gap-3 rounded-xl border border-border bg-surface p-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <SelecteurZone valeur={zoneId} onChange={setZoneId} />
+          <button type="button" aria-pressed={zoneId === VALEUR_MEDITERRANEE} onClick={() => setZoneId(VALEUR_MEDITERRANEE)} className={bouton(zoneId === VALEUR_MEDITERRANEE)}>
+            🌊 Pourtour méditerranéen
+          </button>
+          {attente && <span className="text-sm text-muted" aria-live="polite">Chargement de la zone…</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => { if (jour >= d.nbJours - 1) setJour(minJour); setLecture((l) => !l); }} className="rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white">
             {lecture ? '⏸ Pause' : '▶ Lecture'}
@@ -806,7 +1027,7 @@ export default function NeigeFrance() {
           </label>
           {stats && (
             <button type="button" onClick={() => { setLecture(false); setJour(stats.rec); }} className={bouton(jour === stats.rec)}>
-              ❄️ Record : {dateLongue(stats.rec)}
+              ❄️ {stats.fois > 1 ? `Couvert à ${pourcent((d.surface[stats.rec] / aireZone) * 100)} %` : 'Record'} : {dateLongue(stats.rec)}
             </button>
           )}
           <button type="button" onClick={() => { setLecture(false); setJour(d.nbJours - 1); }} className={bouton(jour === d.nbJours - 1)}>
@@ -850,14 +1071,14 @@ export default function NeigeFrance() {
         </fieldset>
       </div>
 
-      <canvas ref={toile} style={{ width: largeurApercu, maxWidth: '100%', height: 'auto', borderRadius: 10, margin: '0 auto' }} aria-label="Carte de la dernière neige en France" />
+      <canvas ref={toile} style={{ width: largeurApercu, maxWidth: '100%', height: 'auto', borderRadius: 10, margin: '0 auto' }} aria-label={`Carte de la dernière neige ${zone?.lieu ?? 'en France'}`} />
 
       {stats && (
         <section className="prose-tool max-w-3xl text-sm">
           <h2>Ce que disent les chiffres</h2>
           <ul>
             <li>
-              Record d’enneigement de la série : <strong>{dateLongue(stats.rec)}</strong>, {surfaceArrondie(d.surface[stats.rec])} km² sous la neige, soit {pourcent((d.surface[stats.rec] / SURFACE_FRANCE) * 100)} % de la France.
+              Record d’enneigement {zone ? `${zone.lieu} ` : 'de la série '}: <strong>{dateLongue(stats.rec)}</strong>, {surfaceArrondie(d.surface[stats.rec])} km² sous la neige, soit {pourcent((d.surface[stats.rec] / aireZone) * 100)} % {zone?.de ?? 'de la France'} {stats.fois > 1 ? `(atteint ${stats.fois} jours depuis 1958, le dernier à cette date)` : ''}.
             </li>
             <li>
               Surface enneigée moyenne des hivers {stats.premiers[0].annee}-{stats.premiers[stats.premiers.length - 1].annee + 1} : <strong>{surfaceArrondie(stats.mp)} km²</strong> par jour ; des hivers{' '}
