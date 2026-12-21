@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""
+Températures quotidiennes de la réanalyse SIM2 de Météo-France (Safran, maille 8 km, Licence Ouverte 2.0), réduites à ce qui sert aux vagues
+de chaleur et de froid. Lit QUOT_SIM2_AAAA.csv.gz et écrit, par année, dans DOSSIER :
+  t-AAAA.bin.gz, tn-AAAA.bin.gz, tx-AAAA.bin.gz   température moyenne, minimale et maximale : pour chaque jour depuis le 1er janvier, une valeur
+                                                  par maille (ordre de grille.json), entier 16 bits petit-boutiste, en dixièmes de degré,
+                                                  -32768 si absente
+  jours-AAAA.json                                 nombre de jours, dernier jour, valeurs manquantes
+Le fichier de Météo-France est effacé dès qu'il est lu.
+
+Usage : extraire.py DOSSIER GRILLE.json ANNEE [ANNEE ...]     (une année déjà faite est sautée, sauf l'année en cours)
+"""
+import array
+import csv
+import datetime as dt
+import gzip
+import json
+import os
+import subprocess
+import sys
+
+BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/REF_CC/SIM/'
+VIDE = -32768
+CHAMPS = (('t', 'T'), ('tn', 'TINF_H'), ('tx', 'TSUP_H'))
+
+
+def telecharger(fichier, cache):
+    chemin = os.path.join(cache, f'{os.getpid()}-{fichier}')
+    for _ in range(25):
+        r = subprocess.run(['curl', '-fsSL', '--retry', '10', '--retry-all-errors', '--retry-delay', '15', '--speed-limit', '20000', '--speed-time', '90',
+                            '-C', '-', '-o', chemin, BASE + fichier])
+        if r.returncode == 0:
+            return chemin
+        if r.returncode == 22:
+            break
+    raise RuntimeError(f'téléchargement impossible : {fichier} (curl {r.returncode})')
+
+
+def lire(fichier, cache, index_pt, n, jours):
+    chemin = telecharger(fichier, cache)
+    try:
+        with gzip.open(chemin, 'rt', encoding='utf-8', newline='') as texte:
+            lecteur = csv.reader(texte, delimiter=';')
+            tete = next(lecteur)
+            ix, iy, idate = tete.index('LAMBX'), tete.index('LAMBY'), tete.index('DATE')
+            cols = [tete.index(c) for _, c in CHAMPS]
+            for c in lecteur:
+                i = index_pt.get((c[ix], c[iy]))
+                if i is None:
+                    continue
+                j = jours.get(c[idate])
+                if j is None:
+                    j = jours[c[idate]] = [array.array('h', [VIDE]) * n for _ in cols]
+                for k, q in enumerate(cols):
+                    v = c[q]
+                    if v:
+                        j[k][i] = round(float(v) * 10)
+    finally:
+        os.remove(chemin)
+
+
+def main():
+    dossier, grille = sys.argv[1], json.load(open(sys.argv[2]))['points']
+    cache = os.path.join(dossier, 'cache')
+    os.makedirs(cache, exist_ok=True)
+    n = len(grille)
+    index_pt = {(str(p[0]), str(p[1])): i for i, p in enumerate(grille)}
+    courante = dt.date.today().year
+    for a in map(int, sys.argv[3:]):
+        fiche = os.path.join(dossier, f'jours-{a}.json')
+        if os.path.exists(fiche) and a < courante:
+            continue
+        jours = {}
+        lire(f'QUOT_SIM2_{a}.csv.gz', cache, index_pt, n, jours)
+        if a == courante:
+            latest = {}
+            lire('QUOT_SIM2_latest.csv.gz', cache, index_pt, n, latest)
+            jours.update({d: v for d, v in latest.items() if d.startswith(str(a))})
+        fin = dt.datetime.strptime(max(jours), '%Y%m%d').date()
+        vide = array.array('h', [VIDE]) * n
+        dates = [dt.date(a, 1, 1) + dt.timedelta(days=k) for k in range((fin - dt.date(a, 1, 1)).days + 1)]
+        manquants = 0
+        for k, (nom, _) in enumerate(CHAMPS):
+            chemin = os.path.join(dossier, f'{nom}-{a}.bin.gz')
+            with gzip.open(chemin + '.tmp', 'wb', compresslevel=6) as g:
+                for d in dates:
+                    j = jours.get(d.strftime('%Y%m%d'))
+                    ligne = j[k] if j else vide
+                    if k == 0:
+                        manquants += ligne.count(VIDE)
+                    g.write(ligne.tobytes())
+            os.replace(chemin + '.tmp', chemin)
+        json.dump({'jours': len(dates), 'premier': min(jours), 'fin': fin.isoformat(), 'manquants': manquants}, open(fiche + '.tmp', 'w'))
+        os.replace(fiche + '.tmp', fiche)
+        print(dt.datetime.now().strftime('%H:%M:%S'), a, len(dates), 'jours, manquants', manquants, flush=True)
+
+
+if __name__ == '__main__':
+    main()
