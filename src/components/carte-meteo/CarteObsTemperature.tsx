@@ -26,6 +26,7 @@ import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
 import ChoixVilles, { useVillesChoisies } from './ChoixVilles';
 import TexteSurCarte from './TexteSurCarte';
+import PostesManquants, { usePostesManquants } from './PostesManquants';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
@@ -420,7 +421,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     } catch {}
   };
   /** Les relevés retenus. Stations secondaires écartées : ni bulle, ni couleur, ni titre. */
-  const donnees = useMemo(() => (releves && sansSecondaires ? { ...releves, stations: releves.stations.filter((s) => !s.secondaire) } : releves), [releves, sansSecondaires]);
+  const postes = usePostesManquants(releves);
+  const donnees = useMemo(
+    () => (releves && (sansSecondaires || postes.ajouts.length) ? { ...releves, stations: [...(sansSecondaires ? releves.stations.filter((s) => !s.secondaire) : releves.stations), ...postes.ajouts] } : releves),
+    [releves, sansSecondaires, postes.ajouts],
+  );
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
   const [nbExtremes, setNbExtremes] = useState(2);
@@ -686,7 +691,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           ? `°C, du ${jourCourt(donnees.debut)} ${heureDebut} au lendemain ${heureDebut}`
           : `°C, journée du ${jourCourt(donnees.debut)}`
         : `°C, de ${heureDebut} à ${heureParis(jusqua)} · données provisoires`;
-  const piedAuto = `Source : Météo-France, stations d’observation. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
+  /** Postes ajoutés visibles sur cette carte : la source les nomme. */
+  const ajoutsZone = stationsZone.filter((s) => s.id.startsWith('mc-') && (s.alt ?? 0) <= altMax);
+  const mentionAjouts = !ajoutsZone.length ? '' : `, station${ajoutsZone.length > 1 ? 's' : ''} amateur${ajoutsZone.length > 1 ? 's' : ''}${ajoutsZone.length <= 3 ? ` (${ajoutsZone.map((x) => typographieFr(nomPropre(x.nom))).join(', ')})` : ''}`;
+  const piedAuto = `Source : Météo-France${mentionAjouts || ', stations d’observation'}. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
   const pied = piedSaisi ?? piedAuto;
 
   // Textes affichés : typographie française corrigée automatiquement (apostrophes, espaces insécables, signe moins), première lettre en capitale.
@@ -904,7 +912,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               : `journée du ${jourCourt(donnees.debut)}`
             : `de ${heureDebut} à ${heureParis(jusqua)} (données provisoires)`,
       zone: nomZone || 'France',
-      source: `Stations Météo-France${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}`,
+      source: `Stations Météo-France${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}${mentionAjouts}`,
       rubriques: grandeur ? [rubrique('plus hautes')] : mode === 'mini' ? [rubrique('plus basses'), rubrique('plus hautes')] : [rubrique('plus hautes'), rubrique('plus basses')],
     };
   };
@@ -1049,6 +1057,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             </button>
           )}
         </div>
+        <PostesManquants etat={postes} departements={niveau === 'france' ? null : selection} nomZone={nomZone || 'France'} unite={unite} />
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesTexte} />
         </div>
