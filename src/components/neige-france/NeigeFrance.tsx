@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { chargerNeige, dateDuJour, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, neigeLe, PAS_HM, SURFACE_FRANCE, versLambert2e, type DonneesNeige } from '@/lib/neige-france/donnees';
+import { chargerNeige, dateDuJour, depuisLambert2e, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, neigeLe, PAS_HM, SURFACE_FRANCE, versLambert2e, type DonneesNeige } from '@/lib/neige-france/donnees';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+import { HABILLAGES } from '@/lib/carte-meteo/affiche-style';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 
 /**
@@ -30,8 +31,8 @@ const VITESSES = [
 
 const POLICE_TITRE = "'Montserrat Meteo', 'Inter Meteo', 'Segoe UI', Arial, sans-serif";
 const POLICE = "'Inter Meteo', 'Segoe UI', Arial, sans-serif";
-const FOND = '#0a1424';
-const TERRE_VOISINE = '#18263a';
+/** Fond « Bleu nuit (ancien) » des cartes d'observations. */
+const HAB = HABILLAGES.marine;
 const BLANC = [255, 255, 255];
 const AMBRE = [227, 168, 87];
 /** Du bleu glacé (neige récente) au gris ardoise (il y a dix ans). */
@@ -83,41 +84,118 @@ interface Mise {
 function miseEnPage(id: IdFormat): Mise {
   switch (id) {
     case 'portrait':
-      return { u: 1, titre: { x: 56, y: 64 }, panneau: { x: 1024, y: 64, aligne: 'right' }, carte: { x: 60, y: 250, w: 960, h: 790 }, legende: { x: 40, y: 820 }, graphe: { x: 80, y: 1090, w: 940, h: 150 }, pied: { x: 56, y: 1300 } };
+      return { u: 1, titre: { x: 56, y: 64 }, panneau: { x: 1024, y: 64, aligne: 'right' }, carte: { x: 112, y: 240, w: 960, h: 790 }, legende: { x: 30, y: 872 }, graphe: { x: 80, y: 1090, w: 940, h: 140 }, pied: { x: 56, y: 1318 } };
     case 'tiktok':
       return { u: 1, titre: { x: 56, y: 190 }, panneau: { x: 56, y: 330, aligne: 'left' }, carte: { x: 30, y: 545, w: 900, h: 715 }, legende: { x: 630, y: 360 }, graphe: { x: 100, y: 1300, w: 810, h: 120 }, pied: { x: 56, y: 1500 } };
     case 'paysage':
       return { u: 1, titre: { x: 1180, y: 80 }, panneau: { x: 1180, y: 250, aligne: 'left' }, carte: { x: 40, y: 30, w: 1100, h: 1020 }, legende: { x: 1180, y: 560 }, graphe: { x: 1200, y: 800, w: 680, h: 160 }, pied: { x: 1180, y: 1030 } };
     default:
-      return { u: 1, titre: { x: 50, y: 60 }, panneau: { x: 1030, y: 60, aligne: 'right' }, carte: { x: 120, y: 190, w: 860, h: 650 }, legende: { x: 36, y: 600 }, graphe: { x: 80, y: 880, w: 920, h: 104 }, pied: { x: 50, y: 1056 } };
+      return { u: 1, titre: { x: 50, y: 60 }, panneau: { x: 1030, y: 60, aligne: 'right' }, carte: { x: 148, y: 200, w: 860, h: 640 }, legende: { x: 30, y: 584 }, graphe: { x: 80, y: 880, w: 920, h: 104 }, pied: { x: 50, y: 1056 } };
   }
 }
 
-/** Tout ce qui ne change pas d'une image à l'autre pour une mise en page : projection, contours, grille. */
+interface Relief {
+  x0: number;
+  y0: number;
+  largeur: number;
+  hauteur: number;
+  /** Altitude (m) des « pixels monde » du zoom 7 (environ 900 m). */
+  alt: Float32Array;
+}
+interface Geo {
+  /** Anneaux (longitude, latitude) des départements. */
+  deps: number[][][];
+  terres: number[][];
+  frontieres: number[][];
+  relief: Relief;
+}
+
+async function chargerGeo(): Promise<Geo> {
+  const json = async (u: string) => {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(u);
+    return r.json();
+  };
+  const [dep, eu, meta] = await Promise.all([json('/geo/departements.geojson'), json('/geo/europe.json'), json('/geo/relief-france.json')]);
+  // Un canevas n'attend pas les polices : les charger avant le premier dessin.
+  await Promise.all([`900 64px 'Montserrat Meteo'`, ...[500, 600, 800].map((g) => `${g} 20px 'Inter Meteo'`)].map((p) => document.fonts.load(p).catch(() => [])));
+  const deps: number[][][] = [];
+  for (const f of dep.features as { geometry: { type: string; coordinates: unknown } }[]) {
+    const polys = (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
+    for (const p of polys) deps.push(...p);
+  }
+  const image = new Image();
+  image.src = '/geo/relief-france.png';
+  await image.decode();
+  const c = document.createElement('canvas');
+  c.width = meta.largeur;
+  c.height = meta.hauteur;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(image, 0, 0);
+  const px = ctx.getImageData(0, 0, c.width, c.height).data;
+  const alt = new Float32Array(c.width * c.height);
+  for (let k = 0; k < alt.length; k++) alt[k] = px[k * 4] * meta.pasMetres;
+  return { deps, terres: eu.terres, frontieres: eu.frontieres, relief: { x0: meta.x0, y0: meta.y0, largeur: meta.largeur, hauteur: meta.hauteur, alt } };
+}
+
+/** Altitude (m) en un point, interpolée entre les pixels du relief. */
+function altitude(r: Relief, lon: number, lat: number, dx = 0, dy = 0): number {
+  const monde = 256 * 2 ** 7;
+  const s = Math.sin((lat * Math.PI) / 180);
+  const x = Math.max(0, Math.min(r.largeur - 1.001, ((lon + 180) / 360) * monde - r.x0 - 0.5 + dx));
+  const y = Math.max(0, Math.min(r.hauteur - 1.001, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * monde - r.y0 - 0.5 + dy));
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const u = x - i;
+  const v = y - j;
+  const o = j * r.largeur + i;
+  return (r.alt[o] * (1 - u) + r.alt[o + 1] * u) * (1 - v) + (r.alt[o + r.largeur] * (1 - u) + r.alt[o + r.largeur + 1] * u) * v;
+}
+
+/** Noyau de Mitchell : lisse les carrés de 8 km sans effacer une maille isolée. */
+function noyau(t: number): number {
+  const x = Math.abs(t);
+  if (x < 1) return (7 * x ** 3 - 12 * x ** 2 + 16 / 3) / 6;
+  if (x < 2) return ((-7 / 3) * x ** 3 + 12 * x ** 2 - 20 * x + 32 / 3) / 6;
+  return 0;
+}
+
+/** Tout ce qui ne change pas d'une image à l'autre pour une mise en page : projection, contours, relief, poids d'interpolation. */
 interface Fixe {
-  echelle: number;
-  ox: number;
-  oy: number;
-  xmin: number;
-  ymax: number;
   gw: number;
   gh: number;
-  /** Indice de pixel de la grille pour chaque maille. */
+  /** Case de la grille pour chaque maille. */
   pix: Int32Array;
-  /** Pixel voisin à recopier pour les cases vides du bord (évite un liseré sombre au lissage), -1 sinon. */
+  /** Maille la plus proche pour les cases vides autour de la France, -1 si trop loin ou déjà occupée. */
   voisin: Int32Array;
-  france: Path2D;
-  departements: Path2D;
-  voisins: Path2D;
-  grille: HTMLCanvasElement;
+  /** Zone de la carte, en pixels réels. */
+  zx: number;
+  zy: number;
+  zw: number;
+  zh: number;
+  /** Interpolation : première case et quatre poids par colonne et par ligne de pixels. */
+  colBase: Int32Array;
+  colPoids: Float32Array;
+  ligBase: Int32Array;
+  ligPoids: Float32Array;
+  /** Pixels de la France, ombrage du relief et décalage de seuil selon l'altitude. */
+  idx: Int32Array;
+  ombre: Float32Array;
+  decalage: Float32Array;
+  /** Taille d'une maille en pixels réels. */
+  taille: number;
+  champs: { neige: Float32Array; ambre: Float32Array; age: Float32Array };
+  temp: Float32Array;
   image: ImageData;
-  /** Masque de la France : départements remplis et cernés d'un trait, pour boucher les fentes entre contours simplifiés. */
+  /** Fond : mers, pays voisins, ombre portée de la France. */
+  fond: HTMLCanvasElement;
+  /** Traits des départements et contour de la France. */
+  traits: HTMLCanvasElement;
   masque: HTMLCanvasElement;
-  /** Calque de travail de la carte, découpé par le masque. */
   calque: HTMLCanvasElement;
 }
 
-function preparerFixe(d: DonneesNeige, m: Mise, deps: Record<string, number[][][]>, europe: number[][]): Fixe {
+function preparerFixe(d: DonneesNeige, m: Mise, geo: Geo, L: number, H: number, k: number): Fixe {
   let xmin = Infinity;
   let xmax = -Infinity;
   let ymin = Infinity;
@@ -132,13 +210,10 @@ function preparerFixe(d: DonneesNeige, m: Mise, deps: Record<string, number[][][
   const gh = Math.round((ymax - ymin) / PAS_HM) + 1;
   const largeur = xmax - xmin + PAS_HM;
   const hauteur = ymax - ymin + PAS_HM;
-  const echelle = Math.min(m.carte.w / largeur, m.carte.h / hauteur);
-  const ox = m.carte.x + (m.carte.w - largeur * echelle) / 2 + (PAS_HM / 2) * echelle - xmin * echelle;
-  const oy = m.carte.y + (m.carte.h - hauteur * echelle) / 2 + (PAS_HM / 2) * echelle + ymax * echelle;
-  const proj = (lon: number, lat: number): [number, number] => {
-    const [x, y] = versLambert2e(lon, lat);
-    return [ox + x * echelle, oy - y * echelle];
-  };
+  const echelle = Math.min(m.carte.w / largeur, m.carte.h / hauteur) * k;
+  const ox = (m.carte.x + m.carte.w / 2) * k - ((xmin + xmax) / 2) * echelle;
+  const oy = (m.carte.y + m.carte.h / 2) * k + ((ymin + ymax) / 2) * echelle;
+  const taille = echelle * PAS_HM;
   const pix = new Int32Array(d.x.length);
   const occupe = new Uint8Array(gw * gh);
   for (let i = 0; i < d.x.length; i++) {
@@ -151,67 +226,230 @@ function preparerFixe(d: DonneesNeige, m: Mise, deps: Record<string, number[][][
     if (occupe[p]) continue;
     const cx = p % gw;
     const cy = (p - cx) / gw;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-      const nx = cx + dx;
-      const ny = cy + dy;
-      if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && occupe[ny * gw + nx]) {
-        voisin[p] = ny * gw + nx;
-        break;
+    let mieux = 99;
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        const q = dx * dx + dy * dy;
+        if (q < mieux && nx >= 0 && ny >= 0 && nx < gw && ny < gh && occupe[ny * gw + nx]) {
+          mieux = q;
+          voisin[p] = ny * gw + nx;
+        }
       }
     }
   }
-  const france = new Path2D();
-  const departements = new Path2D();
-  for (const poly of Object.values(deps)) {
-    for (const anneau of poly) {
-      anneau.forEach(([lon, lat], k) => {
-        const [px, py] = proj(lon, lat);
-        if (k) {
-          france.lineTo(px, py);
-          departements.lineTo(px, py);
-        } else {
-          france.moveTo(px, py);
-          departements.moveTo(px, py);
-        }
-      });
-      france.closePath();
-      departements.closePath();
+
+  const tracer = (anneaux: number[][], fermer: boolean) => {
+    const c = new Path2D();
+    for (const a of anneaux) {
+      for (let i = 0; i < a.length; i += 2) {
+        const [x, y] = versLambert2e(a[i], a[i + 1]);
+        if (i) c.lineTo(ox + x * echelle, oy - y * echelle);
+        else c.moveTo(ox + x * echelle, oy - y * echelle);
+      }
+      if (fermer) c.closePath();
     }
-  }
-  const voisins = new Path2D();
-  for (const t of europe) {
-    for (let k = 0; k < t.length; k += 2) {
-      const [px, py] = proj(t[k], t[k + 1]);
-      if (k) voisins.lineTo(px, py);
-      else voisins.moveTo(px, py);
-    }
-    voisins.closePath();
-  }
-  const grille = document.createElement('canvas');
-  grille.width = gw;
-  grille.height = gh;
-  const image = grille.getContext('2d')!.createImageData(gw, gh);
-  const masque = document.createElement('canvas');
-  const calque = document.createElement('canvas');
-  masque.width = calque.width = Math.ceil(m.carte.x + m.carte.w + 40);
-  masque.height = calque.height = Math.ceil(m.carte.y + m.carte.h + 40);
-  const cm = masque.getContext('2d')!;
-  cm.fillStyle = '#000';
-  cm.strokeStyle = '#000';
-  cm.lineWidth = 2.5;
+    return c;
+  };
+  const france = tracer(geo.deps.map((a) => a.flat()), true);
+  const toile = (w: number, h: number) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+
+  // Zone de travail : la grille et une maille de marge.
+  const zx = Math.max(0, Math.floor(ox + xmin * echelle - taille * 1.5));
+  const zy = Math.max(0, Math.floor(oy - ymax * echelle - taille * 1.5));
+  const zw = Math.min(L * k, Math.ceil(ox + xmax * echelle + taille * 1.5)) - zx;
+  const zh = Math.min(H * k, Math.ceil(oy - ymin * echelle + taille * 1.5)) - zy;
+
+  const masque = toile(zw, zh);
+  const cm = masque.getContext('2d', { willReadFrequently: true })!;
+  cm.translate(-zx, -zy);
   cm.lineJoin = 'round';
+  cm.lineWidth = 1.2 * k;
   cm.fill(france);
   cm.stroke(france);
-  return { echelle, ox, oy, xmin, ymax, gw, gh, pix, voisin, france, departements, voisins, grille, image, masque, calque };
+  const alpha = cm.getImageData(0, 0, zw, zh).data;
+
+  // Contour blanc de la France : le masque élargi, dont on retire l'intérieur ; puis les départements par-dessus.
+  const traits = toile(zw, zh);
+  const ct = traits.getContext('2d')!;
+  ct.translate(-zx, -zy);
+  ct.lineJoin = 'round';
+  ct.strokeStyle = '#ffffff';
+  ct.lineWidth = 3.4 * k;
+  ct.stroke(france);
+  ct.setTransform(1, 0, 0, 1, 0, 0);
+  ct.globalCompositeOperation = 'destination-out';
+  ct.drawImage(masque, 0, 0);
+  ct.globalCompositeOperation = 'source-over';
+  const lignes = toile(zw, zh);
+  const cl = lignes.getContext('2d')!;
+  cl.translate(-zx, -zy);
+  cl.lineJoin = 'round';
+  cl.strokeStyle = 'rgba(11,21,46,0.42)';
+  cl.lineWidth = 0.9 * k;
+  cl.stroke(france);
+  ct.drawImage(lignes, 0, 0);
+
+  const fond = toile(L * k, H * k);
+  const cf = fond.getContext('2d')!;
+  cf.fillStyle = HAB.mer;
+  cf.fillRect(0, 0, fond.width, fond.height);
+  cf.fillStyle = HAB.terres;
+  cf.fill(tracer(geo.terres, true));
+  cf.strokeStyle = HAB.frontieres;
+  cf.lineWidth = 1.2 * k;
+  cf.lineJoin = 'round';
+  cf.stroke(tracer(geo.frontieres, false));
+  cf.shadowColor = 'rgba(0,0,0,0.65)';
+  cf.shadowBlur = 26 * k;
+  cf.shadowOffsetY = 6 * k;
+  cf.drawImage(masque, zx, zy);
+
+  // Poids d'interpolation : quatre cases par direction.
+  const poids = (n: number, origine: number, max: number) => {
+    const base = new Int32Array(n * 4);
+    const w = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const g = (i + 0.5 - origine) / taille;
+      const b = Math.floor(g);
+      for (let q = 0; q < 4; q++) {
+        base[i * 4 + q] = Math.max(0, Math.min(max - 1, b - 1 + q));
+        w[i * 4 + q] = noyau(g - (b - 1 + q));
+      }
+    }
+    return { base, w };
+  };
+  const col = poids(zw, ox + xmin * echelle - zx, gw);
+  const lig = poids(zh, oy - ymax * echelle - zy, gh);
+
+  // Altitude moyenne de chaque maille : un pixel plus haut que sa maille garde la neige un peu plus loin, un fond de vallée la perd plus tôt.
+  const moyenne = new Float32Array(gw * gh);
+  for (let p = 0; p < gw * gh; p++) {
+    if (!occupe[p] && voisin[p] < 0) continue;
+    const cx = xmin + (p % gw) * PAS_HM;
+    const cy = ymax - Math.floor(p / gw) * PAS_HM;
+    let s = 0;
+    for (let a = -2; a <= 2; a++) {
+      for (let b = -2; b <= 2; b++) {
+        const [lo, la] = depuisLambert2e(cx + (a * PAS_HM) / 5, cy + (b * PAS_HM) / 5);
+        s += altitude(geo.relief, lo, la);
+      }
+    }
+    moyenne[p] = s / 25;
+  }
+  let nb = 0;
+  for (let p = 0; p < zw * zh; p++) if (alpha[p * 4 + 3]) nb++;
+  const idx = new Int32Array(nb);
+  const ombre = new Float32Array(nb);
+  const decalage = new Float32Array(nb);
+  let o = 0;
+  for (let y = 0; y < zh; y++) {
+    for (let x = 0; x < zw; x++) {
+      const p = y * zw + x;
+      if (!alpha[p * 4 + 3]) continue;
+      idx[o] = p;
+      const [lo, la] = depuisLambert2e((x + 0.5 + zx - ox) / echelle, (oy - (y + 0.5 + zy)) / echelle);
+      const pas = 860; // m par pixel de relief, à la latitude de la France
+      const ex = (altitude(geo.relief, lo, la, 0.8, 0) - altitude(geo.relief, lo, la, -0.8, 0)) / (1.6 * pas);
+      const ey = (altitude(geo.relief, lo, la, 0, 0.8) - altitude(geo.relief, lo, la, 0, -0.8)) / (1.6 * pas);
+      // Lumière du nord-ouest ; les pentes faibles (pas de 20 m du relief) restent sans grain.
+      const pente = (ex + ey) * 1.5;
+      ombre[o] = 1 - Math.max(-0.12, Math.min(0.42, pente * Math.min(1, Math.abs(pente) / 0.05)));
+      let zm = 0;
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) zm += moyenne[lig.base[y * 4 + a] * gw + col.base[x * 4 + b]] * lig.w[y * 4 + a] * col.w[x * 4 + b];
+      decalage[o] = Math.max(-0.35, Math.min(0.35, (altitude(geo.relief, lo, la) - zm) / 900));
+      o++;
+    }
+  }
+  const calque = toile(zw, zh);
+  return {
+    gw, gh, pix, voisin, zx, zy, zw, zh,
+    colBase: col.base, colPoids: col.w, ligBase: lig.base, ligPoids: lig.w,
+    idx, ombre, decalage, taille,
+    champs: { neige: new Float32Array(gw * gh), ambre: new Float32Array(gw * gh), age: new Float32Array(gw * gh) },
+    temp: new Float32Array(gh * zw * 3),
+    image: calque.getContext('2d')!.createImageData(zw, zh),
+    fond, traits, masque, calque,
+  };
+}
+
+/** Couleur de chaque âge, de 0 à 10 ans, en 256 pas. */
+const PALETTE = Array.from({ length: 256 }, (_, i) => couleurAge(i / 255));
+
+/** Peint la carte : champs lissés entre les mailles, limites nettes, relief ombré. */
+function peindreCarte(f: Fixe) {
+  const { gw, gh, zw, champs, temp, colBase, colPoids, ligBase, ligPoids } = f;
+  for (const c of [champs.neige, champs.ambre, champs.age]) for (let p = 0; p < gw * gh; p++) if (f.voisin[p] >= 0) c[p] = c[f.voisin[p]];
+  for (let j = 0; j < gh; j++) {
+    for (let x = 0; x < zw; x++) {
+      let a = 0;
+      let b = 0;
+      let c = 0;
+      for (let q = x * 4; q < x * 4 + 4; q++) {
+        const p = j * gw + colBase[q];
+        const w = colPoids[q];
+        a += champs.neige[p] * w;
+        b += champs.ambre[p] * w;
+        c += champs.age[p] * w;
+      }
+      const t = (j * zw + x) * 3;
+      temp[t] = a;
+      temp[t + 1] = b;
+      temp[t + 2] = c;
+    }
+  }
+  const px = f.image.data;
+  // Limites adoucies sur environ un pixel.
+  const raideur = Math.max(2, f.taille * 0.8);
+  for (let o = 0; o < f.idx.length; o++) {
+    const p = f.idx[o];
+    const x = p % zw;
+    const y = (p - x) / zw;
+    let neige = 0;
+    let ambre = 0;
+    let age = 0;
+    for (let q = y * 4; q < y * 4 + 4; q++) {
+      const t = (ligBase[q] * zw + x) * 3;
+      const w = ligPoids[q];
+      neige += temp[t] * w;
+      ambre += temp[t + 1] * w;
+      age += temp[t + 2] * w;
+    }
+    const c = PALETTE[Math.max(0, Math.min(255, Math.round(age * 255)))];
+    const d = f.decalage[o];
+    const fa = Math.max(0, Math.min(1, (ambre - 0.5 - d) * raideur + 0.5));
+    const fn = Math.max(0, Math.min(1, (neige - 0.5 + d) * raideur + 0.5));
+    const s = f.ombre[o];
+    for (let q = 0; q < 3; q++) {
+      let v = c[q] + (AMBRE[q] - c[q]) * fa;
+      v += (BLANC[q] - v) * fn;
+      px[p * 4 + q] = v * s;
+    }
+    px[p * 4 + 3] = 255;
+  }
+  const cc = f.calque.getContext('2d')!;
+  cc.globalCompositeOperation = 'source-over';
+  cc.putImageData(f.image, 0, 0);
+  cc.globalCompositeOperation = 'destination-in';
+  cc.drawImage(f.masque, 0, 0);
+  cc.globalCompositeOperation = 'source-over';
+  cc.drawImage(f.traits, 0, 0);
 }
 
 /** Graphique de la surface enneigée (fond fixe) : courbe jour par jour et barres de la moyenne de chaque hiver. */
-function preparerGraphe(d: DonneesNeige, m: Mise, hivers: ReturnType<typeof moyennesHivers>, debutVue: number) {
+function preparerGraphe(d: DonneesNeige, m: Mise, hivers: ReturnType<typeof moyennesHivers>, debutVue: number, k: number) {
   const g = m.graphe;
   const c = document.createElement('canvas');
-  c.width = Math.ceil(g.x + g.w + 10);
-  c.height = Math.ceil(g.y + g.h + 40);
+  c.width = Math.ceil(g.x + g.w + 10) * k;
+  c.height = Math.ceil(g.y + g.h + 40) * k;
   const ctx = c.getContext('2d')!;
+  ctx.scale(k, k);
   const vmax = 500_000;
   const xj = (j: number) => g.x + ((j - debutVue) / (d.nbJours - 1 - debutVue)) * g.w;
   const yv = (v: number) => g.y + g.h - (Math.min(v, vmax) / vmax) * g.h;
@@ -262,64 +500,31 @@ interface Rendu {
   graphe: ReturnType<typeof preparerGraphe>;
   L: number;
   H: number;
+  /** Pixels réels par pixel de la mise en page (2 : image haute définition). */
+  k: number;
 }
 
 /** Dessine l'image du jour `n` (état des dernières neiges fourni). Renvoie la part des mailles sans neige depuis dix ans. */
 function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: Int32Array) {
-  const { d, m, fixe, L, H } = r;
-  ctx.fillStyle = FOND;
-  ctx.fillRect(0, 0, L, H);
-  ctx.fillStyle = TERRE_VOISINE;
-  ctx.fill(fixe.voisins);
-
-  // Couleurs des mailles, puis les cases vides du bord reprennent la couleur d'une voisine.
-  const px = fixe.image.data;
-  px.fill(0);
+  const { d, m, fixe, L, k } = r;
+  // Une valeur par maille : neige ce jour-là, sans neige depuis dix ans, ancienneté de la dernière neige (0 à 1).
   let sansNeige = 0;
   for (let i = 0; i < d.x.length; i++) {
     const age = n - dernier[i];
-    let c: number[];
-    if (age === 0 && neigeLe(d, n, i)) c = BLANC;
-    else if (age > DIX_ANS) {
-      // Avant 1968, moins de dix ans de recul : « aucune neige depuis dix ans » ne peut pas encore se dire.
-      if (n >= DIX_ANS) {
-        c = AMBRE;
-        sansNeige++;
-      } else c = couleurAge(1);
-    } else c = couleurAge(age / DIX_ANS);
-    const p = fixe.pix[i] * 4;
-    px[p] = c[0];
-    px[p + 1] = c[1];
-    px[p + 2] = c[2];
-    px[p + 3] = 255;
+    const p = fixe.pix[i];
+    const vieux = age > DIX_ANS;
+    // Avant 1968, moins de dix ans de recul : « aucune neige depuis dix ans » ne peut pas encore se dire.
+    const sans = vieux && n >= DIX_ANS;
+    if (sans) sansNeige++;
+    fixe.champs.neige[p] = age === 0 && neigeLe(d, n, i) ? 1 : 0;
+    fixe.champs.ambre[p] = sans ? 1 : 0;
+    fixe.champs.age[p] = vieux ? 1 : age / DIX_ANS;
   }
-  for (let p = 0; p < fixe.gw * fixe.gh; p++) {
-    const v = fixe.voisin[p];
-    if (v < 0) continue;
-    px[p * 4] = px[v * 4];
-    px[p * 4 + 1] = px[v * 4 + 1];
-    px[p * 4 + 2] = px[v * 4 + 2];
-    px[p * 4 + 3] = 255;
-  }
-  fixe.grille.getContext('2d')!.putImageData(fixe.image, 0, 0);
-  const cc = fixe.calque.getContext('2d')!;
-  cc.globalCompositeOperation = 'source-over';
-  cc.clearRect(0, 0, fixe.calque.width, fixe.calque.height);
-  cc.imageSmoothingEnabled = true;
-  cc.imageSmoothingQuality = 'high';
-  const s = fixe.echelle * PAS_HM;
-  cc.drawImage(fixe.grille, fixe.ox + fixe.xmin * fixe.echelle - s / 2, fixe.oy - fixe.ymax * fixe.echelle - s / 2, fixe.gw * s, fixe.gh * s);
-  cc.strokeStyle = 'rgba(10,20,36,0.13)';
-  cc.lineWidth = 0.8;
-  cc.stroke(fixe.departements);
-  cc.globalCompositeOperation = 'destination-in';
-  cc.drawImage(fixe.masque, 0, 0);
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.6)';
-  ctx.shadowBlur = 26;
-  ctx.shadowOffsetY = 6;
-  ctx.drawImage(fixe.calque, 0, 0);
-  ctx.restore();
+  peindreCarte(fixe);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(fixe.fond, 0, 0);
+  ctx.drawImage(fixe.calque, fixe.zx, fixe.zy);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
 
   // Titre.
   ctx.textBaseline = 'alphabetic';
@@ -349,8 +554,6 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   ctx.fillStyle = 'rgba(225,235,248,0.85)';
   ctx.fillText(Number.isNaN(surface) ? '' : `ENNEIGÉS · ${pourcent((surface / SURFACE_FRANCE) * 100)} % DE LA FRANCE`, pa.x, pa.y + 226);
   const partSans = (sansNeige / d.x.length) * 100;
-  ctx.fillStyle = 'rgb(240,190,120)';
-  if (n >= DIX_ANS) ctx.fillText(`SANS NEIGE DEPUIS 10 ANS · ${pourcent(partSans)} %`, pa.x, pa.y + 254);
 
   // Légende.
   const lg = m.legende;
@@ -366,19 +569,24 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   };
   pastille(lg.y, BLANC, 'Neige ce jour-là');
   pastille(lg.y + 34, AMBRE, 'Pas de neige depuis 10 ans');
-  ctx.fillText('Dernière neige il y a…', lg.x, lg.y + 80);
+  if (n >= DIX_ANS) {
+    ctx.fillStyle = 'rgb(240,190,120)';
+    ctx.fillText(`${pourcent(partSans)} % du pays`, lg.x + 34, lg.y + 62);
+    ctx.fillStyle = '#ffffff';
+  }
+  ctx.fillText('Dernière neige il y a…', lg.x, lg.y + 106);
   const lr = 300;
   const grad = ctx.createLinearGradient(lg.x, 0, lg.x + lr, 0);
   RAMPE.forEach(([f, c]) => grad.addColorStop(f, rgb(c)));
   ctx.fillStyle = grad;
-  ctx.fillRect(lg.x, lg.y + 92, lr, 16);
+  ctx.fillRect(lg.x, lg.y + 118, lr, 16);
   ctx.font = `500 18px ${POLICE}`;
   ctx.fillStyle = 'rgba(225,235,248,0.9)';
-  ctx.fillText('récente', lg.x, lg.y + 130);
+  ctx.fillText('récente', lg.x, lg.y + 156);
   ctx.textAlign = 'center';
-  ctx.fillText('5 ans', lg.x + lr / 2, lg.y + 130);
+  ctx.fillText('5 ans', lg.x + lr / 2, lg.y + 156);
   ctx.textAlign = 'right';
-  ctx.fillText('10 ans', lg.x + lr, lg.y + 130);
+  ctx.fillText('10 ans', lg.x + lr, lg.y + 156);
 
   // Graphique : dévoilé jusqu'au jour affiché.
   const g = m.graphe;
@@ -396,9 +604,9 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, g.y - 4, xc + 1, g.h + 50);
-  ctx.rect(0, g.y + g.h, L, 50);
+  ctx.rect(0, g.y + g.h + 3, L, 47);
   ctx.clip();
-  ctx.drawImage(r.graphe.image, 0, 0);
+  ctx.drawImage(r.graphe.image, 0, 0, r.graphe.image.width / k, r.graphe.image.height / k);
   ctx.restore();
   if (!Number.isNaN(surface)) {
     ctx.fillStyle = '#ffffff';
@@ -424,7 +632,7 @@ export default function NeigeFrance() {
   const [d, setD] = useState<DonneesNeige | null>(null);
   const [progres, setProgres] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [geo, setGeo] = useState<{ deps: Record<string, number[][][]>; europe: number[][] } | null>(null);
+  const [geo, setGeo] = useState<Geo | null>(null);
   const [jour, setJour] = useState(0);
   const [lecture, setLecture] = useState(false);
   const [vitesse, setVitesse] = useState(365);
@@ -444,8 +652,8 @@ export default function NeigeFrance() {
         setFinVideo(dateDuJour(x, x.nbJours - 1).toISOString().slice(0, 10));
       })
       .catch((e: Error) => setErreur(e.message));
-    Promise.all([fetch('/geo/departements-simplifies.json').then((r) => r.json()), fetch('/geo/europe.json').then((r) => r.json())])
-      .then(([deps, eu]) => setGeo({ deps, europe: eu.terres }))
+    chargerGeo()
+      .then(setGeo)
       .catch(() => setErreur('Contours indisponibles.'));
   }, []);
 
@@ -453,9 +661,19 @@ export default function NeigeFrance() {
   const m = useMemo(() => miseEnPage(formatId), [formatId]);
   const hivers = useMemo(() => (d ? moyennesHivers(d) : []), [d]);
   const minJour = 0;
-  const rendu = useMemo<Rendu | null>(() => {
-    if (!d || !geo) return null;
-    return { d, m, fixe: preparerFixe(d, m, geo.deps, geo.europe), graphe: preparerGraphe(d, m, hivers, minJour), L: format.L, H: format.H };
+  // Double définition à l'arrêt et pour l'image ; taille simple pendant la lecture, pour rester fluide.
+  const k = lecture ? 1 : 2;
+  const fabriquer = useMemo(() => {
+    const faits = new Map<number, Rendu>();
+    return (kk: number): Rendu | null => {
+      if (!d || !geo) return null;
+      let r = faits.get(kk);
+      if (!r) {
+        r = { d, m, fixe: preparerFixe(d, m, geo, format.L, format.H, kk), graphe: preparerGraphe(d, m, hivers, minJour, kk), L: format.L, H: format.H, k: kk };
+        faits.set(kk, r);
+      }
+      return r;
+    };
   }, [d, geo, m, hivers, minJour, format.L, format.H]);
 
   // Statistiques de la page : record, moyennes des dix premiers et des dix derniers hivers, tendance par décennie.
@@ -477,11 +695,16 @@ export default function NeigeFrance() {
   // Image affichée : recalculée à chaque jour (avance d'un pas si possible).
   useEffect(() => {
     const c = toile.current;
+    const rendu = fabriquer(k);
     if (!c || !rendu) return;
+    if (c.width !== rendu.L * k || c.height !== rendu.H * k) {
+      c.width = rendu.L * k;
+      c.height = rendu.H * k;
+    }
     const n = Math.max(minJour, jour);
     etat.current = derniereNeige(rendu.d, n, etat.current ?? undefined);
     dessiner(c.getContext('2d')!, rendu, n, etat.current.dernier);
-  }, [rendu, jour, minJour]);
+  }, [fabriquer, k, jour, minJour]);
 
   // Lecture : `vitesse` jours par seconde.
   useEffect(() => {
@@ -512,11 +735,16 @@ export default function NeigeFrance() {
   async function exporterImage() {
     const c = toile.current;
     if (!c) return;
+    if (lecture) {
+      setExport('Mettez la lecture en pause pour enregistrer l’image.');
+      return;
+    }
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
     if (blob) telechargerBlob(blob, nomFichier('png'));
   }
 
   async function exporterVideo() {
+    const rendu = fabriquer(1);
     if (!rendu || !d) return;
     setLecture(false);
     const j0 = Math.max(minJour, jourDeLaDate(d, debutVideo));
@@ -594,7 +822,7 @@ export default function NeigeFrance() {
             </button>
           ))}
           <button type="button" onClick={exporterImage} className="ml-2 rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white">
-            Image PNG
+            Image PNG haute définition ({format.L * 2}×{format.H * 2})
           </button>
         </div>
         <fieldset className="grid gap-2 rounded-lg border border-border p-3">
@@ -622,7 +850,7 @@ export default function NeigeFrance() {
         </fieldset>
       </div>
 
-      <canvas ref={toile} width={format.L} height={format.H} style={{ width: largeurApercu, maxWidth: '100%', height: 'auto', borderRadius: 10, margin: '0 auto' }} aria-label="Carte de la dernière neige en France" />
+      <canvas ref={toile} style={{ width: largeurApercu, maxWidth: '100%', height: 'auto', borderRadius: 10, margin: '0 auto' }} aria-label="Carte de la dernière neige en France" />
 
       {stats && (
         <section className="prose-tool max-w-3xl text-sm">

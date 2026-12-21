@@ -51,6 +51,10 @@ export default function PageNeigeFrance() {
             <strong>Surface enneigée</strong> : somme, sur toutes les mailles, de la part de maille couverte par la neige (SNOW_FRAC) multipliée par sa surface (64 km²). Le pourcentage est rapporté à la
             superficie de la France métropolitaine, Corse comprise (543 940 km²). Les barres du graphique sont la moyenne de chaque hiver, du 1er septembre au 31 août.
           </li>
+          <li>
+            <strong>Dessin de la carte</strong> : les limites entre les mailles de 8 km sont lissées, puis suivent le relief (altitude au pas d’environ 900 m) : au bord d’une zone enneigée, un versant garde sa
+            neige un peu plus loin qu’un fond de vallée. C’est un habillage de la carte, les chiffres sont toujours calculés sur les mailles d’origine.
+          </li>
         </ul>
         <h2>Limites à connaître</h2>
         <ul>

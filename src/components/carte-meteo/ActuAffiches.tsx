@@ -8,6 +8,7 @@ import QualiteAir from '@/components/pollution/QualiteAir';
 import VideoMontagne from './VideoMontagne';
 import type { GrandeurVideo } from '@/lib/carte-meteo/video-neige';
 import CarteRadar from './CarteRadar';
+import NeigeFrance from '@/components/neige-france/NeigeFrance';
 import MeteoSemaine from './MeteoSemaine';
 
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -19,6 +20,7 @@ type Visuel =
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'air' }
+  | { id: string; type: 'neige-france' }
   | { id: string; type: 'video'; grandeur: GrandeurVideo };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
@@ -75,6 +77,11 @@ const LIGNES: Ligne[] = [
       { id: 'rafales-video', type: 'video', grandeur: 'rafales', icone: '💨', libelle: 'Rafales (km/h)' },
     ],
   },
+  {
+    titre: 'Climat',
+    couleur: '#2563eb',
+    visuels: [{ id: 'neige-france', type: 'neige-france', icone: '🏔️', libelle: 'La neige en France depuis 1958' }],
+  },
 ];
 const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
 
@@ -104,7 +111,7 @@ export default function ActuAffiches() {
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -137,6 +144,8 @@ export default function ActuAffiches() {
           </p>
           <QualiteAir />
         </>
+      ) : visuel.type === 'neige-france' ? (
+        <NeigeFrance />
       ) : visuel.type === 'video' ? (
         <VideoMontagne key={visuel.grandeur === 'pluie-obs' ? 'releves' : 'previsions'} logoId={logoId} grandeur={visuel.grandeur} />
       ) : visuel.type === 'semaine' ? (

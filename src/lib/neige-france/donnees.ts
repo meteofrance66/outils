@@ -165,3 +165,13 @@ export function versLambert2e(lon: number, lat: number): [number, number] {
   const theta = N * ((lon * Math.PI) / 180 - LAMBDA0);
   return [(X0 + r * Math.sin(theta)) / 100, (Y0 + R0 - r * Math.cos(theta)) / 100];
 }
+
+/** Inverse de versLambert2e : longitude et latitude d'un point de la grille (hm). */
+export function depuisLambert2e(x: number, y: number): [number, number] {
+  const dx = x * 100 - X0;
+  const dy = Y0 + R0 - y * 100;
+  const t = (Math.hypot(dx, dy) / (A * F * K0)) ** (1 / N);
+  let phi = Math.PI / 2 - 2 * Math.atan(t);
+  for (let k = 0; k < 5; k++) phi = Math.PI / 2 - 2 * Math.atan(t * ((1 - E * Math.sin(phi)) / (1 + E * Math.sin(phi))) ** (E / 2));
+  return [((LAMBDA0 + Math.atan2(dx, dy) / N) * 180) / Math.PI, (phi * 180) / Math.PI];
+}
