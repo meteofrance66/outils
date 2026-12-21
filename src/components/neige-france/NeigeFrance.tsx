@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { chargerNeige, dateDuJour, depuisLambert2e, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, neigeLe, PAS_HM, SURFACE_FRANCE, versLambert2e, type DonneesNeige } from '@/lib/neige-france/donnees';
+import { chargerNeige, dateDuJour, depuisLambert2e, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, PAS_HM, SURFACE_FRANCE, versLambert2e, type DonneesNeige } from '@/lib/neige-france/donnees';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { HABILLAGES } from '@/lib/carte-meteo/affiche-style';
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
@@ -9,7 +9,7 @@ import { surfaceZone, VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 
 /**
- * « La neige en France » : chaque maille de 8 km garde la date de sa dernière neige (au moins 1 cm au sol), jour après jour depuis 1958,
+ * « La neige en France » : chaque maille de 8 km garde la date de sa dernière neige (au moins 1 cm au sol dans la journée, ou une chute d'environ 2 cm), jour après jour depuis 1958,
  * d'après la réanalyse SIM2 de Météo-France. Blanc : neige ce jour-là ; du bleu glacé au gris : dernière neige de plus en plus ancienne ;
  * ambre : aucune neige depuis dix ans. Sous la carte, la surface enneigée du pays, jour par jour et en moyenne de chaque hiver.
  * Tout est dessiné sur un canevas : l'aperçu, l'image et la vidéo sont la même chose.
@@ -667,7 +667,7 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
     // Avant 1968, moins de dix ans de recul : « aucune neige depuis dix ans » ne peut pas encore se dire.
     const sans = vieux && n >= DIX_ANS;
     if (sans) sansNeige += vue ? vue.parts[i] : 1;
-    fixe.champs.neige[p] = age === 0 && neigeLe(d, n, i) ? 1 : 0;
+    fixe.champs.neige[p] = age === 0 ? 1 : 0;
     fixe.champs.ambre[p] = sans ? 1 : 0;
     fixe.champs.age[p] = vieux ? 1 : age / DIX_ANS;
   }
@@ -801,11 +801,11 @@ function dessiner(ctx: CanvasRenderingContext2D, r: Rendu, n: number, dernier: I
   ctx.font = `500 16px ${POLICE}`;
   ctx.fillStyle = 'rgba(210,222,240,0.7)';
   ctx.textAlign = 'left';
-  const pied = 'Données : Météo-France, réanalyse SIM2 (Safran-Isba), maille 8 km, Licence Ouverte · Neige : au moins 1 cm au sol · alertes-meteo.com';
+  const pied = 'Données : Météo-France, réanalyse SIM2 (Safran-Isba), maille 8 km, Licence Ouverte · Neige : au moins 1 cm au sol dans la journée, ou chute d’environ 2 cm · alertes-meteo.com';
   const largeurPied = r.L - m.pied.x - 30;
   if (ctx.measureText(pied).width > largeurPied) {
     ctx.fillText('Données : Météo-France, réanalyse SIM2 (Safran-Isba), maille 8 km, Licence Ouverte', m.pied.x, m.pied.y - 20);
-    ctx.fillText('Neige : au moins 1 cm au sol · alertes-meteo.com', m.pied.x, m.pied.y);
+    ctx.fillText('Neige : au moins 1 cm au sol dans la journée, ou chute d’environ 2 cm · alertes-meteo.com', m.pied.x, m.pied.y);
   } else ctx.fillText(pied, m.pied.x, m.pied.y);
   return partSans;
 }

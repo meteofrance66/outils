@@ -4,12 +4,18 @@ Neige en France depuis 1958 : réduit la réanalyse SIM2 de Météo-France (Safr
 data.gouv.fr, Licence Ouverte 2.0) à ce qu'affiche l'outil « La neige en France ».
 
 Pour chaque jour :
-  - les mailles « enneigées » : épaisseur moyenne du manteau (HTEURNEIGE) d'au moins 1 cm, un bit par maille ;
+  - les mailles « enneigées » : au moins 1 cm de neige au sol à un moment de la journée (plus grande valeur de HTEURNEIGEX, maximum du jour,
+    et de HTEURNEIGE, moyenne du jour), un bit par maille. La moyenne seule manquait les neiges fondues dans la journée (Perpignan, 8 mars 2010 :
+    3 cm au plus fort, 0,9 cm en moyenne). Au-dessus de 5 °C de moyenne, moins de 10 cm ne comptent pas : le modèle garde parfois une
+    pellicule sous la pluie (plaine du Roussillon, 21 janvier 2020 : 8 °C, 50 mm de pluie, aucune chute de neige) ;
+  - les mailles où il est tombé une vraie neige sans atteindre ce seuil au sol : au moins 2 mm d'eau tombés en neige (PRENEI, environ 2 cm)
+    avec une température moyenne d'au plus 1,5 °C. Elles comptent pour la « dernière neige », pas pour la surface enneigée ;
   - la surface enneigée de la France : somme, sur les 9 892 mailles de 64 km², de la part de maille couverte (SNOW_FRAC, de 0 à 1).
 
 Sorties dans DOSSIER (servi par nginx sur data.alertes-meteo.com/neige-sim2/) :
   grille.json            mailles dans l'ordre des bits : Lambert II étendu (hm), latitude, longitude
   neige-AAAA.bin.gz      pour chaque jour de l'année, ceil(9892/8) octets (bit i = maille i enneigée)
+  chute-AAAA.bin.gz      même format : chutes sans 1 cm au sol
   surface-AAAA.json      jours de l'année et surface enneigée de chaque jour (km²)
   index.json             toutes les années (reconstruit à partir des surface-AAAA.json) : plusieurs calculs peuvent tourner ensemble
 
@@ -27,6 +33,10 @@ import urllib.request
 
 BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/REF_CC/SIM/'
 SEUIL_M = 0.01  # 1 cm de neige au sol
+CHUTE_MM = 2.0  # neige tombée dans la journée, en mm d'eau
+CHUTE_T_MAX = 1.5  # °C, température moyenne du jour
+DOUX = 5.0  # °C : au-dessus, une couche de moins de MINCE_M est une pellicule du modèle, pas une vraie neige
+MINCE_M = 0.10
 AIRE_KM2 = 64.0
 
 
@@ -72,25 +82,29 @@ def telecharger(fichier):
 
 
 def traiter(fichier, index_pt, n):
-    """Télécharge un fichier QUOT_SIM2 puis le lit ; renvoie {date: (bits, surface)}. Le fichier est effacé après lecture."""
+    """Télécharge un fichier QUOT_SIM2 puis le lit ; renvoie {date: (bits, surface, bits des chutes)}. Le fichier est effacé après lecture."""
     jours = {}
     chemin = telecharger(fichier)
     with gzip.open(chemin, 'rt', encoding='utf-8', newline='') as texte:
         lecteur = csv.reader(texte, delimiter=';')
         tete = next(lecteur)
         ix, iy, idate = tete.index('LAMBX'), tete.index('LAMBY'), tete.index('DATE')
-        ih, ifr = tete.index('HTEURNEIGE'), tete.index('SNOW_FRAC')
+        ih, ix_max, ifr = tete.index('HTEURNEIGE'), tete.index('HTEURNEIGEX'), tete.index('SNOW_FRAC')
+        ip, it = tete.index('PRENEI'), tete.index('T')
         for c in lecteur:
             d = c[idate]
             j = jours.get(d)
             if j is None:
-                j = jours[d] = [bytearray((n + 7) // 8), 0.0]
+                j = jours[d] = [bytearray((n + 7) // 8), 0.0, bytearray((n + 7) // 8)]
             i = index_pt.get((c[ix], c[iy]))
             if i is None:
                 continue
-            h = c[ih]
-            if h and h != '0.0' and float(h) >= SEUIL_M:
+            h, hx, p = c[ih], c[ix_max], c[ip]
+            sol = max(float(h) if h and h != '0.0' else 0.0, float(hx) if hx and hx != '0.0' else 0.0)
+            if sol >= SEUIL_M and (float(h or 0) >= MINCE_M or not c[it] or float(c[it]) <= DOUX):
                 j[0][i >> 3] |= 1 << (i & 7)
+            elif p and p != '0.0' and float(p) >= CHUTE_MM and c[it] and float(c[it]) <= CHUTE_T_MAX:
+                j[2][i >> 3] |= 1 << (i & 7)
             f = c[ifr]
             if f and f != '0.0':
                 j[1] += float(f) * AIRE_KM2  # SNOW_FRAC : fraction de 0 à 1
@@ -132,6 +146,7 @@ def main():
         debut = dt.date(a, 1, 1)
         fin = dt.datetime.strptime(dates[-1], '%Y%m%d').date()
         octets = bytearray()
+        chutes = bytearray()
         surfaces = []
         d = debut
         trous = 0
@@ -139,15 +154,18 @@ def main():
             k = d.strftime('%Y%m%d')
             if k in jours:
                 octets += jours[k][0]
+                chutes += jours[k][2]
                 surfaces.append(round(jours[k][1]))
             else:
                 octets += bytearray((n + 7) // 8)
+                chutes += bytearray((n + 7) // 8)
                 surfaces.append(None)
                 trous += 1
             d += dt.timedelta(days=1)
-        with gzip.open(sortie + '.tmp', 'wb', compresslevel=9) as g:
-            g.write(octets)
-        os.replace(sortie + '.tmp', sortie)
+        for chemin, contenu in ((os.path.join(dossier, f'chute-{a}.bin.gz'), chutes), (sortie, octets)):
+            with gzip.open(chemin + '.tmp', 'wb', compresslevel=9) as g:
+                g.write(contenu)
+            os.replace(chemin + '.tmp', chemin)
         chemin_annee = os.path.join(dossier, f'surface-{a}.json')
         json.dump({'jours': len(surfaces), 'fin': fin.isoformat(), 'surface': surfaces, 'trous': trous}, open(chemin_annee + '.tmp', 'w'), separators=(',', ':'))
         os.replace(chemin_annee + '.tmp', chemin_annee)

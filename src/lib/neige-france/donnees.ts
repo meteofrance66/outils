@@ -1,12 +1,13 @@
 /**
  * La neige en France depuis 1958 : données réduites de la réanalyse SIM2 de Météo-France (Safran-Isba, maille 8 km, quotidienne,
- * Licence Ouverte 2.0), préparées sur le VPS par scripts/neige-sim2/preparer.py et servies sur data.alertes-meteo.com/neige-sim2/.
+ * Licence Ouverte 2.0), préparées sur le VPS par scripts/neige-sim2/preparer.py et servies sur data.alertes-meteo.com/neige-sim2-v2/.
  *
  *  - grille.json : les 9 892 mailles (Lambert II étendu en hm, latitude, longitude), dans l'ordre des bits ;
- *  - neige-AAAA.bin.gz : pour chaque jour de l'année, un bit par maille, à 1 si au moins 1 cm de neige au sol (épaisseur moyenne du jour) ;
+ *  - neige-AAAA.bin.gz : pour chaque jour de l'année, un bit par maille, à 1 si au moins 1 cm de neige au sol à un moment de la journée ;
+ *  - chute-AAAA.bin.gz : même format, les chutes d'environ 2 cm (2 mm d'eau, au plus 1,5 °C en moyenne) sans 1 cm au sol ;
  *  - index.json : jours par année et surface enneigée de chaque jour (somme des parts de maille couvertes, km²).
  */
-export const URL_NEIGE = 'https://data.alertes-meteo.com/neige-sim2/';
+export const URL_NEIGE = 'https://data.alertes-meteo.com/neige-sim2-v2/';
 
 /** Superficie de la France métropolitaine, Corse comprise (km², Insee). */
 export const SURFACE_FRANCE = 543_940;
@@ -35,6 +36,8 @@ export interface DonneesNeige {
   lon: Float32Array;
   /** Bits de neige, jour après jour. */
   bits: Uint8Array;
+  /** Même format : vraies chutes de neige sans 1 cm au sol. Elles datent la dernière neige, sans compter dans la surface enneigée. */
+  chutes: Uint8Array;
   /** Surface enneigée de chaque jour (km²), NaN si le jour manque. */
   surface: Float32Array;
   maj: string;
@@ -58,20 +61,26 @@ export async function chargerNeige(progres?: (p: number) => void): Promise<Donne
   const nbJours = annees.reduce((s, a) => s + index.annees[a].jours, 0);
   const o = index.octets_par_jour;
   const bits = new Uint8Array(nbJours * o);
+  const chutes = new Uint8Array(nbJours * o);
   const surface = new Float32Array(nbJours);
   let fait = 0;
   let pos = 0;
   const morceaux = await Promise.all(
     annees.map(async (a) => {
-      const r = await fetch(`${URL_NEIGE}neige-${a}.bin.gz?v=${encodeURIComponent(index.annees[a].fin)}`);
-      if (!r.ok) throw new Error(`Année ${a} indisponible.`);
-      const b = await degonfler(r);
+      const [b, c] = await Promise.all(
+        ['neige', 'chute'].map(async (nom) => {
+          const r = await fetch(`${URL_NEIGE}${nom}-${a}.bin.gz?v=${encodeURIComponent(index.annees[a].fin)}`);
+          if (!r.ok) throw new Error(`Année ${a} indisponible.`);
+          return degonfler(r);
+        }),
+      );
       progres?.(++fait / annees.length);
-      return b;
+      return [b, c];
     }),
   );
   annees.forEach((a, k) => {
-    bits.set(morceaux[k].subarray(0, index.annees[a].jours * o), pos * o);
+    bits.set(morceaux[k][0].subarray(0, index.annees[a].jours * o), pos * o);
+    chutes.set(morceaux[k][1].subarray(0, index.annees[a].jours * o), pos * o);
     index.annees[a].surface.forEach((s, i) => (surface[pos + i] = s ?? NaN));
     pos += index.annees[a].jours;
   });
@@ -86,7 +95,7 @@ export async function chargerNeige(progres?: (p: number) => void): Promise<Donne
     lat[i] = p[2];
     lon[i] = p[3];
   });
-  return { debut: `${annees[0]}-01-01`, nbJours, octetsParJour: o, x, y, lat, lon, bits, surface, maj: index.maj };
+  return { debut: `${annees[0]}-01-01`, nbJours, octetsParJour: o, x, y, lat, lon, bits, chutes, surface, maj: index.maj };
 }
 
 export const neigeLe = (d: DonneesNeige, jour: number, i: number) => (d.bits[jour * d.octetsParJour + (i >> 3)] >> (i & 7)) & 1;
@@ -118,7 +127,7 @@ export function derniereNeige(d: DonneesNeige, n: number, etat?: { jour: number;
 function marquer(d: DonneesNeige, j: number, dernier: Int32Array, nb: number) {
   const base = j * d.octetsParJour;
   for (let k = 0; k < d.octetsParJour; k++) {
-    const v = d.bits[base + k];
+    const v = d.bits[base + k] | d.chutes[base + k];
     if (!v) continue;
     for (let b = 0; b < 8; b++) if ((v >> b) & 1) {
       const i = (k << 3) | b;

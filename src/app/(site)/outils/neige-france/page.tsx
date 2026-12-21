@@ -44,7 +44,7 @@ export default function PageNeigeFrance() {
             publiées sur data.gouv.fr sous Licence Ouverte 2.0.
           </li>
           <li>
-            <strong>Neige un jour donné</strong> : épaisseur moyenne du manteau neigeux de la journée (HTEURNEIGE) d’au moins 1 cm sur la maille. La couleur ambre n’apparaît qu’à partir de 1968 : il faut dix
+            <strong>Neige un jour donné</strong> : au moins 1 cm de neige au sol à un moment de la journée (HTEURNEIGEX ; moins de 10 cm par plus de 5°C de moyenne ne comptent pas, le modèle garde parfois une pellicule sous la pluie), ou une chute d’au moins 2 mm d’eau en neige (environ 2 cm) par une température moyenne d’au plus 1,5°C. Ces chutes qui ne tiennent pas au sol datent la dernière neige, sans compter dans la surface enneigée. La couleur ambre n’apparaît qu’à partir de 1968 : il faut dix
             ans de recul pour savoir qu’un lieu n’a pas vu de neige depuis dix ans.
           </li>
           <li>
@@ -52,7 +52,7 @@ export default function PageNeigeFrance() {
             superficie de la France métropolitaine, Corse comprise (543 940 km²). Les barres du graphique sont la moyenne de chaque hiver, du 1er septembre au 31 août.
           </li>
           <li>
-            <strong>Régions, départements et pourtour méditerranéen</strong> : la surface enneigée y est celle des mailles ayant au moins 1 cm de neige, chacune comptée pour sa part située dans la zone. Ce
+            <strong>Régions, départements et pourtour méditerranéen</strong> : la surface enneigée y est celle des mailles ayant eu au moins 1 cm de neige au sol dans la journée, chacune comptée pour sa part située dans la zone. Ce
             calcul diffère de celui de la France entière : les surfaces des régions ne s’additionnent pas exactement. Un petit département ne compte que quelques mailles.
           </li>
           <li>
