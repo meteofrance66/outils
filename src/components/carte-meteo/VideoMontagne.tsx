@@ -405,7 +405,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
       const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
       const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 2 });
       out.addVideoTrack(source, { frameRate: fps });
-      const envoyerSon = await preparerPisteSon(out, musique.musique, duree);
+      const envoyerSon = await preparerPisteSon(out, await musique.prete(), duree);
       await out.start();
       await envoyerSon();
       const nb = Math.round(duree * fps);

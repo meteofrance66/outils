@@ -1,18 +1,18 @@
 import { ZONES_SURES, type ConfigClimat, type Evenement, type SujetClimat } from './config';
 
 /** Habillage d'une vidéo climatologique verticale : titre, chiffres, légende, graphique, événements, séquence finale. */
-const TITRE = "'Montserrat Meteo', 'Inter Meteo', 'Segoe UI', Arial, sans-serif";
-const TEXTE = "'Inter Meteo', 'Segoe UI', Arial, sans-serif";
-const CHIFFRES = "'Barlow Condensed Meteo', 'Arial Narrow', Arial, sans-serif";
-const GLACIER = '#92d4ff';
-const DORE = '#ffc94d';
+export const TITRE = "'Montserrat Meteo', 'Inter Meteo', 'Segoe UI', Arial, sans-serif";
+export const TEXTE = "'Inter Meteo', 'Segoe UI', Arial, sans-serif";
+export const CHIFFRES = "'Barlow Condensed Meteo', 'Arial Narrow', Arial, sans-serif";
+export const GLACIER = '#92d4ff';
+export const DORE = '#ffc94d';
 const L = 1080;
 const H = 1920;
 const X = ZONES_SURES.gauche;
 const W = L - ZONES_SURES.gauche - ZONES_SURES.droite;
 
-const borne = (x: number) => Math.max(0, Math.min(1, x));
-const doux = (x: number) => 1 - (1 - borne(x)) ** 3;
+export const borne = (x: number) => Math.max(0, Math.min(1, x));
+export const doux = (x: number) => 1 - (1 - borne(x)) ** 3;
 
 /** À charger avant le premier dessin : un canevas n'attend pas les polices. */
 export const chargerPolices = () =>
@@ -79,7 +79,7 @@ function mots(texte: string): Mot[] {
 }
 
 /** Titre à la plus grande taille qui tient dans la largeur et la hauteur données, dessiné mot par mot. Renvoie son bord inférieur. */
-function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number) {
+export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number) {
   const liste = mots(texte);
   let taille = tailleMax;
   let lignes: Mot[][] = [];
@@ -367,6 +367,7 @@ function dessinerGraphe(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Config
   let x = X + ctx.measureText(s.graphe.titre).width + 20;
   ctx.font = `600 ${Math.round(17 * f)}px ${TEXTE}`;
   const cle = (texte: string, trait: boolean) => {
+    if (!texte) return;
     ctx.fillStyle = trait ? 'rgba(225,240,255,0.95)' : 'rgb(84,140,184)';
     ctx.fillRect(x, trait ? y - 7 : y - 13, 18, trait ? 3 : 14);
     ctx.fillStyle = 'rgba(230,238,250,0.95)';
@@ -418,7 +419,7 @@ function dessinerGraphe(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Config
   ctx.restore();
 }
 
-function dessinerPied(ctx: CanvasRenderingContext2D, s: SujetClimat, c: ConfigClimat, m: MiseClimat, i: InstantClimat, logo: HTMLImageElement | null) {
+export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat, 'sources'>, c: Pick<ConfigClimat, 'taillePolices' | 'animFin' | 'adresse'>, m: Pick<MiseClimat, 'pied'>, i: Pick<InstantClimat, 'fin'>, logo: HTMLImageElement | null) {
   const f = c.taillePolices;
   let x = X;
   const y = m.pied;

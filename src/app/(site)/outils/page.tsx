@@ -205,6 +205,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/neige-noel/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🎄</span>
+            <span>
+              <strong className="block leading-snug">Neige à Noël depuis 1958</strong>
+              <span className="mt-1 block text-sm text-muted">
+                À quand remonte le dernier Noël blanc chez vous ? La neige du 25 décembre, année par année, en image et en vidéo (Météo-France, SIM2).
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/eau-qui-manque/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🚱</span>
             <span>

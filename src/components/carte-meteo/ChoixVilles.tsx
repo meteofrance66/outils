@@ -56,7 +56,7 @@ export function useVillesChoisies(deps: string[]) {
 type Communes = Record<string, [string, number, number, number][]>;
 let promesse: Promise<Communes> | null = null;
 /** Toutes les communes de métropole, de la plus peuplée à la moins peuplée (scripts/generer-communes.mjs). Chargées à l'ouverture du choix. */
-const chargerCommunes = () =>
+export const chargerCommunes = () =>
   (promesse ??= fetch('/geo/communes.json')
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

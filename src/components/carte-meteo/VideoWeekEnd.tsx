@@ -19,6 +19,7 @@ import { chargerJoursChamps } from '@/lib/carte-meteo/donnees-champs';
 import { THEMES_CHAMPS, jourLong as jourLongChamps, prechargerPictos, titreAuto as titreAutoChamps, type PointChampJour, type ThemeChamp } from '@/lib/carte-meteo/planche-champs';
 import { APPARITIONS_CARTES, dureeApparitionParDefaut, dureeMiniChamps, dureeParDefautChamps, preparerVideoChamps, type ApparitionCarte, type VideoChamps } from '@/lib/carte-meteo/video-champs';
 import { REPERES_66, useGeoChamps, type VilleRepere } from './useGeoChamps';
+import { DESCENTE, jouerEnBoucle, MONTEE } from '@/lib/carte-meteo/video-musique';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 
 /** Tracé de la côte, tel que le rend `chargerCote`. */
@@ -1726,29 +1727,23 @@ function dessiner(ctx: CanvasRenderingContext2D, t: number, c: Contexte) {
 
 /**
  * Piste son complète de la vidéo : voix de synthèse (après le petit silence du début) et musique de fond en boucle, volume réduit de moitié
- * sous la voix, avec fondu d'entrée et de sortie. Rendue hors ligne en 48 kHz stéréo.
+ * sous la voix, du début à la fin. Rendue hors ligne en 48 kHz stéréo.
  */
-/** Fondus de la musique (s) : montée au début, descente à la fin de la vidéo (export MP4 et aperçu). */
-const FONDU_DEBUT = 2;
-const FONDU_FIN = 3;
-/** Part du volume de la musique à l'instant `s` d'une vidéo de `duree` secondes (0 → 1 au début, 1 → 0 à la fin). */
-const fonduMusique = (s: number, duree: number) => Math.max(0, Math.min(1, s / Math.min(FONDU_DEBUT, duree / 4), (duree - s) / Math.min(FONDU_FIN, duree / 3)));
+/** Part du volume de la musique à l'instant `s` d'une vidéo de `duree` secondes : pleine du début à la fin, sauf un très court fondu à chaque bout. */
+const fonduMusique = (s: number, duree: number) => Math.max(0, Math.min(1, s / Math.min(MONTEE, duree / 4), (duree - s) / Math.min(DESCENTE, duree / 4)));
 
 async function melangerAudio(voix: AudioBuffer | null, musique: AudioBuffer | null, duree: number, volumeMusique: number, voixDebut = VOIX_SILENCE, annonces: { buffer: AudioBuffer; debut: number }[] = []): Promise<AudioBuffer> {
   const SR = 48_000;
   const ctx = new OfflineAudioContext(2, Math.ceil(duree * SR), SR);
   if (musique) {
-    const source = ctx.createBufferSource();
-    source.buffer = musique;
-    source.loop = true;
     const gain = ctx.createGain();
     const niveau = volumeMusique * (voix ? 0.5 : 1);
     gain.gain.setValueAtTime(0, 0);
-    gain.gain.linearRampToValueAtTime(niveau, Math.min(FONDU_DEBUT, duree / 4));
-    gain.gain.setValueAtTime(niveau, duree - Math.min(FONDU_FIN, duree / 3));
+    gain.gain.linearRampToValueAtTime(niveau, Math.min(MONTEE, duree / 4));
+    gain.gain.setValueAtTime(niveau, duree - Math.min(DESCENTE, duree / 4));
     gain.gain.linearRampToValueAtTime(0, duree);
-    source.connect(gain).connect(ctx.destination);
-    source.start(0);
+    gain.connect(ctx.destination);
+    jouerEnBoucle(ctx, musique, duree, gain);
   }
   if (voix) {
     const source = ctx.createBufferSource();
@@ -3420,7 +3415,7 @@ export default function VideoWeekEnd({
           {musique && (
             <>
               <span className="text-xs text-muted">
-                {musique.nom} ({Math.round(musique.buffer.duration)} s, en boucle si plus courte que la vidéo ; fondu au début et à la fin).
+                {musique.nom} ({Math.round(musique.buffer.duration)} s, rejouée si elle est plus courte que la vidéo).
               </span>
               <label className="flex items-center gap-2 text-xs">
                 Volume

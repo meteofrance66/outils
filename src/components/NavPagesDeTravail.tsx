@@ -93,6 +93,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/nuits-tropicales/', libelle: 'Nuits tropicales' },
       { href: '/outils/calendrier-inondations/', libelle: 'Calendrier des inondations' },
       { href: '/outils/neige-france/', libelle: 'La neige en France depuis 1958' },
+      { href: '/outils/neige-noel/', libelle: 'Neige à Noël depuis 1958' },
       { href: '/outils/eau-qui-manque/', libelle: 'L’eau qui manque (restrictions d’eau)' },
       { href: '/outils/dicrim/', libelle: 'Risques majeurs : DICRIM renseigné ?' },
       { href: '/outils/graph/', libelle: 'Graph : ITN, températures, pluie' },

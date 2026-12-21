@@ -9,7 +9,7 @@ import type { MusiqueChoisie } from '@/lib/carte-meteo/video-musique';
 const CLE = 'son:actu-musique';
 const CLE_VOLUME = 'actu-musique-volume';
 
-/** Morceaux fournis avec le site (instrumentaux de Noël et du Nouvel An, une minute chacun), proposés en un clic. */
+/** Morceaux fournis avec le site (instrumentaux et sons de la nature, une minute chacun), proposés en un clic. */
 export const MUSIQUES_FOURNIES = [
   { nom: 'Traîneau sur les toits', fichier: '/musiques/noel/01-traineau-sur-les-toits.mp3' },
   { nom: 'Valse des flocons', fichier: '/musiques/noel/02-valse-des-flocons.mp3' },
@@ -27,11 +27,38 @@ export const MUSIQUES_FOURNIES = [
   { nom: 'Feux sur le Canigou', fichier: '/musiques/nouvel-an/14-feux-sur-le-canigou.mp3' },
   { nom: 'Réveillon house', fichier: '/musiques/nouvel-an/15-reveillon-house.mp3' },
   { nom: 'Premier matin', fichier: '/musiques/nouvel-an/16-premier-matin.mp3' },
+  { nom: 'Sardana de la Cerdanya', fichier: '/musiques/cerdagne/17-sardana-de-la-cerdanya.mp3' },
+  { nom: 'Vals de Puigcerdà', fichier: '/musiques/cerdagne/18-vals-de-puigcerda.mp3' },
+  { nom: 'Rumba de Llívia', fichier: '/musiques/cerdagne/19-rumba-de-llivia.mp3' },
+  { nom: 'Alba al Carlit', fichier: '/musiques/cerdagne/20-alba-al-carlit.mp3' },
+  { nom: 'Festa major a Sallagosa', fichier: '/musiques/cerdagne/21-festa-major-a-sallagosa.mp3' },
+  { nom: 'Tramuntana', fichier: '/musiques/cerdagne/22-tramuntana.mp3' },
+  { nom: 'Sol de Llívia', fichier: '/musiques/cerdagne/23-sol-de-llivia.mp3' },
+  { nom: 'Neu al Carlit', fichier: '/musiques/cerdagne/24-neu-al-carlit.mp3' },
+  { nom: 'Serra del Cadí', fichier: '/musiques/cerdagne/25-serra-del-cadi.mp3' },
+  { nom: 'Foc i Or', fichier: '/musiques/cerdagne/26-foc-i-or.mp3' },
+  { nom: 'La Vall', fichier: '/musiques/cerdagne/27-la-vall.mp3' },
+  { nom: 'Puigcerdà de nit', fichier: '/musiques/cerdagne/28-puigcerda-de-nit.mp3' },
+  { nom: 'Ritme del Segre', fichier: '/musiques/cerdagne/29-ritme-del-segre.mp3' },
+  { nom: 'Tempesta', fichier: '/musiques/cerdagne/30-tempesta.mp3' },
+  { nom: 'Festa a la plana', fichier: '/musiques/cerdagne/31-festa-a-la-plana.mp3' },
+  { nom: 'Pluie fine', fichier: '/musiques/nature/01-pluie-fine.mp3' },
+  { nom: 'Averse intense', fichier: '/musiques/nature/02-averse-intense.mp3' },
+  { nom: 'Orage en montagne', fichier: '/musiques/nature/03-orage-en-montagne.mp3' },
+  { nom: 'Tramontane', fichier: '/musiques/nature/04-tramontane.mp3' },
+  { nom: 'Vagues méditerranéennes', fichier: '/musiques/nature/05-vagues-mediterraneennes.mp3' },
+  { nom: 'Ruisseau pyrénéen', fichier: '/musiques/nature/06-ruisseau-pyreneen.mp3' },
+  { nom: 'Oiseaux à l’aube', fichier: '/musiques/nature/07-oiseaux-a-laube.mp3' },
+  { nom: 'Forêt de pins', fichier: '/musiques/nature/08-foret-de-pins.mp3' },
+  { nom: 'Grillons du soir', fichier: '/musiques/nature/09-grillons-du-soir.mp3' },
+  { nom: 'Feu de bois', fichier: '/musiques/nature/10-feu-de-bois.mp3' },
 ];
 
-const FETES = [
+const GROUPES = [
   { titre: 'Noël', pictogramme: '🎄', dossier: '/musiques/noel/' },
   { titre: 'Nouvel An', pictogramme: '🎆', dossier: '/musiques/nouvel-an/' },
+  { titre: 'Cerdagne et Pays catalan', pictogramme: '⛰️', dossier: '/musiques/cerdagne/' },
+  { titre: 'Sons de la nature', pictogramme: '🌧️', dossier: '/musiques/nature/' },
 ];
 
 interface Son {
@@ -51,21 +78,35 @@ export function useMusique() {
   const [erreur, setErreur] = useState<string | null>(null);
   /** Numéro du dernier choix : un décodage plus ancien, fini après, est ignoré. */
   const tour = useRef(0);
+  /** Dernier chargement lancé, son résultat et le volume, lus par l'export : une vidéo créée trop vite attend sa musique au lieu d'être muette. */
+  const enCours = useRef<Promise<void>>(Promise.resolve());
+  const pret = useRef<{ buffer: AudioBuffer | null; erreur: string | null }>({ buffer: null, erreur: null });
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
 
-  async function charger(fichier: File, garder: boolean) {
+  /** `obtenir` rend le fichier à décoder, ou null s'il n'y en a pas. */
+  function charger(obtenir: () => Promise<File | null>, garder: boolean) {
     const n = ++tour.current;
     setErreur(null);
     setChargement(true);
-    try {
-      const buffer = await decoderAudio(fichier);
-      if (n !== tour.current) return;
-      setSon({ nom: fichier.name, buffer, url: URL.createObjectURL(fichier) });
-      if (garder) void garderFichier(CLE, fichier);
-    } catch (e) {
-      if (n === tour.current) setErreur((e as Error).message);
-    } finally {
-      if (n === tour.current) setChargement(false);
-    }
+    enCours.current = (async () => {
+      try {
+        const fichier = await obtenir();
+        const buffer = fichier && (await decoderAudio(fichier));
+        if (n !== tour.current) return;
+        pret.current = { buffer, erreur: null };
+        if (!fichier || !buffer) return;
+        setSon({ nom: fichier.name, buffer, url: URL.createObjectURL(fichier) });
+        if (garder) void garderFichier(CLE, fichier);
+      } catch (e) {
+        if (n !== tour.current) return;
+        pret.current = { buffer: null, erreur: (e as Error).message };
+        setSon(null);
+        setErreur((e as Error).message);
+      } finally {
+        if (n === tour.current) setChargement(false);
+      }
+    })();
   }
 
   useEffect(() => {
@@ -73,13 +114,7 @@ export function useMusique() {
       const v = Number(localStorage.getItem(CLE_VOLUME) ?? NaN);
       if (v >= 0 && v <= 1) setVolume(v);
     } catch {}
-    const n = tour.current;
-    void fichiersGardes().then((liste) => {
-      if (n !== tour.current) return; // un fichier a été choisi entre-temps
-      const garde = liste.find((f) => f.nom === CLE);
-      if (garde) void charger(garde.fichier, false);
-      else setChargement(false);
-    });
+    charger(async () => (await fichiersGardes().catch(() => [])).find((f) => f.nom === CLE)?.fichier ?? null, false);
   }, []);
   useEffect(() => {
     const url = son?.url;
@@ -95,22 +130,29 @@ export function useMusique() {
     volume,
     chargement,
     erreur,
-    choisir: (fichier: File) => void charger(fichier, true),
-    /** Un des morceaux fournis : téléchargé puis gardé comme un fichier choisi. */
-    choisirFourni: async (m: (typeof MUSIQUES_FOURNIES)[number]) => {
-      setErreur(null);
-      setChargement(true);
-      try {
-        const r = await fetch(m.fichier);
-        if (!r.ok) throw new Error('Morceau indisponible.');
-        void charger(new File([await r.blob()], `${m.nom}.mp3`, { type: 'audio/mpeg' }), true);
-      } catch (e) {
-        setErreur((e as Error).message);
-        setChargement(false);
-      }
+    /** Musique à mettre dans la vidéo, une fois son chargement fini (null : aucune choisie). Refuse de continuer si elle n'a pas pu être lue. */
+    prete: async (): Promise<MusiqueChoisie | null> => {
+      let attendu;
+      do {
+        attendu = enCours.current;
+        await attendu;
+      } while (attendu !== enCours.current);
+      const { buffer, erreur: e } = pret.current;
+      if (e) throw new Error(`La musique n’a pas pu être lue : choisissez-en une autre ou retirez-la. (${e})`);
+      return buffer ? { buffer, volume: volumeRef.current } : null;
     },
+    choisir: (fichier: File) => charger(async () => fichier, true),
+    /** Un des morceaux fournis : téléchargé puis gardé comme un fichier choisi. */
+    choisirFourni: (m: (typeof MUSIQUES_FOURNIES)[number]) =>
+      charger(async () => {
+        const r = await fetch(m.fichier).catch(() => null);
+        if (!r?.ok) throw new Error('Morceau indisponible.');
+        return new File([await r.blob()], `${m.nom}.mp3`, { type: 'audio/mpeg' });
+      }, true),
     retirer: () => {
       tour.current++;
+      enCours.current = Promise.resolve();
+      pret.current = { buffer: null, erreur: null };
       setSon(null);
       setChargement(false);
       setErreur(null);
@@ -135,13 +177,13 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
   return (
     <fieldset className="w-full">
       <legend className="mb-1 text-sm font-medium">🎵 Musique de la vidéo (facultatif)</legend>
-      {FETES.map((f) => (
+      {GROUPES.map((f) => (
         <div key={f.titre} className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Musiques : ${f.titre}`}>
           <span className="mr-1 text-sm">{f.pictogramme} {f.titre} :</span>
           {MUSIQUES_FOURNIES.filter((m) => m.fichier.startsWith(f.dossier)).map((m) => {
             const actif = son?.nom === `${m.nom}.mp3`;
             return (
-              <button key={m.fichier} type="button" aria-pressed={actif} onClick={() => void etat.choisirFourni(m)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
+              <button key={m.fichier} type="button" aria-pressed={actif} onClick={() => etat.choisirFourni(m)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
                 {m.nom}
               </button>
             );
@@ -163,6 +205,8 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
           />
         </label>
         {chargement && <span className="text-sm text-muted">Lecture du fichier…</span>}
+        {!chargement && !son && <strong className="text-sm text-danger">Aucune musique choisie : la vidéo sera sans musique.</strong>}
+        {!chargement && son && <strong className="text-sm text-green-700 dark:text-green-400">✓ Sur toute la vidéo</strong>}
         {son && (
           <>
             <span className="max-w-56 truncate text-sm" title={son.nom}>
@@ -182,7 +226,7 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
       </div>
       <p className="mt-1 text-xs text-muted">
         Ajoutée à la vidéo MP4 (pas au GIF ni au JPG), du début à la fin : un morceau plus court que la vidéo est rejoué, sans coupure. Votre fichier
-        reste dans ce navigateur ; les morceaux de Noël et du Nouvel An sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
+        reste dans ce navigateur ; les morceaux et sons proposés ci-dessus sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
       </p>
       {erreur && (
         <p role="alert" className="mt-1 text-xs text-danger">

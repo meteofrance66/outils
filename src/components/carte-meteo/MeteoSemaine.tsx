@@ -646,7 +646,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             ctx.globalAlpha = 1;
           },
           {
-            musique: musique.musique,
+            musique: await musique.prete(),
             surcouche,
             fonduNoir: fonduNoir ? 0.8 : 0,
             progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),

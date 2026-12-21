@@ -4,7 +4,7 @@ import { COULEURS_CLIMAT, NOMS_COULEURS, type ConfigClimat, type CouleursClimat,
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 
 /** Réglages de l'habillage d'une vidéo climatologique verticale : textes, durée, couleurs, tailles, animations, événements. */
-export default function ReglagesClimat({ config, onChange, onReset, titreAuto, sousTitreAuto, evenements, texteEvenement, vitesses, jours }: {
+export default function ReglagesClimat({ config, onChange, onReset, titreAuto, sousTitreAuto, evenements, texteEvenement, vitesses, jours, nomsCouleurs = NOMS_COULEURS, noteEpisodes = 'Jour le plus enneigé des dix hivers les plus marquants de la période, d’après les données. Sans nom, la vidéo affiche la date.' }: {
   config: ConfigClimat;
   onChange: (c: Partial<ConfigClimat>) => void;
   onReset: () => void;
@@ -15,6 +15,9 @@ export default function ReglagesClimat({ config, onChange, onReset, titreAuto, s
   vitesses: { jours: number; nom: string }[];
   /** Nombre de jours de la période, pour passer d'une vitesse à une durée. */
   jours: number;
+  /** Couleurs réglables, avec leur nom pour ce sujet. */
+  nomsCouleurs?: Partial<Record<keyof CouleursClimat, string>>;
+  noteEpisodes?: string;
 }) {
   const c = config;
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -65,13 +68,13 @@ export default function ReglagesClimat({ config, onChange, onReset, titreAuto, s
           Durée totale
           <input type="number" min={15} max={300} value={c.duree} onChange={(e) => onChange({ duree: Math.max(0, Number(e.target.value)) })} onBlur={() => onChange({ duree: Math.max(15, Math.min(300, c.duree)) })} className={`${champ} w-20`} /> s
         </label>
-        <label className="flex items-center gap-2">
+        {vitesses.length > 0 && <label className="flex items-center gap-2">
           ou vitesse
           <select value="" onChange={(e) => e.target.value && onChange({ duree: Math.max(15, Math.min(300, Math.round(jours / Number(e.target.value) + c.fin + 1.4))) })} className={champ}>
             <option value="">{(jours / defilement / 365.25).toFixed(1).replace('.', ',')} an par seconde</option>
             {vitesses.map((v) => <option key={v.jours} value={v.jours}>{v.nom}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="flex items-center gap-2">
           Séquence de fin
           <select value={c.fin} onChange={(e) => onChange({ fin: Number(e.target.value) })} className={champ}>
@@ -98,10 +101,10 @@ export default function ReglagesClimat({ config, onChange, onReset, titreAuto, s
         <summary className="cursor-pointer font-medium">Couleurs, tailles et position</summary>
         <div className="mt-2 grid gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            {(Object.keys(NOMS_COULEURS) as (keyof CouleursClimat)[]).map((k) => (
+            {(Object.keys(nomsCouleurs) as (keyof CouleursClimat)[]).map((k) => (
               <label key={k} className="flex items-center gap-1.5">
                 <input type="color" value={c.couleurs[k]} onChange={(e) => onChange({ couleurs: { ...c.couleurs, [k]: e.target.value } })} className="h-7 w-9 rounded border border-border" />
-                {NOMS_COULEURS[k]}
+                {nomsCouleurs[k]}
               </label>
             ))}
             <button type="button" onClick={() => onChange({ couleurs: COULEURS_CLIMAT })} className="text-muted underline">Couleurs d’origine</button>
@@ -130,7 +133,7 @@ export default function ReglagesClimat({ config, onChange, onReset, titreAuto, s
       {c.evenements && (
         <details>
           <summary className="cursor-pointer font-medium">Épisodes remarquables ({evenements.filter((e) => e.actif).length} affichés)</summary>
-          <p className="mt-1 text-xs text-muted">Jour le plus enneigé des dix hivers les plus marquants de la période, d’après les données. Sans nom, la vidéo affiche la date.</p>
+          <p className="mt-1 text-xs text-muted">{noteEpisodes}</p>
           <ul className="mt-2 grid gap-1.5">
             {evenements.map((e) => (
               <li key={e.date} className="flex flex-wrap items-center gap-2">

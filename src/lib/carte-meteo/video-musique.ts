@@ -18,7 +18,10 @@ function partieUtile(b: AudioBuffer): { debut: number; fin: number } {
     for (const c of canaux) for (let j = i; j < i + pas; j += 4) somme += c[j] * c[j];
     niveaux.push(Math.sqrt((somme * 4) / (pas * canaux.length)));
   }
-  const median = [...niveaux].sort((a, c) => a - c)[Math.floor(niveaux.length / 2)] ?? 0;
+  // Niveau habituel du morceau, sans compter ses silences : un fichier à moitié vide est rejoué au lieu de laisser un trou.
+  const plein = Math.max(0, ...niveaux);
+  const sonores = niveaux.filter((n) => n > plein * 0.05).sort((a, c) => a - c);
+  const median = sonores[Math.floor(sonores.length / 2)] ?? 0;
   if (!median) return { debut: 0, fin: b.duration };
   const premier = niveaux.findIndex((n) => n > median * 0.1);
   let dernier = niveaux.length - 1;
@@ -26,6 +29,30 @@ function partieUtile(b: AudioBuffer): { debut: number; fin: number } {
   const debut = (premier * pas) / b.sampleRate;
   const fin = Math.min(b.duration, ((dernier + 1) * pas) / b.sampleRate);
   return fin - debut > 1 ? { debut, fin } : { debut: 0, fin: b.duration };
+}
+
+/** Musique d'une vidéo : pleine dès la première image, coupée en douceur sur les derniers dixièmes (s), pour ne pas claquer. */
+export const MONTEE = 0.03;
+export const DESCENTE = 0.4;
+
+/** Joue le morceau de 0 à `duree` vers `sortie`, au volume 1 : rejoué autant de fois qu'il faut, chaque reprise fondue dans la précédente. */
+export function jouerEnBoucle(ctx: BaseAudioContext, buffer: AudioBuffer, duree: number, sortie: AudioNode) {
+  const { debut, fin } = partieUtile(buffer);
+  const long = fin - debut;
+  const croise = Math.min(1.2, long / 4);
+  // Fondu enchaîné à puissance constante.
+  const monte = Float32Array.from({ length: 33 }, (_, k) => Math.sin((k / 32) * (Math.PI / 2)));
+  const descend = Float32Array.from(monte).reverse();
+  for (let t = 0, k = 0; t < duree; t += long - croise, k++) {
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    if (k) gain.gain.setValueCurveAtTime(monte, t, croise);
+    // La dernière reprise continue jusqu'au bout de la vidéo.
+    if (t + long - croise < duree) gain.gain.setValueCurveAtTime(descend, t + long - croise, croise);
+    src.connect(gain).connect(sortie);
+    src.start(t, debut, long);
+  }
 }
 
 /** Début de la voix off dans la vidéo (s). */
@@ -48,8 +75,8 @@ export async function musiqueEntiere(musique: MusiqueChoisie | null, duree: numb
   const { buffer, volume } = musique;
   const general = ctx.createGain();
   general.gain.setValueAtTime(0, 0);
-  general.gain.linearRampToValueAtTime(volume, Math.min(0.03, duree / 4));
-  general.gain.setValueAtTime(volume, Math.max(0.03, duree - Math.min(0.4, duree / 4)));
+  general.gain.linearRampToValueAtTime(volume, Math.min(MONTEE, duree / 4));
+  general.gain.setValueAtTime(volume, Math.max(MONTEE, duree - Math.min(DESCENTE, duree / 4)));
   general.gain.linearRampToValueAtTime(0, duree);
   // Musique baissée pendant la voix, puis remontée.
   const sousVoix = ctx.createGain();
@@ -63,22 +90,7 @@ export async function musiqueEntiere(musique: MusiqueChoisie | null, duree: numb
     }
   }
   general.connect(sousVoix).connect(ctx.destination);
-  const { debut, fin } = partieUtile(buffer);
-  const long = fin - debut;
-  const croise = Math.min(1.2, long / 4);
-  // Fondu enchaîné à puissance constante.
-  const monte = Float32Array.from({ length: 33 }, (_, k) => Math.sin((k / 32) * (Math.PI / 2)));
-  const descend = Float32Array.from(monte).reverse();
-  for (let t = 0, k = 0; t < duree; t += long - croise, k++) {
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const gain = ctx.createGain();
-    if (k) gain.gain.setValueCurveAtTime(monte, t, croise);
-    // La dernière reprise continue jusqu'au bout de la vidéo.
-    if (t + long - croise < duree) gain.gain.setValueCurveAtTime(descend, t + long - croise, croise);
-    src.connect(gain).connect(general);
-    src.start(t, debut, long);
-  }
+  jouerEnBoucle(ctx, buffer, duree, general);
   return ctx.startRendering();
 }
 

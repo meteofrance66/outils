@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chargerNeige, dateDuJour, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, SURFACE_FRANCE, type DonneesNeige } from '@/lib/neige-france/donnees';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
-import { AMBRE, BLANC, chargerGeo, chargerRelief, estAllongee, MOIS, partsZone, peindreCarte, peindreMailles, POLICE, POLICE_TITRE, POLICE_VILLE, pourcent, preparerFixe, RAMPE, reliefDeLaZone, rgb, surfaceArrondie, type Cadre, type CouleursMailles, type Fixe, type Geo, type Relief, type Vue } from '@/lib/neige-france/carte';
+import { AMBRE, BLANC, chargerGeo, chargerRelief, dessinerVilles, estAllongee, MOIS, partsZone, peindreCarte, peindreMailles, POLICE, POLICE_TITRE, pourcent, preparerFixe, RAMPE, reliefDeLaZone, rgb, surfaceArrondie, type Cadre, type CouleursMailles, type Fixe, type Geo, type Relief, type Vue } from '@/lib/neige-france/carte';
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
 import { surfaceZone, VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville } from '@/lib/neige-france/zones';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
+import { useSonApercu } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { decoderAudio } from '@/lib/carte-meteo/studio-medias';
@@ -169,26 +170,6 @@ function dessinerVideo(ctx: CanvasRenderingContext2D, r: Rendu, n: number, derni
   ctx.setTransform(k, 0, 0, k, 0, 0);
   dessinerVilles(ctx, fixe);
   dessinerHabillage(ctx, v.sujet, v.config, v.mise, v.graphe, { n, date: dateDuJour(d, n), ...instant }, v.logo);
-}
-
-function dessinerVilles(ctx: CanvasRenderingContext2D, fixe: Fixe) {
-  if (!fixe.villes.length) return;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = POLICE_VILLE;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(8,16,38,0.85)';
-  ctx.fillStyle = '#ffffff';
-  for (const v of fixe.villes) {
-    ctx.lineWidth = 4.5;
-    ctx.strokeText(v.nom, v.tx, v.ty);
-    ctx.fillText(v.nom, v.tx, v.ty);
-    ctx.beginPath();
-    ctx.arc(v.x, v.y, 4.5, 0, 2 * Math.PI);
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fill();
-  }
 }
 
 /** Dessine l'image du jour `n` (état des dernières neiges fourni). Renvoie la part des mailles sans neige depuis dix ans. */
@@ -515,6 +496,7 @@ export default function NeigeFrance() {
     else dessiner(c.getContext('2d')!, rendu, n, etat.current.dernier);
   }, [fabriquer, k, jour, minJour, video, periode, instant]);
 
+  useSonApercu(apercu && video, musique.musique, voix, chrono?.total ?? 0);
   // Aperçu de la vidéo verticale, avec sa vraie chronologie (accroche, ralentis, fin).
   useEffect(() => {
     if (!apercu || !chrono || !video) return;
@@ -595,7 +577,7 @@ export default function NeigeFrance() {
             e = derniereNeige(d, n, e);
             dessinerVideo(ctx, rendu, n, e.dernier, { t, fin: chrono.fin(t) });
           },
-          { musique: musique.musique, voix: voix?.buffer, fps: config.fps, debit: config.fps === 60 ? 14_000_000 : 10_000_000, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
+          { musique: await musique.prete(), voix: voix?.buffer, fps: config.fps, debit: config.fps === 60 ? 14_000_000 : 10_000_000, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
         );
         telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-tiktok.mp4`);
         setExport(null);
@@ -618,7 +600,7 @@ export default function NeigeFrance() {
           e = derniereNeige(d, n, e);
           dessiner(ctx, rendu, n, e.dernier);
         },
-        { musique: musique.musique, fonduNoir: 0.8, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
+        { musique: await musique.prete(), fonduNoir: 0.8, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
       );
       telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-${formatId}.mp4`);
       setExport(null);

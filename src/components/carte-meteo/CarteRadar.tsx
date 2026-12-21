@@ -304,7 +304,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.gif`);
       } else {
-        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { musique: musique.musique, progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
+        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { musique: await musique.prete(), progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.mp4`);
       }
     } catch (e) {

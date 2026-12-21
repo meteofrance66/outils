@@ -9,6 +9,7 @@ import VideoMontagne from './VideoMontagne';
 import type { GrandeurVideo } from '@/lib/carte-meteo/video-neige';
 import CarteRadar from './CarteRadar';
 import NeigeFrance from '@/components/neige-france/NeigeFrance';
+import NoelBlanc from '@/components/neige-france/NoelBlanc';
 import MeteoSemaine from './MeteoSemaine';
 
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -21,6 +22,7 @@ type Visuel =
   | { id: string; type: 'semaine' }
   | { id: string; type: 'air' }
   | { id: string; type: 'neige-france' }
+  | { id: string; type: 'noel-blanc' }
   | { id: string; type: 'video'; grandeur: GrandeurVideo };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
@@ -80,7 +82,10 @@ const LIGNES: Ligne[] = [
   {
     titre: 'Climat',
     couleur: '#2563eb',
-    visuels: [{ id: 'neige-france', type: 'neige-france', icone: '🏔️', libelle: 'La neige en France depuis 1958' }],
+    visuels: [
+      { id: 'neige-france', type: 'neige-france', icone: '🏔️', libelle: 'La neige en France depuis 1958' },
+      { id: 'noel-blanc', type: 'noel-blanc', icone: '🎄', libelle: 'Neige à Noël depuis 1958' },
+    ],
   },
 ];
 const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
@@ -146,6 +151,8 @@ export default function ActuAffiches() {
         </>
       ) : visuel.type === 'neige-france' ? (
         <NeigeFrance />
+      ) : visuel.type === 'noel-blanc' ? (
+        <NoelBlanc />
       ) : visuel.type === 'video' ? (
         <VideoMontagne key={visuel.grandeur === 'pluie-obs' ? 'releves' : 'previsions'} logoId={logoId} grandeur={visuel.grandeur} />
       ) : visuel.type === 'semaine' ? (

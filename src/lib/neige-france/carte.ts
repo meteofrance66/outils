@@ -580,3 +580,24 @@ function finirCarte(f: Fixe) {
   cc.globalCompositeOperation = 'source-over';
   cc.drawImage(f.traits, 0, 0);
 }
+
+/** Villes repères d'une zone, posées sur la carte. */
+export function dessinerVilles(ctx: CanvasRenderingContext2D, fixe: Fixe) {
+  if (!fixe.villes.length) return;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = POLICE_VILLE;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(8,16,38,0.85)';
+  ctx.fillStyle = '#ffffff';
+  for (const v of fixe.villes) {
+    ctx.lineWidth = 4.5;
+    ctx.strokeText(v.nom, v.tx, v.ty);
+    ctx.fillText(v.nom, v.tx, v.ty);
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, 4.5, 0, 2 * Math.PI);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fill();
+  }
+}

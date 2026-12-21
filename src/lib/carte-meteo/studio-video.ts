@@ -4,6 +4,8 @@
  * Aucune donnée météo n'est produite ici ; les modèles de projet ne contiennent que des titres génériques, sans chiffres.
  */
 
+import { DESCENTE, jouerEnBoucle, MONTEE } from './video-musique';
+
 export type FormatStudio = 'paysage' | 'portrait' | 'carre' | 'insta';
 export const FORMATS_STUDIO: Record<FormatStudio, { nom: string; L: number; H: number }> = {
   paysage: { nom: 'YouTube / TV (16:9, 1920×1080)', L: 1920, H: 1080 },
@@ -1075,7 +1077,7 @@ export interface PisteAudio {
 }
 
 /**
- * Mixage hors ligne (48 kHz, stéréo) : voix off, musique de fond en boucle (baissée pendant la voix, fondus d'entrée et de sortie),
+ * Mixage hors ligne (48 kHz, stéréo) : voix off, musique de fond en boucle (sur toute la durée, baissée pendant la voix),
  * jingles d'ouverture et de fermeture. null s'il n'y a aucun son.
  */
 export async function mixerAudio(duree: number, o: { voix: PisteAudio[]; musique?: { buffer: AudioBuffer; volume: number }; jingleDebut?: PisteAudio; jingleFin?: { buffer: AudioBuffer; volume: number } }): Promise<AudioBuffer | null> {
@@ -1083,31 +1085,34 @@ export async function mixerAudio(duree: number, o: { voix: PisteAudio[]; musique
   const SR = 48_000;
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duree * SR)), SR);
   if (o.musique) {
-    const src = ctx.createBufferSource();
-    src.buffer = o.musique.buffer;
-    src.loop = true;
     const gain = ctx.createGain();
     const v = o.musique.volume;
     const bas = v * 0.35;
     gain.gain.setValueAtTime(0, 0);
-    gain.gain.linearRampToValueAtTime(v, Math.min(1.2, duree / 4));
+    gain.gain.linearRampToValueAtTime(v, Math.min(MONTEE, duree / 4));
     // Musique baissée pendant la voix.
     for (const piste of o.voix) {
       const a = Math.max(0, piste.debut - 0.3);
       const b = Math.min(duree, piste.debut + piste.buffer.duration + 0.3);
-      if (a < 1.2) continue;
+      if (a < 0.1) {
+        // Voix dès le début : la musique part déjà baissée.
+        gain.gain.setValueAtTime(bas, 0.1);
+        gain.gain.setValueAtTime(bas, b - 0.3);
+        gain.gain.linearRampToValueAtTime(v, b);
+        continue;
+      }
       gain.gain.setValueAtTime(v, a);
       gain.gain.linearRampToValueAtTime(bas, a + 0.3);
       gain.gain.setValueAtTime(bas, Math.max(a + 0.3, b - 0.3));
       gain.gain.linearRampToValueAtTime(v, b);
     }
-    const fondu = Math.min(2.5, duree / 3);
+    const fondu = Math.min(DESCENTE, duree / 4);
     const debutFondu = Math.max(0, duree - fondu);
     const sousVoix = o.voix.some((piste) => piste.debut - 0.3 <= debutFondu && piste.debut + piste.buffer.duration + 0.3 >= debutFondu);
     gain.gain.setValueAtTime(sousVoix ? bas : v, debutFondu);
     gain.gain.linearRampToValueAtTime(0, duree);
-    src.connect(gain).connect(ctx.destination);
-    src.start(0);
+    gain.connect(ctx.destination);
+    jouerEnBoucle(ctx, o.musique.buffer, duree, gain);
   }
   const jouer = (buffer: AudioBuffer, debut: number, volume: number) => {
     const src = ctx.createBufferSource();
