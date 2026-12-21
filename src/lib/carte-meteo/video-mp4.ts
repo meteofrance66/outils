@@ -14,6 +14,8 @@ export interface OptionsVideo {
   debit?: number;
   /** Musique ajoutée à la vidéo (aucune par défaut). */
   musique?: MusiqueChoisie | null;
+  /** Voix off, dès le début de la vidéo : la musique baisse pendant qu'elle parle. */
+  voix?: AudioBuffer | null;
   /** Avancement, de 0 à 1. */
   progres?: (part: number) => void;
   /** Dessiné par-dessus chaque image de la vidéo (neige, pluie… qui passent devant l'écran) ; `t` en secondes. */
@@ -79,7 +81,7 @@ export async function encoderMp4Anime(
   if (!ctx) throw new Error('Canevas indisponible.');
   const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 1 });
   sortie.addVideoTrack(source, { frameRate: fps });
-  const envoyerSon = await preparerPisteSon(sortie, options.musique, duree);
+  const envoyerSon = await preparerPisteSon(sortie, options.musique, duree, options.voix);
   await sortie.start();
   await envoyerSon();
 

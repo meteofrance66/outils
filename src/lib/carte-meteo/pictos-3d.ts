@@ -233,7 +233,9 @@ export function dessinerPicto3d(ctx: CanvasRenderingContext2D, picto: string, x:
   if (!c) return;
   const s = taille / 100;
   const tt = t + decalage;
-  const derive = t === 0 ? 0 : Math.sin(tt * 0.9) * 2;
+  // Les nuages glissent lentement, le second à contretemps du premier.
+  const derive = t === 0 ? 0 : Math.sin(tt * 0.75) * 5;
+  const derive2 = t === 0 ? 0 : Math.sin(tt * 0.5 + 0.8) * 6;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
@@ -243,7 +245,7 @@ export function dessinerPicto3d(ctx: CanvasRenderingContext2D, picto: string, x:
   if (c.soleil === 'grand') soleil(ctx, 40, 38, 21, tt, s);
   if (c.soleil === 'petit') soleil(ctx, 33, 32, 17, tt, s);
   const base = c.chute || c.eclair || c.brume ? 64 : 82;
-  if (c.nuage && c.double) nuage(ctx, 66 - derive, base - 16, 54, c.nuage === 'clair' ? 'gris' : c.nuage === 'gris' ? 'clair' : 'gris', s);
+  if (c.nuage && c.double) nuage(ctx, 66 - derive2, base - 16, 54, c.nuage === 'clair' ? 'gris' : c.nuage === 'gris' ? 'clair' : 'gris', s);
   if (c.chute) chute(ctx, c.chute, 50 + derive, 66, base - 2, tt);
   if (c.eclair) eclair(ctx, 52 + derive, base - 6, 36, tt, s);
   if (c.nuage) nuage(ctx, (c.soleil === 'grand' ? 58 : 48) + derive, base, c.soleil === 'grand' ? 66 : 76, c.nuage, s);

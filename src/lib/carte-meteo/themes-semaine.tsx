@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CANIGOU, HORIZON_CANIGOU } from './canigou';
 import type { TypeParticule } from './particules-video';
 
 /**
@@ -151,17 +152,29 @@ function boule(x: number, y: number, r: number, couleur: string, fil: number, cl
   );
 }
 
-function sapin(x: number, y: number, h: number, cle: string | number) {
+/** Force du vent dans les décorations : 0 sous 40 km/h de rafales, 10 à partir de 80. */
+const forceVent = (z: ZoneLibre) => Math.max(0, Math.min(10, ((z.vent ?? 0) - 40) * 0.25));
+/** Inclinaison (degrés) d'un sapin secoué par les rafales : il plie par à-coups, tremble, puis se redresse. */
+function plieVent(z: ZoneLibre, decalage: number) {
+  const f = forceVent(z);
+  if (z.t == null || !f) return 0;
+  const rafale = Math.max(0, Math.sin(((z.t - decalage) / 3.1) * Math.PI * 2)) ** 1.5;
+  return f * (0.35 + 1.75 * rafale) + f * 0.16 * rafale * Math.sin(z.t * 17 + decalage * 9);
+}
+
+/** `plie` : inclinaison de la cime (degrés) ; le pied ne bouge pas, chaque étage penche un peu plus que celui du dessous. */
+function sapin(x: number, y: number, h: number, cle: string | number, plie = 0) {
   const w = h * 0.62;
+  const penche = (part: number) => (plie ? rotation(plie * part, x, y) : undefined);
   return (
     <g key={cle}>
       <rect x={x - h * 0.05} y={y - h * 0.1} width={h * 0.1} height={h * 0.12} fill="#5b3a1e" />
       {[0, 1, 2].map((i) => {
         const yy = y - h * 0.1 - i * h * 0.27;
         const ww = w * (1 - i * 0.25);
-        return <path key={i} d={`M${x - ww / 2} ${yy} L${x} ${yy - h * 0.42} L${x + ww / 2} ${yy} Z`} fill={i % 2 ? '#1f6b3d' : '#17582f'} stroke="#ffffff" strokeOpacity={0.55} strokeWidth={2} />;
+        return <path key={i} transform={penche(0.4 + i * 0.3)} d={`M${x - ww / 2} ${yy} L${x} ${yy - h * 0.42} L${x + ww / 2} ${yy} Z`} fill={i % 2 ? '#1f6b3d' : '#17582f'} stroke="#ffffff" strokeOpacity={0.55} strokeWidth={2} />;
       })}
-      <path d={`M${x} ${y - h * 1.03} l${h * 0.035} ${h * 0.07} l${h * 0.075} 0 l-${h * 0.06} ${h * 0.045} l${h * 0.025} ${h * 0.075} l-${h * 0.075} -${h * 0.045} l-${h * 0.075} ${h * 0.045} l${h * 0.025} -${h * 0.075} l-${h * 0.06} -${h * 0.045} l${h * 0.075} 0 Z`} fill="#f7d35c" />
+      <path transform={penche(1.05)} d={`M${x} ${y - h * 1.03} l${h * 0.035} ${h * 0.07} l${h * 0.075} 0 l-${h * 0.06} ${h * 0.045} l${h * 0.025} ${h * 0.075} l-${h * 0.075} -${h * 0.045} l-${h * 0.075} ${h * 0.045} l${h * 0.025} -${h * 0.075} l-${h * 0.06} -${h * 0.045} l${h * 0.075} 0 Z`} fill="#f7d35c" />
     </g>
   );
 }
@@ -268,18 +281,48 @@ function collines(z: ZoneLibre, couleurs: [string, string]) {
   );
 }
 
-/** Le Canigou (silhouette, sommet enneigé) et la mer, au bas de l'affiche. */
+/**
+ * Profil réel du Canigou vu de Perpignan (canigou.ts), sans déformation, dans la bande libre du bas : la crête, puis des pentes qui
+ * descendent jusqu'à `base`. `centre` : abscisse du sommet, en part de la largeur.
+ */
+function creteCanigou(z: ZoneLibre, base: number, hauteur: number, centre = 0.3) {
+  const forme = CANIGOU.hauteur / CANIGOU.largeur;
+  const w = Math.min(z.L, hauteur / forme);
+  const amp = w * forme;
+  const x0 = w >= z.L ? 0 : Math.max(0, z.L * centre - w * 0.49);
+  const n = HORIZON_CANIGOU.length - 1;
+  const pts = HORIZON_CANIGOU.map((v, k) => `${(x0 + (k / n) * w).toFixed(1)} ${(base - (v / 100) * amp).toFixed(1)}`);
+  const d = `M${(x0 - w * 0.4).toFixed(1)} ${base} L${pts.join(' L')} L${(x0 + w * 1.4).toFixed(1)} ${base} L${(x0 + w * 1.4).toFixed(1)} ${z.H} L${(x0 - w * 0.4).toFixed(1)} ${z.H} Z`;
+  return { d, x0, w, sommet: base - amp, amp };
+}
+
+/** La montagne de `creteCanigou` : vrai relief enneigé en haut, fondu vers la couleur du thème en bas. */
+function montagneCanigou(id: string, c: ReturnType<typeof creteCanigou>, couleur: string) {
+  return (
+    <>
+      <defs>
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={c.sommet} y2={c.sommet + c.amp}>
+          <stop offset="0.2" stopColor={couleur} stopOpacity="0" />
+          <stop offset="0.52" stopColor={couleur} />
+        </linearGradient>
+      </defs>
+      <path d={c.d} fill={couleur} />
+      <image href={CANIGOU.image} x={c.x0} y={c.sommet} width={c.w} height={c.amp} preserveAspectRatio="none" />
+      <path d={c.d} fill={`url(#${id})`} />
+    </>
+  );
+}
+
+/** Le Canigou (profil réel, sommet enneigé) et la mer, au bas de l'affiche. */
 function canigou(z: ZoneLibre) {
   const bas = z.H;
   const haut = z.jours.y + z.jours.h + 6;
   if (bas - haut < 24) return null;
   const h = bas - haut;
-  const sx = z.L * 0.3;
-  const sommet = haut + h * 0.05;
+  const c = creteCanigou(z, haut + h * 0.8, h * 0.75);
   return (
     <g>
-      <path d={`M0 ${bas} L0 ${haut + h * 0.7} L ${z.L * 0.12} ${haut + h * 0.48} L ${sx - z.L * 0.06} ${haut + h * 0.3} L ${sx} ${sommet} L ${sx + z.L * 0.05} ${haut + h * 0.22} L ${sx + z.L * 0.16} ${haut + h * 0.42} L ${z.L * 0.62} ${haut + h * 0.72} L ${z.L * 0.62} ${bas} Z`} fill="#3d4f6b" opacity={0.95} />
-      <path d={`M ${sx - z.L * 0.035} ${haut + h * 0.2} L ${sx} ${sommet} L ${sx + z.L * 0.03} ${haut + h * 0.16} L ${sx + z.L * 0.01} ${haut + h * 0.21} L ${sx - z.L * 0.012} ${haut + h * 0.17} Z`} fill="#ffffff" />
+      {montagneCanigou('canigou-mer', c, '#3d4f6b')}
       <rect x={0} y={haut + h * 0.78} width={z.L} height={h * 0.22} fill="#1d6fa5" opacity={0.9} />
       {[0.84, 0.92].map((f, k) => (
         <polyline key={k} points={Array.from({ length: 24 }, (_, i) => `${(i / 23) * z.L},${haut + h * f + (i % 2 ? -3 : 3)}`).join(' ')} fill="none" stroke="#ffffff" strokeOpacity={0.45} strokeWidth={2} />
@@ -288,32 +331,23 @@ function canigou(z: ZoneLibre) {
   );
 }
 
-/**
- * Ligne d'horizon du massif du Canigou vue de Perpignan (azimuts 212° à 272°), en centièmes de la hauteur du sommet : calculée sur le
- * relief réel (public/geo/relief-pyrenees.png).
- */
-const HORIZON_CANIGOU = [25, 28, 26, 25, 20, 15, 13, 15, 15, 11, 7, 9, 5, 5, 4, 0, 6, 8, 11, 12, 12, 13, 19, 22, 25, 25, 28, 30, 29, 38, 40, 41, 38, 40, 47, 47, 50, 53, 56, 60, 64, 69, 77, 82, 84, 92, 92, 93, 95, 98, 98, 89, 88, 94, 94, 97, 100, 97, 93, 89, 86, 80, 74, 68, 67, 63, 60, 57, 54, 48, 36, 32, 26, 24, 23, 21, 17, 14, 10, 16, 20, 22, 21, 17, 14, 14, 15, 16, 26, 29, 32, 33, 37, 40, 40, 36, 35, 36, 37, 39, 40, 41, 41, 39, 42, 45, 42, 41, 39, 37, 32, 25, 21, 22, 21, 23, 28, 28, 29, 26, 20];
-
-/** Le Canigou en silhouette discrète, sommets enneigés, au fond du paysage (formats en hauteur). */
+/** Le Canigou vu de Perpignan, éclairé et enneigé d'après l'altitude réelle, au fond du paysage (formats en hauteur). */
 function silhouetteCanigou(z: ZoneLibre) {
   const { haut, h } = basLibre(z);
   if (!z.catalan || !estVertical(z) || h < 80) return null;
   // Sous le pied de l'affiche (source, logo), qui occupe le haut de la bande libre.
   const y0 = haut + Math.min(h * 0.24, 115);
-  const amp = Math.min(z.H - y0, z.L * 0.3) * 0.72;
-  const pts = HORIZON_CANIGOU.map((v, k) => [(k / (HORIZON_CANIGOU.length - 1)) * z.L, y0 + (1 - v / 100) * amp] as const);
-  const trace = pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
+  const hImage = (CANIGOU.hauteur * z.L) / CANIGOU.largeur;
   return (
     <g>
       <defs>
-        <linearGradient id="canigou-fond" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={y0} y2={y0 + amp * 1.25}>
-          <stop offset="0" stopColor="#eef5ff" stopOpacity="0.9" />
-          <stop offset="0.2" stopColor="#c4d6ec" stopOpacity="0.75" />
-          <stop offset="0.42" stopColor="#4d6d96" stopOpacity="0.75" />
-          <stop offset="1" stopColor="#1b3560" stopOpacity="0.85" />
+        <linearGradient id="canigou-pied" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#4e6892" />
+          <stop offset="1" stopColor="#1b3560" />
         </linearGradient>
       </defs>
-      <path d={`M0 ${z.H} L${trace} L${z.L} ${z.H} Z`} fill="url(#canigou-fond)" />
+      {y0 + hImage < z.H && <rect x={0} y={y0 + hImage - 2} width={z.L} height={z.H - y0 - hImage + 2} fill="url(#canigou-pied)" />}
+      <image href={CANIGOU.image} x={0} y={y0} width={z.L} height={hImage} preserveAspectRatio="none" />
     </g>
   );
 }
@@ -1094,17 +1128,16 @@ function etoileFilante(z: ZoneLibre) {
   );
 }
 
-/** Canigou en silhouette, aux couleurs choisies (sommet enneigé), sans la mer. */
+/** Canigou (profil réel), aux couleurs choisies (sommet enneigé), sans la mer. */
 function canigouSilhouette(z: ZoneLibre, couleur: string, lisere: string) {
   const { haut, h } = basLibre(z);
   if (h < 24) return null;
-  const sx = z.L * 0.3;
-  const sommet = haut + h * 0.05;
-  const d = `M0 ${z.H} L0 ${haut + h * 0.7} L ${z.L * 0.12} ${haut + h * 0.48} L ${sx - z.L * 0.06} ${haut + h * 0.3} L ${sx} ${sommet} L ${sx + z.L * 0.05} ${haut + h * 0.22} L ${sx + z.L * 0.16} ${haut + h * 0.42} L ${z.L * 0.62} ${haut + h * 0.72} L ${z.L} ${haut + h * 0.8} L ${z.L} ${z.H} Z`;
+  const c = creteCanigou(z, z.H - h * 0.08, h * 0.8);
+  const id = `canigou-${couleur.slice(1)}`;
   return (
     <g>
-      <path d={d} fill={couleur} stroke={lisere} strokeWidth={Math.max(1.5, 3 * echelle(z))} strokeLinejoin="round" />
-      <path d={`M ${sx - z.L * 0.035} ${haut + h * 0.2} L ${sx} ${sommet} L ${sx + z.L * 0.03} ${haut + h * 0.16} L ${sx + z.L * 0.01} ${haut + h * 0.21} L ${sx - z.L * 0.012} ${haut + h * 0.17} Z`} fill="#ffffff" />
+      {montagneCanigou(id, c, couleur)}
+      <path d={c.d} fill="none" stroke={lisere} strokeWidth={Math.max(1.5, 3 * echelle(z))} strokeLinejoin="round" />
     </g>
   );
 }
@@ -1140,7 +1173,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const s = echelle(z);
           // Vidéo : chaque boule se balance au bout de son fil, plus fort quand la Tramontane est annoncée (elle les pousse vers la droite).
-          const vent = Math.max(0, Math.min(10, ((z.vent ?? 0) - 40) * 0.25));
+          const vent = forceVent(z);
           const b = (x: number, y: number, r: number, c: string, fil: number, cle: string, ph: number, sangOr = false) => bouge(z, cle, rotation(vent * -0.25 + (6 + vent) * sinus(z, vent > 3 ? 1.9 : 2.4, ph) + (vent > 3 ? vent * 0.3 * sinus(z, 0.83, ph * 2) : 0), x, y - r - fil), boule(x, y, r, c, fil, cle, sangOr));
           // Jamais à moitié cachées par le titre : si l'une le touche, les trois se serrent dans la bande libre à sa droite.
           const larges: [number, number, number][] = [[z.L - 70 * s, 95 * s, 30 * s], [z.L - 150 * s, 70 * s, 22 * s], [z.L - 220 * s, 100 * s, 26 * s]];
@@ -1163,7 +1196,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const s = echelle(z);
           const bas = z.H - 6 * s;
-          return [<g key="collines">{collines(z.catalan && estVertical(z) ? { ...z, jours: { ...z.jours, h: z.jours.h + (z.H - z.jours.y - z.jours.h) * 0.62 } } : z, ['#dfeefa', '#ffffff'])}</g>, sapin(70 * s, bas, 150 * s, 's1'), sapin(150 * s, bas, 105 * s, 's2'), sapin(z.L - 80 * s, bas, 140 * s, 's3')];
+          return [<g key="collines">{collines(z.catalan && estVertical(z) ? { ...z, jours: { ...z.jours, h: z.jours.h + (z.H - z.jours.y - z.jours.h) * 0.62 } } : z, ['#dfeefa', '#ffffff'])}</g>, sapin(70 * s, bas, 150 * s, 's1', plieVent(z, 0)), sapin(150 * s, bas, 105 * s, 's2', plieVent(z, 0.18)), sapin(z.L - 80 * s, bas, 140 * s, 's3', plieVent(z, 0.55))];
         },
       },
     ],
@@ -1799,7 +1832,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           const { h } = basLibre(z);
           const t = Math.min(h * 0.9, 120 * echelle(z));
           if (t < 20) return null;
-          return [sapin(t * 0.5, z.H - 4, t, 'm1'), sapin(t * 1.1, z.H - 4, t * 0.7, 'm2'), sapin(z.L - t * 0.6, z.H - 4, t * 0.9, 'm3')];
+          return [sapin(t * 0.5, z.H - 4, t, 'm1', plieVent(z, 0)), sapin(t * 1.1, z.H - 4, t * 0.7, 'm2', plieVent(z, 0.18)), sapin(z.L - t * 0.6, z.H - 4, t * 0.9, 'm3', plieVent(z, 0.55))];
         },
       },
       { id: 'soleil', nom: 'Soleil d\'hiver', dessin: (z) => { const e = emplacement(z); return estVertical(z) ? null : soleilHalo(e.cx, e.cy, e.t * 0.35, 'mt-soleil', false, z.t); } },

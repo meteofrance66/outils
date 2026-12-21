@@ -9,7 +9,7 @@ import type { MusiqueChoisie } from '@/lib/carte-meteo/video-musique';
 const CLE = 'son:actu-musique';
 const CLE_VOLUME = 'actu-musique-volume';
 
-/** Morceaux fournis avec le site (instrumentaux de Noël, une minute chacun), proposés en un clic. */
+/** Morceaux fournis avec le site (instrumentaux de Noël et du Nouvel An, une minute chacun), proposés en un clic. */
 export const MUSIQUES_FOURNIES = [
   { nom: 'Traîneau sur les toits', fichier: '/musiques/noel/01-traineau-sur-les-toits.mp3' },
   { nom: 'Valse des flocons', fichier: '/musiques/noel/02-valse-des-flocons.mp3' },
@@ -17,6 +17,21 @@ export const MUSIQUES_FOURNIES = [
   { nom: 'Les lumières du marché', fichier: '/musiques/noel/04-les-lumieres-du-marche.mp3' },
   { nom: 'Minuit au Canigou', fichier: '/musiques/noel/05-minuit-au-canigou.mp3' },
   { nom: 'La fanfare des lutins', fichier: '/musiques/noel/06-la-fanfare-des-lutins.mp3' },
+  { nom: 'Noël électro-pop', fichier: '/musiques/noel/07-noel-electro-pop.mp3' },
+  { nom: 'Christmas dance', fichier: '/musiques/noel/08-christmas-dance.mp3' },
+  { nom: 'Noël féerique', fichier: '/musiques/noel/09-noel-feerique.mp3' },
+  { nom: 'Christmas house', fichier: '/musiques/noel/10-christmas-house.mp3' },
+  { nom: 'Noël pop moderne', fichier: '/musiques/noel/11-noel-pop-moderne.mp3' },
+  { nom: 'Minuit électrique', fichier: '/musiques/nouvel-an/12-minuit-electrique.mp3' },
+  { nom: 'Explosion de minuit', fichier: '/musiques/nouvel-an/13-explosion-de-minuit.mp3' },
+  { nom: 'Feux sur le Canigou', fichier: '/musiques/nouvel-an/14-feux-sur-le-canigou.mp3' },
+  { nom: 'Réveillon house', fichier: '/musiques/nouvel-an/15-reveillon-house.mp3' },
+  { nom: 'Premier matin', fichier: '/musiques/nouvel-an/16-premier-matin.mp3' },
+];
+
+const FETES = [
+  { titre: 'Noël', pictogramme: '🎄', dossier: '/musiques/noel/' },
+  { titre: 'Nouvel An', pictogramme: '🎆', dossier: '/musiques/nouvel-an/' },
 ];
 
 interface Son {
@@ -120,17 +135,19 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
   return (
     <fieldset className="w-full">
       <legend className="mb-1 text-sm font-medium">🎵 Musique de la vidéo (facultatif)</legend>
-      <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Musiques de Noël">
-        <span className="mr-1 text-sm">🎄 Noël :</span>
-        {MUSIQUES_FOURNIES.map((m) => {
-          const actif = son?.nom === `${m.nom}.mp3`;
-          return (
-            <button key={m.fichier} type="button" aria-pressed={actif} onClick={() => void etat.choisirFourni(m)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
-              {m.nom}
-            </button>
-          );
-        })}
-      </div>
+      {FETES.map((f) => (
+        <div key={f.titre} className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Musiques : ${f.titre}`}>
+          <span className="mr-1 text-sm">{f.pictogramme} {f.titre} :</span>
+          {MUSIQUES_FOURNIES.filter((m) => m.fichier.startsWith(f.dossier)).map((m) => {
+            const actif = son?.nom === `${m.nom}.mp3`;
+            return (
+              <button key={m.fichier} type="button" aria-pressed={actif} onClick={() => void etat.choisirFourni(m)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
+                {m.nom}
+              </button>
+            );
+          })}
+        </div>
+      ))}
       <div className="flex flex-wrap items-center gap-3">
         <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-sm font-semibold focus-within:border-[#e00020] hover:border-[#e00020]">
           {son ? 'Changer de musique' : 'Choisir un fichier audio'}
@@ -164,8 +181,8 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
         )}
       </div>
       <p className="mt-1 text-xs text-muted">
-        Ajoutée à la vidéo MP4 (pas au GIF ni au JPG), répétée si elle est trop courte, avec un fondu au début et à la fin. Votre fichier
-        reste dans ce navigateur ; les morceaux de Noël sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
+        Ajoutée à la vidéo MP4 (pas au GIF ni au JPG), du début à la fin : un morceau plus court que la vidéo est rejoué, sans coupure. Votre fichier
+        reste dans ce navigateur ; les morceaux de Noël et du Nouvel An sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
       </p>
       {erreur && (
         <p role="alert" className="mt-1 text-xs text-danger">

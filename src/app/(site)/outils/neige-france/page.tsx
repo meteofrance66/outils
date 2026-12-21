@@ -57,7 +57,7 @@ export default function PageNeigeFrance() {
           </li>
           <li>
             <strong>Dessin de la carte</strong> : les limites entre les mailles de 8 km sont lissées, puis suivent le relief (altitude au pas d’environ 900 m) : au bord d’une zone enneigée, un versant garde sa
-            neige un peu plus loin qu’un fond de vallée. C’est un habillage de la carte, les chiffres sont toujours calculés sur les mailles d’origine.
+            neige un peu plus loin qu’un fond de vallée. C’est un habillage de la carte, les chiffres sont toujours calculés sur les mailles d’origine. Le format TikTok montre par défaut les mailles brutes, sans lissage (réglable), et signale les jours les plus enneigés de la période. En violet : pas encore dix ans de recul, aucune neige vue depuis janvier 1958.
           </li>
         </ul>
         <h2>Limites à connaître</h2>
