@@ -14,6 +14,9 @@ export const MUSIQUES_FOURNIES = [
   { nom: 'Traîneau sur les toits', fichier: '/musiques/noel/01-traineau-sur-les-toits.mp3' },
   { nom: 'Valse des flocons', fichier: '/musiques/noel/02-valse-des-flocons.mp3' },
   { nom: 'Noël en Cerdagne', fichier: '/musiques/noel/03-noel-en-cerdagne.mp3' },
+  { nom: 'Les lumières du marché', fichier: '/musiques/noel/04-les-lumieres-du-marche.mp3' },
+  { nom: 'Minuit au Canigou', fichier: '/musiques/noel/05-minuit-au-canigou.mp3' },
+  { nom: 'La fanfare des lutins', fichier: '/musiques/noel/06-la-fanfare-des-lutins.mp3' },
 ];
 
 interface Son {
