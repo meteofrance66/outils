@@ -40,6 +40,10 @@ export interface ZoneLibre {
   club: CouleursClub;
   /** Temps (s) de la vidéo : les décorations bougent. Absent sur l'affiche fixe, où tout reste au repos. */
   t?: number;
+  /** Affiche du pays catalan (Pyrénées-Orientales) : Canigou et touches Sang et Or possibles. */
+  catalan?: boolean;
+  /** Rafale la plus forte annoncée (km/h) : plus il y a de vent, plus les boules se balancent. */
+  vent?: number;
 }
 
 export interface ThemeSemaine {
@@ -52,7 +56,7 @@ export interface ThemeSemaine {
   /** Couleur du surlignage du titre. */
   accent: string;
   /** Calques décoratifs, dans l'ordre d'affichage. */
-  calques: { id: string; nom: string; dessin: (z: ZoneLibre) => ReactNode }[];
+  calques: { id: string; nom: string; catalan?: boolean; dessin: (z: ZoneLibre) => ReactNode }[];
   groupe: GroupeTheme;
   /** Éléments qui passent devant l'écran dans la vidéo, proposés par défaut. */
   particules: TypeParticule[];
@@ -130,12 +134,17 @@ function flocon(x: number, y: number, t: number, couleur = '#ffffff', opacite = 
 const neige = (graine: number, n: number) => (z: ZoneLibre) =>
   pointsLibres(z, n, graine).map((p, k) => flocon(p.x, p.y, (8 + p.r * 16) * echelle(z), '#ffffff', 0.45 + p.r * 0.5, k));
 
-function boule(x: number, y: number, r: number, couleur: string, fil: number, cle: string | number) {
+function boule(x: number, y: number, r: number, couleur: string, fil: number, cle: string | number, sangOr = false) {
   return (
     <g key={cle}>
       <line x1={x} y1={y - r - fil} x2={x} y2={y - r} stroke="#f5d27a" strokeWidth={2} />
       <rect x={x - r * 0.28} y={y - r - r * 0.32} width={r * 0.56} height={r * 0.36} rx={r * 0.08} fill="#e8c35a" />
       <circle cx={x} cy={y} r={r} fill={couleur} />
+      {/* Sang et Or : quatre bandes rouges sur la boule dorée. */}
+      {sangOr && [-0.72, -0.24, 0.24, 0.72].map((f) => {
+        const l = r * Math.sqrt(1 - f * f) - r * 0.03;
+        return <line key={f} x1={x + f * r} x2={x + f * r} y1={y - l} y2={y + l} stroke="#c8102e" strokeWidth={r * 0.22} />;
+      })}
       <circle cx={x} cy={y} r={r} fill="url(#reflet-boule)" />
       <ellipse cx={x - r * 0.35} cy={y - r * 0.38} rx={r * 0.22} ry={r * 0.13} fill="#ffffff" opacity={0.75} transform={`rotate(-35 ${x - r * 0.35} ${y - r * 0.38})`} />
     </g>
@@ -275,6 +284,36 @@ function canigou(z: ZoneLibre) {
       {[0.84, 0.92].map((f, k) => (
         <polyline key={k} points={Array.from({ length: 24 }, (_, i) => `${(i / 23) * z.L},${haut + h * f + (i % 2 ? -3 : 3)}`).join(' ')} fill="none" stroke="#ffffff" strokeOpacity={0.45} strokeWidth={2} />
       ))}
+    </g>
+  );
+}
+
+/**
+ * Ligne d'horizon du massif du Canigou vue de Perpignan (azimuts 212° à 272°), en centièmes de la hauteur du sommet : calculée sur le
+ * relief réel (public/geo/relief-pyrenees.png).
+ */
+const HORIZON_CANIGOU = [25, 28, 26, 25, 20, 15, 13, 15, 15, 11, 7, 9, 5, 5, 4, 0, 6, 8, 11, 12, 12, 13, 19, 22, 25, 25, 28, 30, 29, 38, 40, 41, 38, 40, 47, 47, 50, 53, 56, 60, 64, 69, 77, 82, 84, 92, 92, 93, 95, 98, 98, 89, 88, 94, 94, 97, 100, 97, 93, 89, 86, 80, 74, 68, 67, 63, 60, 57, 54, 48, 36, 32, 26, 24, 23, 21, 17, 14, 10, 16, 20, 22, 21, 17, 14, 14, 15, 16, 26, 29, 32, 33, 37, 40, 40, 36, 35, 36, 37, 39, 40, 41, 41, 39, 42, 45, 42, 41, 39, 37, 32, 25, 21, 22, 21, 23, 28, 28, 29, 26, 20];
+
+/** Le Canigou en silhouette discrète, sommets enneigés, au fond du paysage (formats en hauteur). */
+function silhouetteCanigou(z: ZoneLibre) {
+  const { haut, h } = basLibre(z);
+  if (!z.catalan || !estVertical(z) || h < 80) return null;
+  // Sous le pied de l'affiche (source, logo), qui occupe le haut de la bande libre.
+  const y0 = haut + Math.min(h * 0.24, 115);
+  const amp = Math.min(z.H - y0, z.L * 0.3) * 0.72;
+  const pts = HORIZON_CANIGOU.map((v, k) => [(k / (HORIZON_CANIGOU.length - 1)) * z.L, y0 + (1 - v / 100) * amp] as const);
+  const trace = pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
+  return (
+    <g>
+      <defs>
+        <linearGradient id="canigou-fond" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={y0} y2={y0 + amp * 1.25}>
+          <stop offset="0" stopColor="#eef5ff" stopOpacity="0.9" />
+          <stop offset="0.2" stopColor="#c4d6ec" stopOpacity="0.75" />
+          <stop offset="0.42" stopColor="#4d6d96" stopOpacity="0.75" />
+          <stop offset="1" stopColor="#1b3560" stopOpacity="0.85" />
+        </linearGradient>
+      </defs>
+      <path d={`M0 ${z.H} L${trace} L${z.L} ${z.H} Z`} fill="url(#canigou-fond)" />
     </g>
   );
 }
@@ -1093,14 +1132,16 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
     accent: '#f5c84c',
     calques: [
       { id: 'guirlande', nom: 'Guirlande lumineuse', dessin: guirlande },
-      { id: 'neige', nom: 'Flocons', dessin: neige(12, 40) },
+      { id: 'neige', nom: 'Flocons', dessin: neige(12, 20) },
+      { id: 'canigou', nom: 'Canigou', catalan: true, dessin: silhouetteCanigou },
       {
         id: 'boules',
         nom: 'Boules de Noël',
         dessin: (z) => {
           const s = echelle(z);
-          // Vidéo : chaque boule se balance au bout de son fil.
-          const b = (x: number, y: number, r: number, c: string, fil: number, cle: string, ph: number) => bouge(z, cle, rotation(7 * sinus(z, 2.4, ph), x, y - r - fil), boule(x, y, r, c, fil, cle));
+          // Vidéo : chaque boule se balance au bout de son fil, plus fort quand la Tramontane est annoncée (elle les pousse vers la droite).
+          const vent = Math.max(0, Math.min(10, ((z.vent ?? 0) - 40) * 0.25));
+          const b = (x: number, y: number, r: number, c: string, fil: number, cle: string, ph: number, sangOr = false) => bouge(z, cle, rotation(vent * -0.25 + (6 + vent) * sinus(z, vent > 3 ? 1.9 : 2.4, ph) + (vent > 3 ? vent * 0.3 * sinus(z, 0.83, ph * 2) : 0), x, y - r - fil), boule(x, y, r, c, fil, cle, sangOr));
           // Jamais à moitié cachées par le titre : si l'une le touche, les trois se serrent dans la bande libre à sa droite.
           const larges: [number, number, number][] = [[z.L - 70 * s, 95 * s, 30 * s], [z.L - 150 * s, 70 * s, 22 * s], [z.L - 220 * s, 100 * s, 26 * s]];
           const touche = larges.some(([x, y, r]) => x - r < z.titre.x + z.titre.w && y + r > z.titre.y && y - r < z.titre.y + z.titre.h);
@@ -1113,7 +1154,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
           ];
           const [p1, p2, p3] = touche ? serres : larges;
           const fils = touche ? [80 * s, 30 * s, 160 * s] : [55 * s, 30 * s, 60 * s];
-          return [b(p1[0], p1[1], p1[2], '#c8102e', fils[0], 'b1', 0), b(p2[0], p2[1], p2[2], '#e0b13a', fils[1], 'b2', 1.4), b(p3[0], p3[1], p3[2], '#1f8a4c', fils[2], 'b3', 2.7)];
+          return [b(p1[0], p1[1], p1[2], '#c8102e', fils[0], 'b1', 0), b(p2[0], p2[1], p2[2], '#e0b13a', fils[1], 'b2', 1.4, z.catalan), b(p3[0], p3[1], p3[2], '#1f8a4c', fils[2], 'b3', 2.7)];
         },
       },
       {
@@ -1122,7 +1163,7 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const s = echelle(z);
           const bas = z.H - 6 * s;
-          return [<g key="collines">{collines(z, ['#dfeefa', '#ffffff'])}</g>, sapin(70 * s, bas, 150 * s, 's1'), sapin(150 * s, bas, 105 * s, 's2'), sapin(z.L - 80 * s, bas, 140 * s, 's3')];
+          return [<g key="collines">{collines(z.catalan && estVertical(z) ? { ...z, jours: { ...z.jours, h: z.jours.h + (z.H - z.jours.y - z.jours.h) * 0.62 } } : z, ['#dfeefa', '#ffffff'])}</g>, sapin(70 * s, bas, 150 * s, 's1'), sapin(150 * s, bas, 105 * s, 's2'), sapin(z.L - 80 * s, bas, 140 * s, 's3')];
         },
       },
     ],

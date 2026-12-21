@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { capturerCanevas } from '@/lib/carte-meteo/ExportJpg';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
@@ -11,6 +11,7 @@ import { CODES_DEPARTEMENTS, ECHEANCE_MAX, MODELES as MODELES_METEO, modeleDispo
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type IdThemeSemaine, type ThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
 import { PARTICULES, preparerParticules, type TypeParticule } from '@/lib/carte-meteo/particules-video';
+import { aPicto3d, dessinerPicto3d, imagePicto3d } from '@/lib/carte-meteo/pictos-3d';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
@@ -42,7 +43,12 @@ function modelesProposes(dep: string) {
 }
 
 /** Durée de l'affiche complète à la fin de la vidéo (secondes). */
-const DUREES_FIN = [4, 8, 12, 20, 30];
+const DUREES_FIN = [4, 6, 8, 10, 12, 20, 30];
+/** Durée totale réglable (secondes) quand la vidéo se règle « par durée ». */
+const DUREE_MIN = 5;
+const DUREE_MAX = 180;
+/** Entre deux boucles, les jours s'effacent en fondu avant de revenir (secondes). */
+const FONDU_BOUCLE = 0.5;
 
 /**
  * Ce que montre l'affiche : tout, ou un seul calque de la vidéo, capturé à part puis assemblé image par image. De bas en haut : le fond
@@ -124,7 +130,15 @@ async function preparerDecor(theme: ThemeSemaine, zone: ZoneLibre, coupes: Set<s
 
 /** Calendrier de l'entrée animée : titre, puis les jours un par un (secondes). */
 const ENTREE = { titre: 0.6, premierJour: 0.45, pas: 0.32, jour: 0.7 };
-const dureeEntree = (n: number) => ENTREE.premierJour + Math.max(0, n - 1) * ENTREE.pas + ENTREE.jour;
+/** TikTok : le titre s'écrit mot par mot, le chiffre fort arrive en zoom, puis les jours entrent par la gauche et par la droite. */
+const MOT = { pas: 0.13, duree: 0.28, zoom: 0.45 };
+function calendrier(n: number, tiktok: boolean, mots: number) {
+  const e = tiktok ? { titre: 0, premierJour: Math.min(1.7, 0.25 + mots * MOT.pas + 0.3), pas: n <= 3 ? 0.6 : 0.34, jour: 0.75 } : ENTREE;
+  // Les chiffres finissent de défiler 1,2 s après l'arrivée du dernier jour.
+  return { ...e, total: e.premierJour + Math.max(0, n - 1) * e.pas + (tiktok ? 1.2 : e.jour) };
+}
+/** Rectangle source d'un calque (repère de l'affiche → pixels du calque). */
+const source = (c: HTMLCanvasElement, x: number, y: number, w: number, h: number, L = 1080): [number, number, number, number] => [(x * c.width) / L, (y * c.width) / L, (w * c.width) / L, (h * c.width) / L];
 const borne = (x: number) => Math.max(0, Math.min(1, x));
 const sortieDouce = (p: number) => 1 - (1 - p) ** 3;
 /** Arrivée avec un léger dépassement, puis retour en place. */
@@ -187,8 +201,8 @@ function miseEnPage(L: number, H: number, avecLogo = false, tiktok = false) {
     const s = 1;
     const kv = 1;
     const pad = SURE.gauche;
-    const hTitre = 340;
-    const hPied = 110;
+    const hTitre = 325;
+    const hPied = 112;
     const jours = { x: pad, y: SURE.haut + hTitre, w: L - pad - SURE.droite, h: H - SURE.bas - hPied - SURE.haut - hTitre };
     return { vertical, kv, s, pad, hTitre, hPied, jours, titre: { x: 0, y: SURE.haut - 14, w: L - SURE.droite + 10, h: hTitre } };
   }
@@ -205,7 +219,7 @@ function miseEnPage(L: number, H: number, avecLogo = false, tiktok = false) {
 }
 
 /** Zones de sécurité TikTok (1080×1920) : barre du haut, description et navigation en bas, boutons à droite. */
-const SURE = { haut: 170, bas: 420, gauche: 56, droite: 150 };
+const SURE = { haut: 170, bas: 335, gauche: 56, droite: 150 };
 
 const DIRECTIONS_COURTES = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 const directionCourte = (deg: number) => DIRECTIONS_COURTES[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -239,6 +253,36 @@ function accrocheSemaine(jours: Jour[], dep: string): string {
   return c ? `Jusqu’à ${Math.round(c.maxi!)}°C ${jourDe(c)}` : 'Météo des prochains jours';
 }
 
+/** Chiffre fort d'un titre (« 75 km/h », « 17°C », « 20 mm ») : mis en couleur, et agrandi en zoom dans la vidéo. */
+const CHIFFRE_FORT = /(-?\d+(?:,\d+)?\s?(?:km\/h|°C?|mm|cm))/;
+const JAUNE_FORT = '#ffc629';
+/** Les morceaux du titre : mots et chiffres forts. */
+function morceaux(titre: string): { texte: string; fort: boolean }[] {
+  return titre.split('\n').flatMap((l) => l.split(CHIFFRE_FORT).flatMap((x, k): { texte: string; fort: boolean }[] => (k % 2 ? [{ texte: x, fort: true }] : x.split(' ').filter(Boolean).map((mot) => ({ texte: mot, fort: false })))));
+}
+
+/**
+ * Trois titres de Noël tirés des prévisions des 24 et 25 décembre : proposés seulement quand le vent (et la douceur) annoncés les
+ * justifient. `surtitre` : la ligne au-dessus du titre, à la place de la commune et des dates.
+ */
+function titresDeNoel(jours: Jour[], dep: string, secteur: string): { surtitre: string; titre: string; dates: string[] }[] {
+  const fete = jours.filter((j) => /-12-2[45]$/.test(j.date));
+  const venteux = fete.filter((j) => j.rafale != null).sort((a, b) => b.rafale! - a.rafale!)[0];
+  if (!venteux || venteux.rafale! < 50) return [];
+  const lieu = secteur.toUpperCase();
+  const vent = `${Math.round(venteux.rafale!)} km/h`;
+  const maxi = Math.max(...fete.map((j) => j.maxi ?? -99));
+  const dates = fete.map((j) => j.date);
+  const tramontane = venteux.direction != null && nomVent(venteux.direction, dep) === 'Tramontane';
+  const reveillon = venteux.date.endsWith('24');
+  const quand = fete.length === 2 ? '24 ET 25 DÉCEMBRE' : `${Number(dates[0].slice(8))} DÉCEMBRE`;
+  return [
+    { surtitre: `SPÉCIAL NOËL • ${lieu}`, titre: `${tramontane ? 'LA TRAMONTANE' : 'LE VENT'}\nS’INVITE ${reveillon ? 'AU RÉVEILLON' : 'À NOËL'} !\n${vent}`, dates },
+    ...(maxi >= 15 ? [{ surtitre: `MÉTÉO ${dep}`, titre: `NOËL AU BALCON\nMAIS DANS LE VENT !\n${Math.round(maxi)}°C • ${vent}`, dates }] : []),
+    { surtitre: `${lieu} • ${quand}`, titre: `UN NOËL\nBIEN VENTEUX !\nJusqu’à ${vent}`, dates },
+  ];
+}
+
 /** Ce que la vidéo TikTok anime elle-même : chiffres qui défilent et pictos qui flottent, repérés sur l'affiche. */
 interface Anime {
   jour: number;
@@ -248,6 +292,8 @@ interface Anime {
   h: number;
   compteur?: { valeur: number; suffixe: string; police: string; couleur: string };
   image?: HTMLImageElement;
+  /** Picto en relief, redessiné à chaque image (soleil qui tourne, nuages qui dérivent). */
+  picto?: string;
 }
 
 export default function MeteoSemaine({ logoId }: { logoId: string }) {
@@ -261,14 +307,20 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   // Vidéo : éléments qui passent devant l'écran (ceux du thème tant qu'on n'a rien changé), intensité, durée de la fin, aperçu animé.
   const [particulesSaisies, setParticules] = useState<TypeParticule[] | null>(null);
   const [intensite, setIntensite] = useState(1);
-  const [dureeFin, setDureeFin] = useState(8);
+  const [dureeFinSaisie, setDureeFin] = useState<number | null>(null);
+  // Longueur de la vidéo : l'animation rejouée 1 à 10 fois, ou une durée totale (l'animation se joue une fois, puis l'affiche reste).
+  const [reglageDuree, setReglageDuree] = useState<'boucle' | 'duree'>('boucle');
+  const [boucles, setBoucles] = useState(1);
+  const [dureeSaisie, setDureeSaisie] = useState('15');
   const [apercuAnime, setApercuAnime] = useState(true);
   const musique = useMusique();
   const calqueAnime = useRef<HTMLCanvasElement>(null);
   const [formatId, setFormatId] = useState<IdFormat>('facebook');
-  const [voir, setVoir] = useState({ temperatures: true, pictos: true, rafales: true, direction: true, pluie: false, deco: true, logo: true });
+  const [voir, setVoir] = useState({ temperatures: true, pictos: true, relief: true, rafales: true, direction: true, pluie: false, deco: true, logo: true });
   const [calquesCoupes, setCalquesCoupes] = useState<Set<string>>(new Set());
   const [titreSaisi, setTitre] = useState<string | null>(null);
+  /** TikTok : ligne au-dessus du titre, à la place de la commune et des dates. */
+  const [surtitre, setSurtitre] = useState('');
   const [sousTitreSaisi, setSousTitre] = useState<string | null>(null);
   const [secteurSaisi, setSecteurSaisi] = useState<string | null>(null);
   const [retouches, setRetouches] = useState<Record<string, Partial<Pick<Jour, 'mini' | 'maxi' | 'rafale' | 'pluie'>>>>({});
@@ -316,23 +368,28 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const secteur = secteurSaisi ?? ville?.nom ?? '';
   // « Météo de la semaine » seulement quand les jours partent d'un lundi ; sinon « Météo des prochains jours ».
   const debutLundi = !!jours[0] && dateUtc(jours[0].date).getUTCDay() === 1;
-  const titreClassique = titreSaisi ?? (debutLundi || !jours.length ? 'Météo de la semaine' : 'Météo des prochains jours');
+  const titreClassique = titreSaisi?.replace(/\n/g, ' ') ?? (debutLundi || !jours.length ? 'Météo de la semaine' : 'Météo des prochains jours');
   // Ligne des dates sous le titre, modifiable elle aussi.
   const sousTitre = sousTitreSaisi ?? (jours.length ? periode(jours[0].date, jours[jours.length - 1].date) : '');
   const themeBrut = THEMES_SEMAINE.find((t) => t.id === themeId)!;
   // Thèmes Foot et Rugby : fond, couleur unie et surlignage viennent des couleurs du club.
   const theme = themeBrut.selonClub ? { ...themeBrut, ...themeBrut.selonClub(club) } : themeBrut;
-  const particules = particulesSaisies ?? theme.particules;
   const palette = theme.selonClub ? [club[0], club[1], '#ffffff'] : theme.palette;
   const format = FORMATS.find((f) => f.id === formatId)!;
   const tiktok = format.id === 'tiktok';
   // TikTok : une accroche tirée des prévisions à la place du titre générique.
   const titre = tiktok ? titreSaisi ?? (jours.length ? accrocheSemaine(jours, dep) : titreClassique) : titreClassique;
+  // TikTok : des traînées de vent s'ajoutent quand de fortes rafales sont annoncées.
+  const ventMax = Math.max(0, ...jours.map((j) => j.rafale ?? 0));
+  const particules = particulesSaisies ?? (tiktok && ventMax >= 50 && !theme.particules.includes('vent') ? [...theme.particules, 'vent' as const] : theme.particules);
+  const nbMots = morceaux(titre).length;
+  const entree = calendrier(jours.length, tiktok, nbMots);
+  const propositions = themeId === 'noel' ? titresDeNoel(tousJours, dep, secteur) : [];
   const { L, H } = format;
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = voir.logo ? logo?.fichier ?? null : null;
   const m = miseEnPage(L, H, !!logoUrl, tiktok);
-  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre, club };
+  const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre, club, catalan: dep === '66', vent: ventMax };
   // Hauteur du logo : tient dans le pied de l'affiche.
   const hLogo = tiktok ? 84 : m.vertical ? 110 * m.kv : Math.min((H < 700 ? 62 : 96) * Math.max(0.75, m.s), m.hPied - 12);
   const modelesCites = [...new Set(jours.flatMap((j) => j.modeles))].join(', ');
@@ -347,6 +404,13 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const lCase = (m.jours.w - (Math.max(3, nCases) - 1) * ecartJours) / Math.max(3, nCases);
   // TikTok : les cases prennent toute la hauteur libre, même avec deux ou trois jours.
   const hCase = tiktok ? (m.jours.h - (nCases - 1) * ecartJours) / nCases : (m.jours.h - (Math.max(4, nCases) - 1) * ecartJours) / Math.max(4, nCases);
+  // TikTok : 12 à 15 secondes en tout.
+  const dureeFin = dureeFinSaisie ?? (tiktok ? 10 : 8);
+  const enBoucle = reglageDuree === 'boucle';
+  const dureeChoisie = Math.max(DUREE_MIN, Math.ceil(entree.total + 4), Math.min(DUREE_MAX, Math.round(Number(dureeSaisie)) || DUREE_MIN));
+  const dureeBoucle = enBoucle ? entree.total + dureeFin : dureeChoisie;
+  const nbBoucles = enBoucle ? boucles : 1;
+  const dureeTotale = dureeBoucle * nbBoucles;
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
 
   // Aperçu animé : les éléments de la vidéo passent devant l'affiche (calque à part, jamais pris dans les images JPEG, PNG, WEBP).
@@ -356,7 +420,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     if (!c || !apercuAnime || !particules.length) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    const dessiner = preparerParticules(particules, L, H, intensite, palette);
+    const dessiner = preparerDevant(particules, L, H, intensite, palette, zone);
     let id = 0;
     const debut = performance.now();
     const image = (maintenant: number) => {
@@ -370,7 +434,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
       ctx.clearRect(0, 0, L, H);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleParticules, L, H, intensite, apercuAnime, palette?.join(','), jours.length > 0]);
+  }, [cleParticules, L, H, intensite, apercuAnime, palette?.join(','), jours.length > 0, m.jours.y, m.jours.h]);
 
   const jourLong = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric' }).format(dateUtc(iso));
 
@@ -421,7 +485,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     try {
       if (type === 'mp4') {
         // Entrée animée : le titre glisse depuis la gauche, puis les jours arrivent un par un (avec un léger rebond) au-dessus du fond ;
-        // l'affiche complète reste ensuite `dureeFin` secondes. Neige, pluie, feuilles… passent devant l'écran tout du long, la musique
+        // l'affiche complète reste ensuite affichée, et le tout se rejoue `nbBoucles` fois. Neige, pluie, feuilles… passent devant l'écran tout du long, la musique
         // choisie est ajoutée. Chaque calque est capturé à part puis assemblé image par image.
         const n = jours.length;
         const capture = async (c: Couche, k: number) => {
@@ -432,17 +496,23 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
         };
         // TikTok : repérage des chiffres et des pictos que la vidéo anime, puis capture des jours sans eux.
         const animes: Anime[] = [];
+        const mots: { x: number; y: number; w: number; h: number; fort: boolean }[] = [];
         if (tiktok) {
           const base = affiche.current.getBoundingClientRect();
           affiche.current.querySelectorAll<HTMLElement>('[data-anime-jour]').forEach((e) => {
             const r = e.getBoundingClientRect();
             const a: Anime = { jour: Number(e.dataset.animeJour), x: (r.left - base.left) / facteur, y: (r.top - base.top) / facteur, w: r.width / facteur, h: r.height / facteur };
-            if (e instanceof HTMLImageElement) a.image = e;
+            if (e.dataset.picto) a.picto = e.dataset.picto;
+            else if (e instanceof HTMLImageElement) a.image = e;
             else {
               const st = getComputedStyle(e);
               a.compteur = { valeur: Number(e.dataset.compteur), suffixe: e.dataset.suffixe ?? '', police: `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`, couleur: st.color };
             }
             animes.push(a);
+          });
+          affiche.current.querySelectorAll<HTMLElement>('[data-mot]').forEach((e) => {
+            const r = e.getBoundingClientRect();
+            mots.push({ x: (r.left - base.left) / facteur, y: (r.top - base.top) / facteur, w: r.width / facteur, h: r.height / facteur, fort: e.dataset.mot === 'fort' });
           });
           flushSync(() => setAnimesCaches(true));
         }
@@ -455,44 +525,60 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
         setAnimesCaches(false);
         // Décorations : redessinées à chaque image, elles bougent (soleil qui tourne, drapeau qui flotte, bateaux qui tanguent…).
         const decor = voir.deco ? await preparerDecor(theme, zone, calquesCoupes, L, H) : null;
-        const surcouche = particules.length ? preparerParticules(particules, L, H, intensite, palette) : undefined;
+        const surcouche = particules.length ? preparerDevant(particules, L, H, intensite, palette, zone) : undefined;
         const blob = await encoderMp4Anime(
-          dureeEntree(n) + dureeFin,
+          dureeTotale,
           L,
           H,
           async (ctx, t) => {
+            // `tb` : instant dans la boucle en cours ; décorations et pictos suivent `t`, sans à-coup d'une boucle à l'autre.
+            const boucle = Math.min(nbBoucles - 1, Math.floor(t / dureeBoucle + 1e-6));
+            const tb = Math.max(0, t - boucle * dureeBoucle);
+            const visible = boucle < nbBoucles - 1 ? borne((dureeBoucle - tb) / FONDU_BOUCLE) : 1;
             ctx.drawImage(fond, 0, 0, L, H);
             if (decor) await decor(ctx, t);
             ctx.drawImage(pied, 0, 0, L, H);
-            const pt = borne(t / ENTREE.titre);
+            const pt = borne((tiktok ? t : tb) / ENTREE.titre);
             if (tiktok) {
-              // Accroche visible dès la première image (pas d'écran vide) : elle arrive en léger zoom.
-              // Zoom depuis le bord gauche du titre : rien ne sort de l'image.
-              const z = 1 + 0.06 * (1 - sortieDouce(pt));
-              const cx = m.pad;
-              const cy = SURE.haut + m.hTitre / 2;
-              ctx.save();
-              ctx.translate(cx, cy);
-              ctx.scale(z, z);
-              ctx.drawImage(calqueTitre, -cx, -cy, L, H);
-              ctx.restore();
+              // Mot par mot, le premier visible dès la première image ; le chiffre fort arrive en zoom rapide, puis bat de temps en temps.
+              // D'une boucle à l'autre, le titre reste en place.
+              const debutBattement = entree.total + 0.6;
+              const u = t > debutBattement ? (t - debutBattement) % 3.5 : 9;
+              const battement = u < 0.5 ? 0.07 * Math.sin((u / 0.5) * Math.PI) : 0;
+              mots.forEach((w, i) => {
+                const p = borne((t - (i ? i - 0.6 : -3) * MOT.pas) / (w.fort ? MOT.zoom : MOT.duree));
+                if (p <= 0) return;
+                const z = w.fort ? 1 + 1.3 * (1 - sortieDouce(p)) + battement : 1;
+                const cx = w.x + (w.fort ? (w.w * w.x) / L : 0); // le zoom ne sort pas de l'image
+                const cy = w.y + w.h / 2;
+                const b = w.fort ? 12 : 9;
+                ctx.save();
+                ctx.globalAlpha = borne(p * 2);
+                ctx.translate(cx, cy + (w.fort ? 0 : (1 - sortieDouce(p)) * 26));
+                ctx.scale(z, z);
+                ctx.drawImage(calqueTitre, ...source(calqueTitre, w.x - b, w.y - 4, w.w + 2 * b, w.h + 8), w.x - b - cx, w.y - 4 - cy, w.w + 2 * b, w.h + 8);
+                ctx.restore();
+              });
             } else if (pt > 0) {
-              ctx.globalAlpha = pt;
+              ctx.globalAlpha = pt * visible;
               ctx.drawImage(calqueTitre, -(1 - sortieDouce(pt)) * m.titre.w * 0.5, 0, L, H);
             }
             calquesJours.forEach((c, i) => {
-              const p = borne((t - ENTREE.premierJour - i * ENTREE.pas) / ENTREE.jour);
+              const p = borne((tb - entree.premierJour - i * entree.pas) / entree.jour);
               if (p <= 0) return;
               const d = 1 - rebond(p);
-              ctx.globalAlpha = borne(p * 1.8);
-              // Stories : les lignes arrivent de la droite ; colonnes : elles montent du bas.
-              const dx = m.vertical ? d * L * 0.3 : 0;
+              ctx.globalAlpha = borne(p * 1.8) * visible;
+              // TikTok : une ligne par la gauche, la suivante par la droite ; stories : de la droite ; colonnes : du bas.
+              const dx = tiktok ? d * L * 0.75 * (i % 2 ? 1 : -1) : m.vertical ? d * L * 0.3 : 0;
               ctx.drawImage(c, dx, m.vertical ? 0 : d * H * 0.16, L, H);
               // TikTok : pictos qui flottent, chiffres qui défilent jusqu'à leur valeur.
-              const debutJour = ENTREE.premierJour + i * ENTREE.pas;
+              const debutJour = entree.premierJour + i * entree.pas;
               for (const a of animes) {
                 if (a.jour !== i) continue;
-                if (a.image) {
+                if (a.picto) {
+                  const w = a.w * (0.7 + 0.3 * rebond(p));
+                  dessinerPicto3d(ctx, a.picto, a.x + dx + (a.w - w) / 2, a.y + (a.h - w) / 2, w, t + 0.01, i * 1.3);
+                } else if (a.image) {
                   const zoom = 0.7 + 0.3 * rebond(p);
                   const flotte = Math.sin((t / 2.6 + i * 0.37) * 2 * Math.PI) * a.h * 0.04;
                   const w = a.w * zoom;
@@ -502,7 +588,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
                   ctx.drawImage(a.image, a.x + dx + (a.w - w) / 2, a.y + (a.h - h) / 2 + flotte, w, h);
                   ctx.restore();
                 } else if (a.compteur) {
-                  const q = sortieDouce(borne((t - debutJour - 0.1) / 1.1));
+                  const q = sortieDouce(borne((tb - debutJour - 0.1) / 1.1));
                   ctx.save();
                   ctx.font = a.compteur.police;
                   ctx.fillStyle = a.compteur.couleur;
@@ -541,6 +627,12 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
       setCouche('tout');
     }
   }
+
+  const choisirProposition = (p: (typeof propositions)[number]) => {
+    setSurtitre(p.surtitre);
+    setTitre(p.titre);
+    setJoursRetires(new Set(tousJours.filter((j) => !p.dates.includes(j.date)).map((j) => j.date)));
+  };
 
   const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -642,7 +734,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
           ))}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {([['temperatures', 'Températures mini et maxi'], ['pictos', 'Pictos'], ['rafales', 'Rafales'], ['direction', 'Direction du vent'], ['pluie', 'Cumuls de pluie'], ['deco', 'Décorations'], ['logo', 'Logo']] as const).map(([k, libelle]) => (
+          {([['temperatures', 'Températures mini et maxi'], ['pictos', 'Pictos'], ...(tiktok ? ([['relief', 'Pictos 3D animés']] as const) : []), ['rafales', 'Rafales'], ['direction', 'Direction du vent'], ['pluie', 'Cumuls de pluie'], ['deco', 'Décorations'], ['logo', 'Logo']] as const).map(([k, libelle]) => (
             <label key={k} className="flex items-center gap-1.5">
               <input type="checkbox" checked={voir[k]} onChange={(e) => setVoir((v) => ({ ...v, [k]: e.target.checked }))} />
               {libelle}
@@ -652,7 +744,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
         {voir.deco && theme.calques.length > 0 && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
             <span className="font-medium text-text">Décorations :</span>
-            {theme.calques.map((c) => (
+            {theme.calques.filter((c) => !c.catalan || (dep === '66' && m.vertical)).map((c) => (
               <label key={c.id} className="flex items-center gap-1.5">
                 <input type="checkbox" checked={!calquesCoupes.has(`${theme.id}:${c.id}`)} onChange={() => setCalquesCoupes((s) => { const n = new Set(s); const k = `${theme.id}:${c.id}`; if (n.has(k)) n.delete(k); else n.add(k); return n; })} />
                 {c.nom}
@@ -660,20 +752,41 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             ))}
           </div>
         )}
+        {tiktok && propositions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Titres de Noël">
+            <span className="mr-1 text-sm font-medium">Titres de Noël (24 et 25)</span>
+            {propositions.map((p) => (
+              <button key={p.titre} type="button" aria-pressed={titreSaisi === p.titre} onClick={() => choisirProposition(p)} className={bouton(titreSaisi === p.titre)}>
+                {p.titre.replace(/\n/g, ' ')}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm font-medium">
             <span className="mb-1 block">Titre</span>
-            <input value={titre} onChange={(e) => setTitre(e.target.value)} className={`${champ} w-64`} />
+            {tiktok ? (
+              <textarea rows={3} value={titre} onChange={(e) => setTitre(e.target.value)} className={`${champ} w-72`} />
+            ) : (
+              <input value={titre} onChange={(e) => setTitre(e.target.value)} className={`${champ} w-64`} />
+            )}
           </label>
+          {tiktok && (
+            <label className="text-sm font-medium">
+              <span className="mb-1 block">Au-dessus du titre (facultatif)</span>
+              <input value={surtitre} onChange={(e) => setSurtitre(e.target.value)} placeholder="SPÉCIAL NOËL • PERPIGNAN" className={`${champ} w-72`} />
+            </label>
+          )}
           <label className="text-sm font-medium">
             <span className="mb-1 block">Dates (sous le titre)</span>
             <input value={sousTitre} onChange={(e) => setSousTitre(e.target.value)} className={`${champ} w-72`} />
           </label>
-          {(titreSaisi != null || sousTitreSaisi != null) && (
+          {(titreSaisi != null || sousTitreSaisi != null || surtitre !== '') && (
             <button
               type="button"
               onClick={() => {
                 setTitre(null);
+                setSurtitre('');
                 setSousTitre(null);
               }}
               className="pb-1.5 text-sm text-muted underline"
@@ -713,15 +826,36 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               <input type="range" min={0.3} max={2} step={0.1} value={intensite} onChange={(e) => setIntensite(Number(e.target.value))} />
               <span className="w-10 tabular-nums">{Math.round(intensite * 100)} %</span>
             </label>
-            <label className="flex items-center gap-2">
-              Affiche complète pendant
-              <select value={dureeFin} onChange={(e) => setDureeFin(Number(e.target.value))} className={champ}>
-                {DUREES_FIN.map((d) => (
-                  <option key={d} value={d}>{d} s</option>
-                ))}
-              </select>
-            </label>
-            <span className="text-muted">Durée totale : {Math.round(dureeEntree(jours.length) + dureeFin)} s</span>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Longueur de la vidéo">
+              <span className="font-medium">Longueur</span>
+              <button type="button" aria-pressed={enBoucle} onClick={() => setReglageDuree('boucle')} className={bouton(enBoucle)}>🔁 En boucle</button>
+              <button type="button" aria-pressed={!enBoucle} onClick={() => setReglageDuree('duree')} className={bouton(!enBoucle)}>⏱️ Par durée</button>
+              {enBoucle ? (
+                <>
+                  <select value={boucles} onChange={(e) => setBoucles(Number(e.target.value))} aria-label="Nombre de boucles" className={champ}>
+                    {Array.from({ length: 10 }, (_, i) => i + 1).map((b) => (
+                      <option key={b} value={b}>{b} fois</option>
+                    ))}
+                  </select>
+                  <label className="flex items-center gap-2">
+                    Affiche complète pendant
+                    <select value={dureeFin} onChange={(e) => setDureeFin(Number(e.target.value))} className={champ}>
+                      {DUREES_FIN.map((d) => (
+                        <option key={d} value={d}>{d} s</option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <label className="flex items-center gap-2">
+                  <input type="number" min={DUREE_MIN} max={DUREE_MAX} value={dureeSaisie} onChange={(e) => setDureeSaisie(e.target.value)} onBlur={() => setDureeSaisie(String(dureeChoisie))} aria-label="Durée totale en secondes" className={`${champ} w-20`} />
+                  secondes ({DUREE_MIN} à {DUREE_MAX})
+                </label>
+              )}
+            </div>
+            <span className="text-muted">
+              Durée totale : {dureeTotale >= 60 ? `${Math.floor(Math.round(dureeTotale) / 60)} min ${String(Math.round(dureeTotale) % 60).padStart(2, '0')} s` : `${Math.round(dureeTotale)} s`}
+            </span>
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={fonduNoir} onChange={(e) => setFonduNoir(e.target.checked)} />
               Fondu au noir à la fin
@@ -782,11 +916,27 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             {/* Titre (TikTok : l'accroche, sur deux lignes au plus, dans la zone sûre) */}
             {tiktok ? (
               <div style={{ position: 'absolute', left: m.pad, top: SURE.haut, width: m.jours.w, height: m.hTitre - 20, display: 'flex', flexDirection: 'column', justifyContent: 'center', visibility: avecTitre ? undefined : 'hidden' }}>
-                <div style={{ fontSize: Math.min(96, (m.jours.w * 2) / (Math.max(10, titre.length) * 0.56)), fontWeight: 900, lineHeight: 1.04, letterSpacing: -0.5, textShadow: '0 4px 16px rgba(0,0,0,0.5)' }}>{titre}</div>
-                <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-                  <span style={{ background: theme.accent, color: '#1a1300', borderRadius: 999, padding: '6px 22px', fontSize: 34, fontWeight: 800, boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>📍 {secteur}</span>
-                  <span style={{ fontSize: 32, fontWeight: 700, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>{sousTitre}</span>
-                </div>
+                {surtitre && (
+                  <div style={{ marginBottom: 12 }}>
+                    <span data-mot="" style={{ display: 'inline-flex', alignItems: 'center', gap: 14, background: theme.accent, color: '#1a1300', borderRadius: 999, padding: '6px 22px', fontSize: Math.min(32, (m.jours.w - 120) / (surtitre.length * 0.74)), fontWeight: 800, whiteSpace: 'nowrap', boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>
+                      {zone.catalan && <SangEtOr />}
+                      {surtitre}
+                    </span>
+                  </div>
+                )}
+                {lignesTitre(titre, m.jours.w, m.hTitre - 90).map((l, i) => (
+                  <div key={i} style={{ fontSize: l.taille, fontWeight: 900, lineHeight: 1.06, letterSpacing: -0.5, whiteSpace: 'nowrap', textShadow: '0 4px 10px rgba(0,0,0,0.5)' }}>
+                    {morceaux(l.texte).map((x, k) => (
+                      <Fragment key={k}>
+                        <span data-mot={x.fort ? 'fort' : ''} style={{ display: 'inline-block', color: x.fort ? JAUNE_FORT : undefined }}>{x.texte}</span>{' '}
+                      </Fragment>
+                    ))}
+                  </div>
+                ))}
+                {!surtitre && <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                  <span data-mot="" style={{ display: 'inline-flex', alignItems: 'center', gap: 12, background: theme.accent, color: '#1a1300', borderRadius: 999, padding: '6px 22px', fontSize: 34, fontWeight: 800, boxShadow: '0 3px 10px rgba(0,0,0,0.3)' }}>{zone.catalan ? <SangEtOr /> : '📍'} {secteur}</span>
+                  <span data-mot="" style={{ fontSize: 32, fontWeight: 700, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>{sousTitre}</span>
+                </div>}
               </div>
             ) : (
             <div style={{ position: 'absolute', left: m.pad, top: m.pad - (m.vertical ? 0 : 6), width: m.titre.w - m.pad, visibility: avecTitre ? undefined : 'hidden' }}>
@@ -823,8 +973,9 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={logoUrl} alt="" style={{ height: hLogo, background: logo?.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 12, padding: logo?.fondBlanc === false ? 0 : 6 }} />
                 )}
-                <span style={{ background: 'rgba(5,12,28,0.62)', borderRadius: 18, padding: '6px 16px', fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: 22, fontWeight: 600, lineHeight: 1.3 }}>
-                  Prévisions {modelesCites} · www.alertes-meteo.com
+                <span style={{ background: 'rgba(5,12,28,0.62)', borderRadius: 18, padding: '8px 20px', fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: 22, fontWeight: 600, lineHeight: 1.3 }}>
+                  <span style={{ display: 'block', fontSize: 31, fontWeight: 800, lineHeight: 1.2 }}>www.alertes-meteo.com</span>
+                  Prévisions {modelesCites}
                 </span>
               </div>
             ) : (
@@ -842,6 +993,61 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
       )}
     </div>
   );
+}
+
+/** Petit écusson rayé Sang et Or, à côté de la commune (Pyrénées-Orientales). */
+function SangEtOr() {
+  return <span aria-hidden style={{ display: 'inline-block', width: 40, height: 27, borderRadius: 5, border: '1.5px solid rgba(26,19,0,0.55)', background: 'repeating-linear-gradient(180deg, #ffd23f 0 3px, #c8102e 3px 6px)', backgroundSize: '100% 27px' }} />;
+}
+
+/**
+ * Lignes du titre TikTok et taille de chacune : la plus grande possible dans `largeur` × `hauteur`. Un titre d'un seul tenant est coupé
+ * entre les mots ; une ligne qui commence par un chiffre fort (« 75 km/h ») est écrite plus gros que les autres.
+ */
+function lignesTitre(titre: string, largeur: number, hauteur: number): { texte: string; taille: number }[] {
+  // Largeur d'une ligne en Montserrat 900, en parts de la taille des lettres.
+  const mesure = (l: string) => Math.max(3, l.length) * (l === l.toUpperCase() ? 0.62 : 0.585);
+  const saisies = titre.split('\n').filter((l) => l.trim());
+  if (saisies.length > 1) {
+    const lignes = saisies.map((texte) => ({ texte, taille: Math.min(new RegExp(`^${CHIFFRE_FORT.source}`).test(texte) ? 104 : 84, largeur / mesure(texte)) }));
+    const f = Math.min(1, hauteur / (lignes.reduce((t, l) => t + l.taille, 0) * 1.06));
+    return lignes.map((l) => ({ ...l, taille: l.taille * f }));
+  }
+  const mots = morceaux(titre).map((x) => x.texte);
+  for (let taille = 96; ; taille -= 2) {
+    const lignes: string[] = [];
+    for (const mot of mots) {
+      const suite = lignes.length ? `${lignes[lignes.length - 1]} ${mot}` : mot;
+      if (lignes.length && mesure(suite) * taille <= largeur) lignes[lignes.length - 1] = suite;
+      else lignes.push(mot);
+    }
+    if (taille <= 30 || (lignes.length * taille * 1.06 <= hauteur && lignes.every((l) => mesure(l) * taille <= largeur))) return lignes.map((texte) => ({ texte, taille }));
+  }
+}
+
+/**
+ * Ce qui passe devant l'écran, par type : la neige est réduite de moitié et ne tombe jamais devant le titre ni les prévisions (un décor
+ * de Noël ne doit pas gêner la lecture ni passer pour de la neige annoncée) ; le vent reste en traînées légères.
+ */
+function preparerDevant(types: TypeParticule[], L: number, H: number, intensite: number, palette: string[] | undefined, zone: ZoneLibre) {
+  const autres = types.filter((x) => x !== 'neige' && x !== 'vent');
+  const neige = types.includes('neige') ? preparerParticules(['neige'], L, H, intensite * 0.5) : null;
+  const vent = types.includes('vent') ? preparerParticules(['vent'], L, H, intensite * (types.length > 1 ? 0.7 : 1)) : null;
+  const reste = autres.length ? preparerParticules(autres, L, H, intensite, palette) : null;
+  const hors = new Path2D();
+  hors.rect(0, 0, L, H);
+  hors.roundRect(zone.jours.x, zone.jours.y, zone.jours.w, zone.jours.h, 26);
+  hors.rect(zone.titre.x, zone.titre.y, zone.titre.w, zone.titre.h - 10);
+  return (ctx: CanvasRenderingContext2D, t: number) => {
+    if (neige) {
+      ctx.save();
+      ctx.clip(hors, 'evenodd');
+      neige(ctx, t);
+      ctx.restore();
+    }
+    vent?.(ctx, t);
+    reste?.(ctx, t);
+  };
 }
 
 /** Une journée : carte « verre dépoli » (fond sombre translucide, bord clair lumineux, ombre douce). */
@@ -932,7 +1138,8 @@ function Colonne({ j, vertical, l, h, voir, opacite }: { j: Jour; vertical: bool
  * `caches` : chiffres et picto invisibles (la vidéo les dessine elle-même, à leur place).
  */
 function CaseTikTok({ j, i, l, h, voir, dep, opacite, caches }: { j: Jour; i: number; l: number; h: number; voir: Record<string, boolean>; dep: string; opacite: number; caches: boolean }) {
-  const picto = j.picto ? cheminPictoImage(j.picto) : undefined;
+  const relief = voir.relief && aPicto3d(j.picto) ? j.picto : null;
+  const picto = relief ? imagePicto3d(relief) : j.picto ? cheminPictoImage(j.picto) : undefined;
   const fleche = angleFleche(j.direction);
   const haute = h >= 300;
   const t = haute ? Math.min(h, 520) : h;
@@ -957,13 +1164,15 @@ function CaseTikTok({ j, i, l, h, voir, dep, opacite, caches }: { j: Jour; i: nu
       </span>
     );
   const Intitule = ({ children, taille }: { children: React.ReactNode; taille: number }) => (
-    <div style={{ fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: taille, fontWeight: 800, letterSpacing: 1.5, opacity: 0.85, textTransform: 'uppercase', marginBottom: taille * 0.25 }}>{children}</div>
+    <div style={{ fontFamily: "'Inter Meteo', Arial, sans-serif", fontSize: taille, fontWeight: 800, letterSpacing: 2.5, opacity: 0.85, textTransform: 'uppercase', marginBottom: taille * 0.25 }}>{children}</div>
   );
   const nomDir = j.direction != null ? nomVent(j.direction, dep) : '';
   const dirTexte = j.direction == null ? '' : haute ? (nomDir === 'Tramontane' ? 'Tramontane' : directionVent(j.direction).replace(/^./, (c) => c.toUpperCase())) : directionCourte(j.direction);
   const kv = haute ? t / 440 : t / 130;
-  const tailleVal = haute ? 120 * kv : 56 * kv;
-  const tailleLib = haute ? 24 * kv : 18 * kv;
+  const tailleVal = haute ? 116 * kv : 66 * kv;
+  const tailleLib = haute ? 26 * kv : 17 * kv;
+  // Les rafales (flèche et chiffre) prennent plus de place que les températures.
+  const colonnes: React.CSSProperties = { display: 'grid', gridTemplateColumns: [...(voir.temperatures ? ['1fr', '1fr'] : []), ...(voir.rafales || voir.direction ? ['1.55fr'] : []), ...(voir.pluie ? ['1.1fr'] : [])].join(' ') };
   const blocs = (
     <>
       {voir.temperatures && (
@@ -983,8 +1192,8 @@ function CaseTikTok({ j, i, l, h, voir, dep, opacite, caches }: { j: Jour; i: nu
           <Intitule taille={tailleLib}>Rafales</Intitule>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: tailleVal * 0.1 }}>
             {voir.direction && fleche != null && (
-              <svg width={tailleVal * 0.6} height={tailleVal * 0.6} viewBox="-10 -10 20 20" style={{ transform: `rotate(${fleche}deg)` }} aria-hidden>
-                <path d="M0 -8 L5 2 L1.5 1 L1.5 8 L-1.5 8 L-1.5 1 L-5 2 Z" fill="#ffffff" stroke="rgba(0,0,0,0.45)" strokeWidth={0.8} />
+              <svg width={tailleVal * 0.92} height={tailleVal * 0.92} viewBox="-10 -10 20 20" style={{ transform: `rotate(${fleche}deg)` }} aria-hidden>
+                <path d="M0 -9 L6.2 1.5 L2.2 0.4 L2.2 9 L-2.2 9 L-2.2 0.4 L-6.2 1.5 Z" fill={JAUNE_FORT} stroke="rgba(0,0,0,0.5)" strokeWidth={0.8} />
               </svg>
             )}
             {voir.rafales && <Chiffre v={j.rafale} suffixe="" couleur="#ffffff" taille={tailleVal * 0.85} />}
@@ -1005,7 +1214,7 @@ function CaseTikTok({ j, i, l, h, voir, dep, opacite, caches }: { j: Jour; i: nu
   const image = (taille: number) =>
     voir.pictos && picto ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img data-anime-jour={i} src={picto} alt="" style={{ width: taille, height: taille, filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.45))', visibility: caches ? 'hidden' : undefined }} />
+      <img data-anime-jour={i} data-picto={relief ?? undefined} src={picto} alt="" style={{ width: taille, height: taille, filter: relief ? undefined : 'drop-shadow(0 6px 10px rgba(0,0,0,0.45))', visibility: caches ? 'hidden' : undefined }} />
     ) : null;
   const jour = (taille: number) => (
     <div style={{ lineHeight: 1 }}>
@@ -1019,9 +1228,9 @@ function CaseTikTok({ j, i, l, h, voir, dep, opacite, caches }: { j: Jour; i: nu
       <div style={{ ...verre, display: 'grid', gridTemplateRows: 'auto auto', alignContent: 'space-evenly', padding: `${18 * kv}px ${30 * kv}px` }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           {jour(96 * kv)}
-          {image(Math.min(220 * kv, l * 0.34))}
+          {image(Math.min(205 * kv, l * 0.34))}
         </div>
-        <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: '1fr', alignItems: 'end', gap: 12 }}>{blocs}</div>
+        <div style={{ ...colonnes, alignItems: 'start', gap: 22 * kv }}>{blocs}</div>
       </div>
     );
   }
@@ -1029,7 +1238,7 @@ function CaseTikTok({ j, i, l, h, voir, dep, opacite, caches }: { j: Jour; i: nu
     <div style={{ ...verre, display: 'grid', gridTemplateColumns: 'auto auto 1fr', alignItems: 'center', padding: `0 ${20 * kv}px`, gap: 14 * kv }}>
       {jour(38 * kv)}
       {image(Math.min(t * 0.98, 128 * kv))}
-      <div style={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: '1fr', alignItems: 'end', gap: 8 }}>{blocs}</div>
+      <div style={{ ...colonnes, alignItems: 'start', gap: 14 * kv }}>{blocs}</div>
     </div>
   );
 }
