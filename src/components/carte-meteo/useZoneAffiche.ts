@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import { DANS_LE_MASSIF, NOM_ZONE_MEDITERRANEE } from '@/lib/carte-meteo/regions-fr';
 import { unirBoites, versMonde, type Boite } from '@/lib/carte-meteo/projection-france';
 import { surZone } from '@/lib/carte-meteo/texte-voix';
 import { BOITE_FRANCE, codesDeLaZone, useContours } from './CarteMeteo';
@@ -14,6 +15,8 @@ export function dansLaZone(niveau: NiveauZone, nom: string): string {
   if (niveau === 'departement') return surZone(nom);
   if (nom === 'Hauts-de-France' || nom === 'Pays de la Loire') return `dans les ${nom}`;
   if (nom === 'Grand Est') return 'dans le Grand Est';
+  if (DANS_LE_MASSIF[nom]) return DANS_LE_MASSIF[nom];
+  if (nom === NOM_ZONE_MEDITERRANEE) return 'sur le pourtour méditerranéen';
   if (/^(Nord|Sud|Moitié|Quart)/i.test(nom)) return `sur le ${nom.toLowerCase()}`;
   return `en ${nom}`;
 }

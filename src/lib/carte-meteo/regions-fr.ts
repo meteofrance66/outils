@@ -132,7 +132,23 @@ export const ANCIENNES_REGIONS_DEPARTEMENTS: Record<string, string[]> = {
 };
 /** Zone qui se choisit comme une région dans tous les menus : le littoral méditerranéen de la France et la Corse. */
 export const NOM_ZONE_MEDITERRANEE = 'Pourtour méditerranéen (avec la Corse)';
-const ZONES_HORS_REGION: Record<string, string[]> = { ...ANCIENNES_REGIONS_DEPARTEMENTS, [NOM_ZONE_MEDITERRANEE]: ['66', '11', '34', '30', '13', '83', '06', '2A', '2B'] };
+/**
+ * Massifs, proposés dans les menus de zone comme une région : les départements qui les portent, en tout ou en partie (plaines comprises :
+ * Toulouse est dans la zone des Pyrénées). L'Ardèche et la Lozère sont à la fois dans les Cévennes et dans le Massif central.
+ */
+export const MASSIFS_DEPARTEMENTS: Record<string, string[]> = {
+  Alpes: ['04', '05', '06', '38', '73', '74'],
+  Pyrénées: ['09', '11', '31', '64', '65', '66'],
+  Cévennes: ['07', '30', '48'],
+  'Massif central': ['03', '07', '12', '15', '19', '23', '42', '43', '48', '63', '87'],
+};
+/** « dans les Alpes », « dans le Massif central ». */
+export const DANS_LE_MASSIF: Record<string, string> = { Alpes: 'dans les Alpes', Pyrénées: 'dans les Pyrénées', Cévennes: 'dans les Cévennes', 'Massif central': 'dans le Massif central' };
+const ZONES_HORS_REGION: Record<string, string[]> = {
+  ...ANCIENNES_REGIONS_DEPARTEMENTS,
+  [NOM_ZONE_MEDITERRANEE]: ['66', '11', '34', '30', '13', '83', '06', '2A', '2B'],
+  ...MASSIFS_DEPARTEMENTS,
+};
 export const ANCIENNES_REGIONS: string[] = Object.keys(ANCIENNES_REGIONS_DEPARTEMENTS).sort((a, b) => a.localeCompare(b, 'fr'));
 
 /** Codes des départements d'une région (actuelle ou ancienne), dans l'ordre de `DEPARTEMENTS_FR`. */

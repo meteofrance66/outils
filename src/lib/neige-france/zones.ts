@@ -2,7 +2,7 @@ import { CHEF_LIEU_PAR_DEPARTEMENT } from '@/lib/carte-meteo/chefs-lieux';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import '@/lib/carte-meteo/grandes-zones'; // déclare les moitiés et quarts de la France comme zones nommées
 import { GRANDES_VILLES } from '@/lib/carte-meteo/grandes-villes';
-import { ANCIENNES_REGIONS, departementsDeLaRegion, NOM_ZONE_MEDITERRANEE, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
+import { ANCIENNES_REGIONS, DANS_LE_MASSIF, departementsDeLaRegion, NOM_ZONE_MEDITERRANEE, REGIONS_FR } from '@/lib/carte-meteo/regions-fr';
 import { neigeLe, type DonneesNeige } from './donnees';
 
 /** Zone de la carte de neige, d'après la valeur de SelecteurZone (« france », « reg:<nom> », « dep:<code> »). */
@@ -49,6 +49,7 @@ export function zoneNeige(valeur: string): ZoneNeige | null {
     const nom = cle.replace(/ \(.*\)$/, '');
     const id = nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     if (cle === NOM_ZONE_MEDITERRANEE) return { id, nom, lieu: 'sur le pourtour méditerranéen', de: 'de la zone', codes };
+    if (DANS_LE_MASSIF[cle]) return { id, nom, lieu: DANS_LE_MASSIF[cle], de: 'de la zone', codes };
     const region = REGIONS_FR.includes(cle) || ANCIENNES_REGIONS.includes(cle);
     return { id, nom, lieu: `${region ? (ARTICLE_REGION[cle] ?? 'en ') : 'dans le '}${nom}`, de: region ? 'de la région' : 'de la zone', codes };
   }

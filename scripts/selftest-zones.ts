@@ -5,6 +5,9 @@ import { versMonde } from '../src/lib/carte-meteo/projection-france';
 import { lisserContoursZones } from '../src/lib/carte-meteo/lissage-zones';
 import { calculerZones, reglesPaliers, texteFourchetteTheme, texteLocalTheme } from '../src/lib/carte-meteo/zones-fourchettes';
 import { estPluiePro, habillerPluiePro, PALETTE_PLUIE_PRO, plagePluie } from '../src/lib/carte-meteo/pluie-pro';
+import { grandeZone } from '../src/lib/carte-meteo/grandes-zones';
+import { departementsDeLaRegion, estRegionConnue } from '../src/lib/carte-meteo/regions-fr';
+import { zoneNeige } from '../src/lib/neige-france/zones';
 
 // --- Fourchettes : toujours de 5 en 5 mm, de 10 en 10 km/h ---------------------------------------------------------------
 const theme = (id: string) => {
@@ -130,4 +133,10 @@ assert.ok(fixes > 10000, 'des milliers de sommets de côte vérifiés');
 // Sans zone ni rayon : rien ne change.
 assert.equal(lisserContoursZones(contours, etiquette, 0).size, 0);
 assert.equal(lisserContoursZones([], etiquette, 8).size, 0);
+// --- Massifs du menu de zone : reconnus comme une région (« Alpes ») et comme grande zone (« gz:alpes ») -------------------------
+assert.deepEqual([...departementsDeLaRegion('Pyrénées')].sort(), ['09', '11', '31', '64', '65', '66']);
+assert.deepEqual(grandeZone('alpes')?.departements, ['04', '05', '06', '38', '73', '74']);
+assert.ok(estRegionConnue('Cévennes') && estRegionConnue('Massif central'));
+assert.equal(zoneNeige('reg:Massif central')?.lieu, 'dans le Massif central');
+assert.equal(zoneNeige('reg:Alpes')?.lieu, 'dans les Alpes');
 console.log(`OK : fourchettes de 5 mm et 10 km/h ; ${lisses.size} départements adoucis, surface conservée, ${fixes} sommets de côte immobiles`);

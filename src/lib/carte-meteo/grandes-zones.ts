@@ -1,5 +1,5 @@
 import { COORDS_DEPARTEMENTS } from './departements-coords';
-import { departementsDeLaRegion, enregistrerZoneNommee } from './regions-fr';
+import { departementsDeLaRegion, enregistrerZoneNommee, MASSIFS_DEPARTEMENTS } from './regions-fr';
 
 /** Grandes zones de la France (tableaux et cartes) : id utilisé dans les zones « gz:<id> ». */
 export interface GrandeZone {
@@ -48,4 +48,8 @@ export const ZONES_MENU: GrandeZone[] = [...ZONES_QUARTS, ZONE_MEDITERRANEE];
 // Les grandes zones du menu sont aussi reconnues par leur nom, comme une région (« reg:Nord de la France »).
 ZONES_MENU.forEach((z) => enregistrerZoneNommee(z.nom, z.departements));
 
-export const grandeZone = (id: string) => [...GRANDES_ZONES, ...ZONES_QUARTS].find((z) => z.id === id);
+/** Massifs (Alpes, Pyrénées, Cévennes, Massif central), dans leur groupe des menus de zone : « gz:alpes » ou, comme une région, « Alpes ». */
+const ID_MASSIF: Record<string, string> = { Alpes: 'alpes', Pyrénées: 'pyrenees', Cévennes: 'cevennes', 'Massif central': 'massif-central' };
+export const ZONES_MASSIFS: GrandeZone[] = Object.entries(MASSIFS_DEPARTEMENTS).map(([nom, departements]) => ({ id: ID_MASSIF[nom], nom, departements }));
+
+export const grandeZone = (id: string) => [...GRANDES_ZONES, ...ZONES_QUARTS, ...ZONES_MASSIFS].find((z) => z.id === id);
