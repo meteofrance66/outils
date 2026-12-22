@@ -15,11 +15,16 @@ import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/
 import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import {
+  APERCU_IMAGE_PREVUE,
   DUREES_RADAR,
+  DUREE_IMAGE_PREVUE,
+  SUITES_RADAR,
   analyserRadar,
   chargerFichierRadar,
   chargerHistoriqueRadar,
   chargerIndexRadar,
+  casesDeLaZone,
+  chargerPrevisionRadar,
   classeAuLieu,
   distanceKm,
   latLonDePoint,
@@ -32,9 +37,12 @@ import {
   textesSerieRadar,
   urlImageRadar,
   type AnalyseRadar,
+  type ClasseRadar,
   type IdDureeRadar,
   type ImageRadar,
+  type IndexPrevisionRadar,
   type IndexRadar,
+  type SuiteRadar,
 } from '@/lib/carte-meteo/radar';
 import { FICHIERS_CONTOURS, codesDeLaZone, normaliser, useContours } from './CarteMeteo';
 import { useZoneAffiche } from './useZoneAffiche';
@@ -91,36 +99,61 @@ const enFichier = (c: HTMLCanvasElement, type: 'image/jpeg' | 'image/png') =>
 
 const jourCourt = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date(iso));
 
-/** Libellé d'une image sous le curseur : « 14h15 », « 19h25 · maintenant », « +30 min · 19h55 ». */
-const libelleImage = (f: ImageRadar) => (f.kind === 'nowcast' ? `+${f.lead_minutes} min · ${heureParis(f.time)}` : f.offset_minutes === 0 ? `${heureParis(f.time)} · maintenant` : `${jourCourt(f.time)} ${heureParis(f.time)}`);
+/** Libellé d'une image sous le curseur : « 14h15 », « 19h25 · maintenant », « +30 min · 19h55 », « prévu · mer. 3h00 ». */
+const libelleImage = (f: ImageRadar) =>
+  f.kind === 'nowcast'
+    ? `+${f.lead_minutes} min · ${heureParis(f.time)}`
+    : f.kind === 'prevision'
+      ? `prévu · ${jourCourt(f.time)} ${heureParis(f.time)}`
+      : f.offset_minutes === 0
+        ? `${heureParis(f.time)} · maintenant`
+        : `${jourCourt(f.time)} ${heureParis(f.time)}`;
 
 /**
  * Frise d'une longue animation, sous le sous-titre : la période observée (pleine jusqu'à l'image affichée), puis l'heure d'extrapolation
- * (en pointillés), et l'image affichée (point rouge). L'extrapolation prend un cinquième de la frise pour rester visible.
+ * ou la prévision des modèles (en pointillés), et l'image affichée (point rouge). L'extrapolation prend un cinquième de la frise pour
+ * rester visible ; la prévision, selon les durées, entre 35 et 65 %, avec « RADAR » et « PRÉVISION » au-dessus (en rouge, la partie en cours).
  */
 function FriseRadar({ frames, image, largeur, rail, plein, bord, texte }: { frames: ImageRadar[]; image: ImageRadar; largeur: number; rail: string; plein: string; bord: string; texte: string }) {
   const obs = frames.filter((f) => f.kind === 'observation');
   if (obs.length === 0) return null;
+  const prevues = frames.filter((f) => f.kind === 'prevision');
+  const extra = frames.some((f) => f.kind === 'nowcast');
   const t0 = Date.parse(obs[0].time);
   const t1 = Date.parse(obs[obs.length - 1].time);
-  const extra = frames.some((f) => f.kind === 'nowcast');
-  const part = extra ? 0.8 : 1;
-  const position = (f: ImageRadar) => (f.kind === 'nowcast' ? part + (Math.min(60, f.lead_minutes) / 60) * (1 - part) : t1 > t0 ? ((Date.parse(f.time) - t0) / (t1 - t0)) * part : part);
+  const t2 = prevues.length ? Date.parse(prevues[prevues.length - 1].time) : t1;
+  const part = prevues.length ? Math.min(0.65, Math.max(0.35, (t1 - t0) / Math.max(1, t2 - t0))) : extra ? 0.8 : 1;
+  const position = (f: ImageRadar) =>
+    f.kind === 'nowcast'
+      ? part + (Math.min(60, f.lead_minutes) / 60) * (1 - part)
+      : f.kind === 'prevision'
+        ? part + ((Date.parse(f.time) - t1) / Math.max(1, t2 - t1)) * (1 - part)
+        : t1 > t0
+          ? ((Date.parse(f.time) - t0) / (t1 - t0)) * part
+          : part;
   const x = position(image) * largeur;
-  const plusieursJours = jourCourt(obs[0].time) !== jourCourt(obs[obs.length - 1].time);
+  const plusieursJours = jourCourt(obs[0].time) !== jourCourt(prevues.length ? prevues[prevues.length - 1].time : obs[obs.length - 1].time);
   const repere = (iso: string) => (plusieursJours ? `${jourCourt(iso)} ${heureParis(iso)}` : heureParis(iso));
-  const styleRepere = { position: 'absolute' as const, top: 20, fontSize: 13, fontWeight: 700, lineHeight: '16px', color: texte, whiteSpace: 'nowrap' as const };
+  const haut = prevues.length ? 19 : 0;
+  const styleRepere = { position: 'absolute' as const, top: haut + 20, fontSize: 13, fontWeight: 700, lineHeight: '16px', color: texte, whiteSpace: 'nowrap' as const };
+  const styleParte = (actif: boolean) => ({ position: 'absolute' as const, top: 0, fontSize: 12, fontWeight: 900, letterSpacing: '0.07em', lineHeight: '14px', color: actif ? '#e00020' : texte, opacity: actif ? 1 : 0.75, whiteSpace: 'nowrap' as const });
   return (
-    <div style={{ marginTop: 16, width: largeur, height: 36, position: 'relative' }}>
-      <div style={{ position: 'absolute', left: 0, top: 5, width: largeur * part, height: 6, borderRadius: 3, background: rail }} />
-      {extra && <div style={{ position: 'absolute', left: largeur * part + 4, top: 5, width: largeur * (1 - part) - 4, height: 6, borderRadius: 3, background: `repeating-linear-gradient(90deg, ${rail} 0 6px, transparent 6px 10px)` }} />}
-      <div style={{ position: 'absolute', left: 0, top: 5, width: Math.min(x, largeur * part), height: 6, borderRadius: 3, background: plein }} />
-      <div style={{ position: 'absolute', left: x - 8, top: 0, width: 16, height: 16, borderRadius: 8, background: '#e00020', border: `2.5px solid ${bord}`, boxSizing: 'border-box' }} />
+    <div style={{ marginTop: 16, width: largeur, height: haut + 36, position: 'relative' }}>
+      {prevues.length > 0 && (
+        <>
+          <div style={{ ...styleParte(image.kind !== 'prevision'), left: 0 }}>RADAR</div>
+          <div style={{ ...styleParte(image.kind === 'prevision'), left: largeur * part + 6 }}>PRÉVISION</div>
+        </>
+      )}
+      <div style={{ position: 'absolute', left: 0, top: haut + 5, width: largeur * part, height: 6, borderRadius: 3, background: rail }} />
+      {(extra || prevues.length > 0) && <div style={{ position: 'absolute', left: largeur * part + 4, top: haut + 5, width: largeur * (1 - part) - 4, height: 6, borderRadius: 3, background: `repeating-linear-gradient(90deg, ${rail} 0 6px, transparent 6px 10px)` }} />}
+      <div style={{ position: 'absolute', left: 0, top: haut + 5, width: Math.min(x, largeur * part), height: 6, borderRadius: 3, background: plein }} />
+      <div style={{ position: 'absolute', left: x - 8, top: haut, width: 16, height: 16, borderRadius: 8, background: '#e00020', border: `2.5px solid ${bord}`, boxSizing: 'border-box' }} />
       <div style={{ ...styleRepere, left: 0 }}>{repere(obs[0].time)}</div>
-      {extra ? (
+      {extra || prevues.length > 0 ? (
         <>
           <div style={{ ...styleRepere, left: largeur * part - 45, width: 90, textAlign: 'center' }}>{repere(obs[obs.length - 1].time)}</div>
-          <div style={{ ...styleRepere, right: 0 }}>+1h</div>
+          <div style={{ ...styleRepere, right: 0 }}>{prevues.length ? repere(prevues[prevues.length - 1].time) : '+1h'}</div>
         </>
       ) : (
         <div style={{ ...styleRepere, right: 0 }}>{repere(obs[obs.length - 1].time)}</div>
@@ -152,6 +185,16 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const hab = HABILLAGES[habillageId];
   const [dureeId, setDureeId] = useState<IdDureeRadar>('direct');
   const duree = DUREES_RADAR.find((d) => d.id === dureeId)!;
+  /** Après le radar des dernières heures : extrapolation, ou prévision des modèles (heures). */
+  const [suite, setSuite] = useState<SuiteRadar>('extrapolation');
+  /** Prévision montrée : légende de la neige, modèles, neige sur toute l'image et cases de 0,5° où elle tombe (pour une région ou un département). */
+  const [prevision, setPrevision] = useState<{
+    legendeNeige: ClasseRadar[];
+    modeles: string[];
+    neige: boolean;
+    cases: IndexPrevisionRadar['cases'] | null;
+    neigeCases: Set<number>;
+  } | null>(null);
   const [index, setIndex] = useState<IndexRadar | null>(null);
   /** Images de l'animation (observées, puis extrapolées) et leurs adresses. */
   const [serie, setSerie] = useState<{ frames: ImageRadar[]; urls: string[] } | null>(null);
@@ -195,11 +238,16 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     const controleur = new AbortController();
     let actif = true;
     const { dossier, heures } = DUREES_RADAR.find((d) => d.id === dureeId)!;
+    const heuresPrevues = dossier && suite !== 'extrapolation' ? suite : 0;
     const charger = async (premiere: boolean) => {
       if (!premiere && exportEnCours.current) return;
       try {
-        const [idx, hist] = await Promise.all([chargerIndexRadar(controleur.signal), dossier ? chargerHistoriqueRadar(dossier, controleur.signal) : Promise.resolve(null)]);
-        const frames = serieRadar(idx, hist, heures);
+        const [idx, hist, prev] = await Promise.all([
+          chargerIndexRadar(controleur.signal),
+          dossier ? chargerHistoriqueRadar(dossier, controleur.signal) : Promise.resolve(null),
+          heuresPrevues ? chargerPrevisionRadar(controleur.signal) : Promise.resolve(null),
+        ]);
+        const frames = serieRadar(idx, hist, heures, prev ? { index: prev, heures: heuresPrevues } : null);
         const urls = frames.map((f) => urlImageRadar(idx, f));
         let faits = 0;
         const fichier = (url: string): Promise<Blob | null> => {
@@ -230,6 +278,18 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         for (const u of [...decodees.current.keys()]) if (!gardees.has(u)) decodees.current.delete(u);
         setIndex(idx);
         setSerie({ frames: fr, urls: ur });
+        if (prev) {
+          const temps = new Set(fr.filter((f) => f.kind === 'prevision').map((f) => f.time));
+          const montrees = prev.frames.filter((f) => temps.has(f.time));
+          // Neige prévue en France : au moins quelques centaines de pixels (sur toute l'image) dans une des heures montrées.
+          setPrevision({
+            legendeNeige: prev.legend_neige,
+            modeles: prev.modeles.map((m) => m.nom),
+            neige: montrees.some((f) => f.neige >= 300),
+            cases: prev.cases ?? null,
+            neigeCases: new Set(montrees.flatMap((f) => f.neige_cases ?? [])),
+          });
+        } else setPrevision(null);
         setErreur(null);
         setNumero((n) =>
           !premiere ? Math.min(n, fr.length - 1) : heures > 0 ? rangMaintenant(fr) : Math.min(fr.length - 1, Math.max(0, idx.render.default_frame ?? fr.findIndex((f) => f.offset_minutes === 0)))
@@ -249,7 +309,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       controleur.abort();
       clearInterval(id);
     };
-  }, [essai, dureeId]);
+  }, [essai, dureeId, suite]);
 
   /** Pixels de l'image `i` de l'animation, décodés à la demande. */
   const pixelsDe = useCallback(
@@ -291,7 +351,8 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   // Aperçu animé : l'image suivante quand la précédente est affichée ; la dernière reste un peu plus.
   useEffect(() => {
     if (!lecture || !serie || !affiche || affiche.i !== numero) return;
-    const pause = numero === serie.frames.length - 1 ? Math.max(1500, duree.apercu) : duree.apercu;
+    const pas = serie.frames[numero]?.kind === 'prevision' ? APERCU_IMAGE_PREVUE : duree.apercu;
+    const pause = numero === serie.frames.length - 1 ? Math.max(1500, pas) : pas;
     const id = setTimeout(() => setNumero((n) => (n + 1) % serie.frames.length), pause);
     return () => clearTimeout(id);
   }, [lecture, serie, affiche, numero, duree.apercu]);
@@ -310,9 +371,20 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const finesse = lecture && longue ? 1 : 2;
   const radarUrl = useMemo(() => (index && pixels ? projeterRadar(pixels, index.render.bounds, vue, L, H, finesse) : null), [index, pixels, vue, L, H, finesse]);
 
+  /** Classes de l'image affichée : celles du radar, et la neige pour une image prévue (couleurs à part). */
+  const legendeImage: ClasseRadar[] = useMemo(() => (!index ? [] : image?.kind === 'prevision' && prevision ? [...index.legend, ...prevision.legendeNeige] : index.legend), [index, image?.kind, prevision]);
+
   /** Points de l'image radar dans la zone, calculés une fois pour toutes les images. */
   const masque = useMemo(() => (index && dansZone && niveau !== 'france' ? masqueZoneRadar(index.render.width, index.render.height, index.render.bounds, dansZone) : null), [index, dansZone, niveau]);
-  const analyse: AnalyseRadar | null = useMemo(() => (index && pixels && dansZone ? analyserRadar(pixels, index.render.bounds, index.legend, dansZone, 4, masque) : null), [index, pixels, dansZone, masque]);
+  const analyse: AnalyseRadar | null = useMemo(() => (index && pixels && dansZone ? analyserRadar(pixels, index.render.bounds, legendeImage, dansZone, 4, masque) : null), [index, pixels, dansZone, masque, legendeImage]);
+  /** Neige prévue sur la zone : toute la France, ou les cases de 0,5° qui touchent la région ou le département. */
+  const neigePrevue = useMemo(() => {
+    if (!prevision) return false;
+    if (!masque || !index || !prevision.cases) return prevision.neige;
+    const zone = casesDeLaZone(masque, index.render.width, index.render.height, index.render.bounds, prevision.cases);
+    for (const c of zone) if (prevision.neigeCases.has(c)) return true;
+    return false;
+  }, [prevision, masque, index]);
 
   /** Période d'une longue animation : première et dernière images observées, extrapolation ou non. */
   const periode = useMemo(() => {
@@ -322,7 +394,15 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     const debut = obs[0].time;
     const fin = obs[obs.length - 1].time;
     const heures = Math.max(1, Math.round((Date.parse(fin) - Date.parse(debut)) / 3_600_000));
-    return { debut, fin, heures, extrapolation: serie.frames.some((f) => f.kind === 'nowcast') };
+    const prevues = serie.frames.filter((f) => f.kind === 'prevision');
+    const finPrevue = prevues.length ? prevues[prevues.length - 1].time : null;
+    return {
+      debut,
+      fin,
+      heures,
+      extrapolation: serie.frames.some((f) => f.kind === 'nowcast'),
+      prevision: finPrevue ? { fin: finPrevue, heures: Math.max(1, Math.round((Date.parse(finPrevue) - Date.parse(fin)) / 3_600_000)) } : null,
+    };
   }, [longue, serie]);
 
   /** Villes étiquetées : celles de la vue, des plus grandes aux plus petites, sans chevauchement. */
@@ -341,9 +421,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       if (choisies.length >= maxVilles) break;
       const p = versEcran(versMonde(lat, lon), vue);
       if (p.x < cadre.gauche + 26 || p.x > cadre.droite - 26 || p.y < cadre.haut + 18 || p.y > cadre.bas - 16) continue;
-      const classe = classeAuLieu(pixels, index.render.bounds, index.legend, lat, lon, 2);
+      const classe = classeAuLieu(pixels, index.render.bounds, legendeImage, lat, lon, 2);
       const wNom = nom.length * 8.4 + 4;
-      const wPastille = classe >= 0 ? index.legend[classe].label.length * 7.4 + 20 : 0;
+      const wPastille = classe >= 0 ? legendeImage[classe].label.length * 7.4 + 20 : 0;
       const largeur = wNom + (wPastille ? wPastille + 6 : 0);
       // Le nom se place à droite du point, ou à gauche s'il sort du cadre ou gêne un autre nom.
       const point = { x: p.x - 7, y: p.y - 7, w: 14, h: 14 };
@@ -362,11 +442,19 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       choisies.push({ nom, x: p.x, y: p.y, gauche, classe, wNom, wPastille });
     }
     return choisies;
-  }, [avecVilles, index, pixels, mise, niveau, selection, vue, choisiesZone]);
+  }, [avecVilles, index, pixels, mise, niveau, selection, vue, choisiesZone, legendeImage]);
 
   const textes = useMemo(() => {
     if (!index || !image || !analyse) return { titre: '', sous: '' };
-    if (periode) return textesSerieRadar({ zone: lieu, heures: Math.min(periode.heures, duree.heures), debut: periode.debut, fin: periode.fin, extrapolation: periode.extrapolation });
+    if (periode)
+      return textesSerieRadar({
+        zone: lieu,
+        heures: Math.min(periode.heures, duree.heures),
+        debut: periode.debut,
+        fin: periode.fin,
+        extrapolation: periode.extrapolation,
+        prevision: periode.prevision && prevision ? { heures: periode.prevision.heures, fin: periode.prevision.fin, neige: neigePrevue, modeles: prevision.modeles } : null,
+      });
     let villeMax: { nom: string; km: number } | null = null;
     if (analyse.lieuMax) {
       for (const [nom, lat, lon] of VILLES_REPERES) {
@@ -375,7 +463,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       }
     }
     return textesRadar({ zone: lieu, niveau, analyse, legende: index.legend, nature: image.kind, echeanceMin: image.lead_minutes, villeMax });
-  }, [index, image, analyse, niveau, nomZone, periode, lieu, duree.heures]);
+  }, [index, image, analyse, niveau, nomZone, periode, lieu, duree.heures, prevision, neigePrevue]);
   const titre = typographieFr(titreSaisi ?? textes.titre);
   const sousTitre = typographieFr(sousSaisi ?? textes.sous);
   const morceauxTitre = titre.split(/(\[[^\]]*\])/).filter((m) => m !== '');
@@ -384,10 +472,15 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const logoUrl = logo?.fichier || null;
   const instant = image?.time ?? '';
   const pastille = instant ? [dateCourte(instant), typographieFr(heureParis(instant))] : ['', ''];
-  const pied = periode?.extrapolation
+  const nomsModeles = prevision ? (prevision.modeles.length > 1 ? `${prevision.modeles.slice(0, -1).join(', ')} et ${prevision.modeles[prevision.modeles.length - 1]}` : prevision.modeles.join('')) : '';
+  const pied = periode?.prevision
+    ? `Sources : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes) jusqu’à ${heureParis(periode.fin)}, puis prévision heure par heure : moyenne des modèles ${nomsModeles}, calculée par Alertes-Météo.`
+    : periode?.extrapolation
     ? `Source : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes). Après ${heureParis(periode.fin)} : extrapolation calculée par Alertes-Météo, pas une prévision officielle de Météo-France.`
     : image?.kind === 'nowcast' ? 'Source : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes). Extrapolation : calcul Alertes-Météo, pas une prévision officielle de Météo-France.' : 'Source : radar Météo-France, mosaïque nationale (lame d’eau sur 5 minutes).';
   const legende = index?.legend ?? [];
+  /** Neige dans la légende : quand l'animation en prévoit (même sur les images observées, pour que la légende ne saute pas). */
+  const legendeNeige = periode?.prevision && prevision && neigePrevue ? prevision.legendeNeige : [];
   const surlignage = { fond: hab.surlignage.bleu, texte: hab.surlignage.texte };
 
   const visible = (a: { minX: number; minY: number; maxX: number; maxY: number }) =>
@@ -400,7 +493,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const villesSousLaPluie = () =>
     index && pixels && dansZone
       ? (choisiesZone.length ? choisiesZone.map((v) => [v.nom, v.lat, v.lon] as const) : VILLES_REPERES.filter(([, lat, lon]) => dansZone(lat, lon)))
-          .map(([nom, lat, lon]) => ({ nom, classe: classeAuLieu(pixels, index.render.bounds, index.legend, lat, lon, 2) }))
+          .map(([nom, lat, lon]) => ({ nom, classe: classeAuLieu(pixels, index.render.bounds, legendeImage, lat, lon, 2) }))
           .filter((v) => v.classe >= 0)
           .sort((a, b) => b.classe - a.classe)
           .slice(0, 6)
@@ -409,10 +502,17 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   /** « Générer le texte » : le titre, le sous-titre et les villes sous la pluie, en lignes courtes. */
   const redigerRadar = async () => {
     if (!index || !instant) return null;
-    const villes = villesSousLaPluie().map((v) => `${aLieu(v.nom)} (${index.legend[v.classe].label.toLowerCase()})`);
+    const villes = villesSousLaPluie().map((v) => `${aLieu(v.nom)} (${legendeImage[v.classe].label.toLowerCase()})`);
     const liste = villes.length > 1 ? `${villes.slice(0, -1).join(', ')} et ${villes[villes.length - 1]}` : villes[0];
     const tete = periode ? `${titre.replace(/[[\]]/g, '')}, ${plageRadar(periode.debut, periode.fin)}.` : `${titre.replace(/[[\]]/g, '')}, à ${heureParis(instant)}.`;
-    const quand = image?.kind === 'nowcast' ? 'Pluie attendue' : image && image.offset_minutes < 0 && periode ? `À ${heureParis(instant)}, pluie` : 'Il pleut';
+    const quand =
+      image?.kind === 'prevision'
+        ? `Prévu de ${heureParis(new Date(Date.parse(instant) - 3_600_000).toISOString())} à ${heureParis(instant)}`
+        : image?.kind === 'nowcast'
+          ? 'Pluie attendue'
+          : image && image.offset_minutes < 0 && periode
+            ? `À ${heureParis(instant)}, pluie`
+            : 'Il pleut';
     return typographieFr([tete, sousTitre, liste ? `${quand} ${liste}.` : ''].filter(Boolean).join('\n'));
   };
 
@@ -421,7 +521,12 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     if (!index || !instant || !analyse) return null;
     const villes = villesSousLaPluie();
     return {
-      type: image?.kind === 'nowcast' ? 'Prévision à très court terme : extrapolation du radar de pluie' : 'Observations du radar de pluie de Météo-France',
+      type:
+        image?.kind === 'prevision'
+          ? `Prévision des précipitations de l’heure : moyenne des modèles ${nomsModeles}`
+          : image?.kind === 'nowcast'
+            ? 'Prévision à très court terme : extrapolation du radar de pluie'
+            : 'Observations du radar de pluie de Météo-France',
       titre: titre.replace(/[[\]]/g, ''),
       periode: periode ? `image du ${dateCourte(instant).toLowerCase()} à ${heureParis(instant)}, dans une animation ${plageRadar(periode.debut, periode.fin)}` : `${dateCourte(instant).toLowerCase()} à ${heureParis(instant)}`,
       zone: nomZone,
@@ -429,7 +534,18 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       rubriques: [
         { nom: 'Part de la zone sous la pluie', unite: '%', sens: 'plus hautes', classement: [{ lieu: nomZone, valeur: Math.round(analyse.part * 100) }] },
         ...(villes.length
-          ? [{ nom: 'Intensité de la pluie dans les villes', unite: `niveau sur ${index.legend.length} (1 : très faible)`, sens: 'plus hautes' as const, classement: villes.map((v) => ({ lieu: `${v.nom} : pluie ${index.legend[v.classe].label.toLowerCase()}`, valeur: v.classe + 1 })) }]
+          ? [
+              {
+                nom: 'Intensité des précipitations dans les villes',
+                unite: `niveau sur ${index.legend.length} pour la pluie, sur ${legendeImage.length - index.legend.length} pour la neige (1 : le plus faible)`,
+                sens: 'plus hautes' as const,
+                classement: villes.map((v) => {
+                  const neige = v.classe >= index.legend.length;
+                  const libelle = legendeImage[v.classe].label.toLowerCase();
+                  return { lieu: `${v.nom} : ${neige ? libelle : `pluie ${libelle}`}`, valeur: neige ? v.classe - index.legend.length + 1 : v.classe + 1 };
+                }),
+              },
+            ]
           : []),
       ],
     };
@@ -451,8 +567,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   }
 
   /**
-   * Animation (MP4 ou GIF) : toutes les images, observées puis extrapolées. Une longue animation garde chaque image en JPEG (PNG pour le GIF)
-   * plutôt qu'en canevas ; son GIF prend une image sur deux ou plus au-delà de 50, en gardant la dernière observée et l'extrapolation.
+   * Animation (MP4 ou GIF) : toutes les images, observées puis extrapolées ou prévues. Une longue animation garde chaque image en JPEG (PNG
+   * pour le GIF) plutôt qu'en canevas ; son GIF garde une cinquantaine d'images au plus : une observée sur deux ou plus (la dernière
+   * toujours), une prévue sur deux au-delà de 24, et toute l'extrapolation.
    */
   async function exporterAnimation(type: 'mp4' | 'gif') {
     if (!carteRef.current || !index || !serie) return;
@@ -467,9 +584,12 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     const ratio = largeurSortie / L;
     const frames = serie.frames;
     const dernierObs = rangMaintenant(frames);
-    let pas = 1;
-    if (type === 'gif' && frames.length > 50) pas = Math.ceil((dernierObs + 1) / 45);
-    const rangs = frames.map((_, i) => i).filter((i) => i >= dernierObs || (dernierObs - i) % pas === 0);
+    const nPrevues = frames.filter((f) => f.kind === 'prevision').length;
+    const pasObs = type === 'gif' && frames.length > 50 ? Math.max(1, Math.ceil((dernierObs + 1) / (nPrevues ? 30 : 45))) : 1;
+    const pasPrev = type === 'gif' && nPrevues > 24 ? 2 : 1;
+    const rangs = frames
+      .map((_, i) => i)
+      .filter((i) => (i <= dernierObs ? (dernierObs - i) % pasObs === 0 : frames[i].kind !== 'prevision' || (i - dernierObs) % pasPrev === 0 || i === frames.length - 1));
     const prises: ImageVideo[] = [];
     try {
       for (let k = 0; k < rangs.length; k++) {
@@ -484,12 +604,12 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         await new Promise((r) => setTimeout(r, longue ? 150 : 450));
         const c = await capturerCanevas(carteRef.current, L, H, ratio, hab.mer);
         const derniere = k === rangs.length - 1;
-        // Longue animation : chaque image dure peu, la dernière observée un peu plus (avant l'extrapolation), la toute dernière encore plus.
-        const base = longue ? (type === 'gif' ? Math.max(0.2, duree.image * pas) : duree.image) : type === 'gif' ? 0.9 : 1.4;
+        // Longue animation : chaque image dure peu, la dernière observée un peu plus (avant l'extrapolation ou la prévision), la toute dernière encore plus.
+        const base = frames[i].kind === 'prevision' ? DUREE_IMAGE_PREVUE * (type === 'gif' ? pasPrev : 1) : longue ? (type === 'gif' ? Math.max(0.2, duree.image * pasObs) : duree.image) : type === 'gif' ? 0.9 : 1.4;
         const dureeImage = derniere ? (type === 'gif' ? 2.2 : 2.4) : longue && i === dernierObs && i < frames.length - 1 ? Math.max(1, base) : base;
         prises.push(longue ? { fichier: await enFichier(c, type === 'gif' ? 'image/png' : 'image/jpeg'), duree: dureeImage } : { canevas: c, duree: dureeImage });
       }
-      const nom = `${nomExport}-${instant.slice(0, 10)}-${longue ? `${duree.heures}h-` : ''}${idFormatVideo}`;
+      const nom = `${nomExport}-${instant.slice(0, 10)}-${longue ? `${duree.heures}h-` : ''}${nPrevues ? `prevision-${suite}h-` : ''}${idFormatVideo}`;
       if (type === 'gif') {
         const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.gif`);
@@ -533,6 +653,26 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             ))}
           </select>
         </label>
+        {dureeId !== 'direct' && (
+          <label className="text-sm font-medium">
+            <span className="mb-1 block">Puis</span>
+            <select
+              value={String(suite)}
+              disabled={!!etat}
+              onChange={(e) => {
+                setLecture(false);
+                setSuite(e.target.value === 'extrapolation' ? 'extrapolation' : (Number(e.target.value) as SuiteRadar));
+              }}
+              className={selectBarre}
+            >
+              {SUITES_RADAR.map((x) => (
+                <option key={x.id} value={String(x.id)}>
+                  {x.libelle}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="text-sm font-medium">
           <span className="mb-1 block">Couleurs</span>
           <select value={habillageId} onChange={(e) => setHabillageId(e.target.value as IdHabillage)} className={selectBarre}>
@@ -702,7 +842,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             {etiquettes
               .filter((e) => e.classe >= 0)
               .map((e) => {
-                const c = legende[e.classe];
+                const c = legendeImage[e.classe];
                 return (
                   <div
                     key={`p${e.nom}`}
@@ -735,24 +875,49 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             {/* Pied : légende de l'intensité, puis source. */}
             <div style={{ position: 'absolute', left: mise.pied.x, bottom: mise.pied.bas, width: mise.pied.w, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ width: mise.pied.legende }}>
-                <div style={{ fontSize: 14, lineHeight: 1.25 }}>
-                  <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15 }}>INTENSITÉ DE LA PLUIE</span>
-                  <span style={{ marginLeft: 10, fontWeight: 500, color: hab.secondaire }}>radar Météo-France</span>
+                {/* La note passe entière à la ligne quand la légende est étroite (16:9) ; avec la prévision, la place de deux lignes est
+                    gardée sur toutes les images, pour que la barre ne bouge pas quand « radar Météo-France » devient « prévision des modèles ». */}
+                <div style={{ fontSize: 14, lineHeight: 1.25, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', alignContent: 'flex-end', columnGap: 10, rowGap: 2, minHeight: periode?.prevision && mise.pied.legende < 480 ? 40 : undefined }}>
+                  <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15, whiteSpace: 'nowrap' }}>{legendeNeige.length ? 'INTENSITÉ DES PRÉCIPITATIONS' : 'INTENSITÉ DE LA PLUIE'}</span>
+                  <span style={{ whiteSpace: 'nowrap', fontWeight: image?.kind === 'prevision' ? 800 : 500, color: image?.kind === 'prevision' ? '#e00020' : hab.secondaire }}>{image?.kind === 'prevision' ? 'prévision des modèles' : 'radar Météo-France'}</span>
                 </div>
-                <div style={{ marginTop: 7, display: 'flex', height: 13, borderRadius: 7, overflow: 'hidden', boxShadow: `0 0 0 1px ${hab.contourLegende}` }}>
-                  {legende.map((c) => (
-                    <div key={c.label} style={{ flex: 1, background: c.color }} />
-                  ))}
-                </div>
-                <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
-                  {legende.map((c, i) =>
-                    i % 2 === 0 ? (
-                      <div key={c.label} style={{ position: 'absolute', left: ((i + 0.5) / legende.length) * mise.pied.legende - 48, top: 0, width: 96, textAlign: 'center', fontSize: 14, fontWeight: 800, color: hab.reperes, lineHeight: '21px', whiteSpace: 'nowrap' }}>
-                        {c.label}
+                {(() => {
+                  // Avec de la neige prévue : la pluie sur les trois quarts, la neige (roses) à droite.
+                  const ecart = legendeNeige.length ? 12 : 0;
+                  const wNeige = legendeNeige.length ? Math.round(mise.pied.legende * 0.26) : 0;
+                  const wPluie = mise.pied.legende - wNeige - ecart;
+                  const pasEtiquette = wPluie / legende.length >= 40 ? 2 : 4;
+                  const barre = { display: 'flex', height: 13, borderRadius: 7, overflow: 'hidden', boxShadow: `0 0 0 1px ${hab.contourLegende}` } as const;
+                  const etiquette = { position: 'absolute' as const, top: 0, textAlign: 'center' as const, fontSize: 14, fontWeight: 800, color: hab.reperes, lineHeight: '21px', whiteSpace: 'nowrap' as const };
+                  return (
+                    <>
+                      <div style={{ marginTop: 7, display: 'flex', gap: ecart }}>
+                        <div style={{ ...barre, width: wPluie }}>
+                          {legende.map((c) => (
+                            <div key={c.label} style={{ flex: 1, background: c.color }} />
+                          ))}
+                        </div>
+                        {wNeige > 0 && (
+                          <div style={{ ...barre, width: wNeige }}>
+                            {legendeNeige.map((c) => (
+                              <div key={c.label} style={{ flex: 1, background: c.color }} />
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    ) : null
-                  )}
-                </div>
+                      <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
+                        {legende.map((c, i) =>
+                          i % pasEtiquette === 0 ? (
+                            <div key={c.label} style={{ ...etiquette, left: ((i + 0.5) / legende.length) * wPluie - 48, width: 96 }}>
+                              {c.label}
+                            </div>
+                          ) : null
+                        )}
+                        {wNeige > 0 && <div style={{ ...etiquette, left: wPluie + ecart, width: wNeige }}>Neige</div>}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
               <div style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.3, color: hab.source }}>{typographieFr(pied)}</div>
             </div>
@@ -762,7 +927,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       {index && (
         <p className="mt-2 text-xs text-muted">
           Format {mise.id === 'print' ? `presse imprimée (${sortie.largeur} × ${sortie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${sortie.largeur} × ${sortie.hauteur} px à l’export)`}. Radar : mosaïque nationale de Météo-France, une image toutes les 5 minutes ; les images « extrapolation » sont un calcul d’Alertes-Météo à partir du mouvement des pluies, pas une prévision officielle. {longue
-            ? `Animation des dernières heures : une image toutes les ${duree.heures <= 3 ? 5 : 15} minutes (historique gardé sur notre serveur), puis l’extrapolation ; ${serie?.frames.length ?? 0} images, vidéo d’environ ${Math.round((serie?.frames.length ?? 0) * duree.image + 3)} secondes en fondu enchaîné ; GIF en boucle, grand côté de 960 px, une image sur deux ou plus au-delà de 50.`
+            ? `Animation des dernières heures : une image toutes les ${duree.heures <= 3 ? 5 : 15} minutes (historique gardé sur notre serveur), puis ${periode?.prevision ? `la prévision heure par heure, moyenne des modèles ${nomsModeles} recalculée chaque heure sur notre serveur (pluie aux couleurs du radar, neige en roses)` : 'l’extrapolation'} ; ${serie?.frames.length ?? 0} images, vidéo d’environ ${Math.round((serie?.frames ?? []).reduce((t, f) => t + (f.kind === 'prevision' ? DUREE_IMAGE_PREVUE : duree.image), 3))} secondes en fondu enchaîné ; GIF en boucle, grand côté de 960 px, une cinquantaine d’images au plus.`
             : `La vidéo et le GIF sont faits des ${serie?.frames.length ?? 0} images (vidéo en fondu enchaîné ; GIF en boucle, grand côté de 960 px ; format 4:5 pour la presse imprimée).`}
         </p>
       )}

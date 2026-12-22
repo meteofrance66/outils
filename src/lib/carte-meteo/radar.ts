@@ -8,9 +8,16 @@ import { MONDE_PX, type Vue } from './projection-france';
  */
 export const URL_INDEX_RADAR = 'https://alertes-meteo.com/wp-json/amradar/v1/index';
 export const BASE_DONNEES_RADAR = 'https://data.alertes-meteo.com/radar/';
+/**
+ * Prévision des précipitations heure par heure, moyenne des modèles de la carte de France (AROME, HARMONIE, ARPEGE, CEP, GFS), au
+ * format des images du radar (même grille, mêmes couleurs ; la neige en roses) : calculée chaque heure sur le VPS3.1
+ * (/opt/radar-prevision/prevision_moyenne.py). Variable d'environnement : essais sur une copie locale.
+ */
+export const BASE_PREVISION_RADAR = (process.env.NEXT_PUBLIC_RADAR_PREVISION_BASE || 'https://data.alertes-meteo.com/radar-prevision/').replace(/\/?$/, '/');
 
 export interface ImageRadar {
-  kind: 'observation' | 'nowcast';
+  /** Observée, extrapolée (une heure, calcul Alertes-Météo) ou prévue par les modèles (pluie de l'heure qui se termine à `time`). */
+  kind: 'observation' | 'nowcast' | 'prevision';
   time: string;
   offset_minutes: number;
   lead_minutes: number;
@@ -44,6 +51,7 @@ export async function chargerIndexRadar(signal?: AbortSignal): Promise<IndexRada
 
 /** Adresse d'une image du radar : les images du direct changent de contenu toutes les 5 minutes, celles de l'historique jamais. */
 export function urlImageRadar(index: IndexRadar, image: ImageRadar): string {
+  if (image.kind === 'prevision') return `${BASE_PREVISION_RADAR}${image.file}`;
   return `${BASE_DONNEES_RADAR}${image.file}${image.file.startsWith('map/historique') ? '' : `?v=${encodeURIComponent(index.generated_at)}`}`;
 }
 
@@ -107,27 +115,84 @@ export async function chargerHistoriqueRadar(dossier: DossierHistorique, signal?
   return json;
 }
 
+/** Prévision des modèles publiée par notre serveur (voir BASE_PREVISION_RADAR). */
+export interface IndexPrevisionRadar {
+  generated_at: string;
+  /** Heure ronde du calcul : la première image se termine une heure plus tard. */
+  base_time: string;
+  bounds: IndexRadar['render']['bounds'];
+  modeles: { id: string; nom: string; run: string }[];
+  legend: ClasseRadar[];
+  legend_neige: ClasseRadar[];
+  /** Cases de `degres` degrés (colonnes d'ouest en est, lignes du nord au sud ; case = ligne × colonnes + colonne). */
+  cases?: { degres: number; colonnes: number; lignes: number };
+  /** Fin de l'heure ; nombres de pixels de pluie et de neige (sur toute l'image) ; cases où de la neige est prévue. */
+  frames: { time: string; file: string; modeles: string[]; pluie: number; neige: number; neige_cases?: number[] }[];
+}
+
+/**
+ * Cases de la grille de neige de la prévision (`IndexPrevisionRadar.cases`) touchées par une zone, d'après son masque
+ * (masqueZoneRadar : même image, même pas).
+ */
+export function casesDeLaZone(masque: Uint8Array, largeur: number, hauteur: number, bounds: IndexRadar['render']['bounds'], cases: NonNullable<IndexPrevisionRadar['cases']>, pas = 4): Set<number> {
+  const [[latS, lonO], [latN, lonE]] = bounds;
+  const l = Math.ceil(largeur / pas);
+  const touchees = new Set<number>();
+  for (let k = 0; k < masque.length; k++) {
+    if (!masque[k]) continue;
+    const x = (k % l) * pas + pas / 2;
+    const y = Math.floor(k / l) * pas + pas / 2;
+    const lat = latN - (y / hauteur) * (latN - latS);
+    const lon = lonO + (x / largeur) * (lonE - lonO);
+    const ligne = Math.floor((latN - lat) / cases.degres);
+    const colonne = Math.floor((lon - lonO) / cases.degres);
+    if (ligne >= 0 && ligne < cases.lignes && colonne >= 0 && colonne < cases.colonnes) touchees.add(ligne * cases.colonnes + colonne);
+  }
+  return touchees;
+}
+
+export async function chargerPrevisionRadar(signal?: AbortSignal): Promise<IndexPrevisionRadar> {
+  const r = await fetch(`${BASE_PREVISION_RADAR}index.json`, { cache: 'no-store', signal });
+  const json = (await r.json().catch(() => null)) as IndexPrevisionRadar | null;
+  if (!r.ok || !json || !Array.isArray(json.frames) || json.frames.length === 0 || !Array.isArray(json.legend_neige)) throw new Error('Prévision des modèles momentanément indisponible.');
+  return json;
+}
+
+/** Après le radar des dernières heures : l'extrapolation d'une heure, ou la prévision des modèles sur 6 à 48 heures. */
+export type SuiteRadar = 'extrapolation' | 6 | 12 | 24 | 48;
+export const SUITES_RADAR: { id: SuiteRadar; libelle: string }[] = [
+  { id: 'extrapolation', libelle: 'Extrapolation du radar (1 h)' },
+  { id: 6, libelle: 'Prévision des modèles, 6 h' },
+  { id: 12, libelle: 'Prévision des modèles, 12 h' },
+  { id: 24, libelle: 'Prévision des modèles, 24 h' },
+  { id: 48, libelle: 'Prévision des modèles, 48 h' },
+];
+/** Durée d'une image prévue dans la vidéo (s) et pause entre deux dans l'aperçu (ms). */
+export const DUREE_IMAGE_PREVUE = 0.5;
+export const APERCU_IMAGE_PREVUE = 320;
+
 export type IdDureeRadar = 'direct' | '1' | '3' | '6' | '12' | '24';
 
 /**
  * Durées de l'animation. « direct » : les 10 dernières minutes et l'extrapolation à une heure (les images de l'index). Sinon, les dernières
- * heures observées (toutes les 5 minutes jusqu'à 3 heures, tous les quarts d'heure au-delà), puis la même extrapolation. `image` : durée d'une
+ * heures observées (toutes les 5 minutes jusqu'à 3 heures, tous les quarts d'heure au-delà), puis l'extrapolation ou la prévision des
+ * modèles (SUITES_RADAR). `image` : durée d'une
  * image dans la vidéo (s) ; `apercu` : pause entre deux images de l'aperçu (ms).
  */
 export const DUREES_RADAR: { id: IdDureeRadar; libelle: string; heures: number; dossier: DossierHistorique | null; image: number; apercu: number }[] = [
   { id: 'direct', libelle: 'Maintenant : 10 min observées, puis 1 h d’extrapolation', heures: 0, dossier: null, image: 1.4, apercu: 900 },
-  { id: '1', libelle: 'Dernière heure, puis 1 h d’extrapolation', heures: 1, dossier: 'historique', image: 0.6, apercu: 380 },
-  { id: '3', libelle: '3 dernières heures, puis 1 h d’extrapolation', heures: 3, dossier: 'historique', image: 0.34, apercu: 160 },
-  { id: '6', libelle: '6 dernières heures, puis 1 h d’extrapolation', heures: 6, dossier: 'historique-24h', image: 0.42, apercu: 200 },
-  { id: '12', libelle: '12 dernières heures, puis 1 h d’extrapolation', heures: 12, dossier: 'historique-24h', image: 0.3, apercu: 130 },
-  { id: '24', libelle: '24 dernières heures, puis 1 h d’extrapolation', heures: 24, dossier: 'historique-24h', image: 0.22, apercu: 90 },
+  { id: '1', libelle: 'Radar de la dernière heure', heures: 1, dossier: 'historique', image: 0.6, apercu: 380 },
+  { id: '3', libelle: 'Radar des 3 dernières heures', heures: 3, dossier: 'historique', image: 0.34, apercu: 160 },
+  { id: '6', libelle: 'Radar des 6 dernières heures', heures: 6, dossier: 'historique-24h', image: 0.42, apercu: 200 },
+  { id: '12', libelle: 'Radar des 12 dernières heures', heures: 12, dossier: 'historique-24h', image: 0.3, apercu: 130 },
+  { id: '24', libelle: 'Radar des 24 dernières heures', heures: 24, dossier: 'historique-24h', image: 0.22, apercu: 90 },
 ];
 
 /**
  * Images d'une animation : l'historique des `heures` dernières heures jusqu'à l'heure du radar, la dernière observation du direct si
  * l'historique s'arrête avant (au quart d'heure, il peut avoir 10 minutes de retard), puis l'extrapolation.
  */
-export function serieRadar(index: IndexRadar, historique: HistoriqueRadar | null, heures: number): ImageRadar[] {
+export function serieRadar(index: IndexRadar, historique: HistoriqueRadar | null, heures: number, prevision?: { index: IndexPrevisionRadar; heures: number } | null): ImageRadar[] {
   if (!historique || heures <= 0) return index.frames;
   const tRadar = Date.parse(index.radar_time);
   const debut = tRadar - heures * 3_600_000;
@@ -138,7 +203,16 @@ export function serieRadar(index: IndexRadar, historique: HistoriqueRadar | null
     .map(({ f, t }) => ({ kind: 'observation', time: f.time, offset_minutes: Math.round((t - tRadar) / 60_000), lead_minutes: 0, file: f.file, label: 'Observation radar' }));
   const dernier = observees.length ? Date.parse(observees[observees.length - 1].time) : -Infinity;
   const maintenant = index.frames.filter((f) => f.kind === 'observation' && Date.parse(f.time) > dernier).slice(-1);
-  return [...observees, ...maintenant, ...index.frames.filter((f) => f.kind === 'nowcast')];
+  const obs = [...observees, ...maintenant];
+  if (!prevision) return [...obs, ...index.frames.filter((f) => f.kind === 'nowcast')];
+  // Prévision : les heures qui commencent au plus tôt une demi-heure avant la dernière image du radar, sur `heures` heures.
+  const tFin = obs.length ? Date.parse(obs[obs.length - 1].time) : tRadar;
+  const v = encodeURIComponent(prevision.index.generated_at);
+  const prevues: ImageRadar[] = prevision.index.frames
+    .map((f) => ({ f, t: Date.parse(f.time) }))
+    .filter(({ t }) => t - 3_600_000 >= tFin - 30 * 60_000 && t <= tFin + prevision.heures * 3_600_000 + 30 * 60_000)
+    .map(({ f, t }) => ({ kind: 'prevision', time: f.time, offset_minutes: Math.round((t - tRadar) / 60_000), lead_minutes: Math.round((t - tFin) / 60_000), file: `${f.file}?v=${v}`, label: 'Prévision des modèles' }));
+  return [...obs, ...prevues];
 }
 
 const lonDeX = (x: number) => (x / MONDE_PX) * 360 - 180;
@@ -353,10 +427,27 @@ export function plageRadar(debut: string, fin: string): string {
  * Titre et sous-titre d'une animation des dernières heures. `heures` : la durée vraiment couverte par les images (l'historique de 24 heures
  * se remplit pendant sa première journée), arrondie à l'heure.
  */
-export function textesSerieRadar(e: { zone: string; heures: number; debut: string; fin: string; extrapolation: boolean }): { titre: string; sous: string } {
+export function textesSerieRadar(e: {
+  zone: string;
+  heures: number;
+  debut: string;
+  fin: string;
+  extrapolation: boolean;
+  /** Prévision des modèles après le radar : heures couvertes, fin, neige prévue ou non, modèles. */
+  prevision?: { heures: number; fin: string; neige: boolean; modeles: string[] } | null;
+}): { titre: string; sous: string } {
+  const lieu = e.zone === 'en France' ? '' : ` ${e.zone}`;
+  if (e.prevision) {
+    // Titre et sous-titre courts : la frise donne les heures, la ligne des sources les modèles.
+    const p = e.prevision;
+    return {
+      titre: `${p.neige ? 'Pluie et neige' : 'Pluie'} : [${e.heures <= 1 ? '1h observée' : `${e.heures}h observées`}], ${p.heures}h prévues`,
+      sous: e.zone === 'en France' ? 'Radar de Météo-France, puis moyenne des modèles météo.' : `Radar ${e.zone}, puis moyenne des modèles météo.`,
+    };
+  }
   const duree = e.heures <= 1 ? 'de [la dernière heure]' : `des [${e.heures} dernières heures]`;
   return {
     titre: `La pluie ${duree}`,
-    sous: `Radar de Météo-France${e.zone === 'en France' ? '' : ` ${e.zone}`}, ${plageRadar(e.debut, e.fin)}${e.extrapolation ? ', puis extrapolation à une heure' : ''}.`,
+    sous: `Radar de Météo-France${lieu}, ${plageRadar(e.debut, e.fin)}${e.extrapolation ? ', puis extrapolation à une heure' : ''}.`,
   };
 }
