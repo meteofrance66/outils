@@ -8,6 +8,7 @@ import type { MusiqueChoisie } from '@/lib/carte-meteo/video-musique';
 /** Préfixe « son: » : le studio vidéo, qui partage ce stockage, ignore les rôles de son qu'il ne connaît pas. */
 const CLE = 'son:actu-musique';
 const CLE_VOLUME = 'actu-musique-volume';
+const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
 /** Morceaux fournis avec le site (instrumentaux et sons de la nature, une minute chacun), proposés en un clic. */
 export const MUSIQUES_FOURNIES = [
@@ -171,28 +172,47 @@ export function useMusique() {
 export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusique> }) {
   const { son, volume, chargement, erreur } = etat;
   const lecteur = useRef<HTMLAudioElement>(null);
+  // Morceau demandé dans le menu : affiché tout de suite, pendant que le précédent joue encore et que le nouveau se charge.
+  const [demande, setDemande] = useState<string | null>(null);
   useEffect(() => {
     if (lecteur.current) lecteur.current.volume = volume;
   }, [volume, son?.url]);
+  const fourni = MUSIQUES_FOURNIES.find((m) => son?.nom === `${m.nom}.mp3`);
+  const valeur = chargement && demande !== null ? demande : fourni ? fourni.fichier : son ? 'perso' : '';
   return (
     <fieldset className="w-full">
       <legend className="mb-1 text-sm font-medium">🎵 Musique de la vidéo (facultatif)</legend>
-      {GROUPES.map((f) => (
-        <div key={f.titre} className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Musiques : ${f.titre}`}>
-          <span className="mr-1 text-sm">{f.pictogramme} {f.titre} :</span>
-          {MUSIQUES_FOURNIES.filter((m) => m.fichier.startsWith(f.dossier)).map((m) => {
-            const actif = son?.nom === `${m.nom}.mp3`;
-            return (
-              <button key={m.fichier} type="button" aria-pressed={actif} onClick={() => etat.choisirFourni(m)} className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
-                {m.nom}
-              </button>
-            );
-          })}
-        </div>
-      ))}
       <div className="flex flex-wrap items-center gap-3">
+        <select
+          aria-label="Musique proposée"
+          value={valeur}
+          onChange={(e) => {
+            const v = e.target.value;
+            const m = MUSIQUES_FOURNIES.find((x) => x.fichier === v);
+            if (m) {
+              setDemande(v);
+              etat.choisirFourni(m);
+            } else if (!v) {
+              setDemande(null);
+              etat.retirer();
+            }
+          }}
+          className={selectBarre}
+        >
+          <option value="">Aucune musique</option>
+          {son && !fourni && <option value="perso">Votre fichier : {son.nom}</option>}
+          {GROUPES.map((g) => (
+            <optgroup key={g.titre} label={`${g.pictogramme} ${g.titre}`}>
+              {MUSIQUES_FOURNIES.filter((m) => m.fichier.startsWith(g.dossier)).map((m) => (
+                <option key={m.fichier} value={m.fichier}>
+                  {m.nom}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
         <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-sm font-semibold focus-within:border-[#e00020] hover:border-[#e00020]">
-          {son ? 'Changer de musique' : 'Choisir un fichier audio'}
+          Choisir un fichier audio
           <input
             type="file"
             accept="audio/*"
@@ -200,7 +220,9 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
             onChange={(e) => {
               const fichier = e.target.files?.[0];
               e.target.value = '';
-              if (fichier) etat.choisir(fichier);
+              if (!fichier) return;
+              setDemande(null);
+              etat.choisir(fichier);
             }}
           />
         </label>
@@ -226,7 +248,7 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
       </div>
       <p className="mt-1 text-xs text-muted">
         Ajoutée à la vidéo MP4 (pas au GIF ni au JPG), du début à la fin : un morceau plus court que la vidéo est rejoué, sans coupure. Votre fichier
-        reste dans ce navigateur ; les morceaux et sons proposés ci-dessus sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
+        reste dans ce navigateur ; les morceaux et sons du menu sont fournis avec le site. Choisissez un morceau dont vous avez les droits : Facebook et TikTok peuvent couper le son d’un titre protégé.
       </p>
       {erreur && (
         <p role="alert" className="mt-1 text-xs text-danger">
