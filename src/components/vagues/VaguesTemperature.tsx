@@ -1,10 +1,11 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { normaliser } from '@/components/carte-meteo/CarteMeteo';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { chargerCommunes } from '@/components/carte-meteo/ChoixVilles';
-import { ChoixVoix, useLogo, useSonApercu, type Voix } from '@/components/climat-video/commun';
+import { ChoixVoix, useApercu, useLogo, type Voix } from '@/components/climat-video/commun';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
@@ -112,7 +113,6 @@ export default function VaguesTemperature() {
     return { ...c, apparition };
   }, [scene, reglages.duree]);
 
-  useSonApercu(apercu, musique.musique, voix, chrono?.total ?? 0);
 
   const textes = {
     titre: reglages.titre ?? `[VAGUES DE CHALEUR] ET {DE FROID} ${aVille(ville.nom).toUpperCase()}`,
@@ -138,27 +138,12 @@ export default function VaguesTemperature() {
     if (!apercu && scene && polices) affiche();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apercu, scene, polices, logo, textes.titre, textes.sousTitre, textes.adresse]);
-  // L'aperçu lit toujours les derniers réglages, sans repartir du début à chacun.
-  const image = useRef<(t: number) => void>(() => {});
+  const image = (t: number) => peindre(instant(t), 1);
+  const { pause, position, basculerPause } = useApercu({ actif: apercu, total: chrono?.total ?? 0, image, finir: () => setApercu(false), musique: musique.musique, voix });
+  // Réglage changé pendant la pause : l'image figée le montre.
   useEffect(() => {
-    image.current = (t) => peindre(instant(t), 1);
+    if (pause && chrono) image(position.current);
   });
-  useEffect(() => {
-    if (!apercu || !chrono) return;
-    let id = 0;
-    const debut = performance.now();
-    const pas = (m: number) => {
-      const t = Math.max(0, (m - debut) / 1000);
-      if (t >= chrono.total) {
-        setApercu(false);
-        return;
-      }
-      image.current(t);
-      id = requestAnimationFrame(pas);
-    };
-    id = requestAnimationFrame(pas);
-    return () => cancelAnimationFrame(id);
-  }, [apercu, chrono]);
 
   const nomFichier = (ext: string) => `vagues-chaleur-froid-${normaliser(ville.nom).replace(/[^a-z0-9]+/g, '-')}-${format.id}.${ext}`;
   async function exporterImage() {
@@ -236,6 +221,11 @@ export default function VaguesTemperature() {
           <button type="button" disabled={!chrono || !polices} onClick={() => setApercu((a) => !a)} className="mr-2 rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {apercu ? '⏹ Arrêter' : '▶ Aperçu de la vidéo'}
           </button>
+          {apercu && (
+            <button type="button" onClick={basculerPause} className="rounded-lg border border-border px-4 py-1.5 text-sm font-semibold">
+              {pause ? '▶ Reprendre' : '⏸ Pause'}
+            </button>
+          )}
           {FORMATS_VAGUES.map((f) => (
             <button
               key={f.id}
@@ -331,7 +321,7 @@ export default function VaguesTemperature() {
         </p>
       )}
       {!erreur && !scene && <p className="text-sm text-muted">Chargement des vagues…</p>}
-      <canvas ref={toile} hidden={!scene} style={{ width: 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`Vagues de chaleur et de froid ${aVille(ville.nom)}`} />
+      <canvas ref={toile} {...clicPause(apercu && !pause, () => (apercu ? basculerPause() : setApercu(true)), !!chrono && polices && !occupe)} hidden={!scene} style={{ width: 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`Vagues de chaleur et de froid ${aVille(ville.nom)}`} />
 
       {pret && severes && index && (
         <section className="prose-tool max-w-3xl text-sm">

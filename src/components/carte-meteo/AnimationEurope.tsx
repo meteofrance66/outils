@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toCanvas } from 'html-to-image';
 import { CADRE_FRANCE, type Cadre, type GrilleEurope, type ModeleEurope } from '@/lib/carte-meteo/isobares';
@@ -296,7 +297,7 @@ export default function AnimationEurope({
         </p>
       )}
 
-      <div className="mt-4">
+      <div className="mt-4" {...clicPause(lecture, () => setLecture((v) => !v), pret && !occupe)}>
         {image ? (
           <CarteEurope
             immediat

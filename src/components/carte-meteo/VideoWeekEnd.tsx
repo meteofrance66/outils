@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { PREFIXE_VOIX_PC, VOIX_CHOIX, VOIX_PC_URL } from '@/lib/carte-meteo/voix-choix';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
@@ -3460,7 +3461,7 @@ export default function VideoWeekEnd({
         )}
       </div>
       <div className="flex flex-col items-center gap-3">
-        <canvas ref={canvasRef} width={format.l} height={format.h} style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }} className="h-auto w-full rounded-2xl border border-border bg-[#0b2a5b] shadow-lg" aria-label="Aperçu de la vidéo" />
+        <canvas ref={canvasRef} {...clicPause(lecture, () => setLecture((v) => !v), !!contexte && !etat)} width={format.l} height={format.h} style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }} className="h-auto w-full rounded-2xl border border-border bg-[#0b2a5b] shadow-lg" aria-label="Aperçu de la vidéo" />
         <div className="flex w-full items-center gap-3" style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }}>
           <button type="button" onClick={() => setLecture((v) => !v)} disabled={!contexte} className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium disabled:opacity-60">
             {lecture ? '⏸ Pause' : '▶ Lecture'}

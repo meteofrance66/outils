@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { decoderAudio } from '@/lib/carte-meteo/studio-medias';
 import { musiqueEntiere, type MusiqueChoisie } from '@/lib/carte-meteo/video-musique';
@@ -24,14 +24,54 @@ export function useLogo(id: string): HTMLImageElement | null {
   return logo;
 }
 
+/**
+ * Aperçu d'une vidéo de `total` secondes : appelle `image(t)` à chaque rafraîchissement, puis `finir`. En pause, l'instant est gardé et la
+ * lecture (image et son) reprend au même endroit.
+ */
+export function useApercu(o: { actif: boolean; total: number; image: (t: number) => void; finir: () => void; musique: MusiqueChoisie | null; voix: Voix | null }) {
+  const { actif, total } = o;
+  const [enPause, setEnPause] = useState(false);
+  const pause = actif && enPause;
+  const position = useRef(0);
+  // Toujours les derniers réglages, sans repartir du début à chacun.
+  const appels = useRef(o);
+  useEffect(() => {
+    appels.current = o;
+  });
+  useEffect(() => {
+    if (actif) return;
+    position.current = 0;
+    setEnPause(false);
+  }, [actif]);
+  useSonApercu(actif, pause, position, o.musique, o.voix, total);
+  useEffect(() => {
+    if (!actif || pause || !total) return;
+    let id = 0;
+    const debut = performance.now() - position.current * 1000;
+    const pas = (maintenant: number) => {
+      const t = Math.max(0, (maintenant - debut) / 1000);
+      if (t >= total) return appels.current.finir();
+      position.current = t;
+      appels.current.image(t);
+      id = requestAnimationFrame(pas);
+    };
+    id = requestAnimationFrame(pas);
+    return () => cancelAnimationFrame(id);
+  }, [actif, pause, total]);
+  return { pause, position, basculerPause: () => setEnPause((p) => !p) };
+}
+
 /** Pendant l'aperçu, joue exactement le son de la future vidéo (musique sur toute la durée, voix off). */
-export function useSonApercu(actif: boolean, musique: MusiqueChoisie | null, voix: Voix | null, duree: number) {
+function useSonApercu(actif: boolean, pause: boolean, position: RefObject<number>, musique: MusiqueChoisie | null, voix: Voix | null, duree: number) {
   const buffer = musique?.buffer ?? null;
   const volume = musique?.volume ?? 0;
+  const contexte = useRef<AudioContext | null>(null);
+  const enPause = useRef(pause);
   useEffect(() => {
     if (!actif || !duree || (!buffer && !voix)) return;
     const ctx = new AudioContext();
-    const debut = performance.now();
+    contexte.current = ctx;
+    if (enPause.current) void ctx.suspend();
     let fini = false;
     musiqueEntiere(buffer && { buffer, volume }, duree, voix?.buffer).then(
       (son) => {
@@ -40,17 +80,23 @@ export function useSonApercu(actif: boolean, musique: MusiqueChoisie | null, voi
         src.buffer = son;
         src.connect(ctx.destination);
         // Le mixage a pris un instant : le son rejoint l'image où elle en est.
-        src.start(0, (performance.now() - debut) / 1000);
+        src.start(0, position.current);
       },
       () => {},
     );
     return () => {
       fini = true;
+      contexte.current = null;
       void ctx.close();
     };
     // Un réglage changé pendant l'aperçu vaudra au suivant : le son ne repart pas du début.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actif]);
+  useEffect(() => {
+    enPause.current = pause;
+    if (pause) void contexte.current?.suspend();
+    else void contexte.current?.resume();
+  }, [pause]);
 }
 
 export interface Voix {

@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chargerNeige, dateDuJour, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, SURFACE_FRANCE, type DonneesNeige } from '@/lib/neige-france/donnees';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
@@ -7,7 +8,7 @@ import { AMBRE, BLANC, chargerGeo, chargerRelief, dessinerVilles, estAllongee, M
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
 import { surfaceZone, VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville } from '@/lib/neige-france/zones';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
-import { useSonApercu } from '@/components/climat-video/commun';
+import { useApercu } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { decoderAudio } from '@/lib/carte-meteo/studio-medias';
@@ -408,8 +409,6 @@ export default function NeigeFrance() {
   const aireZone = calcul ? calcul.total * 64 : SURFACE_FRANCE;
   const hivers = useMemo(() => (d ? moyennesHivers(d) : []), [d]);
   const minJour = 0;
-  // Double définition à l'arrêt et pour l'image ; taille simple pendant la lecture, pour rester fluide.
-  const k = lecture || apercu ? 1 : 2;
   // Le fond de carte ne dépend que du cadre et de deux couleurs : changer un texte ne le recalcule pas.
   const cadre = video ? miseVideo.carte : m.carte;
   const cleCadre = `${cadre.x},${cadre.y},${cadre.w},${cadre.h}`;
@@ -440,6 +439,21 @@ export default function NeigeFrance() {
     () => (periode ? creerChronologie({ ...periode, duree: Math.max(15, config.duree), fin: config.fin, evenements: config.evenements && config.ralentir ? episodes.filter((e) => e.actif).map((e) => e.jour) : [] }) : null),
     [periode, config.duree, config.fin, config.evenements, config.ralentir, episodes],
   );
+  // Aperçu de la vidéo verticale, avec sa vraie chronologie (accroche, ralentis, fin).
+  const { pause, basculerPause } = useApercu({
+    actif: apercu && video,
+    total: chrono?.total ?? 0,
+    image: (t) => {
+      if (!chrono) return;
+      setJour(chrono.jour(t));
+      setInstant({ t, fin: chrono.fin(t) });
+    },
+    finir: () => setApercu(false),
+    musique: musique.musique,
+    voix,
+  });
+  // Double définition à l'arrêt et pour l'image ; taille simple pendant la lecture, pour rester fluide.
+  const k = lecture || (apercu && !pause) ? 1 : 2;
   const fabriquer = useMemo(() => {
     const faits = new Map<number, Rendu>();
     return (kk: number): Rendu | null => {
@@ -496,26 +510,6 @@ export default function NeigeFrance() {
     else dessiner(c.getContext('2d')!, rendu, n, etat.current.dernier);
   }, [fabriquer, k, jour, minJour, video, periode, instant]);
 
-  useSonApercu(apercu && video, musique.musique, voix, chrono?.total ?? 0);
-  // Aperçu de la vidéo verticale, avec sa vraie chronologie (accroche, ralentis, fin).
-  useEffect(() => {
-    if (!apercu || !chrono || !video) return;
-    let id = 0;
-    const debut = performance.now();
-    const pas = (maintenant: number) => {
-      const t = Math.max(0, (maintenant - debut) / 1000);
-      if (t >= chrono.total) {
-        setApercu(false);
-        return;
-      }
-      setJour(chrono.jour(t));
-      setInstant({ t, fin: chrono.fin(t) });
-      id = requestAnimationFrame(pas);
-    };
-    id = requestAnimationFrame(pas);
-    return () => cancelAnimationFrame(id);
-  }, [apercu, chrono, video]);
-
   // Lecture : `vitesse` jours par seconde.
   useEffect(() => {
     if (!lecture || !d) return;
@@ -540,12 +534,17 @@ export default function NeigeFrance() {
     return () => cancelAnimationFrame(id);
   }, [lecture, vitesse, d]);
 
+  const basculerLecture = () => {
+    if (d && jour >= d.nbJours - 1) setJour(minJour);
+    setLecture((l) => !l);
+  };
+
   const nomFichier = (ext: string) => `neige-${zone?.id ?? 'france'}-${d ? dateDuJour(d, jour).toISOString().slice(0, 10) : ''}-${formatId}.${ext}`;
 
   async function exporterImage() {
     const c = toile.current;
     if (!c) return;
-    if (lecture || apercu) {
+    if (lecture || (apercu && !pause)) {
       setExport('Mettez la lecture en pause pour enregistrer l’image.');
       return;
     }
@@ -634,6 +633,11 @@ export default function NeigeFrance() {
               <button type="button" disabled={!chrono} onClick={() => { setLecture(false); if (apercu && instant.fin < 0) setInstant(FIXE); setApercu(!apercu); }} className="rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
                 {apercu ? '⏹ Arrêter' : '▶ Aperçu de la vidéo'}
               </button>
+              {apercu && (
+                <button type="button" onClick={basculerPause} className="rounded-lg border border-border px-4 py-1.5 text-sm font-semibold">
+                  {pause ? '▶ Reprendre' : '⏸ Pause'}
+                </button>
+              )}
               <button type="button" aria-pressed={!apercu && instant.fin >= 0} onClick={() => { setApercu(false); if (instant.fin >= 0) setInstant(FIXE); else { setInstant({ t: Infinity, fin: 3 }); if (periode) setJour(periode.j1); } }} className={bouton(!apercu && instant.fin >= 0)}>
                 Voir la fin
               </button>
@@ -643,7 +647,7 @@ export default function NeigeFrance() {
               </label>
             </>
           ) : (<>
-          <button type="button" onClick={() => { if (jour >= d.nbJours - 1) setJour(minJour); setLecture((l) => !l); }} className="rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white">
+          <button type="button" onClick={basculerLecture} className="rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white">
             {lecture ? '⏸ Pause' : '▶ Lecture'}
           </button>
           <label className="flex items-center gap-2 text-sm">
@@ -736,7 +740,20 @@ export default function NeigeFrance() {
       </div>
 
       <div style={{ position: 'relative', width: largeurApercu, maxWidth: '100%', margin: '0 auto' }}>
-        <canvas ref={toile} style={{ width: '100%', height: 'auto', borderRadius: 10, display: 'block' }} aria-label={`Carte de la dernière neige ${zone?.lieu ?? 'en France'}`} />
+        <canvas
+          ref={toile}
+          {...clicPause(
+            video ? apercu && !pause : lecture,
+            video
+              ? () => {
+                  setLecture(false);
+                  if (apercu) basculerPause();
+                  else setApercu(true);
+                }
+              : basculerLecture,
+            (!video || !!chrono) && !export_?.endsWith('…') && !export_?.includes('%'),
+          )}
+          style={{ width: '100%', height: 'auto', borderRadius: 10, display: 'block' }} aria-label={`Carte de la dernière neige ${zone?.lieu ?? 'en France'}`} />
         {video && zonesTikTok && (
           <div aria-hidden className="pointer-events-none absolute inset-0 text-center text-xs font-semibold text-white">
             <div className="absolute inset-x-0 top-0 bg-red-600/40" style={{ height: `${(ZONES_SURES.haut / 1920) * 100}%` }}>barre du haut</div>

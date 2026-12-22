@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import SelecteurZone from './SelecteurZone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HAUTEUR_ANIM, LARGEUR_ANIM, dessiner, vueAnimation, type Contour2D, type ModeAnimation } from '@/lib/carte-meteo/animation-meteo';
@@ -271,7 +272,7 @@ export default function AnimationsMeteo({ aujourdhui, modele, donnees, zoneIniti
         </p>
       )}
 
-      <canvas ref={canvasRef} width={LARGEUR_ANIM} height={HAUTEUR_ANIM} className="mt-4 h-auto w-full max-w-5xl rounded-xl border border-border" aria-label="Animation de la pluie et du vent" />
+      <canvas ref={canvasRef} {...clicPause(lecture, () => setLecture((v) => !v), !etat)} width={LARGEUR_ANIM} height={HAUTEUR_ANIM} className="mt-4 h-auto w-full max-w-5xl rounded-xl border border-border" aria-label="Animation de la pluie et du vent" />
       <p className="mt-2 text-xs text-muted">
         {n} images ({donnees.pasHeures === 1 ? 'toutes les heures' : `toutes les ${donnees.pasHeures} heures`}), {enDepartement ? 'un disque par ville' : 'un point par département (sa préfecture)'}. La vidéo est un MP4 dans Chrome et Edge, un WebM dans les
         navigateurs qui n&apos;enregistrent pas le MP4.

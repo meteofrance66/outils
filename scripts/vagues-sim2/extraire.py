@@ -8,7 +8,8 @@ de chaleur et de froid. Lit QUOT_SIM2_AAAA.csv.gz et écrit, par année, dans DO
   jours-AAAA.json                                 nombre de jours, dernier jour, valeurs manquantes
 Le fichier de Météo-France est effacé dès qu'il est lu.
 
-Usage : extraire.py DOSSIER GRILLE.json ANNEE [ANNEE ...]     (une année déjà faite est sautée, sauf l'année en cours)
+Usage : extraire.py DOSSIER GRILLE.json ANNEE [ANNEE ...]     (une année déjà faite est sautée, sauf l'année en cours et la précédente)
+Le fichier annuel n'est complété qu'une fois par mois : « latest » (les 60 derniers jours, chaque matin) bouche la fin, début janvier compris.
 """
 import array
 import csv
@@ -32,7 +33,7 @@ def telecharger(fichier, cache):
         if r.returncode == 0:
             return chemin
         if r.returncode == 22:
-            break
+            raise FileNotFoundError(fichier)
     raise RuntimeError(f'téléchargement impossible : {fichier} (curl {r.returncode})')
 
 
@@ -66,19 +67,36 @@ def main():
     n = len(grille)
     index_pt = {(str(p[0]), str(p[1])): i for i, p in enumerate(grille)}
     courante = dt.date.today().year
+    latest = None
     for a in map(int, sys.argv[3:]):
         fiche = os.path.join(dossier, f'jours-{a}.json')
-        if os.path.exists(fiche) and a < courante:
+        if os.path.exists(fiche) and a < courante - 1:
             continue
         jours = {}
-        lire(f'QUOT_SIM2_{a}.csv.gz', cache, index_pt, n, jours)
-        if a == courante:
-            latest = {}
-            lire('QUOT_SIM2_latest.csv.gz', cache, index_pt, n, latest)
+        try:
+            lire(f'QUOT_SIM2_{a}.csv.gz', cache, index_pt, n, jours)
+        except FileNotFoundError:
+            # Début janvier : l'année qui commence n'a pas encore son fichier.
+            if a != courante:
+                raise
+        if a >= courante - 1:
+            if latest is None:
+                latest = {}
+                lire('QUOT_SIM2_latest.csv.gz', cache, index_pt, n, latest)
             jours.update({d: v for d, v in latest.items() if d.startswith(str(a))})
+        if not jours:
+            print(a, 'pas encore de jour', flush=True)
+            continue
         fin = dt.datetime.strptime(max(jours), '%Y%m%d').date()
         vide = array.array('h', [VIDE]) * n
         dates = [dt.date(a, 1, 1) + dt.timedelta(days=k) for k in range((fin - dt.date(a, 1, 1)).days + 1)]
+        # Jamais de trou ni de retour en arrière : l'année déjà faite reste en place.
+        if a > 1958:
+            absents = [d for d in dates if d.strftime('%Y%m%d') not in jours]
+            if absents:
+                raise RuntimeError(f'{a} : {len(absents)} jours absents, dont {absents[0]}')
+        if os.path.exists(fiche) and json.load(open(fiche))['fin'] > fin.isoformat():
+            raise RuntimeError(f'{a} : fichier plus court que celui déjà traité')
         manquants = 0
         for k, (nom, _) in enumerate(CHAMPS):
             chemin = os.path.join(dossier, f'{nom}-{a}.bin.gz')

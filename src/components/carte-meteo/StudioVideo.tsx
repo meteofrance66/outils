@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
@@ -988,7 +989,7 @@ export default function StudioVideo() {
         {/* Aperçu */}
         <div className="min-w-0">
           <div className="flex justify-center rounded-xl bg-black p-2">
-            <canvas ref={canevas} className="h-auto max-h-[70vh] w-auto max-w-full" style={{ aspectRatio: `${L} / ${H}` }} />
+            <canvas ref={canevas} {...clicPause(lecture, () => setLecture((v) => !v), !exportEnCours && plan.length > 0)} className="h-auto max-h-[70vh] w-auto max-w-full" style={{ aspectRatio: `${L} / ${H}` }} />
           </div>
           <div className="mt-2 flex items-center gap-3">
             <button className={boutonFort} onClick={() => setLecture((l) => !l)} disabled={exportEnCours || plan.length === 0}>

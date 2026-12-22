@@ -1,9 +1,10 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
-import { ChoixVoix, useLogo, useSonApercu, ZonesTikTok, type Voix } from '@/components/climat-video/commun';
+import { ChoixVoix, useApercu, useLogo, ZonesTikTok, type Voix } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { CONFIG_CLIMAT, NOMS_COULEURS, rampe, rvb, type ConfigClimat } from '@/lib/climat-video/config';
@@ -167,29 +168,13 @@ export default function NoelBlanc() {
     if (!apercu && polices) peindre(2, finale ? dernier : q, Infinity, finale ? 3 : -1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apercu, polices, dessinateur, q, finale, dernier]);
-  // L'aperçu lit toujours les derniers réglages, sans repartir du début à chacun.
-  const image = useRef<(t: number) => void>(() => {});
-  useEffect(() => {
-    image.current = (t) => chrono && peindre(1, chrono.rang(t), t, chrono.fin(t));
-  });
+  const image = (t: number) => chrono && peindre(1, chrono.rang(t), t, chrono.fin(t));
   const total = chrono?.total ?? 0;
-  useSonApercu(apercu, musique.musique, voix, total);
+  const { pause, position, basculerPause } = useApercu({ actif: apercu, total, image, finir: () => setApercu(false), musique: musique.musique, voix });
+  // Réglage changé pendant la pause : l'image figée le montre.
   useEffect(() => {
-    if (!apercu || !total) return;
-    let id = 0;
-    const debut = performance.now();
-    const pas = (m: number) => {
-      const t = Math.max(0, (m - debut) / 1000);
-      if (t >= total) {
-        setApercu(false);
-        return;
-      }
-      image.current(t);
-      id = requestAnimationFrame(pas);
-    };
-    id = requestAnimationFrame(pas);
-    return () => cancelAnimationFrame(id);
-  }, [apercu, total]);
+    if (pause) image(position.current);
+  });
 
   const nomFichier = (ext: string) => `noel-blanc-${calcul?.zone.id ?? 'france'}${ext === 'png' ? `-${noels?.annees[q] ?? ''}` : ''}.${ext}`;
   async function exporterImage() {
@@ -258,6 +243,11 @@ export default function NoelBlanc() {
           <button type="button" disabled={!polices || attente} onClick={() => { setFinale(false); setApercu((a) => !a); }} className={rouge}>
             {apercu ? '⏹ Arrêter' : '▶ Aperçu de la vidéo'}
           </button>
+          {apercu && (
+            <button type="button" onClick={basculerPause} className="rounded-lg border border-border px-4 py-1.5 text-sm font-semibold">
+              {pause ? '▶ Reprendre' : '⏸ Pause'}
+            </button>
+          )}
           <button type="button" aria-pressed={finale && !apercu} onClick={() => { setApercu(false); setFinale((f) => !f); }} className={pastille(finale && !apercu)}>
             Voir la fin
           </button>
@@ -301,7 +291,7 @@ export default function NoelBlanc() {
       </div>
 
       <div style={{ position: 'relative', width: 540, maxWidth: '100%', margin: '0 auto' }}>
-        <canvas ref={toile} style={{ width: '100%', height: 'auto', borderRadius: 10, display: 'block' }} aria-label={`Noëls blancs ${calcul?.zone.lieu ?? 'en France'}, carte de l’année ${noels.annees[q]}`} />
+        <canvas ref={toile} {...clicPause(apercu && !pause, () => { if (apercu) basculerPause(); else { setFinale(false); setApercu(true); } }, polices && !attente && !occupe)} style={{ width: '100%', height: 'auto', borderRadius: 10, display: 'block' }} aria-label={`Noëls blancs ${calcul?.zone.lieu ?? 'en France'}, carte de l’année ${noels.annees[q]}`} />
         {zonesTikTok && <ZonesTikTok />}
       </div>
 

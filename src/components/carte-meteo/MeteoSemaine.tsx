@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { capturerCanevas } from '@/lib/carte-meteo/ExportJpg';
@@ -83,27 +84,31 @@ function DecorSemaine({ theme, zone, coupes, L, H }: { theme: ThemeSemaine; zone
   );
 }
 
-/** Décorations de l'aperçu : animées (environ 30 images par seconde) quand `anime`, sinon au repos. */
-function DecorApercu(props: { theme: ThemeSemaine; zone: ZoneLibre; coupes: Set<string>; L: number; H: number; anime: boolean }) {
+/** Décorations de l'aperçu : animées (environ 30 images par seconde) quand `anime`, sinon au repos ; `pause` les fige où elles en sont. */
+function DecorApercu(props: { theme: ThemeSemaine; zone: ZoneLibre; coupes: Set<string>; L: number; H: number; anime: boolean; pause: boolean }) {
   const [t, setT] = useState<number | undefined>(undefined);
+  const ecoule = useRef(0);
   useEffect(() => {
     if (!props.anime) {
       setT(undefined);
+      ecoule.current = 0;
       return;
     }
+    if (props.pause) return;
     let id = 0;
     let dernier = 0;
-    const debut = performance.now();
+    const debut = performance.now() - ecoule.current * 1000;
     const image = (maintenant: number) => {
       if (maintenant - dernier > 32) {
         dernier = maintenant;
-        setT((maintenant - debut) / 1000);
+        ecoule.current = Math.max(0, maintenant - debut) / 1000;
+        setT(ecoule.current);
       }
       id = requestAnimationFrame(image);
     };
     id = requestAnimationFrame(image);
     return () => cancelAnimationFrame(id);
-  }, [props.anime]);
+  }, [props.anime, props.pause]);
   return <DecorSemaine theme={props.theme} zone={t == null ? props.zone : { ...props.zone, t }} coupes={props.coupes} L={props.L} H={props.H} />;
 }
 
@@ -320,6 +325,9 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const [boucles, setBoucles] = useState(1);
   const [dureeSaisie, setDureeSaisie] = useState('15');
   const [apercuAnime, setApercuAnime] = useState(true);
+  /** Aperçu figé par un clic sur l'affiche. */
+  const [enPause, setEnPause] = useState(false);
+  const ecouleApercu = useRef(0);
   const musique = useMusique();
   const calqueAnime = useRef<HTMLCanvasElement>(null);
   /** Traînées de vent de l'aperçu, sous les textes. */
@@ -432,24 +440,33 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     const dessiner = preparerDevant(particules, L, H, intensite, palette, zone);
     const vent = preparerVent(particules, L, H, intensite);
     let id = 0;
-    const debut = performance.now();
-    const image = (maintenant: number) => {
+    const debut = performance.now() - ecouleApercu.current * 1000;
+    const peindre = (t: number) => {
       ctx.clearRect(0, 0, L, H);
-      dessiner(ctx, (maintenant - debut) / 1000);
+      dessiner(ctx, t);
       const sous = calqueVent.current?.getContext('2d');
       if (sous) {
         sous.clearRect(0, 0, L, H);
-        vent?.(sous, (maintenant - debut) / 1000);
+        vent?.(sous, t);
       }
+    };
+    const image = (maintenant: number) => {
+      ecouleApercu.current = Math.max(0, maintenant - debut) / 1000;
+      peindre(ecouleApercu.current);
       id = requestAnimationFrame(image);
     };
+    // En pause : l'image du moment, figée.
+    if (enPause) {
+      peindre(ecouleApercu.current);
+      return () => ctx.clearRect(0, 0, L, H);
+    }
     id = requestAnimationFrame(image);
     return () => {
       cancelAnimationFrame(id);
       ctx.clearRect(0, 0, L, H);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleParticules, L, H, intensite, apercuAnime, palette?.join(','), jours.length > 0, m.jours.y, m.jours.h]);
+  }, [cleParticules, L, H, intensite, apercuAnime, enPause, palette?.join(','), jours.length > 0, m.jours.y, m.jours.h]);
 
   const jourLong = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric' }).format(dateUtc(iso));
 
@@ -902,8 +919,8 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               Fondu au noir à la fin
             </label>
             <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={apercuAnime} onChange={(e) => setApercuAnime(e.target.checked)} />
-              Aperçu animé
+              <input type="checkbox" checked={apercuAnime} onChange={(e) => { setApercuAnime(e.target.checked); setEnPause(false); }} />
+              Aperçu animé (cliquez sur l’affiche pour la mettre en pause)
             </label>
           </div>
           <ChoixMusique etat={musique} />
@@ -948,11 +965,13 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
       {!donnees && !erreur && <p className="text-sm text-muted">Chargement des prévisions…</p>}
 
       {jours.length > 0 && (
-        <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8, position: 'relative' }}>
+        <div
+          {...clicPause(apercuAnime && !enPause, () => (apercuAnime ? setEnPause((p) => !p) : setApercuAnime(true)), !export_?.includes('…') && !export_?.includes('%'))}
+          style={{ width: L * facteur, height: H * facteur, margin: '0 auto', overflow: 'hidden', borderRadius: 8, position: 'relative' }}>
           {/* Texte posé sur l'affiche : seulement sur le calque du pied de la vidéo. */}
           {!avecPied && <style>{'.cmap-annotation{visibility:hidden}'}</style>}
           <div ref={affiche} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: avecFond ? theme.fond : 'transparent', color: '#fff', fontFamily: TITRE }}>
-            {voir.deco && couche === 'tout' && <DecorApercu theme={theme} zone={zone} coupes={calquesCoupes} L={L} H={H} anime={apercuAnime} />}
+            {voir.deco && couche === 'tout' && <DecorApercu theme={theme} zone={zone} coupes={calquesCoupes} L={L} H={H} anime={apercuAnime} pause={enPause} />}
             {apercuAnime && couche === 'tout' && particules.includes('vent') && (
               <canvas ref={calqueVent} className="cmap-sans-export" width={L} height={H} aria-hidden style={{ position: 'absolute', inset: 0, width: L, height: H, pointerEvents: 'none' }} />
             )}

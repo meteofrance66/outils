@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
@@ -397,7 +398,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       ) : !index || !pixels ? (
         <p className="text-sm text-muted">Chargement du radar…</p>
       ) : (
-        <div style={{ width: L * facteur, height: H * facteur, margin: '0 auto' }}>
+        <div {...clicPause(lecture, () => setLecture((v) => !v), !etat)} style={{ width: L * facteur, height: H * facteur, margin: '0 auto' }}>
           <div ref={carteRef} style={{ width: L, height: H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative', overflow: 'hidden', background: hab.mer, fontFamily: POLICE, color: hab.titre }}>
             <svg width={L} height={H} viewBox={`0 0 ${L} ${H}`} style={{ position: 'absolute', left: 0, top: 0 }}>
               <rect width={L} height={H} fill={hab.mer} />

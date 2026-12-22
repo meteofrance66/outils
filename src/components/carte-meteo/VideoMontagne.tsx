@@ -1,5 +1,6 @@
 'use client';
 
+import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
 import { HABILLAGES, MISES, type IdFormat, type IdHabillage } from '@/lib/carte-meteo/affiche-style';
@@ -835,7 +836,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
       {/* Le canevas, à la taille logique de l'affiche puis réduit : le texte posé sur la carte garde ainsi sa place à l'export. */}
       <div className="mx-auto overflow-hidden rounded-xl ring-1 ring-border" style={{ width: mise.L * facteur, height: mise.H * facteur }}>
         <div ref={carteRef} style={{ width: mise.L, height: mise.H, transform: `scale(${facteur})`, transformOrigin: 'top left', position: 'relative' }}>
-          <canvas ref={canvasRef} width={g.L} height={g.H} style={{ display: 'block', width: mise.L, height: mise.H }} aria-label={`${info.aria} : ${zone.nom}`} />
+          <canvas ref={canvasRef} {...clicPause(lecture, () => setLecture((v) => !v), pret && !fixe && !etat)} width={g.L} height={g.H} style={{ display: 'block', width: mise.L, height: mise.H }} aria-label={`${info.aria} : ${zone.nom}`} />
         </div>
       </div>
       {fixe && (

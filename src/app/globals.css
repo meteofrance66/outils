@@ -346,6 +346,7 @@ body {
 .cmap-palette-altitude input { width: 70px; padding: 2px 4px; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #0f172a; }
 /* Pictos ajoutés à la main : bouton de suppression (absent de l'export JPG). */
 .cmap-supprimer { position: absolute; top: -0.35em; left: -0.35em; width: 1.1em; height: 1.1em; border-radius: 50%; border: none; background: #dc2626; color: #fff; font-size: 0.6em; line-height: 1.1em; padding: 0; cursor: pointer; }
+[data-clic-pause] { cursor: pointer; }
 .cmap-mode-ajout { cursor: crosshair; }
 /* Textes et icônes posés à la main : centrés sur le point du clic, déplaçables (voir Annotations.tsx). */
 .cmap-texte-libre .cmap-supprimer { display: none; z-index: 22; }
