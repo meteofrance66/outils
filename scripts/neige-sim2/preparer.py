@@ -21,6 +21,10 @@ Sorties dans DOSSIER (servi par nginx sur data.alertes-meteo.com/neige-sim2/) :
 
 Usage : preparer.py DOSSIER [ANNEE ...]   (sans année : toutes, de 1958 à l'année en cours, plus « latest »)
 Une année déjà faite n'est refaite que si elle est demandée ou si c'est l'une des deux dernières.
+Le fichier annuel de Météo-France n'est complété qu'une fois par mois : « latest » (les 60 derniers jours, chaque matin) bouche la fin de
+l'année en cours, et celle de l'année précédente en janvier, quand l'année qui commence n'a pas encore de fichier.
+Le site lit les jours bout à bout depuis le 1er janvier 1958 : une année avec un trou, ou qui s'arrête avant celle déjà en ligne, n'est pas
+écrite (l'ancienne reste en place, les autres années sont faites quand même, et le script finit en erreur).
 """
 import csv
 import datetime as dt
@@ -64,6 +68,11 @@ def telecharger(fichier):
     if fichier.endswith('latest.csv.gz') and os.path.exists(chemin):
         os.remove(chemin)
     if not os.path.exists(chemin):
+        # Un fichier absent (l'année qui commence, en janvier) : le dire tout de suite, sans les reprises ci-dessous (dix minutes sur un 404).
+        tete = subprocess.run(['curl', '-sI', '-o', '/dev/null', '-w', '%{http_code}', '--retry', '5', '--retry-delay', '10', BASE + fichier],
+                              capture_output=True, text=True)
+        if tete.stdout.strip() == '404':
+            raise FileNotFoundError(fichier)
         r = subprocess.run(['curl', '-fsSL', '--retry', '30', '--retry-all-errors', '--retry-delay', '20', '--speed-limit', '20000', '--speed-time', '120',
                             '-C', '-', '-o', chemin + '.part', BASE + fichier])
         if r.returncode == 22 and not os.path.exists(chemin + '.part'):
@@ -122,6 +131,8 @@ def main():
     demandees = [int(a) for a in sys.argv[2:]]
     annees = demandees or list(range(1958, annee_courante + 1))
     chemin_index = os.path.join(dossier, 'index.json')
+    latest = None
+    refus = []
 
     for a in annees:
         sortie = os.path.join(dossier, f'neige-{a}.bin.gz')
@@ -131,42 +142,44 @@ def main():
         try:
             jours = traiter(f'QUOT_SIM2_{a}.csv.gz', index_pt, n)
         except FileNotFoundError:
-            print('  absente', flush=True)
+            # Normal début janvier pour l'année qui commence : « latest » en donne les premiers jours.
+            print('  pas de fichier annuel', flush=True)
+            jours = {}
+        if a >= annee_courante - 1:
+            if latest is None:
+                latest = traiter('QUOT_SIM2_latest.csv.gz', index_pt, n)
+            jours.update(latest)
+        jours = {d: v for d, v in jours.items() if d.startswith(str(a))}
+        if not jours:
+            # Les 1er et 2 janvier, « latest » ne va pas encore jusqu'à l'année qui commence.
+            print('  aucun jour', flush=True)
+            if a != annee_courante:
+                refus.append(f'{a} : aucun jour')
             continue
-        # L'année en cours : compléter par le fichier « latest » (60 derniers jours, mis à jour chaque jour).
-        if a == annee_courante:
-            try:
-                for d, v in traiter('QUOT_SIM2_latest.csv.gz', index_pt, n).items():
-                    if d.startswith(str(a)):
-                        jours[d] = v
-            except Exception as e:  # noqa: BLE001
-                print('  latest indisponible', e, flush=True)
-        dates = sorted(jours)
-        # Jours consécutifs depuis le 1er janvier : un trou éventuel est comblé par un jour vide (rare, signalé).
         debut = dt.date(a, 1, 1)
-        fin = dt.datetime.strptime(dates[-1], '%Y%m%d').date()
-        octets = bytearray()
-        chutes = bytearray()
-        surfaces = []
-        d = debut
-        trous = 0
-        while d <= fin:
-            k = d.strftime('%Y%m%d')
-            if k in jours:
-                octets += jours[k][0]
-                chutes += jours[k][2]
-                surfaces.append(round(jours[k][1]))
-            else:
-                octets += bytearray((n + 7) // 8)
-                chutes += bytearray((n + 7) // 8)
-                surfaces.append(None)
-                trous += 1
-            d += dt.timedelta(days=1)
+        fin = dt.datetime.strptime(max(jours), '%Y%m%d').date()
+        dates = [(debut + dt.timedelta(days=k)).strftime('%Y%m%d') for k in range((fin - debut).days + 1)]
+        # Pas de trou (sauf en 1958, qui commence le 1er août) ni de retour en arrière : sinon, l'année déjà en ligne reste en place.
+        absents = [d for d in dates if d not in jours]
+        chemin_annee = os.path.join(dossier, f'surface-{a}.json')
+        motif = None
+        if absents and a > 1958:
+            motif = f'{len(absents)} jour(s) absent(s), dont le {absents[0][6:]}/{absents[0][4:6]}'
+        elif os.path.exists(chemin_annee) and json.load(open(chemin_annee))['fin'] > fin.isoformat():
+            motif = f"les données s'arrêtent le {fin:%d/%m}, avant celles déjà en ligne"
+        if motif:
+            print('  refusée :', motif, flush=True)
+            refus.append(f'{a} : {motif}')
+            continue
+        vide = bytes((n + 7) // 8)
+        octets = b''.join(jours[d][0] if d in jours else vide for d in dates)
+        chutes = b''.join(jours[d][2] if d in jours else vide for d in dates)
+        surfaces = [round(jours[d][1]) if d in jours else None for d in dates]
+        trous = len(absents)
         for chemin, contenu in ((os.path.join(dossier, f'chute-{a}.bin.gz'), chutes), (sortie, octets)):
             with gzip.open(chemin + '.tmp', 'wb', compresslevel=9) as g:
                 g.write(contenu)
             os.replace(chemin + '.tmp', chemin)
-        chemin_annee = os.path.join(dossier, f'surface-{a}.json')
         json.dump({'jours': len(surfaces), 'fin': fin.isoformat(), 'surface': surfaces, 'trous': trous}, open(chemin_annee + '.tmp', 'w'), separators=(',', ':'))
         os.replace(chemin_annee + '.tmp', chemin_annee)
         print('  jours', len(surfaces), 'trous', trous, 'max km2', max(s or 0 for s in surfaces), flush=True)
@@ -174,11 +187,16 @@ def main():
         index = {'maj': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'seuil_cm': SEUIL_M * 100, 'mailles': n, 'octets_par_jour': (n + 7) // 8, 'annees': {}}
         b = 1958
         while os.path.exists(os.path.join(dossier, f'surface-{b}.json')) and os.path.exists(os.path.join(dossier, f'neige-{b}.bin.gz')):
-            index['annees'][str(b)] = json.load(open(os.path.join(dossier, f'surface-{b}.json')))
+            fiche = index['annees'][str(b)] = json.load(open(os.path.join(dossier, f'surface-{b}.json')))
+            if fiche['fin'] != f'{b}-12-31':
+                break  # après une année incomplète, les jours suivants seraient mal datés
             b += 1
         tmp = chemin_index + f'.{os.getpid()}.tmp'
         json.dump(index, open(tmp, 'w'), separators=(',', ':'))
         os.replace(tmp, chemin_index)
+
+    if refus:
+        sys.exit('années refusées, laissées telles quelles : ' + ' ; '.join(refus))
 
 
 if __name__ == '__main__':
