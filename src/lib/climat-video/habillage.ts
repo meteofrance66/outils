@@ -78,6 +78,8 @@ function mots(texte: string): Mot[] {
     });
 }
 
+const PETITS_MOTS = new Set(['à', 'au', 'aux', 'de', 'des', 'du', 'en', 'et', 'la', 'le', 'les', 'un', 'une', 'sur', 'par', 'pour', 'dans', 'ou']);
+
 /** Titre à la plus grande taille qui tient dans la largeur et la hauteur données, dessiné mot par mot. Renvoie son bord inférieur. */
 export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number) {
   const liste = mots(texte);
@@ -89,8 +91,9 @@ export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: n
     lignes = [];
     for (const m of liste) {
       const derniere = lignes[lignes.length - 1];
-      // Une ponctuation isolée ne va jamais seule à la ligne.
+      // Une ponctuation isolée ne va jamais seule à la ligne, et un petit mot (« à », « de »…) ne reste pas seul en fin de ligne.
       if (derniere && (m.colle || /^[?!:;»]/.test(m.texte) || largeur([...derniere, m]) <= W)) derniere.push(m);
+      else if (derniere && derniere.length > 1 && PETITS_MOTS.has(derniere[derniere.length - 1].texte.toLowerCase())) lignes.push([derniere.pop()!, m]);
       else lignes.push([m]);
     }
     if (taille <= 24 || (lignes.length * taille * 1.06 <= hauteur && lignes.every((l) => largeur(l) <= W))) break;

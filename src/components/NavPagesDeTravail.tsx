@@ -95,6 +95,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/neige-france/', libelle: 'La neige en France depuis 1958' },
       { href: '/outils/neige-noel/', libelle: 'Neige à Noël depuis 1958' },
       { href: '/outils/vagues-chaleur-froid/', libelle: 'Vagues de chaleur et de froid depuis 1958' },
+      { href: '/outils/gelees-et-canicules/', libelle: 'Gelées, nuits tropicales et canicules depuis 1959' },
       { href: '/outils/eau-qui-manque/', libelle: 'L’eau qui manque (restrictions d’eau)' },
       { href: '/outils/dicrim/', libelle: 'Risques majeurs : DICRIM renseigné ?' },
       { href: '/outils/graph/', libelle: 'Graph : ITN, températures, pluie' },

@@ -227,6 +227,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/gelees-et-canicules/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">❄️</span>
+            <span>
+              <strong className="block leading-snug">Gelées, nuits tropicales et canicules depuis 1959</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Jours de gel, nuits tropicales, fortes chaleurs, canicules, records de l’année et réchauffement de votre commune, année par année (Météo-France, SIM2). En image et en vidéo.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/eau-qui-manque/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🚱</span>
             <span>

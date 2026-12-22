@@ -1,10 +1,15 @@
 #!/bin/bash
 # Vagues de chaleur et de froid (SIM2) : mise à jour de nuit sur VPS3.1, servie par https://data.alertes-meteo.com/vagues-sim2/
+# Puis gelées, nuits tropicales, fortes chaleurs, canicules et records de l'année, servis par https://data.alertes-meteo.com/temperatures-sim2/
 # crontab (Europe/Paris) : 55 5 * * * /opt/vagues-sim2/lancer.sh
-# Refait l'année en cours (et la précédente en janvier et février), puis les vagues de toutes les mailles. Rien n'est remplacé en cas d'échec.
+# Refait l'année en cours (et la précédente en janvier et février), puis les vagues et les indicateurs de toutes les mailles. Rien n'est remplacé
+# en cas d'échec. departements.json (département de chaque maille) vient de departements.py, lancé une fois sur le PC.
+# maj.log donne une ligne de résultat par partie : « vagues-sim2 ok » (ou « en échec »), puis, après des vagues réussies seulement,
+# « temperatures-sim2 ok » (ou « en échec »). Mona (GSNOTES, tools/mona-agent/donnees-nuit.mjs) surveille la ligne des vagues.
 cd /opt/vagues-sim2 || exit 1
 exec 9>/tmp/vagues-sim2.lock; flock -n 9 || exit 0
 CIBLE=/var/www/donnees/vagues-sim2
+TEMPERATURES=/var/www/donnees/temperatures-sim2
 A=$(date +%Y)
 ANNEES="$A"
 [ "$(date +%-m)" -le 2 ] && ANNEES="$((A - 1)) $A"
@@ -16,6 +21,14 @@ ANNEES="$A"
     && rsync -a --delay-updates sortie/m/ $CIBLE/m/ \
     && rsync -a --delay-updates sortie/grille.json sortie/index.json $CIBLE/; then
     echo "$(date -u +%FT%TZ) vagues-sim2 ok"
+    if timeout 1h nice -n 19 python3 indicateurs.py temp grille.json departements.json seuils-canicule.json indicateurs \
+      && [ "$(ls indicateurs/m/*.json | wc -l)" = 9892 ] && [ -s indicateurs/index.json ] \
+      && rsync -a --delay-updates indicateurs/m/ $TEMPERATURES/m/ \
+      && rsync -a --delay-updates indicateurs/grille.json indicateurs/index.json $TEMPERATURES/; then
+      echo "$(date -u +%FT%TZ) temperatures-sim2 ok"
+    else
+      echo "$(date -u +%FT%TZ) temperatures-sim2 en échec"
+    fi
   else
     echo "$(date -u +%FT%TZ) vagues-sim2 en échec"
   fi

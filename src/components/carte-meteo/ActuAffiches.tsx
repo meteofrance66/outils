@@ -10,6 +10,7 @@ import type { GrandeurVideo } from '@/lib/carte-meteo/video-neige';
 import CarteRadar from './CarteRadar';
 import NeigeFrance from '@/components/neige-france/NeigeFrance';
 import NoelBlanc from '@/components/neige-france/NoelBlanc';
+import TemperaturesCommune from '@/components/temperatures/TemperaturesCommune';
 import VaguesTemperature from '@/components/vagues/VaguesTemperature';
 import MeteoSemaine from './MeteoSemaine';
 
@@ -25,6 +26,7 @@ type Visuel =
   | { id: string; type: 'neige-france' }
   | { id: string; type: 'noel-blanc' }
   | { id: string; type: 'vagues' }
+  | { id: string; type: 'temperatures' }
   | { id: string; type: 'video'; grandeur: GrandeurVideo };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
@@ -88,6 +90,7 @@ const LIGNES: Ligne[] = [
       { id: 'neige-france', type: 'neige-france', icone: '🏔️', libelle: 'La neige en France depuis 1958' },
       { id: 'noel-blanc', type: 'noel-blanc', icone: '🎄', libelle: 'Neige à Noël depuis 1958' },
       { id: 'vagues', type: 'vagues', icone: '🌡️', libelle: 'Vagues de chaleur et de froid depuis 1958' },
+      { id: 'temperatures', type: 'temperatures', icone: '❄️', libelle: 'Gelées, nuits tropicales et canicules depuis 1959' },
     ],
   },
 ];
@@ -158,6 +161,8 @@ export default function ActuAffiches() {
         <NoelBlanc />
       ) : visuel.type === 'vagues' ? (
         <VaguesTemperature />
+      ) : visuel.type === 'temperatures' ? (
+        <TemperaturesCommune />
       ) : visuel.type === 'video' ? (
         <VideoMontagne key={visuel.grandeur === 'pluie-obs' ? 'releves' : 'previsions'} logoId={logoId} grandeur={visuel.grandeur} />
       ) : visuel.type === 'semaine' ? (
