@@ -12,8 +12,10 @@ import { clicPause } from '@/lib/clic-pause';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
 import { chargerPolices } from '@/lib/climat-video/habillage';
 import { dessinerTemperatures, FORMATS_TEMPERATURES, preparerScene, type InstantTemperatures } from '@/lib/temperatures/dessin';
-import { caniculeDe, chargerIndexTemperatures, chargerIndicateurs, type IndexTemperatures, type IndicateursLieu } from '@/lib/temperatures/donnees';
-import { donneesTheme, THEMES, type ThemeId } from '@/lib/temperatures/themes';
+import { chargerIndexPrecipitations, chargerPrecipitations, type IndexPrecipitations, type IndicateursPluie } from '@/lib/precipitations/donnees';
+import { donneesPluie, THEMES_PLUIE, type ThemePluie } from '@/lib/precipitations/themes';
+import { caniculeDe, chargerIndexTemperatures, chargerIndicateurs, type IndicateursLieu } from '@/lib/temperatures/donnees';
+import { donneesTheme, THEMES, type DonneesTheme, type ThemeId } from '@/lib/temperatures/themes';
 import { aVille, mailleProche, nombre, periode } from '@/lib/vagues/donnees';
 
 interface Ville {
@@ -36,20 +38,50 @@ interface Reglages {
   fps: 30 | 60;
 }
 const DEFAUT: Reglages = { titre: null, sousTitre: null, question: null, adresse: 'www.alertes-meteo.com', logoId: 'aucun', duree: 30, fps: 30 };
-const CLE = 'climat-video-temperatures';
+interface IndexOutil {
+  debut: string;
+  fin: string;
+  points: number[][];
+}
+/** Les deux outils qui partagent ce composant et son dessin : températures, précipitations et sécheresses. */
+const OUTILS = {
+  temperatures: {
+    cle: 'climat-video-temperatures',
+    themes: THEMES as { id: string; nom: string; emoji: string }[],
+    chargerIndex: chargerIndexTemperatures as () => Promise<IndexOutil>,
+    chargerLieu: chargerIndicateurs as (maille: number) => Promise<unknown>,
+    donnees: (id: string, lieu: unknown, ville: Ville, a0: number, index: IndexOutil): DonneesTheme => donneesTheme(id as ThemeId, lieu as IndicateursLieu, ville, a0, index.fin),
+    chargement: 'Chargement des températures…',
+  },
+  precipitations: {
+    cle: 'climat-video-precipitations',
+    themes: THEMES_PLUIE as { id: string; nom: string; emoji: string }[],
+    chargerIndex: chargerIndexPrecipitations as () => Promise<IndexOutil>,
+    chargerLieu: chargerPrecipitations as (maille: number) => Promise<unknown>,
+    donnees: (id: string, lieu: unknown, ville: Ville, a0: number, index: IndexOutil): DonneesTheme =>
+      donneesPluie(id as ThemePluie, lieu as IndicateursPluie, ville, a0, index.fin, (index as IndexOutil & Partial<IndexPrecipitations>).reference ?? '1991-2020'),
+    chargement: 'Chargement des précipitations…',
+  },
+};
+export type OutilCommune = keyof typeof OUTILS;
 const FIN = 4.5;
 /** Pas de la chronologie : une année vaut 30 « jours », pour faire monter chaque barre en douceur. */
 const SOUS = 30;
 
-/** Gelées, nuits tropicales, fortes chaleurs, canicules, records et réchauffement d'une commune depuis 1959 : image et vidéo. */
-export default function TemperaturesCommune() {
-  const [index, setIndex] = useState<IndexTemperatures | null>(null);
+/**
+ * Gelées, nuits tropicales, fortes chaleurs, canicules, records et réchauffement d'une commune depuis 1959 ; avec outil="precipitations",
+ * pluie, fortes pluies, jours sans pluie et sécheresse des sols. Image et vidéo.
+ */
+export default function TemperaturesCommune({ outil = 'temperatures' }: { outil?: OutilCommune }) {
+  const config = OUTILS[outil];
+  const CLE = config.cle;
+  const [index, setIndex] = useState<IndexOutil | null>(null);
   const [villes, setVilles] = useState<Ville[]>([]);
   const [ville, setVille] = useState(PERPIGNAN);
   const [recherche, setRecherche] = useState('');
-  const [lieu, setLieu] = useState<{ cle: string; donnees: IndicateursLieu; km: number } | null>(null);
+  const [lieu, setLieu] = useState<{ cle: string; donnees: unknown; km: number } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [theme, setTheme] = useState<ThemeId>('gel');
+  const [theme, setTheme] = useState<string>(config.themes[0].id);
   const [reglages, setReglages] = useState(DEFAUT);
   const [formatId, setFormatId] = useState<string>('tiktok');
   const [polices, setPolices] = useState(false);
@@ -75,7 +107,7 @@ export default function TemperaturesCommune() {
       if (garde) setReglages({ ...DEFAUT, ...garde, titre: null, sousTitre: null, question: null });
     } catch {}
     void chargerPolices().then(() => setPolices(true));
-    chargerIndexTemperatures().then(setIndex, (e: Error) => setErreur(e.message));
+    config.chargerIndex().then(setIndex, (e: Error) => setErreur(e.message));
     chargerCommunes().then(
       (c) => setVilles(Object.entries(c).flatMap(([dep, l]) => l.map(([nom, lat, lon]) => ({ nom, dep, lat, lon })))),
       () => {},
@@ -87,7 +119,7 @@ export default function TemperaturesCommune() {
     if (!index) return;
     let actif = true;
     const { maille, km } = mailleProche(index.points, ville.lat, ville.lon);
-    chargerIndicateurs(maille).then(
+    config.chargerLieu(maille).then(
       (donnees) => {
         if (!actif) return;
         setErreur(null);
@@ -105,7 +137,7 @@ export default function TemperaturesCommune() {
   const pret = lieu?.cle === cle ? lieu : null;
   const format = FORMATS_TEMPERATURES.find((f) => f.id === formatId)!;
   const a0 = index ? Number(index.debut.slice(0, 4)) : 1959;
-  const donnees = useMemo(() => (pret && index ? donneesTheme(theme, pret.donnees, ville, a0, index.fin) : null), [pret, index, theme, ville, a0]);
+  const donnees = useMemo(() => (pret && index ? config.donnees(theme, pret.donnees, ville, a0, index) : null), [pret, index, theme, ville, a0, config]);
   const scene = useMemo(() => (donnees ? preparerScene(format, donnees) : null), [donnees, format]);
   const chrono = useMemo(() => {
     if (!donnees) return null;
@@ -129,8 +161,8 @@ export default function TemperaturesCommune() {
   function peindre(i: InstantTemperatures, k: number) {
     const c = toile.current;
     if (!c || !scene) return;
-    if (c.width !== 1080 * k || c.height !== scene.H * k) {
-      c.width = 1080 * k;
+    if (c.width !== scene.L * k || c.height !== scene.H * k) {
+      c.width = scene.L * k;
       c.height = scene.H * k;
     }
     const ctx = c.getContext('2d')!;
@@ -149,7 +181,7 @@ export default function TemperaturesCommune() {
     if (pause && chrono) image(position.current);
   });
 
-  const nomTheme = THEMES.find((x) => x.id === theme)!;
+  const nomTheme = config.themes.find((x) => x.id === theme)!;
   const nomFichier = (ext: string) => `${normaliser(nomTheme.nom).replace(/[^a-z0-9]+/g, '-')}-${normaliser(ville.nom).replace(/[^a-z0-9]+/g, '-')}-${format.id}.${ext}`;
   async function exporterImage() {
     if (!scene || !toile.current) return;
@@ -163,7 +195,7 @@ export default function TemperaturesCommune() {
     setApercu(false);
     try {
       setExport('Création de la vidéo…');
-      const blob = await encoderMp4Anime(chrono.total, 1080, scene.H, (ctx, t) => dessinerTemperatures(ctx, scene, textes, instant(t), logo), {
+      const blob = await encoderMp4Anime(chrono.total, scene.L, scene.H, (ctx, t) => dessinerTemperatures(ctx, scene, textes, instant(t), logo), {
         musique: await musique.prete(),
         voix: voix?.buffer,
         fps: reglages.fps,
@@ -186,20 +218,20 @@ export default function TemperaturesCommune() {
     setRecherche('');
     setApercu(false);
   };
-  const choisirTheme = (t: ThemeId) => {
+  const choisirTheme = (t: string) => {
     setApercu(false);
     setTheme(t);
     regler({ titre: null, sousTitre: null, question: null });
   };
   const occupe = !!export_ && (export_.endsWith('…') || export_.includes('%'));
-  const canicule = pret ? caniculeDe(pret.donnees, ville.dep) : null;
+  const canicule = pret && outil === 'temperatures' ? caniculeDe(pret.donnees as IndicateursLieu, ville.dep) : null;
 
   return (
     <div className="grid gap-4">
       <div className="grid gap-3 rounded-xl border border-border bg-surface p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-sm font-medium">Thème</span>
-          {THEMES.map((t) => (
+          {config.themes.map((t) => (
             <button key={t.id} type="button" aria-pressed={t.id === theme} onClick={() => choisirTheme(t.id)} className={pastille(t.id === theme)}>
               {t.emoji} {t.nom}
             </button>
@@ -255,7 +287,7 @@ export default function TemperaturesCommune() {
               }}
               className={pastille(f.id === formatId)}
             >
-              {f.nom} <span className="opacity-70">1080×{f.H}</span>
+              {f.nom} <span className="opacity-70">{f.L}×{f.H}</span>
             </button>
           ))}
           <button type="button" disabled={!scene} onClick={exporterImage} className="ml-2 rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
@@ -322,7 +354,7 @@ export default function TemperaturesCommune() {
           <ChoixVoix voix={voix} onChange={setVoix} duree={reglages.duree} />
           <div>
             <button type="button" disabled={!chrono || !polices || occupe} onClick={exporterVideo} className="rounded-lg bg-[#e00020] px-4 py-2 font-semibold text-white disabled:opacity-60">
-              🎞️ Créer la vidéo MP4 ({format.nom} 1080×{format.H})
+              🎞️ Créer la vidéo MP4 ({format.nom} {format.L}×{format.H})
             </button>
           </div>
           {export_ && (
@@ -338,8 +370,8 @@ export default function TemperaturesCommune() {
           {erreur}
         </p>
       )}
-      {!erreur && !scene && <p className="text-sm text-muted">Chargement des températures…</p>}
-      <canvas ref={toile} {...clicPause(apercu && !pause, () => (apercu ? basculerPause() : setApercu(true)), !!chrono && polices && !occupe)} hidden={!scene} style={{ width: 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`${nomTheme.nom} ${aVille(ville.nom)} depuis ${a0}`} />
+      {!erreur && !scene && <p className="text-sm text-muted">{config.chargement}</p>}
+      <canvas ref={toile} {...clicPause(apercu && !pause, () => (apercu ? basculerPause() : setApercu(true)), !!chrono && polices && !occupe)} hidden={!scene} style={{ width: scene && scene.L > 1080 ? 900 : 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`${nomTheme.nom} ${aVille(ville.nom)} depuis ${a0}`} />
 
       {pret && donnees && index && (
         <section className="prose-tool max-w-3xl text-sm">

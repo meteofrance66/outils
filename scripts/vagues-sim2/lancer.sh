@@ -1,15 +1,18 @@
 #!/bin/bash
 # Vagues de chaleur et de froid (SIM2) : mise à jour de nuit sur VPS3.1, servie par https://data.alertes-meteo.com/vagues-sim2/
 # Puis gelées, nuits tropicales, fortes chaleurs, canicules et records de l'année, servis par https://data.alertes-meteo.com/temperatures-sim2/
+# Puis précipitations et sécheresses, servies par https://data.alertes-meteo.com/precipitations-sim2/
 # crontab (Europe/Paris) : 55 5 * * * /opt/vagues-sim2/lancer.sh
 # Refait l'année en cours (et la précédente en janvier et février), puis les vagues et les indicateurs de toutes les mailles. Rien n'est remplacé
 # en cas d'échec. departements.json (département de chaque maille) vient de departements.py, lancé une fois sur le PC.
 # maj.log donne une ligne de résultat par partie : « vagues-sim2 ok » (ou « en échec »), puis, après des vagues réussies seulement,
-# « temperatures-sim2 ok » (ou « en échec »). Mona (GSNOTES, tools/mona-agent/donnees-nuit.mjs) surveille la ligne des vagues.
+# « temperatures-sim2 ok » (ou « en échec ») et « precipitations-sim2 ok » (ou « en échec »). Mona (GSNOTES, tools/mona-agent/donnees-nuit.mjs)
+# surveille ces lignes.
 cd /opt/vagues-sim2 || exit 1
 exec 9>/tmp/vagues-sim2.lock; flock -n 9 || exit 0
 CIBLE=/var/www/donnees/vagues-sim2
 TEMPERATURES=/var/www/donnees/temperatures-sim2
+PRECIPITATIONS=/var/www/donnees/precipitations-sim2
 A=$(date +%Y)
 ANNEES="$A"
 [ "$(date +%-m)" -le 2 ] && ANNEES="$((A - 1)) $A"
@@ -28,6 +31,14 @@ ANNEES="$A"
       echo "$(date -u +%FT%TZ) temperatures-sim2 ok"
     else
       echo "$(date -u +%FT%TZ) temperatures-sim2 en échec"
+    fi
+    if timeout 1h nice -n 19 python3 precipitations.py temp grille.json precipitations \
+      && [ "$(ls precipitations/m/*.json | wc -l)" = 9892 ] && [ -s precipitations/index.json ] \
+      && rsync -a --delay-updates precipitations/m/ $PRECIPITATIONS/m/ \
+      && rsync -a --delay-updates precipitations/grille.json precipitations/index.json $PRECIPITATIONS/; then
+      echo "$(date -u +%FT%TZ) precipitations-sim2 ok"
+    else
+      echo "$(date -u +%FT%TZ) precipitations-sim2 en échec"
     fi
   else
     echo "$(date -u +%FT%TZ) vagues-sim2 en échec"

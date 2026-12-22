@@ -6,12 +6,14 @@ import { dateDe, nombre, periode, premierJanvier, type Vague } from './donnees';
  * extrême ; sa surface est proportionnelle à la sévérité, sur la même échelle dans les deux cadres. En dessous, les jours de vague par an,
  * décennie par décennie. Aperçu, image et vidéo passent par ce dessin.
  */
+/** L × H : taille de l'image ; W : largeur utile ; haut, bas : marges (TikTok : zones couvertes par l'application). */
 export const FORMATS_VAGUES = [
-  { id: 'tiktok', nom: 'TikTok / Reels', H: 1920, W: 874, haut: 170, bas: 335 },
-  { id: 'portrait', nom: 'Facebook / Instagram', H: 1350, W: 968, haut: 48, bas: 34 },
+  { id: 'tiktok', nom: 'TikTok / Reels', L: 1080, H: 1920, W: 874, haut: 170, bas: 335 },
+  { id: 'portrait', nom: 'Portrait', L: 1080, H: 1350, W: 968, haut: 48, bas: 34 },
+  { id: 'carre', nom: 'Carré', L: 1080, H: 1080, W: 968, haut: 40, bas: 26 },
+  { id: 'paysage', nom: 'Paysage', L: 1920, H: 1080, W: 1808, haut: 40, bas: 26 },
 ] as const;
 export type FormatVagues = (typeof FORMATS_VAGUES)[number];
-const L = 1080;
 const X = 56;
 const ROUGE = '#ff8a4c';
 
@@ -46,6 +48,7 @@ interface Cadre {
   graduations: { y: number; texte: string }[];
 }
 export interface SceneVagues {
+  L: number;
   H: number;
   /** Largeur utile (TikTok : à gauche des boutons de l'application). */
   W: number;
@@ -80,7 +83,8 @@ export function preparerScene(f: FormatVagues, vagues: Vague[], episodes: Vague[
   const marge = 34;
   const xj = (j: number) => X + 46 + marge + ((j - jA) / (fin - jA)) * (W - 46 - 2 * marge);
   const maxSev = Math.max(1, ...vagues.map((v) => v.severite));
-  const R = f.H > 1500 ? 74 : 60;
+  // Bulles plus petites dans les formats bas (carré, paysage) : l'échelle des températures garde sa place.
+  const R = f.H > 1500 ? 74 : f.H > 1200 ? 60 : 46;
   const bulles: Bulle[] = [];
   const cadre = (froid: boolean, y: number, h: number): Cadre => {
     const liste = vagues.filter((v) => v.froid === froid);
@@ -99,9 +103,10 @@ export function preparerScene(f: FormatVagues, vagues: Vague[], episodes: Vague[
     }
     const yt = (t: number) => base + (hi - t) * pas;
     for (const v of liste) bulles.push({ v, x: xj(v.jour), y: yt(v.extreme), r: rayon(v), couleur: couleur(v), annee: String(dateDe(v.jour).getUTCFullYear()), corps: 0 });
-    const saut = [1, 2, 5, 10].find((s) => s * pas >= 44) ?? 10;
+    // Aucune graduation plutôt que des chiffres empilés quand l'échelle est trop serrée.
+    const saut = [1, 2, 5, 10, 20].find((s) => s * pas >= 44);
     const graduations = [];
-    for (let t = Math.ceil((hi - (y + h - 10 - base) / pas) / saut) * saut; yt(t) >= y + 10; t += saut) graduations.push({ y: yt(t), texte: `${nombre(t, 0)}°` });
+    if (saut) for (let t = Math.ceil((hi - (y + h - 10 - base) / pas) / saut) * saut; yt(t) >= y + 10; t += saut) graduations.push({ y: yt(t), texte: `${nombre(t, 0)}°` });
     return { y, h, graduations };
   };
   const cadres: [Cadre, Cadre] = [cadre(false, haut + 34, hChaud), cadre(true, haut + 34 + hChaud + 44, place - hChaud)];
@@ -122,7 +127,7 @@ export function preparerScene(f: FormatVagues, vagues: Vague[], episodes: Vague[
     liste.push({ debut: d, fin: e, ans: (e - d + 1) / 365.25, nom: `${a}-${dateDe(e).getUTCFullYear()}` });
   }
   const max = Math.max(1, ...liste.flatMap((d) => [false, true].map((c) => joursEntre(vagues, c, d.debut, d.fin) / d.ans)));
-  return { H: f.H, W, titre: f.haut, chiffres, cadres, bulles, xj, decennies: { y: yDec, h: hDec, liste, max }, pied, vagues, episodes, debut, fin };
+  return { L: f.L, H: f.H, W, titre: f.haut, chiffres, cadres, bulles, xj, decennies: { y: yDec, h: hDec, liste, max }, pied, vagues, episodes, debut, fin };
 }
 
 export interface InstantVagues {
@@ -147,7 +152,7 @@ export function dessinerVagues(ctx: CanvasRenderingContext2D, s: SceneVagues, x:
   fond.addColorStop(0.45, '#14203c');
   fond.addColorStop(1, '#0b1326');
   ctx.fillStyle = fond;
-  ctx.fillRect(0, 0, L, s.H);
+  ctx.fillRect(0, 0, s.L, s.H);
 
   const bascule = i.fin < 0 || !x.question.trim() ? 0 : borne(i.fin / 0.4);
   const mot = (depuis: number) => (k: number) => (Number.isFinite(depuis) ? (depuis - (k - 2) * 0.08) / 0.28 : 1);
@@ -155,14 +160,14 @@ export function dessinerVagues(ctx: CanvasRenderingContext2D, s: SceneVagues, x:
   ctx.textBaseline = 'alphabetic';
   if (bascule < 1) {
     ctx.globalAlpha = 1 - bascule;
-    const y = dessinerTitre(ctx, x.titre, s.titre, 126, 74, mot(i.t));
+    const y = dessinerTitre(ctx, x.titre, s.titre, 126, 74, mot(i.t), s.W);
     ctx.font = `600 27px ${TEXTE}`;
     ctx.fillStyle = 'rgba(226,237,250,0.95)';
     ctx.fillText(x.sousTitre.replace(/'/g, '’'), X, y + 32, s.W);
   }
   if (bascule > 0) {
     ctx.globalAlpha = bascule;
-    dessinerTitre(ctx, x.question, s.titre, 160, 74, mot(i.fin - 0.1));
+    dessinerTitre(ctx, x.question, s.titre, 160, 74, mot(i.fin - 0.1), s.W);
   }
   ctx.globalAlpha = 1;
 
@@ -172,7 +177,7 @@ export function dessinerVagues(ctx: CanvasRenderingContext2D, s: SceneVagues, x:
   dessinerBulles(ctx, s, i);
   dessinerEpisode(ctx, s, i);
   dessinerDecennies(ctx, s, i);
-  dessinerPied(ctx, { sources: SOURCES }, { taillePolices: 1, animFin: true, adresse: x.adresse }, { pied: s.pied }, { fin: i.fin }, logo);
+  dessinerPied(ctx, { sources: SOURCES }, { taillePolices: 1, animFin: true, adresse: x.adresse }, { pied: s.pied }, { fin: i.fin }, logo, s.W);
   ctx.restore();
 }
 

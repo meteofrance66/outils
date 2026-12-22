@@ -9,7 +9,6 @@ import { ecart, nomMois, partielle, recordJusque, type FicheMondiale, type Previ
  */
 export const FORMATS_MONDE = FORMATS_VAGUES;
 export type FormatMonde = FormatVagues;
-const L = 1080;
 const X = 56;
 /** Bord gauche du graphique : les graduations (« +1,5°C ») se placent avant. */
 const GAUCHE = X + 62;
@@ -31,6 +30,7 @@ export interface DonneesMonde {
   sources: string[];
 }
 export interface SceneMonde {
+  L: number;
   H: number;
   W: number;
   titre: number;
@@ -79,7 +79,7 @@ export function preparerScene(f: FormatMonde, d: DonneesMonde): SceneMonde {
   }
   const ref = s.valeurs.filter((_, k) => s.annees[k] >= 1961 && s.annees[k] <= 1990);
   const centre = ref.length ? ref.reduce((t, v) => t + v, 0) / ref.length : 0.36;
-  return { H: f.H, W, titre: f.haut, chiffres, y, h, yv, graduations, nObs, n, xg, place, centre, rayures: { y: yR, h: hR }, pied, d };
+  return { L: f.L, H: f.H, W, titre: f.haut, chiffres, y, h, yv, graduations, nObs, n, xg, place, centre, rayures: { y: yR, h: hR }, pied, d };
 }
 
 export interface InstantMonde {
@@ -133,7 +133,7 @@ export function dessinerMonde(ctx: CanvasRenderingContext2D, s: SceneMonde, x: T
   fond.addColorStop(0.45, '#14203c');
   fond.addColorStop(1, '#0b1326');
   ctx.fillStyle = fond;
-  ctx.fillRect(0, 0, L, s.H);
+  ctx.fillRect(0, 0, s.L, s.H);
 
   const bascule = i.fin < 0 || !x.question.trim() ? 0 : borne(i.fin / 0.4);
   const mot = (depuis: number) => (k: number) => (Number.isFinite(depuis) ? (depuis - (k - 2) * 0.08) / 0.28 : 1);
@@ -141,14 +141,14 @@ export function dessinerMonde(ctx: CanvasRenderingContext2D, s: SceneMonde, x: T
   ctx.textBaseline = 'alphabetic';
   if (bascule < 1) {
     ctx.globalAlpha = 1 - bascule;
-    const y = dessinerTitre(ctx, x.titre, s.titre, 126, 74, mot(i.t));
+    const y = dessinerTitre(ctx, x.titre, s.titre, 126, 74, mot(i.t), s.W);
     ctx.font = `600 27px ${TEXTE}`;
     ctx.fillStyle = 'rgba(226,237,250,0.95)';
     ctx.fillText(x.sousTitre.replace(/'/g, '’'), X, y + 32, s.W);
   }
   if (bascule > 0) {
     ctx.globalAlpha = bascule;
-    dessinerTitre(ctx, x.question, s.titre, 160, 74, mot(i.fin - 0.1));
+    dessinerTitre(ctx, x.question, s.titre, 160, 74, mot(i.fin - 0.1), s.W);
   }
   ctx.globalAlpha = 1;
 
@@ -165,7 +165,7 @@ export function dessinerMonde(ctx: CanvasRenderingContext2D, s: SceneMonde, x: T
   if (bilan > 0) dessinerCarteBilan(ctx, s, bilan);
   dessinerFiche(ctx, s, i);
   dessinerRayures(ctx, s, vu);
-  dessinerPied(ctx, { sources: s.d.sources }, { taillePolices: 1, animFin: true, adresse: x.adresse }, { pied: s.pied }, { fin: i.fin }, logo);
+  dessinerPied(ctx, { sources: s.d.sources }, { taillePolices: 1, animFin: true, adresse: x.adresse }, { pied: s.pied }, { fin: i.fin }, logo, s.W);
   ctx.restore();
 }
 

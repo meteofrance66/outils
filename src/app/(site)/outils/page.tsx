@@ -238,6 +238,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/pluies-et-secheresses/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🌧️</span>
+            <span>
+              <strong className="block leading-snug">Pluies et sécheresses depuis 1959</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Pluie de l’année, fortes pluies, jour le plus arrosé, jours sans pluie et sécheresse des sols de votre commune, année par année (Météo-France, SIM2). En image et en vidéo.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/temperature-mondiale/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🌍</span>
             <span>

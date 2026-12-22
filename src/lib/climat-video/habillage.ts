@@ -81,7 +81,9 @@ function mots(texte: string): Mot[] {
 const PETITS_MOTS = new Set(['à', 'au', 'aux', 'de', 'des', 'du', 'en', 'et', 'la', 'le', 'les', 'un', 'une', 'sur', 'par', 'pour', 'dans', 'ou']);
 
 /** Titre à la plus grande taille qui tient dans la largeur et la hauteur données, dessiné mot par mot. Renvoie son bord inférieur. */
-export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number) {
+/** `largeur` : largeur utile du format (par défaut celle de TikTok, hors zones couvertes par l'application). */
+export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number, largeur_ = W) {
+  const W_ = largeur_;
   const liste = mots(texte);
   let taille = tailleMax;
   let lignes: Mot[][] = [];
@@ -92,11 +94,11 @@ export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: n
     for (const m of liste) {
       const derniere = lignes[lignes.length - 1];
       // Une ponctuation isolée ne va jamais seule à la ligne, et un petit mot (« à », « de »…) ne reste pas seul en fin de ligne.
-      if (derniere && (m.colle || /^[?!:;»]/.test(m.texte) || largeur([...derniere, m]) <= W)) derniere.push(m);
+      if (derniere && (m.colle || /^[?!:;»]/.test(m.texte) || largeur([...derniere, m]) <= W_)) derniere.push(m);
       else if (derniere && derniere.length > 1 && PETITS_MOTS.has(derniere[derniere.length - 1].texte.toLowerCase())) lignes.push([derniere.pop()!, m]);
       else lignes.push([m]);
     }
-    if (taille <= 24 || (lignes.length * taille * 1.06 <= hauteur && lignes.every((l) => largeur(l) <= W))) break;
+    if (taille <= 24 || (lignes.length * taille * 1.06 <= hauteur && lignes.every((l) => largeur(l) <= W_))) break;
   }
   const espace = ctx.measureText(' ').width;
   let i = 0;
@@ -422,7 +424,7 @@ function dessinerGraphe(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Config
   ctx.restore();
 }
 
-export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat, 'sources'>, c: Pick<ConfigClimat, 'taillePolices' | 'animFin' | 'adresse'>, m: Pick<MiseClimat, 'pied'>, i: Pick<InstantClimat, 'fin'>, logo: HTMLImageElement | null) {
+export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat, 'sources'>, c: Pick<ConfigClimat, 'taillePolices' | 'animFin' | 'adresse'>, m: Pick<MiseClimat, 'pied'>, i: Pick<InstantClimat, 'fin'>, logo: HTMLImageElement | null, largeur = W) {
   const f = c.taillePolices;
   let x = X;
   const y = m.pied;
@@ -448,5 +450,5 @@ export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat,
   ctx.fillText(c.adresse, x + 16 * p, y + (22 + p) * f);
   ctx.font = `600 ${Math.round(16.5 * f)}px ${TEXTE}`;
   ctx.fillStyle = 'rgba(214,226,243,0.9)';
-  s.sources.forEach((l, k) => ctx.fillText(l, x, y + (56 + k * 21) * f, X + W - x));
+  s.sources.forEach((l, k) => ctx.fillText(l, x, y + (56 + k * 21) * f, X + largeur - x));
 }

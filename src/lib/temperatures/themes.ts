@@ -25,6 +25,10 @@ export interface Panneau {
   dates?: (string | null)[];
   /** °C : valeur avec une décimale. */
   degres: boolean;
+  /** Décimales d'une valeur qui n'est pas en °C (aucune par défaut). */
+  decimales?: number;
+  /** Titre des moyennes par décennie, quand « JOURS PAR AN » ne convient pas (record d'une journée, plus longue période). */
+  titreDecennies?: string;
 }
 export interface Fiche {
   annee: number;
@@ -33,7 +37,8 @@ export interface Fiche {
   froid: boolean;
 }
 export interface DonneesTheme {
-  id: ThemeId;
+  /** Thème de cet outil ou de celui des précipitations (src/lib/precipitations/themes.ts). */
+  id: string;
   annees: number[];
   /** La dernière année n'est pas finie (jusqu'au jour `fin`). */
   partielle: boolean;
@@ -257,13 +262,13 @@ export function donneesTheme(id: ThemeId, lieu: IndicateursLieu, ville: { nom: s
 }
 
 /** « À LYON », « AU MANS », « AUX ANGLES ». */
-function aVilleMaj(nom: string) {
+export function aVilleMaj(nom: string) {
   const a = /^Le /.test(nom) ? `au ${nom.slice(3)}` : /^Les /.test(nom) ? `aux ${nom.slice(4)}` : `à ${nom}`;
   return a.toUpperCase();
 }
 
 /** Formats d'une valeur : « 58 », « 40,7°C », « +1,2°C ». */
 export function texteValeur(p: Panneau, v: number): string {
-  if (!p.degres) return String(Math.round(v));
+  if (!p.degres) return p.decimales ? nombre(v, p.decimales) : String(Math.round(v));
   return p.sens === 'ecart' ? ecart(v) : deg(v);
 }

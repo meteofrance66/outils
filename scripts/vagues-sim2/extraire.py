@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
-Températures quotidiennes de la réanalyse SIM2 de Météo-France (Safran, maille 8 km, Licence Ouverte 2.0), réduites à ce qui sert aux vagues
-de chaleur et de froid. Lit QUOT_SIM2_AAAA.csv.gz et écrit, par année, dans DOSSIER :
-  t-AAAA.bin.gz, tn-AAAA.bin.gz, tx-AAAA.bin.gz   température moyenne, minimale et maximale : pour chaque jour depuis le 1er janvier, une valeur
-                                                  par maille (ordre de grille.json), entier 16 bits petit-boutiste, en dixièmes de degré,
-                                                  -32768 si absente
+Valeurs quotidiennes de la réanalyse SIM2 de Météo-France (Safran-Isba, maille 8 km, Licence Ouverte 2.0), réduites à ce qui sert aux vagues
+de chaleur et de froid, aux indicateurs de températures, aux précipitations et aux sécheresses. Lit QUOT_SIM2_AAAA.csv.gz et écrit, par année,
+dans DOSSIER, pour chaque jour depuis le 1er janvier, une valeur par maille (ordre de grille.json), entier 16 bits petit-boutiste, -32768 si absente :
+  t-AAAA.bin.gz, tn-AAAA.bin.gz, tx-AAAA.bin.gz   température moyenne, minimale et maximale, en dixièmes de degré
+  rr-AAAA.bin.gz                                  précipitations (pluie PRELIQ + neige PRENEI), en dixièmes de mm
+  swi-AAAA.bin.gz                                 indice d'humidité des sols SWI, en millièmes
+  etp-AAAA.bin.gz                                 évapotranspiration potentielle ETP, en dixièmes de mm
   jours-AAAA.json                                 nombre de jours, dernier jour, valeurs manquantes
 Le fichier de Météo-France est effacé dès qu'il est lu.
 
-Usage : extraire.py DOSSIER GRILLE.json ANNEE [ANNEE ...]     (une année déjà faite est sautée, sauf l'année en cours et la précédente)
+Usage : extraire.py DOSSIER GRILLE.json ANNEE [ANNEE ...]     (une année dont tous les fichiers existent est sautée, sauf l'année en cours
+                                                              et la précédente)
 Le fichier annuel n'est complété qu'une fois par mois : « latest » (les 60 derniers jours, chaque matin) bouche la fin, début janvier compris.
 """
 import array
@@ -22,7 +25,9 @@ import sys
 
 BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/REF_CC/SIM/'
 VIDE = -32768
-CHAMPS = (('t', 'T'), ('tn', 'TINF_H'), ('tx', 'TSUP_H'))
+# Nom, colonnes additionnées, facteur vers l'entier stocké.
+CHAMPS = (('t', ('T',), 10), ('tn', ('TINF_H',), 10), ('tx', ('TSUP_H',), 10), ('rr', ('PRELIQ', 'PRENEI'), 10), ('swi', ('SWI',), 1000),
+          ('etp', ('ETP',), 10))
 
 
 def telecharger(fichier, cache):
@@ -44,7 +49,7 @@ def lire(fichier, cache, index_pt, n, jours):
             lecteur = csv.reader(texte, delimiter=';')
             tete = next(lecteur)
             ix, iy, idate = tete.index('LAMBX'), tete.index('LAMBY'), tete.index('DATE')
-            cols = [tete.index(c) for _, c in CHAMPS]
+            cols = [([tete.index(c) for c in colonnes], f) for _, colonnes, f in CHAMPS]
             for c in lecteur:
                 i = index_pt.get((c[ix], c[iy]))
                 if i is None:
@@ -52,10 +57,10 @@ def lire(fichier, cache, index_pt, n, jours):
                 j = jours.get(c[idate])
                 if j is None:
                     j = jours[c[idate]] = [array.array('h', [VIDE]) * n for _ in cols]
-                for k, q in enumerate(cols):
-                    v = c[q]
-                    if v:
-                        j[k][i] = round(float(v) * 10)
+                for k, (qs, f) in enumerate(cols):
+                    vs = [c[q] for q in qs]
+                    if all(vs):
+                        j[k][i] = round(sum(map(float, vs)) * f)
     finally:
         os.remove(chemin)
 
@@ -70,7 +75,7 @@ def main():
     latest = None
     for a in map(int, sys.argv[3:]):
         fiche = os.path.join(dossier, f'jours-{a}.json')
-        if os.path.exists(fiche) and a < courante - 1:
+        if a < courante - 1 and all(os.path.exists(x) for x in [fiche] + [os.path.join(dossier, f'{nom}-{a}.bin.gz') for nom, _, _ in CHAMPS]):
             continue
         jours = {}
         try:
@@ -98,7 +103,7 @@ def main():
         if os.path.exists(fiche) and json.load(open(fiche))['fin'] > fin.isoformat():
             raise RuntimeError(f'{a} : fichier plus court que celui déjà traité')
         manquants = 0
-        for k, (nom, _) in enumerate(CHAMPS):
+        for k, (nom, _, _) in enumerate(CHAMPS):
             chemin = os.path.join(dossier, f'{nom}-{a}.bin.gz')
             with gzip.open(chemin + '.tmp', 'wb', compresslevel=6) as g:
                 for d in dates:

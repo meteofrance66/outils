@@ -9,7 +9,6 @@ import { texteValeur, type DonneesTheme, type Fiche, type Panneau } from './them
  */
 export const FORMATS_TEMPERATURES = FORMATS_VAGUES;
 export type FormatTemperatures = FormatVagues;
-const L = 1080;
 const X = 56;
 const ROUGE = '#ff8a4c';
 
@@ -30,6 +29,7 @@ interface Cadre {
   max: number;
 }
 export interface SceneTemperatures {
+  L: number;
   H: number;
   W: number;
   titre: number;
@@ -90,7 +90,7 @@ export function preparerScene(f: FormatTemperatures, d: DonneesTheme): SceneTemp
     const b = Math.min(a1, a + 9);
     liste.push({ a, b, nom: b > a ? `${a}-${b}` : String(a) });
   }
-  return { H: f.H, W, titre: f.haut, chiffres, cadres, xi, largeur: Math.max(3, pas * 0.74), decennies: { y: yDec, h: hDec, liste }, pied, d };
+  return { L: f.L, H: f.H, W, titre: f.haut, chiffres, cadres, xi, largeur: Math.max(3, pas * 0.74), decennies: { y: yDec, h: hDec, liste }, pied, d };
 }
 
 export interface InstantTemperatures {
@@ -126,7 +126,7 @@ export function dessinerTemperatures(ctx: CanvasRenderingContext2D, s: SceneTemp
   fond.addColorStop(0.45, '#14203c');
   fond.addColorStop(1, '#0b1326');
   ctx.fillStyle = fond;
-  ctx.fillRect(0, 0, L, s.H);
+  ctx.fillRect(0, 0, s.L, s.H);
 
   const bascule = i.fin < 0 || !x.question.trim() ? 0 : borne(i.fin / 0.4);
   const mot = (depuis: number) => (k: number) => (Number.isFinite(depuis) ? (depuis - (k - 2) * 0.08) / 0.28 : 1);
@@ -134,14 +134,14 @@ export function dessinerTemperatures(ctx: CanvasRenderingContext2D, s: SceneTemp
   ctx.textBaseline = 'alphabetic';
   if (bascule < 1) {
     ctx.globalAlpha = 1 - bascule;
-    const y = dessinerTitre(ctx, x.titre, s.titre, 126, 74, mot(i.t));
+    const y = dessinerTitre(ctx, x.titre, s.titre, 126, 74, mot(i.t), s.W);
     ctx.font = `600 27px ${TEXTE}`;
     ctx.fillStyle = 'rgba(226,237,250,0.95)';
     ctx.fillText(x.sousTitre.replace(/'/g, '’'), X, y + 32, s.W);
   }
   if (bascule > 0) {
     ctx.globalAlpha = bascule;
-    dessinerTitre(ctx, x.question, s.titre, 160, 74, mot(i.fin - 0.1));
+    dessinerTitre(ctx, x.question, s.titre, 160, 74, mot(i.fin - 0.1), s.W);
   }
   ctx.globalAlpha = 1;
 
@@ -159,7 +159,7 @@ export function dessinerTemperatures(ctx: CanvasRenderingContext2D, s: SceneTemp
   if (bilan > 0) dessinerBilan(ctx, s, bilan);
   dessinerFiche(ctx, s, i);
   dessinerDecennies(ctx, s, vu);
-  dessinerPied(ctx, { sources: s.d.sources }, { taillePolices: 1, animFin: true, adresse: x.adresse }, { pied: s.pied }, { fin: i.fin }, logo);
+  dessinerPied(ctx, { sources: s.d.sources }, { taillePolices: 1, animFin: true, adresse: x.adresse }, { pied: s.pied }, { fin: i.fin }, logo, s.W);
   ctx.restore();
 }
 
@@ -461,7 +461,7 @@ function dessinerDecennies(ctx: CanvasRenderingContext2D, s: SceneTemperatures, 
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 21px ${TEXTE}`;
   const p0 = s.cadres[0].p;
-  const titre = p0.degres ? (p0.sens === 'ecart' ? p0.court : 'RECORDS DE L’ANNÉE') : `${p0.unite[1].toUpperCase()} PAR AN`;
+  const titre = p0.titreDecennies ?? (p0.degres ? (p0.sens === 'ecart' ? p0.court : 'RECORDS DE L’ANNÉE') : `${p0.unite[1].toUpperCase()} PAR AN`);
   ctx.fillText(titre, X, y - 18);
   const xt = X + ctx.measureText(titre).width + 12;
   ctx.font = `600 17px ${TEXTE}`;
@@ -489,7 +489,7 @@ function dessinerDecennies(ctx: CanvasRenderingContext2D, s: SceneTemperatures, 
       ctx.fillRect(bx, y + h - hb, larg, hb);
       if (v === null) return;
       ctx.fillStyle = '#ffffff';
-      const txt = c.p.degres ? texteValeur(c.p, v) : nombre(v);
+      const txt = c.p.degres ? texteValeur(c.p, v) : nombre(v, c.p.unite[0] === 'mm' ? 0 : 1);
       // Deux barres côte à côte : le chiffre se réduit pour ne pas toucher celui de la voisine.
       let taille = deux ? 22 : 24;
       ctx.font = `800 ${taille}px ${CHIFFRES}`;

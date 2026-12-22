@@ -17,7 +17,11 @@ import { VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville } from '@/li
 const L = 1080;
 const H = 1920;
 const CLE = 'climat-video-noel';
-const DEFAUT: ConfigClimat = { ...CONFIG_CLIMAT, question: 'Et [chez vous], à quand remonte le dernier {Noël blanc} ?', duree: 45 };
+/** Cartes de la même qualité que « La neige en France » : contours adoucis entre les mailles, du bleu glacé au gris ardoise. */
+const COULEURS_NOEL = { ...CONFIG_CLIMAT.couleurs, recent: '#d6e8fa', ancien: '#8092ac', tresAncien: '#4e5a6e', absent: '#e3a857' };
+const DEFAUT: ConfigClimat = { ...CONFIG_CLIMAT, question: 'Et [chez vous], à quand remonte le dernier {Noël blanc} ?', duree: 45, contours: 'doux', couleurs: COULEURS_NOEL };
+/** Réglages gardés avant le passage à ces cartes : leurs couleurs et leurs mailles carrées sont remplacées une fois. */
+const CLE_CARTES = 'climat-video-noel-cartes-2';
 const NOMS = { ...NOMS_COULEURS, actuel: 'Neige ce Noël-là', recent: 'Noël blanc récent', ancien: 'Il y a 10 ans', tresAncien: 'Il y a 20 ans et plus', absent: 'Jamais depuis 1958' };
 delete (NOMS as Partial<typeof NOMS>).inconnu;
 
@@ -72,7 +76,9 @@ export default function NoelBlanc() {
   useEffect(() => {
     try {
       const garde = JSON.parse(localStorage.getItem(CLE) ?? 'null') as Partial<ConfigClimat> | null;
-      if (garde) setConfig({ ...DEFAUT, ...garde, couleurs: { ...DEFAUT.couleurs, ...garde.couleurs } });
+      const nouvelles = !localStorage.getItem(CLE_CARTES);
+      if (garde) setConfig(nouvelles ? { ...DEFAUT, ...garde, contours: DEFAUT.contours, couleurs: DEFAUT.couleurs } : { ...DEFAUT, ...garde, couleurs: { ...DEFAUT.couleurs, ...garde.couleurs } });
+      localStorage.setItem(CLE_CARTES, '1');
     } catch {}
     void chargerPolices().then(() => setPolices(true));
     chargerNeige(setProgres).then(setD, (e: Error) => setErreur(e.message));

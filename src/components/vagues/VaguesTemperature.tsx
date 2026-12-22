@@ -125,8 +125,8 @@ export default function VaguesTemperature() {
   function peindre(i: InstantVagues, k: number) {
     const c = toile.current;
     if (!c || !scene) return;
-    if (c.width !== 1080 * k || c.height !== scene.H * k) {
-      c.width = 1080 * k;
+    if (c.width !== scene.L * k || c.height !== scene.H * k) {
+      c.width = scene.L * k;
       c.height = scene.H * k;
     }
     const ctx = c.getContext('2d')!;
@@ -159,7 +159,7 @@ export default function VaguesTemperature() {
     setApercu(false);
     try {
       setExport('Création de la vidéo…');
-      const blob = await encoderMp4Anime(chrono.total, 1080, scene.H, (ctx, t) => dessinerVagues(ctx, scene, textes, instant(t), logo), {
+      const blob = await encoderMp4Anime(chrono.total, scene.L, scene.H, (ctx, t) => dessinerVagues(ctx, scene, textes, instant(t), logo), {
         musique: await musique.prete(),
         voix: voix?.buffer,
         fps: reglages.fps,
@@ -237,7 +237,7 @@ export default function VaguesTemperature() {
               }}
               className={pastille(f.id === formatId)}
             >
-              {f.nom} <span className="opacity-70">1080×{f.H}</span>
+              {f.nom} <span className="opacity-70">{f.L}×{f.H}</span>
             </button>
           ))}
           <button type="button" disabled={!scene} onClick={exporterImage} className="ml-2 rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
@@ -304,7 +304,7 @@ export default function VaguesTemperature() {
           <ChoixVoix voix={voix} onChange={setVoix} duree={reglages.duree} />
           <div>
             <button type="button" disabled={!chrono || !polices || occupe} onClick={exporterVideo} className="rounded-lg bg-[#e00020] px-4 py-2 font-semibold text-white disabled:opacity-60">
-              🎞️ Créer la vidéo MP4 ({format.nom} 1080×{format.H})
+              🎞️ Créer la vidéo MP4 ({format.nom} {format.L}×{format.H})
             </button>
           </div>
           {export_ && (
@@ -321,7 +321,7 @@ export default function VaguesTemperature() {
         </p>
       )}
       {!erreur && !scene && <p className="text-sm text-muted">Chargement des vagues…</p>}
-      <canvas ref={toile} {...clicPause(apercu && !pause, () => (apercu ? basculerPause() : setApercu(true)), !!chrono && polices && !occupe)} hidden={!scene} style={{ width: 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`Vagues de chaleur et de froid ${aVille(ville.nom)}`} />
+      <canvas ref={toile} {...clicPause(apercu && !pause, () => (apercu ? basculerPause() : setApercu(true)), !!chrono && polices && !occupe)} hidden={!scene} style={{ width: scene && scene.L > 1080 ? 900 : 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`Vagues de chaleur et de froid ${aVille(ville.nom)}`} />
 
       {pret && severes && index && (
         <section className="prose-tool max-w-3xl text-sm">

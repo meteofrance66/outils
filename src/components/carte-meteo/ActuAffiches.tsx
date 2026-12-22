@@ -28,6 +28,7 @@ type Visuel =
   | { id: string; type: 'noel-blanc' }
   | { id: string; type: 'vagues' }
   | { id: string; type: 'temperatures' }
+  | { id: string; type: 'precipitations' }
   | { id: string; type: 'temperature-mondiale' }
   | { id: string; type: 'video'; grandeur: GrandeurVideo };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
@@ -93,6 +94,7 @@ const LIGNES: Ligne[] = [
       { id: 'noel-blanc', type: 'noel-blanc', icone: '🎄', libelle: 'Neige à Noël depuis 1958' },
       { id: 'vagues', type: 'vagues', icone: '🌡️', libelle: 'Vagues de chaleur et de froid depuis 1958' },
       { id: 'temperatures', type: 'temperatures', icone: '❄️', libelle: 'Gelées, nuits tropicales et canicules depuis 1959' },
+      { id: 'precipitations', type: 'precipitations', icone: '🌧️', libelle: 'Pluies et sécheresses depuis 1959' },
       { id: 'temperature-mondiale', type: 'temperature-mondiale', icone: '🌍', libelle: 'Température mondiale depuis 1850' },
     ],
   },
@@ -166,6 +168,8 @@ export default function ActuAffiches() {
         <VaguesTemperature />
       ) : visuel.type === 'temperatures' ? (
         <TemperaturesCommune />
+      ) : visuel.type === 'precipitations' ? (
+        <TemperaturesCommune key="precipitations" outil="precipitations" />
       ) : visuel.type === 'temperature-mondiale' ? (
         <TemperatureMondiale />
       ) : visuel.type === 'video' ? (
