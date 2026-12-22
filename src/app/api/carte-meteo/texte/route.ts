@@ -140,7 +140,13 @@ export async function POST(req: Request) {
   // Réseaux sociaux : une ligne vide entre chaque bloc (titre, blocs, conclusion, hashtags), comme sur le modèle de Franck.
   const aerer = (t: string) => (reseaux ? t.replace(/[ \t]*\n\s*/g, '\n\n') : t);
   // Climatologie : la phrase des prévisions ne s'y glisse jamais, même si le modèle l'écrit.
-  const sansTendance = (t: string) => (climat ? t.replace(/[^\n.!?]*tendance qui reste à affiner[^\n]*\n*/giu, '').trim() : t);
+  // Ni hashtag d'organisme (#MétéoFrance, #MetOffice) sur les lignes de hashtags.
+  const sansOrganismes = (t: string) =>
+    t
+      .split('\n')
+      .map((l) => (/^\s*(?:#[\p{L}\p{N}_-]+\s*)+$/u.test(l) ? l.split(/\s+/).filter((h) => h && !/^#(?:M[ée]t[ée]o-?France|MetOffice)$/iu.test(h)).join(' ') : l))
+      .join('\n');
+  const sansTendance = (t: string) => (climat ? sansOrganismes(t.replace(/[^\n.!?]*tendance qui reste à affiner[^\n]*\n*/giu, '')).trim() : t);
   const nettoyer = (t: string) => sansTendance(aerer(majusculeVents(narration ? nettoyerNarration(t) : nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux }))));
   // Date du jour (heure de Paris) : sans elle, l'IA invente des dates (« jeudi 3 octobre »).
   const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());

@@ -51,6 +51,8 @@ export default function VaguesTemperature() {
   const [polices, setPolices] = useState(false);
   const logo = useLogo(reglages.logoId);
   const [apercu, setApercu] = useState(false);
+  /** Image de fin (question) à l'arrêt : après l'aperçu, ou avec « Voir la fin ». */
+  const [finale, setFinale] = useState(false);
   const [export_, setExport] = useState<string | null>(null);
   const [voix, setVoix] = useState<Voix | null>(null);
   const musique = useMusique();
@@ -135,13 +137,18 @@ export default function VaguesTemperature() {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     dessinerVagues(ctx, scene, textes, i, logo);
   }
-  const affiche = () => peindre({ n: scene!.fin, t: Infinity, fin: -1, age: () => Infinity }, 2);
+  const affiche = () => peindre({ n: scene!.fin, t: Infinity, fin: finale ? 3 : -1, age: () => Infinity }, 2);
   useEffect(() => {
     if (!apercu && scene && polices) affiche();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apercu, scene, polices, logo, textes.titre, textes.sousTitre, textes.adresse]);
+  }, [apercu, finale, scene, polices, logo, textes.titre, textes.sousTitre, textes.adresse, textes.question]);
+  // Autre lieu, thème ou format : on revient au titre.
+  useEffect(() => setFinale(false), [scene]);
   const image = (t: number) => peindre(instant(t), 1);
-  const { pause, position, basculerPause } = useApercu({ actif: apercu, total: chrono?.total ?? 0, image, finir: () => setApercu(false), musique: musique.musique, voix });
+  const { pause, position, basculerPause } = useApercu({ actif: apercu, total: chrono?.total ?? 0, image, finir: () => {
+      setApercu(false);
+      setFinale(true);
+    }, musique: musique.musique, voix });
   // Réglage changé pendant la pause : l'image figée le montre.
   useEffect(() => {
     if (pause && chrono) image(position.current);
@@ -220,7 +227,10 @@ export default function VaguesTemperature() {
           </strong>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" disabled={!chrono || !polices} onClick={() => setApercu((a) => !a)} className="mr-2 rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={!chrono || !polices} onClick={() => {
+              setFinale(false);
+              setApercu((a) => !a);
+            }} className="mr-2 rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {apercu ? '⏹ Arrêter' : '▶ Aperçu de la vidéo'}
           </button>
           {apercu && (
@@ -228,6 +238,18 @@ export default function VaguesTemperature() {
               {pause ? '▶ Reprendre' : '⏸ Pause'}
             </button>
           )}
+          <button
+            type="button"
+            disabled={!scene || !polices}
+            aria-pressed={finale && !apercu}
+            onClick={() => {
+              setApercu(false);
+              setFinale((f) => !f);
+            }}
+            className={`mr-2 ${pastille(finale && !apercu)}`}
+          >
+            Voir la fin
+          </button>
           {FORMATS_VAGUES.map((f) => (
             <button
               key={f.id}
@@ -324,7 +346,13 @@ export default function VaguesTemperature() {
         </p>
       )}
       {!erreur && !scene && <p className="text-sm text-muted">Chargement des vagues…</p>}
-      <canvas ref={toile} {...clicPause(apercu && !pause, () => (apercu ? basculerPause() : setApercu(true)), !!chrono && polices && !occupe)} hidden={!scene} style={{ width: scene && scene.L > 1080 ? 900 : 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`Vagues de chaleur et de froid ${aVille(ville.nom)}`} />
+      <canvas ref={toile} {...clicPause(apercu && !pause, () => {
+          if (apercu) basculerPause();
+          else {
+            setFinale(false);
+            setApercu(true);
+          }
+        }, !!chrono && polices && !occupe)} hidden={!scene} style={{ width: scene && scene.L > 1080 ? 900 : 540, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 10 }} aria-label={`Vagues de chaleur et de froid ${aVille(ville.nom)}`} />
 
       {pret && severes && index && (
         <section className="prose-tool max-w-3xl text-sm">

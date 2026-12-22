@@ -180,7 +180,10 @@ export default function NoelBlanc() {
   }, [apercu, polices, dessinateur, q, finale, dernier]);
   const image = (t: number) => chrono && peindre(1, chrono.rang(t), t, chrono.fin(t));
   const total = chrono?.total ?? 0;
-  const { pause, position, basculerPause } = useApercu({ actif: apercu, total, image, finir: () => setApercu(false), musique: musique.musique, voix });
+  const { pause, position, basculerPause } = useApercu({ actif: apercu, total, image, finir: () => {
+      setApercu(false);
+      setFinale(true);
+    }, musique: musique.musique, voix });
   // Réglage changé pendant la pause : l'image figée le montre.
   useEffect(() => {
     if (pause) image(position.current);
