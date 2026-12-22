@@ -1,3 +1,4 @@
+import { heureParis } from './affiche-textes';
 import { MONDE_PX, type Vue } from './projection-france';
 
 /**
@@ -41,11 +42,16 @@ export async function chargerIndexRadar(signal?: AbortSignal): Promise<IndexRada
   return json;
 }
 
+/** Adresse d'une image du radar : les images du direct changent de contenu toutes les 5 minutes, celles de l'historique jamais. */
+export function urlImageRadar(index: IndexRadar, image: ImageRadar): string {
+  return `${BASE_DONNEES_RADAR}${image.file}${image.file.startsWith('map/historique') ? '' : `?v=${encodeURIComponent(index.generated_at)}`}`;
+}
+
 /** Pixels d'une image du radar (le serveur autorise la lecture depuis nos pages). */
 export async function chargerImageRadar(index: IndexRadar, image: ImageRadar): Promise<ImageData> {
   const el = new Image();
   el.crossOrigin = 'anonymous';
-  const url = `${BASE_DONNEES_RADAR}${image.file}?v=${encodeURIComponent(index.generated_at)}`;
+  const url = urlImageRadar(index, image);
   await new Promise<void>((ok, ko) => {
     el.onload = () => ok();
     el.onerror = () => ko(new Error('Image radar illisible.'));
@@ -58,6 +64,81 @@ export async function chargerImageRadar(index: IndexRadar, image: ImageRadar): P
   if (!ctx) throw new Error('Canevas indisponible.');
   ctx.drawImage(el, 0, 0);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/** Fichier PNG d'une image du radar, gardé tel quel (130 ko) : les pixels (3,8 Mo) ne sont décodés qu'à l'affichage. */
+export async function chargerFichierRadar(url: string, signal?: AbortSignal): Promise<Blob> {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error('Image radar illisible.');
+  return r.blob();
+}
+
+/** Pixels d'un fichier PNG du radar. */
+export async function pixelsDuFichier(fichier: Blob): Promise<ImageData> {
+  const bitmap = await createImageBitmap(fichier);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('Canevas indisponible.');
+    ctx.drawImage(bitmap, 0, 0);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Historique du radar gardé sur notre serveur : 3 heures toutes les 5 minutes (« historique »), 24 heures tous les quarts d'heure (« historique-24h »). */
+export interface HistoriqueRadar {
+  radar_time: string;
+  heures: number;
+  pas_minutes: number;
+  bounds: IndexRadar['render']['bounds'];
+  frames: { time: string; file: string }[];
+}
+
+export type DossierHistorique = 'historique' | 'historique-24h';
+
+export async function chargerHistoriqueRadar(dossier: DossierHistorique, signal?: AbortSignal): Promise<HistoriqueRadar> {
+  const r = await fetch(`${BASE_DONNEES_RADAR}map/${dossier}/index.json`, { cache: 'no-store', signal });
+  const json = (await r.json().catch(() => null)) as HistoriqueRadar | null;
+  if (!r.ok || !json || !Array.isArray(json.frames)) throw new Error('Historique du radar momentanément indisponible.');
+  return json;
+}
+
+export type IdDureeRadar = 'direct' | '1' | '3' | '6' | '12' | '24';
+
+/**
+ * Durées de l'animation. « direct » : les 10 dernières minutes et l'extrapolation à une heure (les images de l'index). Sinon, les dernières
+ * heures observées (toutes les 5 minutes jusqu'à 3 heures, tous les quarts d'heure au-delà), puis la même extrapolation. `image` : durée d'une
+ * image dans la vidéo (s) ; `apercu` : pause entre deux images de l'aperçu (ms).
+ */
+export const DUREES_RADAR: { id: IdDureeRadar; libelle: string; heures: number; dossier: DossierHistorique | null; image: number; apercu: number }[] = [
+  { id: 'direct', libelle: 'Maintenant : 10 min observées, puis 1 h d’extrapolation', heures: 0, dossier: null, image: 1.4, apercu: 900 },
+  { id: '1', libelle: 'Dernière heure, puis 1 h d’extrapolation', heures: 1, dossier: 'historique', image: 0.6, apercu: 380 },
+  { id: '3', libelle: '3 dernières heures, puis 1 h d’extrapolation', heures: 3, dossier: 'historique', image: 0.34, apercu: 160 },
+  { id: '6', libelle: '6 dernières heures, puis 1 h d’extrapolation', heures: 6, dossier: 'historique-24h', image: 0.42, apercu: 200 },
+  { id: '12', libelle: '12 dernières heures, puis 1 h d’extrapolation', heures: 12, dossier: 'historique-24h', image: 0.3, apercu: 130 },
+  { id: '24', libelle: '24 dernières heures, puis 1 h d’extrapolation', heures: 24, dossier: 'historique-24h', image: 0.22, apercu: 90 },
+];
+
+/**
+ * Images d'une animation : l'historique des `heures` dernières heures jusqu'à l'heure du radar, la dernière observation du direct si
+ * l'historique s'arrête avant (au quart d'heure, il peut avoir 10 minutes de retard), puis l'extrapolation.
+ */
+export function serieRadar(index: IndexRadar, historique: HistoriqueRadar | null, heures: number): ImageRadar[] {
+  if (!historique || heures <= 0) return index.frames;
+  const tRadar = Date.parse(index.radar_time);
+  const debut = tRadar - heures * 3_600_000;
+  const observees: ImageRadar[] = historique.frames
+    .map((f) => ({ f, t: Date.parse(f.time) }))
+    .filter(({ t }) => t >= debut && t <= tRadar)
+    .sort((a, b) => a.t - b.t)
+    .map(({ f, t }) => ({ kind: 'observation', time: f.time, offset_minutes: Math.round((t - tRadar) / 60_000), lead_minutes: 0, file: f.file, label: 'Observation radar' }));
+  const dernier = observees.length ? Date.parse(observees[observees.length - 1].time) : -Infinity;
+  const maintenant = index.frames.filter((f) => f.kind === 'observation' && Date.parse(f.time) > dernier).slice(-1);
+  return [...observees, ...maintenant, ...index.frames.filter((f) => f.kind === 'nowcast')];
 }
 
 const lonDeX = (x: number) => (x / MONDE_PX) * 360 - 180;
@@ -178,18 +259,38 @@ export interface AnalyseRadar {
   points: number;
 }
 
-/** Pluie sur une zone : part de la surface touchée et classe la plus forte. `dansZone` dit si une latitude et une longitude sont dans la zone. */
-export function analyserRadar(img: ImageData, bounds: IndexRadar['render']['bounds'], legende: ClasseRadar[], dansZone: (lat: number, lon: number) => boolean, pas = 4): AnalyseRadar {
+/**
+ * Points examinés par `analyserRadar` qui sont dans la zone (1) ou non (0), dans l'ordre de sa boucle : à calculer une fois par zone, la
+ * même pour toutes les images d'une animation.
+ */
+export function masqueZoneRadar(largeur: number, hauteur: number, bounds: IndexRadar['render']['bounds'], dansZone: (lat: number, lon: number) => boolean, pas = 4): Uint8Array {
   const [[latS, lonO], [latN, lonE]] = bounds;
+  const masque = new Uint8Array(Math.ceil(largeur / pas) * Math.ceil(hauteur / pas));
+  let k = 0;
+  for (let y = 0; y < hauteur; y += pas) {
+    const lat = latN - ((y + 0.5) / hauteur) * (latN - latS);
+    for (let x = 0; x < largeur; x += pas) masque[k++] = dansZone(lat, lonO + ((x + 0.5) / largeur) * (lonE - lonO)) ? 1 : 0;
+  }
+  return masque;
+}
+
+/**
+ * Pluie sur une zone : part de la surface touchée et classe la plus forte. `dansZone` dit si une latitude et une longitude sont dans la zone ;
+ * `masque` (masqueZoneRadar, même taille d'image et même pas) évite de le refaire pour chaque image.
+ */
+export function analyserRadar(img: ImageData, bounds: IndexRadar['render']['bounds'], legende: ClasseRadar[], dansZone: (lat: number, lon: number) => boolean, pas = 4, masque?: Uint8Array | null): AnalyseRadar {
+  const [[latS, lonO], [latN, lonE]] = bounds;
+  const avecMasque = !!masque && masque.length === Math.ceil(img.width / pas) * Math.ceil(img.height / pas);
   let points = 0;
   let pluie = 0;
   let maxClasse = -1;
   let lieuMax: AnalyseRadar['lieuMax'] = null;
+  let k = 0;
   for (let y = 0; y < img.height; y += pas) {
     const lat = latN - ((y + 0.5) / img.height) * (latN - latS);
     for (let x = 0; x < img.width; x += pas) {
       const lon = lonO + ((x + 0.5) / img.width) * (lonE - lonO);
-      if (!dansZone(lat, lon)) continue;
+      if (avecMasque ? !masque![k++] : !dansZone(lat, lon)) continue;
       points++;
       const c = classeDuPixel(img, x, y, legende);
       if (c < 0) continue;
@@ -238,3 +339,24 @@ export function textesRadar(e: EntreeTextesRadar): { titre: string; sous: string
   return { titre, sous: `Pluie la plus forte : ${classe}${pres}. ${e.nature === 'nowcast' ? 'Extrapolation du radar à très courte échéance.' : 'Radar de Météo-France.'}` };
 }
 
+
+const jourParis = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(new Date(iso));
+
+/** « de 13h25 à 19h25 », ou « de lundi 19h30 à mardi 19h25 » quand la période passe minuit (heure de Paris). */
+export function plageRadar(debut: string, fin: string): string {
+  const jd = jourParis(debut);
+  const jf = jourParis(fin);
+  return jd === jf ? `de ${heureParis(debut)} à ${heureParis(fin)}` : `de ${jd} ${heureParis(debut)} à ${jf} ${heureParis(fin)}`;
+}
+
+/**
+ * Titre et sous-titre d'une animation des dernières heures. `heures` : la durée vraiment couverte par les images (l'historique de 24 heures
+ * se remplit pendant sa première journée), arrondie à l'heure.
+ */
+export function textesSerieRadar(e: { zone: string; heures: number; debut: string; fin: string; extrapolation: boolean }): { titre: string; sous: string } {
+  const duree = e.heures <= 1 ? 'de [la dernière heure]' : `des [${e.heures} dernières heures]`;
+  return {
+    titre: `La pluie ${duree}`,
+    sous: `Radar de Météo-France${e.zone === 'en France' ? '' : ` ${e.zone}`}, ${plageRadar(e.debut, e.fin)}${e.extrapolation ? ', puis extrapolation à une heure' : ''}.`,
+  };
+}

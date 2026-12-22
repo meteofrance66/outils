@@ -1,4 +1,4 @@
-import type { ImageVideo } from './video-mp4';
+import { lecteurImagesVideo, type ImageVideo } from './video-mp4';
 
 export interface OptionsGif {
   /** Avancement, de 0 à 1. */
@@ -23,7 +23,8 @@ export async function encoderGif(images: ImageVideo[], largeur: number, hauteur:
   c.height = hauteur;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Canevas indisponible.');
-  const pixelsDe = (im: HTMLCanvasElement) => {
+  const lire = lecteurImagesVideo(images);
+  const pixelsDe = (im: CanvasImageSource) => {
     ctx.drawImage(im, 0, 0, largeur, hauteur);
     return ctx.getImageData(0, 0, largeur, hauteur).data;
   };
@@ -34,7 +35,7 @@ export async function encoderGif(images: ImageVideo[], largeur: number, hauteur:
   const echantillon = new Uint8Array(part * 4 * images.length);
   let ecrit = 0;
   for (let k = 0; k < images.length; k++) {
-    const d = pixelsDe(images[k].canevas);
+    const d = pixelsDe(await lire(k));
     for (let p = 0; p < largeur * hauteur; p += pas) {
       echantillon[ecrit++] = d[p * 4];
       echantillon[ecrit++] = d[p * 4 + 1];
@@ -49,7 +50,7 @@ export async function encoderGif(images: ImageVideo[], largeur: number, hauteur:
   // 2) Les images, chacune avec sa durée d'affichage.
   const gif = GIFEncoder();
   for (let k = 0; k < images.length; k++) {
-    const index = applyPalette(pixelsDe(images[k].canevas), palette);
+    const index = applyPalette(pixelsDe(await lire(k)), palette);
     gif.writeFrame(index, largeur, hauteur, { ...(k === 0 ? { palette } : {}), delay: Math.round(images[k].duree * 1000), repeat: 0 });
     options.progres?.(1 / 3 + ((k + 1) / images.length) * (2 / 3));
     await new Promise((r) => setTimeout(r, 0));

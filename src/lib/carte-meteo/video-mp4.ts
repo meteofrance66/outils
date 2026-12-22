@@ -1,10 +1,36 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
 import { preparerPisteSon, type MusiqueChoisie } from './video-musique';
 
-/** Une image de la vidéo : ce qu'elle montre et pendant combien de secondes. */
+/**
+ * Une image de la vidéo : ce qu'elle montre et pendant combien de secondes. `canevas`, ou `fichier` (l'image en JPEG ou PNG, décodée au
+ * moment de l'encodage) pour les longues animations : cent canevas en 1080 × 1350 prendraient 580 Mo.
+ */
 export interface ImageVideo {
-  canevas: HTMLCanvasElement;
+  canevas?: HTMLCanvasElement;
+  fichier?: Blob;
   duree: number;
+}
+
+/** Lecture des images d'une vidéo dans l'ordre : les fichiers sont décodés à la demande, trois au plus gardés en même temps. */
+export function lecteurImagesVideo(images: ImageVideo[]): (k: number) => Promise<CanvasImageSource> {
+  const decodees = new Map<number, Promise<ImageBitmap>>();
+  return async (k) => {
+    const im = images[k];
+    if (im.canevas) return im.canevas;
+    if (!im.fichier) throw new Error('Image de la vidéo manquante.');
+    for (const [j, p] of decodees) {
+      if (j < k - 1) {
+        decodees.delete(j);
+        p.then((b) => b.close(), () => {});
+      }
+    }
+    let p = decodees.get(k);
+    if (!p) {
+      p = createImageBitmap(im.fichier);
+      decodees.set(k, p);
+    }
+    return p;
+  };
 }
 
 export interface OptionsVideo {
@@ -32,7 +58,8 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
   if (images.length === 0) throw new Error('Aucune image pour la vidéo.');
   const total = images.reduce((s, i) => s + i.duree, 0);
   const fondu = Math.min(options.fondu ?? 0.35, Math.min(...images.map((i) => i.duree)) / 2);
-  const dessiner = (ctx: CanvasRenderingContext2D, im: HTMLCanvasElement, alpha: number) => {
+  const lire = lecteurImagesVideo(images);
+  const dessiner = (ctx: CanvasRenderingContext2D, im: CanvasImageSource, alpha: number) => {
     ctx.globalAlpha = alpha;
     ctx.drawImage(im, 0, 0, largeur, hauteur);
     ctx.globalAlpha = 1;
@@ -43,15 +70,15 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
     total,
     largeur,
     hauteur,
-    (ctx, t) => {
+    async (ctx, t) => {
       while (image < images.length - 1 && t >= debutImage + images[image].duree) {
         debutImage += images[image].duree;
         image++;
       }
       const reste = debutImage + images[image].duree - t;
-      dessiner(ctx, images[image].canevas, 1);
+      dessiner(ctx, await lire(image), 1);
       // Fondu vers l'image suivante pendant la fin de celle-ci.
-      if (image < images.length - 1 && reste < fondu) dessiner(ctx, images[image + 1].canevas, 1 - reste / fondu);
+      if (image < images.length - 1 && reste < fondu) dessiner(ctx, await lire(image + 1), 1 - reste / fondu);
     },
     options,
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import { clicPause } from '@/lib/clic-pause';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { capturerCanevas, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
@@ -15,15 +15,25 @@ import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/
 import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import {
+  DUREES_RADAR,
   analyserRadar,
-  chargerImageRadar,
+  chargerFichierRadar,
+  chargerHistoriqueRadar,
   chargerIndexRadar,
   classeAuLieu,
   distanceKm,
   latLonDePoint,
+  masqueZoneRadar,
+  pixelsDuFichier,
+  plageRadar,
   projeterRadar,
+  serieRadar,
   textesRadar,
+  textesSerieRadar,
+  urlImageRadar,
   type AnalyseRadar,
+  type IdDureeRadar,
+  type ImageRadar,
   type IndexRadar,
 } from '@/lib/carte-meteo/radar';
 import { FICHIERS_CONTOURS, codesDeLaZone, normaliser, useContours } from './CarteMeteo';
@@ -57,6 +67,68 @@ interface Etiquette {
   wPastille: number;
 }
 
+/** `f` sur chaque élément, `n` à la fois au plus ; résultats dans l'ordre. */
+async function enParallele<T, R>(liste: T[], f: (x: T) => Promise<R>, n = 8): Promise<R[]> {
+  const res = new Array<R>(liste.length);
+  let suivant = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, liste.length) }, async () => {
+      while (suivant < liste.length) {
+        const k = suivant++;
+        res[k] = await f(liste[k]);
+      }
+    })
+  );
+  return res;
+}
+
+/** Rang de la dernière image observée (« maintenant ») d'une animation. */
+const rangMaintenant = (frames: ImageRadar[]) => Math.max(0, frames.findLastIndex((f) => f.kind === 'observation'));
+
+/** Toile en JPEG (vidéo) ou PNG (GIF : pas d'artefacts avant la réduction à 256 couleurs). */
+const enFichier = (c: HTMLCanvasElement, type: 'image/jpeg' | 'image/png') =>
+  new Promise<Blob>((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('Image de la vidéo impossible à créer.'))), type, 0.92));
+
+const jourCourt = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short' }).format(new Date(iso));
+
+/** Libellé d'une image sous le curseur : « 14h15 », « 19h25 · maintenant », « +30 min · 19h55 ». */
+const libelleImage = (f: ImageRadar) => (f.kind === 'nowcast' ? `+${f.lead_minutes} min · ${heureParis(f.time)}` : f.offset_minutes === 0 ? `${heureParis(f.time)} · maintenant` : `${jourCourt(f.time)} ${heureParis(f.time)}`);
+
+/**
+ * Frise d'une longue animation, sous le sous-titre : la période observée (pleine jusqu'à l'image affichée), puis l'heure d'extrapolation
+ * (en pointillés), et l'image affichée (point rouge). L'extrapolation prend un cinquième de la frise pour rester visible.
+ */
+function FriseRadar({ frames, image, largeur, rail, plein, bord, texte }: { frames: ImageRadar[]; image: ImageRadar; largeur: number; rail: string; plein: string; bord: string; texte: string }) {
+  const obs = frames.filter((f) => f.kind === 'observation');
+  if (obs.length === 0) return null;
+  const t0 = Date.parse(obs[0].time);
+  const t1 = Date.parse(obs[obs.length - 1].time);
+  const extra = frames.some((f) => f.kind === 'nowcast');
+  const part = extra ? 0.8 : 1;
+  const position = (f: ImageRadar) => (f.kind === 'nowcast' ? part + (Math.min(60, f.lead_minutes) / 60) * (1 - part) : t1 > t0 ? ((Date.parse(f.time) - t0) / (t1 - t0)) * part : part);
+  const x = position(image) * largeur;
+  const plusieursJours = jourCourt(obs[0].time) !== jourCourt(obs[obs.length - 1].time);
+  const repere = (iso: string) => (plusieursJours ? `${jourCourt(iso)} ${heureParis(iso)}` : heureParis(iso));
+  const styleRepere = { position: 'absolute' as const, top: 20, fontSize: 13, fontWeight: 700, lineHeight: '16px', color: texte, whiteSpace: 'nowrap' as const };
+  return (
+    <div style={{ marginTop: 16, width: largeur, height: 36, position: 'relative' }}>
+      <div style={{ position: 'absolute', left: 0, top: 5, width: largeur * part, height: 6, borderRadius: 3, background: rail }} />
+      {extra && <div style={{ position: 'absolute', left: largeur * part + 4, top: 5, width: largeur * (1 - part) - 4, height: 6, borderRadius: 3, background: `repeating-linear-gradient(90deg, ${rail} 0 6px, transparent 6px 10px)` }} />}
+      <div style={{ position: 'absolute', left: 0, top: 5, width: Math.min(x, largeur * part), height: 6, borderRadius: 3, background: plein }} />
+      <div style={{ position: 'absolute', left: x - 8, top: 0, width: 16, height: 16, borderRadius: 8, background: '#e00020', border: `2.5px solid ${bord}`, boxSizing: 'border-box' }} />
+      <div style={{ ...styleRepere, left: 0 }}>{repere(obs[0].time)}</div>
+      {extra ? (
+        <>
+          <div style={{ ...styleRepere, left: largeur * part - 45, width: 90, textAlign: 'center' }}>{repere(obs[obs.length - 1].time)}</div>
+          <div style={{ ...styleRepere, right: 0 }}>+1h</div>
+        </>
+      ) : (
+        <div style={{ ...styleRepere, right: 0 }}>{repere(obs[obs.length - 1].time)}</div>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   logoId: string;
   /** Début du nom du fichier exporté. */
@@ -78,12 +150,24 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const [largeurCm, setLargeurCm] = useState(15);
   const [habillageId, setHabillageId] = useState<IdHabillage>('journal');
   const hab = HABILLAGES[habillageId];
+  const [dureeId, setDureeId] = useState<IdDureeRadar>('direct');
+  const duree = DUREES_RADAR.find((d) => d.id === dureeId)!;
   const [index, setIndex] = useState<IndexRadar | null>(null);
-  const [images, setImages] = useState<(ImageData | null)[]>([]);
+  /** Images de l'animation (observées, puis extrapolées) et leurs adresses. */
+  const [serie, setSerie] = useState<{ frames: ImageRadar[]; urls: string[] } | null>(null);
+  /** Image affichée : la dernière décodée, ses pixels avec son heure. */
+  const [affiche, setAffiche] = useState<{ i: number; image: ImageRadar; pixels: ImageData } | null>(null);
+  const [chargement, setChargement] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [essai, setEssai] = useState(0);
   const [numero, setNumero] = useState(0);
   const [lecture, setLecture] = useState(false);
+  const lectureRef = useRef(lecture);
+  lectureRef.current = lecture;
+  /** Fichiers PNG des images (130 ko chacun) et pixels décodés des dernières affichées (3,8 Mo chacun : huit au plus). */
+  const fichiers = useRef(new Map<string, Promise<Blob>>());
+  const decodees = useRef(new Map<string, Promise<ImageData | null>>());
+  const exportEnCours = useRef(false);
   const [titreSaisi, setTitreSaisi] = useState<string | null>(null);
   const [sousSaisi, setSousSaisi] = useState<string | null>(null);
   const [avecVilles, setAvecVilles] = useState(true);
@@ -106,24 +190,56 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     return () => observateur.disconnect();
   }, []);
 
-  // Radar : index puis toutes les images ; renouvelé toutes les 5 minutes.
+  // Radar : l'index (et l'historique pour les dernières heures), puis les fichiers de toutes les images ; renouvelé toutes les 5 minutes.
   useEffect(() => {
     const controleur = new AbortController();
     let actif = true;
-    const charger = (premiere: boolean) =>
-      chargerIndexRadar(controleur.signal)
-        .then(async (idx) => {
-          const imgs = await Promise.all(idx.frames.map((f) => chargerImageRadar(idx, f).catch(() => null)));
-          if (!actif) return;
-          if (imgs.every((i) => i == null)) throw new Error('Images du radar indisponibles.');
-          setIndex(idx);
-          setImages(imgs);
-          setErreur(null);
-          if (premiere) setNumero(Math.min(idx.frames.length - 1, Math.max(0, idx.render.default_frame ?? idx.frames.findIndex((f) => f.offset_minutes === 0))));
-        })
-        .catch((e: Error) => {
-          if (actif && premiere && e.name !== 'AbortError') setErreur(e.message || 'Radar momentanément indisponible.');
-        });
+    const { dossier, heures } = DUREES_RADAR.find((d) => d.id === dureeId)!;
+    const charger = async (premiere: boolean) => {
+      if (!premiere && exportEnCours.current) return;
+      try {
+        const [idx, hist] = await Promise.all([chargerIndexRadar(controleur.signal), dossier ? chargerHistoriqueRadar(dossier, controleur.signal) : Promise.resolve(null)]);
+        const frames = serieRadar(idx, hist, heures);
+        const urls = frames.map((f) => urlImageRadar(idx, f));
+        let faits = 0;
+        const fichier = (url: string): Promise<Blob | null> => {
+          let p = fichiers.current.get(url);
+          if (!p) {
+            const nouveau = chargerFichierRadar(url, controleur.signal);
+            fichiers.current.set(url, nouveau);
+            nouveau.catch(() => {
+              if (fichiers.current.get(url) === nouveau) fichiers.current.delete(url);
+            });
+            p = nouveau;
+          }
+          return p
+            .catch(() => null)
+            .finally(() => {
+              faits++;
+              if (premiere && actif && urls.length > 12) setChargement(`Chargement des images du radar : ${faits} sur ${urls.length}…`);
+            });
+        };
+        const blobs = await enParallele(urls, fichier);
+        if (!actif) return;
+        const fr = frames.filter((_, k) => blobs[k]);
+        const ur = urls.filter((_, k) => blobs[k]);
+        if (fr.length === 0) throw new Error('Images du radar indisponibles.');
+        // Les images sorties de l'animation ne servent plus.
+        const gardees = new Set(ur);
+        for (const u of [...fichiers.current.keys()]) if (!gardees.has(u)) fichiers.current.delete(u);
+        for (const u of [...decodees.current.keys()]) if (!gardees.has(u)) decodees.current.delete(u);
+        setIndex(idx);
+        setSerie({ frames: fr, urls: ur });
+        setErreur(null);
+        setNumero((n) =>
+          !premiere ? Math.min(n, fr.length - 1) : heures > 0 ? rangMaintenant(fr) : Math.min(fr.length - 1, Math.max(0, idx.render.default_frame ?? fr.findIndex((f) => f.offset_minutes === 0)))
+        );
+      } catch (e) {
+        if (actif && premiere && (e as Error).name !== 'AbortError') setErreur((e as Error).message || 'Radar momentanément indisponible.');
+      } finally {
+        if (actif && premiere) setChargement(null);
+      }
+    };
     charger(true);
     const id = setInterval(() => {
       if (!document.hidden) charger(false);
@@ -133,14 +249,52 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       controleur.abort();
       clearInterval(id);
     };
-  }, [essai]);
+  }, [essai, dureeId]);
 
-  // Aperçu animé : une image toutes les 900 ms.
+  /** Pixels de l'image `i` de l'animation, décodés à la demande. */
+  const pixelsDe = useCallback(
+    (i: number): Promise<ImageData | null> => {
+      if (!serie || i < 0 || i >= serie.urls.length) return Promise.resolve(null);
+      const url = serie.urls[i];
+      let p = decodees.current.get(url);
+      if (p) decodees.current.delete(url);
+      else {
+        p = (fichiers.current.get(url) ?? chargerFichierRadar(url)).then(pixelsDuFichier).catch(() => null);
+        p.then((px) => {
+          if (!px && decodees.current.get(url) === p) decodees.current.delete(url);
+        });
+      }
+      decodees.current.set(url, p);
+      while (decodees.current.size > 8) decodees.current.delete(decodees.current.keys().next().value as string);
+      return p;
+    },
+    [serie]
+  );
+
+  // Image demandée : affichée dès que ses pixels sont prêts ; pendant l'animation, la suivante est décodée d'avance.
   useEffect(() => {
-    if (!lecture || !index) return;
-    const id = setInterval(() => setNumero((n) => (n + 1) % index.frames.length), 900);
-    return () => clearInterval(id);
-  }, [lecture, index]);
+    if (!serie) return;
+    let actif = true;
+    const n = serie.frames.length;
+    const i = Math.min(numero, n - 1);
+    pixelsDe(i).then((px) => {
+      if (!actif) return;
+      if (px) setAffiche({ i, image: serie.frames[i], pixels: px });
+      else if (lectureRef.current) setNumero((k) => (k + 1) % n);
+      if (lectureRef.current) pixelsDe((i + 1) % n);
+    });
+    return () => {
+      actif = false;
+    };
+  }, [serie, numero, pixelsDe]);
+
+  // Aperçu animé : l'image suivante quand la précédente est affichée ; la dernière reste un peu plus.
+  useEffect(() => {
+    if (!lecture || !serie || !affiche || affiche.i !== numero) return;
+    const pause = numero === serie.frames.length - 1 ? Math.max(1500, duree.apercu) : duree.apercu;
+    const id = setTimeout(() => setNumero((n) => (n + 1) % serie.frames.length), pause);
+    return () => clearTimeout(id);
+  }, [lecture, serie, affiche, numero, duree.apercu]);
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
@@ -148,13 +302,28 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const vue = useMemo(() => ajusterVue(boite, mise.france, niveau === 'france' ? 0.02 : 0.05), [boite, niveau, mise]);
   const transformation = `translate(${vue.tx} ${vue.ty}) scale(${vue.echelle})`;
 
-  const image = index?.frames[numero] ?? null;
-  const pixels = images[numero] ?? null;
+  const image = affiche?.image ?? null;
+  const pixels = affiche?.pixels ?? null;
+  const longue = dureeId !== 'direct';
 
-  /** Radar replacé dans la projection de la carte. */
-  const radarUrl = useMemo(() => (index && pixels ? projeterRadar(pixels, index.render.bounds, vue, L, H, 2) : null), [index, pixels, vue, L, H]);
+  /** Radar replacé dans la projection de la carte (moins fin pendant l'aperçu d'une longue animation, pour qu'il suive). */
+  const finesse = lecture && longue ? 1 : 2;
+  const radarUrl = useMemo(() => (index && pixels ? projeterRadar(pixels, index.render.bounds, vue, L, H, finesse) : null), [index, pixels, vue, L, H, finesse]);
 
-  const analyse: AnalyseRadar | null = useMemo(() => (index && pixels && dansZone ? analyserRadar(pixels, index.render.bounds, index.legend, dansZone) : null), [index, pixels, dansZone]);
+  /** Points de l'image radar dans la zone, calculés une fois pour toutes les images. */
+  const masque = useMemo(() => (index && dansZone && niveau !== 'france' ? masqueZoneRadar(index.render.width, index.render.height, index.render.bounds, dansZone) : null), [index, dansZone, niveau]);
+  const analyse: AnalyseRadar | null = useMemo(() => (index && pixels && dansZone ? analyserRadar(pixels, index.render.bounds, index.legend, dansZone, 4, masque) : null), [index, pixels, dansZone, masque]);
+
+  /** Période d'une longue animation : première et dernière images observées, extrapolation ou non. */
+  const periode = useMemo(() => {
+    if (!longue || !serie) return null;
+    const obs = serie.frames.filter((f) => f.kind === 'observation');
+    if (obs.length === 0) return null;
+    const debut = obs[0].time;
+    const fin = obs[obs.length - 1].time;
+    const heures = Math.max(1, Math.round((Date.parse(fin) - Date.parse(debut)) / 3_600_000));
+    return { debut, fin, heures, extrapolation: serie.frames.some((f) => f.kind === 'nowcast') };
+  }, [longue, serie]);
 
   /** Villes étiquetées : celles de la vue, des plus grandes aux plus petites, sans chevauchement. */
   const etiquettes: Etiquette[] = useMemo(() => {
@@ -197,6 +366,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
 
   const textes = useMemo(() => {
     if (!index || !image || !analyse) return { titre: '', sous: '' };
+    if (periode) return textesSerieRadar({ zone: lieu, heures: Math.min(periode.heures, duree.heures), debut: periode.debut, fin: periode.fin, extrapolation: periode.extrapolation });
     let villeMax: { nom: string; km: number } | null = null;
     if (analyse.lieuMax) {
       for (const [nom, lat, lon] of VILLES_REPERES) {
@@ -205,7 +375,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       }
     }
     return textesRadar({ zone: lieu, niveau, analyse, legende: index.legend, nature: image.kind, echeanceMin: image.lead_minutes, villeMax });
-  }, [index, image, analyse, niveau, nomZone]);
+  }, [index, image, analyse, niveau, nomZone, periode, lieu, duree.heures]);
   const titre = typographieFr(titreSaisi ?? textes.titre);
   const sousTitre = typographieFr(sousSaisi ?? textes.sous);
   const morceauxTitre = titre.split(/(\[[^\]]*\])/).filter((m) => m !== '');
@@ -214,7 +384,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const logoUrl = logo?.fichier || null;
   const instant = image?.time ?? '';
   const pastille = instant ? [dateCourte(instant), typographieFr(heureParis(instant))] : ['', ''];
-  const pied = image?.kind === 'nowcast' ? 'Source : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes). Extrapolation : calcul Alertes-Météo, pas une prévision officielle de Météo-France.' : 'Source : radar Météo-France, mosaïque nationale (lame d’eau sur 5 minutes).';
+  const pied = periode?.extrapolation
+    ? `Source : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes). Après ${heureParis(periode.fin)} : extrapolation calculée par Alertes-Météo, pas une prévision officielle de Météo-France.`
+    : image?.kind === 'nowcast' ? 'Source : radar Météo-France (mosaïque nationale, lame d’eau sur 5 minutes). Extrapolation : calcul Alertes-Météo, pas une prévision officielle de Météo-France.' : 'Source : radar Météo-France, mosaïque nationale (lame d’eau sur 5 minutes).';
   const legende = index?.legend ?? [];
   const surlignage = { fond: hab.surlignage.bleu, texte: hab.surlignage.texte };
 
@@ -239,9 +411,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     if (!index || !instant) return null;
     const villes = villesSousLaPluie().map((v) => `${aLieu(v.nom)} (${index.legend[v.classe].label.toLowerCase()})`);
     const liste = villes.length > 1 ? `${villes.slice(0, -1).join(', ')} et ${villes[villes.length - 1]}` : villes[0];
-    return typographieFr(
-      [`${titre.replace(/[[\]]/g, '')}, à ${heureParis(instant)}.`, sousTitre, liste ? `${image?.kind === 'nowcast' ? 'Pluie attendue' : 'Il pleut'} ${liste}.` : ''].filter(Boolean).join('\n')
-    );
+    const tete = periode ? `${titre.replace(/[[\]]/g, '')}, ${plageRadar(periode.debut, periode.fin)}.` : `${titre.replace(/[[\]]/g, '')}, à ${heureParis(instant)}.`;
+    const quand = image?.kind === 'nowcast' ? 'Pluie attendue' : image && image.offset_minutes < 0 && periode ? `À ${heureParis(instant)}, pluie` : 'Il pleut';
+    return typographieFr([tete, sousTitre, liste ? `${quand} ${liste}.` : ''].filter(Boolean).join('\n'));
   };
 
   /** Données du « Texte IA » : la part de la zone sous la pluie et l'intensité dans les villes, sur l'image affichée. */
@@ -251,7 +423,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     return {
       type: image?.kind === 'nowcast' ? 'Prévision à très court terme : extrapolation du radar de pluie' : 'Observations du radar de pluie de Météo-France',
       titre: titre.replace(/[[\]]/g, ''),
-      periode: `${dateCourte(instant).toLowerCase()} à ${heureParis(instant)}`,
+      periode: periode ? `image du ${dateCourte(instant).toLowerCase()} à ${heureParis(instant)}, dans une animation ${plageRadar(periode.debut, periode.fin)}` : `${dateCourte(instant).toLowerCase()} à ${heureParis(instant)}`,
       zone: nomZone,
       source: 'Radar de Météo-France',
       rubriques: [
@@ -278,29 +450,46 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     }
   }
 
-  /** Animation (MP4 ou GIF) : toutes les images du radar, observées puis extrapolées. */
+  /**
+   * Animation (MP4 ou GIF) : toutes les images, observées puis extrapolées. Une longue animation garde chaque image en JPEG (PNG pour le GIF)
+   * plutôt qu'en canevas ; son GIF prend une image sur deux ou plus au-delà de 50, en gardant la dernière observée et l'extrapolation.
+   */
   async function exporterAnimation(type: 'mp4' | 'gif') {
-    if (!carteRef.current || !index) return;
+    if (!carteRef.current || !index || !serie) return;
     setErreurExport(null);
     setLecture(false);
+    exportEnCours.current = true;
     const initial = numero;
     const idFormatVideo = mise.id === 'print' ? '4x5' : mise.id;
     const t = tailleExport(idFormatVideo);
     const tg = tailleGif(t.largeur, t.hauteur);
     const largeurSortie = type === 'gif' ? tg.largeur : t.largeur;
     const ratio = largeurSortie / L;
+    const frames = serie.frames;
+    const dernierObs = rangMaintenant(frames);
+    let pas = 1;
+    if (type === 'gif' && frames.length > 50) pas = Math.ceil((dernierObs + 1) / 45);
+    const rangs = frames.map((_, i) => i).filter((i) => i >= dernierObs || (dernierObs - i) % pas === 0);
     const prises: ImageVideo[] = [];
     try {
-      for (let i = 0; i < index.frames.length; i++) {
-        if (!images[i]) continue;
-        setEtat(`Image ${i + 1} sur ${index.frames.length}…`);
-        flushSync(() => setNumero(i));
-        await new Promise((r) => setTimeout(r, 450));
+      for (let k = 0; k < rangs.length; k++) {
+        const i = rangs[k];
+        setEtat(`Image ${k + 1} sur ${rangs.length}…`);
+        const px = await pixelsDe(i);
+        if (!px) continue;
+        flushSync(() => {
+          setNumero(i);
+          setAffiche({ i, image: frames[i], pixels: px });
+        });
+        await new Promise((r) => setTimeout(r, longue ? 150 : 450));
         const c = await capturerCanevas(carteRef.current, L, H, ratio, hab.mer);
-        const derniere = i === index.frames.length - 1;
-        prises.push({ canevas: c, duree: type === 'gif' ? (derniere ? 2.2 : 0.9) : derniere ? 2.4 : 1.4 });
+        const derniere = k === rangs.length - 1;
+        // Longue animation : chaque image dure peu, la dernière observée un peu plus (avant l'extrapolation), la toute dernière encore plus.
+        const base = longue ? (type === 'gif' ? Math.max(0.2, duree.image * pas) : duree.image) : type === 'gif' ? 0.9 : 1.4;
+        const dureeImage = derniere ? (type === 'gif' ? 2.2 : 2.4) : longue && i === dernierObs && i < frames.length - 1 ? Math.max(1, base) : base;
+        prises.push(longue ? { fichier: await enFichier(c, type === 'gif' ? 'image/png' : 'image/jpeg'), duree: dureeImage } : { canevas: c, duree: dureeImage });
       }
-      const nom = `${nomExport}-${instant.slice(0, 10)}-${idFormatVideo}`;
+      const nom = `${nomExport}-${instant.slice(0, 10)}-${longue ? `${duree.heures}h-` : ''}${idFormatVideo}`;
       if (type === 'gif') {
         const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.gif`);
@@ -312,6 +501,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       console.error('Animation du radar', e);
       setErreurExport(e instanceof Error && e.message ? e.message : "L'animation a échoué. Réessayez dans un instant.");
     } finally {
+      exportEnCours.current = false;
       flushSync(() => setNumero(initial));
       setEtat(null);
     }
@@ -325,6 +515,24 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         <ChoixFormatExport className="w-full" format={formatId} onFormat={(id) => setFormatId(id as IdFormat)} largeurCm={largeurCm} onLargeurCm={setLargeurCm} note={false} />
         <ChoixZone etat={zoneEtat} />
         <ChoixVilles etat={choixVilles} note="Seules ces villes sont écrites sur la carte, avec l’intensité de la pluie quand il pleut." />
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Animation</span>
+          <select
+            value={dureeId}
+            disabled={!!etat}
+            onChange={(e) => {
+              setLecture(false);
+              setDureeId(e.target.value as IdDureeRadar);
+            }}
+            className={selectBarre}
+          >
+            {DUREES_RADAR.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="text-sm font-medium">
           <span className="mb-1 block">Couleurs</span>
           <select value={habillageId} onChange={(e) => setHabillageId(e.target.value as IdHabillage)} className={selectBarre}>
@@ -369,17 +577,49 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesTexte} redacteur={redigerRadar} margeBas={mise.pied.bas + 125} />
         </div>
-        {index && (
+        {chargement && (
+          <p role="status" className="w-full text-sm text-muted">
+            {chargement}
+          </p>
+        )}
+        {serie && (
           <div className="flex w-full flex-wrap items-center gap-2" role="group" aria-label="Image du radar">
             <button type="button" onClick={() => setLecture((v) => !v)} className={bouton(lecture)}>
               {lecture ? '⏸ Pause' : '▶ Animation'}
             </button>
-            {index.frames.map((f, i) => (
-              <button key={f.file} type="button" aria-pressed={numero === i} onClick={() => { setLecture(false); setNumero(i); }} className={bouton(numero === i)}>
-                {f.kind === 'observation' ? (f.offset_minutes === 0 ? 'Maintenant' : `${f.offset_minutes} min`) : `+${f.lead_minutes} min`}
-              </button>
-            ))}
+            {longue ? (
+              <>
+                <input
+                  type="range"
+                  min={0}
+                  max={serie.frames.length - 1}
+                  step={1}
+                  value={Math.min(numero, serie.frames.length - 1)}
+                  onChange={(e) => {
+                    setLecture(false);
+                    setNumero(Number(e.target.value));
+                  }}
+                  aria-label="Image affichée"
+                  className="min-w-[10rem] flex-1 accent-[#e00020]"
+                />
+                <span className="min-w-[8.5rem] text-sm font-semibold tabular-nums">{libelleImage(serie.frames[Math.min(numero, serie.frames.length - 1)])}</span>
+                <button type="button" onClick={() => { setLecture(false); setNumero(rangMaintenant(serie.frames)); }} className={bouton(numero === rangMaintenant(serie.frames))}>
+                  Maintenant
+                </button>
+              </>
+            ) : (
+              serie.frames.map((f, i) => (
+                <button key={f.file} type="button" aria-pressed={numero === i} onClick={() => { setLecture(false); setNumero(i); }} className={bouton(numero === i)}>
+                  {f.kind === 'observation' ? (f.offset_minutes === 0 ? 'Maintenant' : `${f.offset_minutes} min`) : `+${f.lead_minutes} min`}
+                </button>
+              ))
+            )}
           </div>
+        )}
+        {periode && duree.heures > periode.heures && (
+          <p className="w-full text-sm text-muted">
+            Images disponibles {plageRadar(periode.debut, periode.fin)} : l’animation couvre {periode.heures}h au lieu de {duree.heures}h.
+          </p>
         )}
       </div>
       {erreurExport && (
@@ -455,6 +695,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
                 )}
               </div>
               <div style={{ marginTop: 8, fontSize: T.sous, fontWeight: 500, lineHeight: 1.3, color: hab.secondaire }}>{sousTitre}</div>
+              {periode && serie && image && <FriseRadar frames={serie.frames} image={image} largeur={Math.min(T.w, 560)} rail={hab.contourLegende} plein={hab.titre} bord={hab.bordBulle} texte={hab.secondaire} />}
             </div>
 
             {/* Pastilles d'intensité aux villes sous la pluie. */}
@@ -520,7 +761,9 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       )}
       {index && (
         <p className="mt-2 text-xs text-muted">
-          Format {mise.id === 'print' ? `presse imprimée (${sortie.largeur} × ${sortie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${sortie.largeur} × ${sortie.hauteur} px à l’export)`}. Radar : mosaïque nationale de Météo-France, une image toutes les 5 minutes ; les images « extrapolation » sont un calcul d’Alertes-Météo à partir du mouvement des pluies, pas une prévision officielle. La vidéo et le GIF sont faits des {index.frames.length} images (vidéo en fondu enchaîné ; GIF en boucle, grand côté de 960 px ; format 4:5 pour la presse imprimée).
+          Format {mise.id === 'print' ? `presse imprimée (${sortie.largeur} × ${sortie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${sortie.largeur} × ${sortie.hauteur} px à l’export)`}. Radar : mosaïque nationale de Météo-France, une image toutes les 5 minutes ; les images « extrapolation » sont un calcul d’Alertes-Météo à partir du mouvement des pluies, pas une prévision officielle. {longue
+            ? `Animation des dernières heures : une image toutes les ${duree.heures <= 3 ? 5 : 15} minutes (historique gardé sur notre serveur), puis l’extrapolation ; ${serie?.frames.length ?? 0} images, vidéo d’environ ${Math.round((serie?.frames.length ?? 0) * duree.image + 3)} secondes en fondu enchaîné ; GIF en boucle, grand côté de 960 px, une image sur deux ou plus au-delà de 50.`
+            : `La vidéo et le GIF sont faits des ${serie?.frames.length ?? 0} images (vidéo en fondu enchaîné ; GIF en boucle, grand côté de 960 px ; format 4:5 pour la presse imprimée).`}
         </p>
       )}
     </div>
