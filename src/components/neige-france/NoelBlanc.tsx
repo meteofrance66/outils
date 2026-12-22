@@ -7,15 +7,13 @@ import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
 import { ChoixVoix, useApercu, useLogo, ZonesTikTok, type Voix } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
-import { CONFIG_CLIMAT, NOMS_COULEURS, rampe, rvb, type ConfigClimat } from '@/lib/climat-video/config';
+import { CONFIG_CLIMAT, FORMATS_CLIMAT, NOMS_COULEURS, rampe, rvb, type ConfigClimat } from '@/lib/climat-video/config';
 import { chargerPolices, dessinerHabillage, miseClimat, preparerGrapheClimat } from '@/lib/climat-video/habillage';
 import { chargerGeo, chargerRelief, dessinerVilles, partsZone, peindreCarte, peindreMailles, preparerFixe, reliefDeLaZone, type Fixe, type Geo, type Relief, type Vue } from '@/lib/neige-france/carte';
 import { chargerNeige, dateDuJour, versLambert2e, type DonneesNeige } from '@/lib/neige-france/donnees';
 import { calculerNoels, chronologieNoel, ECHELLE_ANS, grandsNoels, JAMAIS, partsNoel, sujetNoel } from '@/lib/neige-france/noel';
 import { VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville } from '@/lib/neige-france/zones';
 
-const L = 1080;
-const H = 1920;
 const CLE = 'climat-video-noel';
 /** Cartes de la même qualité que « La neige en France » : contours adoucis entre les mailles, du bleu glacé au gris ardoise. */
 const COULEURS_NOEL = { ...CONFIG_CLIMAT.couleurs, recent: '#d6e8fa', ancien: '#8092ac', tresAncien: '#4e5a6e', absent: '#e3a857' };
@@ -31,16 +29,17 @@ const VILLES: [string, number, number][] = [
   ['Grenoble', 45.188, 5.725], ['Bordeaux', 44.838, -0.579], ['Toulouse', 43.604, 1.444], ['Montpellier', 43.611, 3.877], ['Marseille', 43.296, 5.38], ['Nice', 43.71, 7.262], ['Perpignan', 42.699, 2.896], ['Ajaccio', 41.927, 8.737],
 ];
 
-/** Flocons derrière la carte et les textes : un décor, jamais posé sur les données. */
-const FLOCONS = Array.from({ length: 70 }, (_, i) => {
+/** Flocons derrière la carte et les textes : un décor, jamais posé sur les données. Autant par surface dans chaque format. */
+const FLOCONS = Array.from({ length: 125 }, (_, i) => {
   const h = (k: number) => Math.abs(Math.sin((i + 1) * k) * 43758.5453) % 1;
-  return { x: h(12.9898) * L, y: h(78.233) * H, r: 2 + h(37.719) * 4, v: 45 + h(4.581) * 75, d: h(9.137) * 6.28 };
+  return { x: h(12.9898), y: h(78.233), r: 2 + h(37.719) * 4, v: 45 + h(4.581) * 75, d: h(9.137) * 6.28 };
 });
-function dessinerFlocons(ctx: CanvasRenderingContext2D, t: number) {
+function dessinerFlocons(ctx: CanvasRenderingContext2D, t: number, L: number, H: number) {
   ctx.fillStyle = 'rgba(255,255,255,0.3)';
-  for (const f of FLOCONS) {
+  const n = Math.round((FLOCONS.length * L * H) / (1920 * 1920));
+  for (const f of FLOCONS.slice(0, n)) {
     ctx.beginPath();
-    ctx.arc(f.x + 18 * Math.sin(t * 0.8 + f.d), (f.y + f.v * t) % (H + 20) - 10, f.r, 0, 2 * Math.PI);
+    ctx.arc(f.x * L + 18 * Math.sin(t * 0.8 + f.d), (f.y * H + f.v * t) % (H + 20) - 10, f.r, 0, 2 * Math.PI);
     ctx.fill();
   }
 }
@@ -58,6 +57,9 @@ export default function NoelBlanc() {
   const [apercu, setApercu] = useState(false);
   const [finale, setFinale] = useState(false);
   const [zonesTikTok, setZonesTikTok] = useState(false);
+  const [formatId, setFormatId] = useState<string>('tiktok');
+  const format = FORMATS_CLIMAT.find((f) => f.id === formatId) ?? FORMATS_CLIMAT[0];
+  const { L, H } = format;
   const [polices, setPolices] = useState(false);
   const [voix, setVoix] = useState<Voix | null>(null);
   const [export_, setExport] = useState<string | null>(null);
@@ -114,7 +116,7 @@ export default function NoelBlanc() {
     [noels, config.duree, config.fin, config.evenements, config.ralentir, evenements],
   );
 
-  const mise = useMemo(() => miseClimat(config, zoneId !== 'france'), [config, zoneId]);
+  const mise = useMemo(() => miseClimat(config, zoneId !== 'france', format), [config, zoneId, format]);
   const { mer, terres } = config.couleurs;
   const { x, y, w, h } = mise.carte;
   // Le fond de carte ne dépend que du cadre et de deux couleurs : changer un texte ne le recalcule pas.
@@ -126,7 +128,7 @@ export default function NoelBlanc() {
       faits.set(k, f);
       return f;
     };
-  }, [d, geo, attente, vue, x, y, w, h, mer, terres]);
+  }, [d, geo, attente, vue, x, y, w, h, mer, terres, L, H]);
   const dessinateur = useMemo(() => {
     const faits = new Map<number, ReturnType<typeof preparerGrapheClimat>>();
     return (ctx: CanvasRenderingContext2D, k: number, q: number, t: number, fin: number) => {
@@ -149,7 +151,7 @@ export default function NoelBlanc() {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(fixe.fond, 0, 0);
       ctx.setTransform(k, 0, 0, k, 0, 0);
-      dessinerFlocons(ctx, Number.isFinite(t) ? t : 0);
+      dessinerFlocons(ctx, Number.isFinite(t) ? t : 0, mise.L, mise.H);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(fixe.calque, fixe.zx, fixe.zy);
       ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -164,7 +166,7 @@ export default function NoelBlanc() {
   const peindre = (k: number, noel: number, t: number, fin: number) => {
     const c = toile.current;
     if (!c) return;
-    if (c.width !== L * k) {
+    if (c.width !== L * k || c.height !== H * k) {
       c.width = L * k;
       c.height = H * k;
     }
@@ -182,7 +184,7 @@ export default function NoelBlanc() {
     if (pause) image(position.current);
   });
 
-  const nomFichier = (ext: string) => `noel-blanc-${calcul?.zone.id ?? 'france'}${ext === 'png' ? `-${noels?.annees[q] ?? ''}` : ''}.${ext}`;
+  const nomFichier = (ext: string) => `noel-blanc-${calcul?.zone.id ?? 'france'}-${format.id}${ext === 'png' ? `-${noels?.annees[q] ?? ''}` : ''}.${ext}`;
   async function exporterImage() {
     if (apercu) {
       setExport('Arrêtez l’aperçu pour enregistrer l’image.');
@@ -266,14 +268,23 @@ export default function NoelBlanc() {
             </select>
           </label>
           <button type="button" onClick={() => montrer(record)} className={pastille(q === record && !finale)}>❄️ Le plus blanc : {noels.annees[record]}</button>
-          <label className="flex items-center gap-1.5 text-sm">
-            <input type="checkbox" checked={zonesTikTok} onChange={(e) => setZonesTikTok(e.target.checked)} />
-            Zones cachées par TikTok
-          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {FORMATS_CLIMAT.map((f) => (
+            <button key={f.id} type="button" aria-pressed={f.id === formatId} onClick={() => { setApercu(false); setFormatId(f.id); }} className={pastille(f.id === formatId)}>
+              {f.nom} <span className="opacity-70">{f.L}×{f.H}</span>
+            </button>
+          ))}
+          {formatId === 'tiktok' && (
+            <label className="ml-1 flex items-center gap-1.5 text-sm">
+              <input type="checkbox" checked={zonesTikTok} onChange={(e) => setZonesTikTok(e.target.checked)} />
+              Zones cachées par TikTok
+            </label>
+          )}
           <button type="button" disabled={attente} onClick={exporterImage} className={rouge}>Image PNG haute définition</button>
         </div>
         <fieldset className="grid gap-2 rounded-lg border border-border p-3">
-          <legend className="px-1 text-sm font-semibold">🎬 Vidéo TikTok / Reels 1080×1920 · {Math.round(chrono.total)} s</legend>
+          <legend className="px-1 text-sm font-semibold">🎬 Vidéo {format.nom} {L}×{H} · {Math.round(chrono.total)} s</legend>
           <ReglagesClimat
             config={config}
             onChange={regler}
@@ -296,9 +307,9 @@ export default function NoelBlanc() {
         </fieldset>
       </div>
 
-      <div style={{ position: 'relative', width: 540, maxWidth: '100%', margin: '0 auto' }}>
+      <div style={{ position: 'relative', width: L > 1080 ? 900 : 540, maxWidth: '100%', margin: '0 auto' }}>
         <canvas ref={toile} {...clicPause(apercu && !pause, () => { if (apercu) basculerPause(); else { setFinale(false); setApercu(true); } }, polices && !attente && !occupe)} style={{ width: '100%', height: 'auto', borderRadius: 10, display: 'block' }} aria-label={`Noëls blancs ${calcul?.zone.lieu ?? 'en France'}, carte de l’année ${noels.annees[q]}`} />
-        {zonesTikTok && <ZonesTikTok />}
+        {zonesTikTok && formatId === 'tiktok' && <ZonesTikTok />}
       </div>
 
       <section className="prose-tool max-w-3xl text-sm">

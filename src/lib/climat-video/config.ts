@@ -60,6 +60,14 @@ export const CONFIG_CLIMAT: ConfigClimat = {
 
 /** Zones que TikTok, Reels et Shorts recouvrent (1080 × 1920) : barre du haut, description en bas, boutons à droite. */
 export const ZONES_SURES = { haut: 170, bas: 335, gauche: 56, droite: 150 };
+/** Formats des images et des vidéos. TikTok / Reels d'abord : les autres n'ont pas de zone recouverte. */
+export const FORMATS_CLIMAT = [
+  { id: 'tiktok', nom: 'TikTok / Reels', L: 1080, H: 1920 },
+  { id: 'portrait', nom: 'Portrait', L: 1080, H: 1350 },
+  { id: 'carre', nom: 'Carré', L: 1080, H: 1080 },
+  { id: 'paysage', nom: 'Paysage', L: 1920, H: 1080 },
+] as const;
+export type FormatClimat = (typeof FORMATS_CLIMAT)[number];
 
 export interface Evenement {
   /** Jour (indice) et date ISO. */

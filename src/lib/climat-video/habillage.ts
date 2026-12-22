@@ -1,4 +1,4 @@
-import { ZONES_SURES, type ConfigClimat, type Evenement, type SujetClimat } from './config';
+import { FORMATS_CLIMAT, ZONES_SURES, type ConfigClimat, type Evenement, type FormatClimat, type SujetClimat } from './config';
 
 /** Habillage d'une vidéo climatologique verticale : titre, chiffres, légende, graphique, événements, séquence finale. */
 export const TITRE = "'Montserrat Meteo', 'Inter Meteo', 'Segoe UI', Arial, sans-serif";
@@ -19,40 +19,65 @@ export const chargerPolices = () =>
   Promise.all([`900 60px ${TITRE}`, `800 60px ${CHIFFRES}`, ...[500, 600, 700, 800].map((g) => `${g} 20px ${TEXTE}`)].map((p) => document.fonts.load(p).catch(() => [])));
 
 export interface MiseClimat {
-  titre: { y: number };
+  /** Taille de l'image. */
+  L: number;
+  H: number;
+  /** Bord gauche et largeur des textes ; `u` : échelle des chiffres, de la légende, du graphique et du pied (1 en TikTok). */
+  X: number;
+  W: number;
+  u: number;
+  /** `h` : hauteur permise au titre, `taille` : sa plus grande taille de police. */
+  titre: { y: number; h: number; taille: number };
   indicateurs: number;
   carte: { x: number; y: number; w: number; h: number };
-  legende: { y: number; enLigne: boolean };
+  legende: { x: number; y: number; enLigne: boolean };
+  evenement: { x: number; y: number };
   graphe: { x: number; y: number; w: number; h: number };
   pied: number;
 }
 
+/** Colonne des textes de chaque format. TikTok : hors des zones que l'application recouvre. Paysage : à droite de la carte. */
+const COLONNES: Record<FormatClimat['id'], { X: number; W: number; u: number; titre: MiseClimat['titre']; pied: number; graphe: number }> = {
+  tiktok: { X, W, u: 1, titre: { y: ZONES_SURES.haut, h: 126, taille: 74 }, pied: H - ZONES_SURES.bas - 100, graphe: 162 },
+  portrait: { X: 56, W: 968, u: 0.86, titre: { y: 44, h: 124, taille: 60 }, pied: 1242, graphe: 140 },
+  carre: { X: 50, W: 980, u: 0.8, titre: { y: 36, h: 118, taille: 56 }, pied: 982, graphe: 110 },
+  paysage: { X: 1180, W: 700, u: 0.8, titre: { y: 64, h: 200, taille: 62 }, pied: 975, graphe: 330 },
+};
+
 /** Empile les blocs dans la zone que les applications ne recouvrent pas. `pleine` : la carte remplit son cadre (pas de mer où poser la légende). */
-export function miseClimat(c: ConfigClimat, pleine: boolean): MiseClimat {
-  const hChiffres = 128;
-  const hG = Math.round(162 * c.hauteurGraphe);
-  const pied = H - ZONES_SURES.bas - 100;
-  const graphe = { x: X + 52, y: pied - 40 - hG, w: W - 62, h: hG };
-  let y = ZONES_SURES.haut + 172;
-  let fond = graphe.y - 46;
-  let indicateurs = y + 6;
+export function miseClimat(c: ConfigClimat, pleine: boolean, format: FormatClimat = FORMATS_CLIMAT[0]): MiseClimat {
+  const { X: x0, W: w0, u, titre, pied, graphe: g0 } = COLONNES[format.id];
+  const hChiffres = 128 * u;
+  const hG = Math.round(g0 * c.hauteurGraphe);
+  const graphe = { x: x0 + 52 * u, y: pied - 40 * u - hG, w: w0 - 62 * u, h: hG };
+  // Agrandie autour de son centre : elle peut passer un peu derrière les textes, jamais hors de l'image.
+  const t = c.tailleCarte;
+  const agrandie = (r: { x: number; y: number; w: number; h: number }) => ({ x: r.x + (r.w * (1 - t)) / 2, y: r.y + (r.h * (1 - t)) / 2, w: r.w * t, h: r.h * t });
+  const base = { L: format.L, H: format.H, X: x0, W: w0, u, titre, graphe, pied };
+  let y = titre.y + titre.h + 46 * u;
+  if (format.id === 'paysage') {
+    // La carte sur toute la hauteur à gauche ; les chiffres sous le titre, la légende en ligne au-dessus du graphique.
+    const carte = agrandie({ x: 30, y: 40, w: 1090, h: 1000 });
+    return { ...base, indicateurs: y + 6 * u, carte, legende: { x: x0, y: y + hChiffres, enLigne: true }, evenement: { x: 56, y: 44 } };
+  }
+  let fond = graphe.y - 46 * u;
+  let indicateurs = y + 6 * u;
   if (c.indicateurs === 'haut') y += hChiffres;
   else {
     fond -= hChiffres;
-    indicateurs = fond + 6;
+    indicateurs = fond + 6 * u;
   }
-  if (pleine) fond -= 96;
+  if (pleine) fond -= 96 * u;
   const h = fond - y - 4;
-  // Agrandie autour de son centre : elle peut passer un peu derrière les textes, jamais hors de l'image.
-  const cadre = pleine ? { x: X, w: W } : { x: 94, w: 920 };
-  const t = c.tailleCarte;
+  const cadre = pleine ? { x: x0, w: w0 } : format.id === 'tiktok' ? { x: 94, w: 920 } : { x: 60, w: format.L - 120 };
+  const carte = agrandie({ x: cadre.x, y, w: cadre.w, h });
   return {
-    titre: { y: ZONES_SURES.haut },
+    ...base,
     indicateurs,
-    carte: { x: cadre.x + (cadre.w * (1 - t)) / 2, y: y + (h * (1 - t)) / 2, w: cadre.w * t, h: h * t },
-    legende: pleine ? { y: fond + 8, enLigne: true } : { y: fond - 270, enLigne: false },
+    carte,
+    legende: pleine ? { x: x0, y: fond + 8 * u, enLigne: true } : { x: x0, y: fond - 270 * u, enLigne: false },
+    evenement: { x: x0, y: carte.y + 2 },
     graphe,
-    pied,
   };
 }
 
@@ -82,7 +107,7 @@ const PETITS_MOTS = new Set(['à', 'au', 'aux', 'de', 'des', 'du', 'en', 'et', '
 
 /** Titre à la plus grande taille qui tient dans la largeur et la hauteur données, dessiné mot par mot. Renvoie son bord inférieur. */
 /** `largeur` : largeur utile du format (par défaut celle de TikTok, hors zones couvertes par l'application). */
-export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number, largeur_ = W) {
+export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: number, hauteur: number, tailleMax: number, apparition: (i: number) => number, largeur_ = W, x0 = X) {
   const W_ = largeur_;
   const liste = mots(texte);
   let taille = tailleMax;
@@ -105,7 +130,7 @@ export function dessinerTitre(ctx: CanvasRenderingContext2D, texte: string, y: n
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   lignes.forEach((l, k) => {
-    let x = X;
+    let x = x0;
     for (const m of l) {
       const w = ctx.measureText(m.texte).width;
       if (m.colle) x -= espace;
@@ -134,7 +159,7 @@ export function preparerGrapheClimat(s: SujetClimat, m: MiseClimat, c: ConfigCli
   const g = m.graphe;
   const calque = () => {
     const toile = document.createElement('canvas');
-    toile.width = L * k;
+    toile.width = m.L * k;
     toile.height = (g.h + 60) * k;
     const ctx = toile.getContext('2d')!;
     ctx.scale(k, k);
@@ -171,7 +196,7 @@ export function preparerGrapheClimat(s: SujetClimat, m: MiseClimat, c: ConfigCli
 
   // Graduations et années, toujours visibles.
   const { toile: axes, ctx: ca } = calque();
-  ca.font = `700 ${Math.round(20 * c.taillePolices)}px ${TEXTE}`;
+  ca.font = `700 ${Math.round(20 * c.taillePolices * m.u)}px ${TEXTE}`;
   ca.textBaseline = 'middle';
   ca.textAlign = 'right';
   for (const r of s.graphe.graduations) {
@@ -182,7 +207,7 @@ export function preparerGrapheClimat(s: SujetClimat, m: MiseClimat, c: ConfigCli
     ca.lineTo(g.x + g.w, yv(r.v));
     ca.stroke();
     ca.fillStyle = 'rgba(230,238,250,0.95)';
-    ca.fillText(r.texte, g.x - 8, yv(r.v));
+    ca.fillText(r.texte, g.x - 8 * m.u, yv(r.v));
   }
   ca.textAlign = 'center';
   ca.textBaseline = 'top';
@@ -191,7 +216,7 @@ export function preparerGrapheClimat(s: SujetClimat, m: MiseClimat, c: ConfigCli
   const pas = a1 - a0 > 34 ? 10 : a1 - a0 > 14 ? 5 : a1 - a0 > 6 ? 2 : 1;
   for (let a = Math.ceil(a0 / pas) * pas; a <= a1; a += pas) {
     const j = j0 + Math.round((Date.UTC(a, 0, 1, 12) - date(j0).getTime()) / 86_400_000);
-    if (j >= j0 && j <= j1) ca.fillText(String(a), Math.max(g.x + 12, Math.min(g.x + g.w - 14, xj(j))), g.y + g.h + 8);
+    if (j >= j0 && j <= j1) ca.fillText(String(a), Math.max(g.x + 12 * m.u, Math.min(g.x + g.w - 14 * m.u, xj(j))), g.y + g.h + 8 * m.u);
   }
   return { image, axes, xj, yv, haut: g.y - 14, h: g.h + 60 };
 }
@@ -208,6 +233,7 @@ export interface InstantClimat {
 /** Dessine tout l'habillage par-dessus la carte déjà peinte. */
 export function dessinerHabillage(ctx: CanvasRenderingContext2D, s: SujetClimat, c: ConfigClimat, m: MiseClimat, g: GrapheClimat, i: InstantClimat, logo: HTMLImageElement | null) {
   const f = c.taillePolices;
+  const u = m.u;
   ctx.save();
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
@@ -217,14 +243,14 @@ export function dessinerHabillage(ctx: CanvasRenderingContext2D, s: SujetClimat,
   const mot = (depuis: number) => (k: number) => (Number.isFinite(depuis) ? (depuis - (k - 2) * 0.08) / 0.28 : 1);
   if (bascule < 1) {
     ctx.globalAlpha = 1 - bascule;
-    const y = dessinerTitre(ctx, c.titre ?? s.titre, m.titre.y, 126, Math.round(74 * f), mot(c.animTitre ? i.t : Infinity));
-    ctx.font = `600 ${Math.round(27 * f)}px ${TEXTE}`;
+    const y = dessinerTitre(ctx, c.titre ?? s.titre, m.titre.y, m.titre.h, Math.round(m.titre.taille * f), mot(c.animTitre ? i.t : Infinity), m.W, m.X);
+    ctx.font = `600 ${Math.round(27 * f * u)}px ${TEXTE}`;
     ctx.fillStyle = 'rgba(226,237,250,0.95)';
-    ctx.fillText((c.sousTitre ?? s.sousTitre).replace(/'/g, '’'), X, y + 32 * f, W);
+    ctx.fillText((c.sousTitre ?? s.sousTitre).replace(/'/g, '’'), m.X, y + 32 * f * u, m.W);
   }
   if (bascule > 0) {
     ctx.globalAlpha = bascule;
-    dessinerTitre(ctx, c.question, m.titre.y, 160, Math.round(74 * f), mot(c.animFin ? i.fin - 0.1 : Infinity));
+    dessinerTitre(ctx, c.question, m.titre.y, m.titre.h + 34 * u, Math.round(m.titre.taille * f), mot(c.animFin ? i.fin - 0.1 : Infinity), m.W, m.X);
   }
   ctx.globalAlpha = 1;
 
@@ -238,15 +264,18 @@ export function dessinerHabillage(ctx: CanvasRenderingContext2D, s: SujetClimat,
   }
 
   dessinerGraphe(ctx, s, c, m, g, i);
-  dessinerPied(ctx, s, c, m, i, logo);
+  dessinerPied(ctx, s, { ...c, taillePolices: f * u }, m, i, logo, m.W, m.X);
   ctx.restore();
 }
 
 /** Année et date, puis les indicateurs du sujet : toujours la valeur exacte du jour montré par la carte. */
 function dessinerChiffres(ctx: CanvasRenderingContext2D, s: SujetClimat, c: ConfigClimat, m: MiseClimat, i: InstantClimat) {
   const f = c.taillePolices;
-  const y = m.indicateurs;
+  const X = 0;
+  const y = 0;
   ctx.save();
+  ctx.translate(m.X, m.indicateurs);
+  ctx.scale(m.u, m.u);
   ctx.shadowColor = 'rgba(0,0,0,0.5)';
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 2;
@@ -278,7 +307,10 @@ function dessinerChiffres(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Conf
 function dessinerLegende(ctx: CanvasRenderingContext2D, s: SujetClimat, c: ConfigClimat, m: MiseClimat, n: number) {
   const f = c.taillePolices;
   const l = s.legende(n);
+  const X = 0;
   ctx.save();
+  ctx.translate(m.legende.x, m.legende.y);
+  ctx.scale(m.u, m.u);
   ctx.textAlign = 'left';
   ctx.shadowColor = 'rgba(0,0,0,0.75)';
   ctx.shadowBlur = 6;
@@ -313,7 +345,7 @@ function dessinerLegende(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Confi
     ctx.textAlign = 'left';
   };
   const dernier = l.inconnu ? { couleur: c.couleurs.inconnu, lignes: l.inconnu } : { couleur: c.couleurs.absent, lignes: l.absent };
-  let y = m.legende.y;
+  let y = 0;
   if (m.legende.enLigne) {
     pave(X, y + 22, c.couleurs.actuel, l.actuel, 18);
     ctx.fillStyle = '#ffffff';
@@ -338,11 +370,13 @@ function dessinerLegende(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Confi
 function dessinerEvenement(ctx: CanvasRenderingContext2D, s: SujetClimat, e: Evenement, m: MiseClimat, a: number, f: number) {
   const nom = e.nom.trim() || new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${e.date}T12:00:00Z`));
   ctx.save();
+  ctx.translate(m.evenement.x, m.evenement.y);
+  ctx.scale(m.u, m.u);
   ctx.globalAlpha = a;
   ctx.font = `900 ${Math.round(26 * f)}px ${TITRE}`;
   const w = Math.min(420, Math.max(290, ctx.measureText(nom).width + 36));
-  const x = X;
-  const y = m.carte.y + 2;
+  const x = 0;
+  const y = 0;
   ctx.fillStyle = 'rgba(9,16,34,0.85)';
   ctx.strokeStyle = DORE;
   ctx.lineWidth = 2.5;
@@ -362,32 +396,33 @@ function dessinerEvenement(ctx: CanvasRenderingContext2D, s: SujetClimat, e: Eve
 }
 
 function dessinerGraphe(ctx: CanvasRenderingContext2D, s: SujetClimat, c: ConfigClimat, m: MiseClimat, g: GrapheClimat, i: InstantClimat) {
-  const f = c.taillePolices;
+  const u = m.u;
+  const f = c.taillePolices * u;
   const r = m.graphe;
-  const y = r.y - 20;
+  const y = r.y - 20 * u;
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 ${Math.round(21 * f)}px ${TEXTE}`;
-  ctx.fillText(s.graphe.titre, X, y);
+  ctx.fillText(s.graphe.titre, m.X, y);
   // Courbe : chaque jour. Barres : moyenne de la saison. Les deux sont nommées, pour qu'on ne les confonde pas.
-  let x = X + ctx.measureText(s.graphe.titre).width + 20;
+  let x = m.X + ctx.measureText(s.graphe.titre).width + 20 * u;
   ctx.font = `600 ${Math.round(17 * f)}px ${TEXTE}`;
   const cle = (texte: string, trait: boolean) => {
     if (!texte) return;
     ctx.fillStyle = trait ? 'rgba(225,240,255,0.95)' : 'rgb(84,140,184)';
-    ctx.fillRect(x, trait ? y - 7 : y - 13, 18, trait ? 3 : 14);
+    ctx.fillRect(x, trait ? y - 7 * u : y - 13 * u, 18 * u, (trait ? 3 : 14) * u);
     ctx.fillStyle = 'rgba(230,238,250,0.95)';
-    ctx.fillText(texte, x + 24, y);
-    x += ctx.measureText(texte).width + 38;
+    ctx.fillText(texte, x + 24 * u, y);
+    x += ctx.measureText(texte).width + 38 * u;
   };
   cle(s.graphe.legendeJour, true);
   cle(s.graphe.legendeSaison, false);
   const xc = g.xj(i.n);
-  ctx.drawImage(g.axes, 0, g.haut, L, g.h);
+  ctx.drawImage(g.axes, 0, g.haut, m.L, g.h);
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, g.haut, xc + 1, g.h);
   ctx.clip();
-  ctx.drawImage(g.image, 0, g.haut, L, g.h);
+  ctx.drawImage(g.image, 0, g.haut, m.L, g.h);
   ctx.restore();
   if (c.evenements) {
     ctx.fillStyle = DORE;
@@ -396,10 +431,10 @@ function dessinerGraphe(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Config
       if (!e.actif || e.jour > i.n || ex < r.x) continue;
       const ey = g.yv(e.valeur);
       ctx.beginPath();
-      ctx.moveTo(ex, ey - 8);
-      ctx.lineTo(ex + 7, ey);
-      ctx.lineTo(ex, ey + 8);
-      ctx.lineTo(ex - 7, ey);
+      ctx.moveTo(ex, ey - 8 * u);
+      ctx.lineTo(ex + 7 * u, ey);
+      ctx.lineTo(ex, ey + 8 * u);
+      ctx.lineTo(ex - 7 * u, ey);
       ctx.fill();
     }
   }
@@ -412,21 +447,21 @@ function dessinerGraphe(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Config
     d.addColorStop(1, 'rgba(146,212,255,1)');
     ctx.shadowBlur = 16;
     ctx.fillStyle = d;
-    ctx.fillRect(xc - 1.5, r.y - 8, 3, r.h + 8);
+    ctx.fillRect(xc - 1.5, r.y - 8 * u, 3, r.h + 8 * u);
   }
   if (!Number.isNaN(v)) {
     ctx.shadowBlur = 18;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(xc, g.yv(v), 8, 0, 2 * Math.PI);
+    ctx.arc(xc, g.yv(v), 8 * u, 0, 2 * Math.PI);
     ctx.fill();
   }
   ctx.restore();
 }
 
-export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat, 'sources'>, c: Pick<ConfigClimat, 'taillePolices' | 'animFin' | 'adresse'>, m: Pick<MiseClimat, 'pied'>, i: Pick<InstantClimat, 'fin'>, logo: HTMLImageElement | null, largeur = W) {
+export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat, 'sources'>, c: Pick<ConfigClimat, 'taillePolices' | 'animFin' | 'adresse'>, m: Pick<MiseClimat, 'pied'>, i: Pick<InstantClimat, 'fin'>, logo: HTMLImageElement | null, largeur = W, x0 = X) {
   const f = c.taillePolices;
-  let x = X;
+  let x = x0;
   const y = m.pied;
   if (logo) {
     const w = Math.min(200, (logo.naturalWidth / logo.naturalHeight) * 82);
@@ -450,5 +485,5 @@ export function dessinerPied(ctx: CanvasRenderingContext2D, s: Pick<SujetClimat,
   ctx.fillText(c.adresse, x + 16 * p, y + (22 + p) * f);
   ctx.font = `600 ${Math.round(16.5 * f)}px ${TEXTE}`;
   ctx.fillStyle = 'rgba(214,226,243,0.9)';
-  s.sources.forEach((l, k) => ctx.fillText(l, x, y + (56 + k * 21) * f, X + largeur - x));
+  s.sources.forEach((l, k) => ctx.fillText(l, x, y + (56 + k * 21) * f, x0 + largeur - x));
 }
