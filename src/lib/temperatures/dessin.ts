@@ -181,7 +181,8 @@ function dessinerChiffres(ctx: CanvasRenderingContext2D, s: SceneTemperatures, v
   ctx.font = `900 100px ${TITRE}`;
   const wAnnee = ctx.measureText(String(annee)).width + 40;
   const blocs = s.cadres.map((c) => {
-    const v = montee(c, k, vu);
+    // Valeur exacte de l'année dès qu'elle paraît : seule la barre monte, une image arrêtée ne montre jamais un chiffre intermédiaire.
+    const v = k < vu ? c.p.valeurs[k] : null;
     const texte = v === null ? '–' : texteValeur(c.p, v);
     ctx.font = `800 92px ${CHIFFRES}`;
     const w1 = ctx.measureText(texte).width;

@@ -238,6 +238,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/temperature-mondiale/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🌍</span>
+            <span>
+              <strong className="block leading-snug">Température mondiale depuis 1850</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Le réchauffement du globe année par année (HadCRUT5, Met Office), en écart à 1850-1900, avec la prévision du Met Office pour l’année qui vient. En image et en vidéo.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/eau-qui-manque/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🚱</span>
             <span>
