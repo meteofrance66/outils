@@ -83,6 +83,37 @@ export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
   };
 }
 
+/**
+ * Chiffres suivis d'une unité que le texte rédigé donne alors que les données envoyées ne les ont pas, à l'arrondi près de ce qui
+ * est écrit (« 18,7°C » pour 18,74, « 21°C » pour 20,6, « 8 mm » pour 7,7) : moyenne inventée, arrondi de travers. Sont admis les
+ * valeurs des rubriques, leurs écarts deux à deux dans une rubrique (« 5,3 jours de moins »), leurs statistiques et les nombres
+ * écrits dans les libellés (titre, période, source, lieux). `jours` : vérifier aussi « N jours », valeurs des séries climatologiques
+ * (sur une carte, « sur 7 jours » est une durée).
+ */
+export function chiffresAbsents(texte: string, carte: CarteTexte, { jours = false } = {}): string[] {
+  const libelles = [carte.titre, carte.periode, carte.zone, carte.source, ...carte.rubriques.flatMap((r) => [r.nom, r.unite, ...r.classement.map((l) => l.lieu)])].join(' ');
+  const admis = [
+    ...carte.rubriques.flatMap((r) => {
+      const v = r.classement.map((l) => l.valeur);
+      return [...v, ...v.flatMap((x, i) => v.slice(i + 1).map((y) => Math.abs(x - y))), ...(r.stats ? [r.stats.min, r.stats.max, r.stats.moyenne] : [])];
+    }),
+    ...[...libelles.matchAll(/\d+(?:[,.]\d+)?/g)].map((m) => Number(m[0].replace(',', '.'))),
+  ];
+  const unites = jours ? '°C|mm|cm|%|km/h|jours?' : '°C|mm|cm|%|km/h';
+  const motif = new RegExp(`(?<![\\d,.])([+\\-−]?)(\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+|\\d+)(?:,(\\d+))?\\s?(?:${unites})(?![\\p{L}\\d])`, 'gu');
+  const absents: string[] = [];
+  for (const m of texte.matchAll(motif)) {
+    const signe = m[1] === '+' ? 1 : m[1] ? -1 : 0;
+    const n = Number(`${m[2].replace(/\D/g, '')}.${m[3] ?? '0'}`) * (signe || 1);
+    const marge = 0.5 * 10 ** -(m[3]?.length ?? 0) + 1e-9;
+    // Sans signe écrit, « 6,2°C sous zéro » peut répondre à −6,2 : on compare aussi à la valeur absolue.
+    const proche = (v: number) => Math.abs(v - n) <= marge || (!signe && Math.abs(Math.abs(v) - n) <= marge);
+    const ecrit = m[0].trim();
+    if (!admis.some(proche) && !absents.includes(ecrit)) absents.push(ecrit);
+  }
+  return absents;
+}
+
 /** Statistiques d'une série de valeurs (nombre de points, extrêmes, moyenne). */
 export function statsDe(valeurs: number[]): RubriqueTexte['stats'] {
   if (valeurs.length === 0) return undefined;

@@ -22,6 +22,8 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
   const [erreur, setErreur] = useState<string | null>(null);
   const [surImage, setSurImage] = useState(false);
   const [copie, setCopie] = useState(false);
+  /** Chiffres du texte absents des données envoyées (vérification du serveur). */
+  const [aVerifier, setAVerifier] = useState<string[]>([]);
 
   async function generer(f: FormatTexte = format) {
     const carte = construire();
@@ -31,15 +33,17 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
     }
     setEnCours(true);
     setErreur(null);
+    setAVerifier([]);
     try {
       const r = await fetch('/api/carte-meteo/texte/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ format: f, carte: { ...carte, mention: undefined } }),
       });
-      const json = (await r.json().catch(() => null)) as { texte?: string; erreur?: string } | null;
+      const json = (await r.json().catch(() => null)) as { texte?: string; erreur?: string; aVerifier?: unknown } | null;
       if (!r.ok || !json?.texte) throw new Error(json?.erreur ?? 'Service IA momentanément indisponible.');
       setTexte(avecMention(json.texte, carte));
+      setAVerifier(Array.isArray(json.aVerifier) ? json.aVerifier.filter((x): x is string => typeof x === 'string').slice(0, 8) : []);
     } catch (e) {
       setErreur(e instanceof Error ? e.message : 'Service IA momentanément indisponible.');
     } finally {
@@ -133,6 +137,11 @@ export function useTexteIA(construire: () => CarteTexte | null, zone: { x: numbe
         placeholder={enCours ? 'Rédaction en cours…' : 'Le texte apparaîtra ici ; il reste modifiable.'}
         className="mt-2 w-full rounded-lg border border-border bg-surface p-2 text-sm"
       />
+      {aVerifier.length > 0 && (
+        <p role="status" className="mt-1 rounded-md bg-amber-100 px-2 py-1 text-sm text-amber-900">
+          ⚠️ Absents des données, à vérifier avant de publier : {aVerifier.join(' ; ')}
+        </p>
+      )}
       <p className="text-xs text-muted">Texte rédigé par une IA à partir des valeurs de la carte : relisez-le avant de le publier.</p>
     </div>
   );

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { estPrevision, lireDemandeTexte, nettoyerNarration, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
+import { chiffresAbsents, estPrevision, lireDemandeTexte, nettoyerNarration, nettoyerTexte } from '@/lib/carte-meteo/texte-ia';
 import { cleDe, ErreurIA, fournisseurIA, texteAutreFournisseur } from '@/lib/carte-meteo/ia-fournisseurs';
 
 export const dynamic = 'force-dynamic';
@@ -107,12 +107,13 @@ Règles :
 - ${TEMPERATURES_OBSERVATION} Un écart à une moyenne garde son signe : « +1,55°C ».
 - Jamais d'espace entre le nombre et « °C » : « 18,7°C », « +1,55°C ». Une espace avant « % » : « 12 % », comme sur l'image.
 - Pluie : valeurs entières en mm, arrondies à l'entier le plus proche (« 812 mm »).
+- N'écris jamais « En résumé », « En conclusion » ni « En somme ».
 - Texte brut : pas de titre, pas de liste à puces, pas de markdown. {{EMOJIS}}` + CLIMATOLOGIE;
 
 const FORMATS_CLIMAT: Partial<Record<keyof typeof FORMATS, string>> = {
   court:
     "Format réseaux sociaux : 4 à 6 phrases, 90 à 140 mots, sans emoji. Raconte la série : le ou les records avec leur année, l'écart entre les moyennes des périodes données, puis les dernières années observées.",
-  long: "Format article : 3 à 4 paragraphes, 280 à 400 mots, sans emoji ni hashtag. Présente la série et sa période, détaille les records avec leur année, compare les moyennes d'une période à l'autre, situe les dernières années observées et termine par ce qu'il faut en retenir.",
+  long: "Format article : 3 à 4 paragraphes, 280 à 400 mots, sans emoji ni hashtag. Présente la série et sa période, détaille les records avec leur année (chaque année une seule fois), compare les moyennes données, puis situe les dernières années observées par rapport à elles, sans calculer d'autre moyenne. Termine par ce qu'il faut en retenir.",
   reseaux: `Format publication réseaux sociaux (Facebook, Instagram), 130 à 200 mots, construit exactement ainsi, avec une ligne vide entre chaque bloc :
 1. Titre en MAJUSCULES sur une ligne, précédé d'un emoji en lien avec le sujet : le sujet et la zone, puis une accroche tirée des données (ne recopie pas le titre de l'image tel quel).
 2. Une phrase d'introduction qui situe la série et sa période (« Depuis 1958, … »).
@@ -186,17 +187,9 @@ export async function POST(req: Request) {
     ? `Toutes les années de la série sont passées : leurs valeurs sont des observations${annonce ? ', sauf la rubrique « Prévision… », qui annonce une année à venir' : ", aucune n'est une prévision"}.`
     : "Les jours nommés dans les données (« jeudi », « samedi »…) sont ceux d'aujourd'hui et des jours qui suivent pour une prévision, ceux d'aujourd'hui et des jours passés pour des observations.";
   const invite = `${(climat && FORMATS_CLIMAT[demande.format]) || FORMATS[demande.format]}\n\nDate du jour (heure de Paris) : ${aujourdhui}. ${quand}\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
-  // Autre fournisseur que Claude (IA_FOURNISSEUR = openai, mistral ou gemini).
-  if (fournisseur !== 'anthropic') {
-    try {
-      return NextResponse.json({ texte: nettoyer(await texteAutreFournisseur(fournisseur, systeme, invite)) });
-    } catch (erreur) {
-      if (erreur instanceof ErreurIA) return NextResponse.json({ erreur: erreur.message }, { status: erreur.statut });
-      console.error('Texte IA', erreur);
-      return NextResponse.json({ erreur: 'Service IA momentanément indisponible.' }, { status: 503 });
-    }
-  }
-  try {
+  // Une rédaction : Claude, ou un autre fournisseur (IA_FOURNISSEUR = openrouter, openai, mistral ou gemini).
+  async function rediger(consigne: string): Promise<string> {
+    if (fournisseur !== 'anthropic') return texteAutreFournisseur(fournisseur, systeme, consigne);
     const client = new Anthropic();
     const reponse = await client.beta.messages.create({
       model: 'claude-opus-5-5',
@@ -210,20 +203,37 @@ export async function POST(req: Request) {
       messages: [
         {
           role: 'user',
-          content: invite,
+          content: consigne,
         },
       ],
     });
-    if (reponse.stop_reason === 'refusal') {
-      return NextResponse.json({ erreur: 'Le texte n’a pas pu être rédigé pour cette carte.' }, { status: 422 });
-    }
+    if (reponse.stop_reason === 'refusal') throw new ErreurIA('Le texte n’a pas pu être rédigé pour cette carte.', 422);
     const texte = reponse.content
       .flatMap((b) => (b.type === 'text' ? [b.text] : []))
       .join('\n')
       .trim();
-    if (!texte) return NextResponse.json({ erreur: 'Réponse vide. Réessayez.' }, { status: 502 });
-    return NextResponse.json({ texte: nettoyer(texte) });
+    if (!texte) throw new ErreurIA('Réponse vide. Réessayez.', 502);
+    return texte;
+  }
+  try {
+    let texte = nettoyer(await rediger(invite));
+    // Chiffres absents des données (moyenne inventée, arrondi de travers) : une seconde rédaction qui les nomme, et on garde la
+    // meilleure ; ceux qui restent sont signalés sous le texte, à vérifier avant de publier.
+    const verifier = (t: string) => (narration ? [] : chiffresAbsents(t, demande.carte, { jours: climat }));
+    let aVerifier = verifier(texte);
+    if (aVerifier.length) {
+      compteur.n++;
+      try {
+        const autre = nettoyer(await rediger(`${invite}\n\nAttention : ${aVerifier.join(', ')} ${aVerifier.length > 1 ? 'ne figurent' : 'ne figure'} pas dans les données. N'écris que des chiffres présents dans les données.`));
+        const reste = verifier(autre);
+        if (reste.length < aVerifier.length) [texte, aVerifier] = [autre, reste];
+      } catch {
+        // Seconde rédaction impossible (quota, panne) : la première reste, avec ses chiffres à vérifier.
+      }
+    }
+    return NextResponse.json({ texte, ...(aVerifier.length ? { aVerifier } : {}) });
   } catch (erreur) {
+    if (erreur instanceof ErreurIA) return NextResponse.json({ erreur: erreur.message }, { status: erreur.statut });
     if (erreur instanceof Anthropic.RateLimitError) {
       return NextResponse.json({ erreur: 'Service IA saturé. Réessayez dans un instant.' }, { status: 429 });
     }
