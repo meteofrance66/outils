@@ -95,6 +95,37 @@ Une tendance qui reste à affiner au fil des prochaines sorties des modèles.
 } as const;
 
 /**
+ * Séries des outils Climat : consignes à part, sans l'exemple du temps du jour ni la phrase des prévisions. Avec les consignes
+ * des cartes, l'IA prenait la dernière année observée pour une prévision (« Noël 2025 : une prévision de 12 % »).
+ */
+const SYSTEME_CLIMAT =
+  `Tu es le rédacteur météo du site alertes-meteo.com. On te donne le résumé d'une image climatologique : une série de valeurs observées année après année, avec ses records, ses moyennes par période et ses dernières années. Tu écris le texte qui accompagne cette image lors de sa publication.
+
+Règles :
+- Français, ton clair et vivant, sans emphase ni sensationnalisme ; vocabulaire de météorologue accessible au grand public.
+- N'utilise que les chiffres, les années, les dates et les lieux fournis : n'invente aucune valeur, aucune cause ni aucune explication qui ne découle pas des données.
+- ${TEMPERATURES_OBSERVATION} Un écart à une moyenne garde son signe : « +1,55°C ».
+- Jamais d'espace entre le nombre et « °C » : « 18,7°C », « +1,55°C ». Une espace avant « % » : « 12 % », comme sur l'image.
+- Pluie : valeurs entières en mm, arrondies à l'entier le plus proche (« 812 mm »).
+- Texte brut : pas de titre, pas de liste à puces, pas de markdown. {{EMOJIS}}` + CLIMATOLOGIE;
+
+const FORMATS_CLIMAT: Partial<Record<keyof typeof FORMATS, string>> = {
+  court:
+    "Format réseaux sociaux : 4 à 6 phrases, 90 à 140 mots, sans emoji. Raconte la série : le ou les records avec leur année, l'écart entre les moyennes des périodes données, puis les dernières années observées.",
+  long: "Format article : 3 à 4 paragraphes, 280 à 400 mots, sans emoji ni hashtag. Présente la série et sa période, détaille les records avec leur année, compare les moyennes d'une période à l'autre, situe les dernières années observées et termine par ce qu'il faut en retenir.",
+  reseaux: `Format publication réseaux sociaux (Facebook, Instagram), 130 à 200 mots, construit exactement ainsi, avec une ligne vide entre chaque bloc :
+1. Titre en MAJUSCULES sur une ligne, précédé d'un emoji en lien avec le sujet : le sujet et la zone, puis une accroche tirée des données (ne recopie pas le titre de l'image tel quel).
+2. Une phrase d'introduction qui situe la série et sa période (« Depuis 1958, … »).
+3. Trois à cinq blocs d'une phrase, chacun commençant par un emoji qui le résume, puis l'année ou la période, deux-points et le fait : un record, la moyenne d'une période comparée à une autre, une des dernières années observées, ou la rubrique « Prévision… » quand les données en ont une, attribuée à son organisme.
+4. Un bloc de conclusion qui commence par un emoji de saison et dit ce que montre la série, au présent ou au passé.
+5. Dernière ligne : 4 à 6 hashtags en CamelCase avec accents (le sujet, la zone, #Climat), sans nom d'organisme.`,
+  reseauxCourt: `Format publication réseaux sociaux très courte, 35 à 60 mots, en trois blocs séparés par une ligne vide :
+1. Titre en MAJUSCULES précédé d'un emoji en lien avec le sujet : le sujet et la zone, puis une accroche tirée des données.
+2. UNE SEULE phrase (25 à 40 mots), qui commence par un emoji : le fait le plus marquant de la série, un record avec son année ou l'écart entre deux moyennes.
+3. 4 à 6 hashtags en CamelCase avec accents (le sujet, la zone, #Climat), sans nom d'organisme.`,
+};
+
+/**
  * POST /api/carte-meteo/texte/ : texte d'accompagnement d'une carte des cartes infos, rédigé par Claude à la demande.
  * Corps : voir `DemandeTexte` (src/lib/carte-meteo/texte-ia.ts) ; réponse : { texte }.
  */
@@ -129,12 +160,12 @@ export async function POST(req: Request) {
   const prevision = estPrevision(demande.carte.type);
   const reseaux = demande.format === 'reseaux' || demande.format === 'reseauxCourt';
   const climat = /^Climatologie/.test(demande.carte.type);
-  const systeme = (narration
-    ? SYSTEME_NARRATION
-    : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION).replace(
-        '{{EMOJIS}}',
-        reseaux ? 'Emojis : ceux que demande le format. Le titre en majuscules demandé par le format est permis.' : 'Aucun emoji, aucune icône ni aucun pictogramme.'
-      )) + (climat ? CLIMATOLOGIE : '');
+  const emojis = reseaux ? 'Emojis : ceux que demande le format. Le titre en majuscules demandé par le format est permis.' : 'Aucun emoji, aucune icône ni aucun pictogramme.';
+  const systeme = narration
+    ? SYSTEME_NARRATION + (climat ? CLIMATOLOGIE : '')
+    : climat
+      ? SYSTEME_CLIMAT.replace('{{EMOJIS}}', emojis)
+      : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION).replace('{{EMOJIS}}', emojis);
   // La Tramontane s'écrit toujours avec une majuscule (sauf dans un hashtag déjà écrit).
   const majusculeVents = (t: string) => t.replace(/(?<![#\p{L}])tramontane/gu, 'Tramontane');
   // Réseaux sociaux : une ligne vide entre chaque bloc (titre, blocs, conclusion, hashtags), comme sur le modèle de Franck.
@@ -150,7 +181,11 @@ export async function POST(req: Request) {
   const nettoyer = (t: string) => sansTendance(aerer(majusculeVents(narration ? nettoyerNarration(t) : nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux }))));
   // Date du jour (heure de Paris) : sans elle, l'IA invente des dates (« jeudi 3 octobre »).
   const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-  const invite = `${FORMATS[demande.format]}\n\nDate du jour (heure de Paris) : ${aujourdhui}. Les jours nommés dans les données (« jeudi », « samedi »…) sont ceux d'aujourd'hui et des jours qui suivent pour une prévision, ceux d'aujourd'hui et des jours passés pour des observations.\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
+  const annonce = demande.carte.rubriques.some((r) => /^Pr[ée]vision/i.test(r.nom));
+  const quand = climat
+    ? `Toutes les années de la série sont passées : leurs valeurs sont des observations${annonce ? ', sauf la rubrique « Prévision… », qui annonce une année à venir' : ", aucune n'est une prévision"}.`
+    : "Les jours nommés dans les données (« jeudi », « samedi »…) sont ceux d'aujourd'hui et des jours qui suivent pour une prévision, ceux d'aujourd'hui et des jours passés pour des observations.";
+  const invite = `${(climat && FORMATS_CLIMAT[demande.format]) || FORMATS[demande.format]}\n\nDate du jour (heure de Paris) : ${aujourdhui}. ${quand}\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;
   // Autre fournisseur que Claude (IA_FOURNISSEUR = openai, mistral ou gemini).
   if (fournisseur !== 'anthropic') {
     try {
