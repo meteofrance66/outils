@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { ChoixVoix, useApercu, useLogo, type Voix } from '@/components/climat-video/commun';
+import TexteClimat from '@/components/climat-video/TexteClimat';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { clicPause } from '@/lib/clic-pause';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
+import { resumeMonde } from '@/lib/climat-video/textes';
 import { chargerPolices } from '@/lib/climat-video/habillage';
 import { dessinerMonde, FORMATS_MONDE, preparerScene, type DonneesMonde, type InstantMonde } from '@/lib/temperature-mondiale/dessin';
 import {
@@ -197,6 +199,7 @@ export default function TemperatureMondiale() {
             Image PNG haute définition
           </button>
         </div>
+        <TexteClimat resume={() => (donnees ? resumeMonde(donnees) : null)} />
         <fieldset className="grid gap-2 rounded-lg border border-border p-3 text-sm">
           <legend className="px-1 font-semibold">🔮 Prévision</legend>
           <label className="flex items-center gap-2">

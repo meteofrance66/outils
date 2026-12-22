@@ -30,6 +30,16 @@ Mardi et mercredi restent gris mais doux, avant le retour de la pluie jeudi. »
 Ce qui fait ce style : une première phrase qui donne le temps du jour (ciel, vent, rafales) puis les températures par secteur (terres, côte, reliefs) quand les données le permettent ; une seconde phrase courte sur la tendance des jours suivants. Quand les données contiennent plusieurs jours, termine par cette tendance ; sinon n'en invente pas.
 Secteurs : le nom d'un lieu peut être suivi, entre parenthèses, de son secteur (« côte », « terres » ou « reliefs »), parfois précédé du ciel. Regroupe alors les températures par secteur (« de 17 à 22°C dans les terres, environ 21°C sur la côte, 11 à 16°C sur les reliefs ») en donnant l'écart entre la plus basse et la plus haute valeur du secteur, ou une valeur unique s'il n'y a qu'une ville. N'écris un secteur que s'il apparaît dans les données, et ne cite pas les villes si le secteur suffit.`;
 
+/** Séries des outils climatologiques (type « Climatologie… ») : des observations passées, racontées comme une histoire. */
+const CLIMATOLOGIE = `
+
+Données climatologiques (type « Climatologie ») :
+- Toutes les valeurs sont des observations passées, année après année : écris au passé ou au présent, jamais au futur. Aucune n'est une prévision ni une projection, pas même celle de l'année la plus récente. Seule exception : une rubrique dont le nom commence par « Prévision », à présenter comme la prévision de l'organisme qu'elle nomme.
+- Une part en % est une part du territoire (sa surface), jamais une part des habitants : n'écris pas « des Français ».
+- Raconte l'évolution de la série : les records avec leur année, les moyennes d'une période à l'autre, les dernières années. Ne commence pas par « Cette climatologie ».
+- N'écris jamais la phrase « Une tendance qui reste à affiner… » ni rien sur les modèles météorologiques.
+- Hashtags : pas de nom d'organisme (#MétéoFrance, #MetOffice) ; #Climat convient.`;
+
 const TEMPERATURES_PREVISION = "Températures (prévision) : valeurs entières, arrondies à l'entier le plus proche (20,5 s'écrit « 21°C »).";
 const TEMPERATURES_OBSERVATION =
   "Températures (observations) : recopie chaque valeur exactement comme dans les données, avec sa décimale quand elle en a une, écrite avec une virgule (18.7 dans les données s'écrit « 18,7°C », jamais « 19°C ») ; ne l'arrondis jamais. Une valeur entière reste entière (« 21°C »).";
@@ -118,17 +128,20 @@ export async function POST(req: Request) {
   // Prévisions (et projections) : températures arrondies à l'entier ; observations : valeur exacte de la carte (18,7°C).
   const prevision = estPrevision(demande.carte.type);
   const reseaux = demande.format === 'reseaux' || demande.format === 'reseauxCourt';
-  const systeme = narration
+  const climat = /^Climatologie/.test(demande.carte.type);
+  const systeme = (narration
     ? SYSTEME_NARRATION
     : SYSTEME.replace('{{TEMPERATURES}}', prevision ? TEMPERATURES_PREVISION : TEMPERATURES_OBSERVATION).replace(
         '{{EMOJIS}}',
         reseaux ? 'Emojis : ceux que demande le format. Le titre en majuscules demandé par le format est permis.' : 'Aucun emoji, aucune icône ni aucun pictogramme.'
-      );
+      )) + (climat ? CLIMATOLOGIE : '');
   // La Tramontane s'écrit toujours avec une majuscule (sauf dans un hashtag déjà écrit).
   const majusculeVents = (t: string) => t.replace(/(?<![#\p{L}])tramontane/gu, 'Tramontane');
   // Réseaux sociaux : une ligne vide entre chaque bloc (titre, blocs, conclusion, hashtags), comme sur le modèle de Franck.
   const aerer = (t: string) => (reseaux ? t.replace(/[ \t]*\n\s*/g, '\n\n') : t);
-  const nettoyer = (t: string) => aerer(majusculeVents(narration ? nettoyerNarration(t) : nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux })));
+  // Climatologie : la phrase des prévisions ne s'y glisse jamais, même si le modèle l'écrit.
+  const sansTendance = (t: string) => (climat ? t.replace(/[^\n.!?]*tendance qui reste à affiner[^\n]*\n*/giu, '').trim() : t);
+  const nettoyer = (t: string) => sansTendance(aerer(majusculeVents(narration ? nettoyerNarration(t) : nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux }))));
   // Date du jour (heure de Paris) : sans elle, l'IA invente des dates (« jeudi 3 octobre »).
   const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   const invite = `${FORMATS[demande.format]}\n\nDate du jour (heure de Paris) : ${aujourdhui}. Les jours nommés dans les données (« jeudi », « samedi »…) sont ceux d'aujourd'hui et des jours qui suivent pour une prévision, ceux d'aujourd'hui et des jours passés pour des observations.\n\nDonnées de la carte (JSON) :\n${JSON.stringify(demande.carte, null, 1)}`;

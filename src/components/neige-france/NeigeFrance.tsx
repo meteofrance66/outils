@@ -10,6 +10,8 @@ import { surfaceZone, VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { useApercu } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
+import TexteClimat from '@/components/climat-video/TexteClimat';
+import { resumeNeige } from '@/lib/climat-video/textes';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { decoderAudio } from '@/lib/carte-meteo/studio-medias';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
@@ -684,6 +686,27 @@ export default function NeigeFrance() {
             Image PNG haute définition ({format.L * 2}×{format.H * 2})
           </button>
         </div>
+        <TexteClimat
+          resume={() =>
+            d && stats
+              ? resumeNeige({
+                  zone,
+                  aire: aireZone,
+                  debut: dateDuJour(d, 0).getUTCFullYear(),
+                  jour: { date: dateLongue(jour), surface: d.surface[jour] || 0 },
+                  record: { date: dateLongue(stats.rec), surface: d.surface[stats.rec], fois: stats.fois },
+                  moyennes: {
+                    premiers: `${stats.premiers[0].annee}-${stats.premiers[stats.premiers.length - 1].annee + 1}`,
+                    mp: stats.mp,
+                    derniers: `${stats.derniers[0].annee}-${stats.derniers[stats.derniers.length - 1].annee + 1}`,
+                    md: stats.md,
+                  },
+                  parDecennie: stats.parDecennie,
+                  episodes: episodes.map((e) => ({ date: dateLongue(e.jour), surface: e.valeur })),
+                })
+              : null
+          }
+        />
         <fieldset className="grid gap-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-sm font-semibold">🎬 Vidéo</legend>
           <div className="flex flex-wrap items-center gap-3 text-sm">

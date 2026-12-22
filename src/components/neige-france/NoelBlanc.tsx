@@ -6,6 +6,8 @@ import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique'
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
 import { ChoixVoix, useApercu, useLogo, ZonesTikTok, type Voix } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
+import TexteClimat from '@/components/climat-video/TexteClimat';
+import { resumeNoel } from '@/lib/climat-video/textes';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { CONFIG_CLIMAT, FORMATS_CLIMAT, NOMS_COULEURS, rampe, rvb, type ConfigClimat } from '@/lib/climat-video/config';
 import { chargerPolices, dessinerHabillage, miseClimat, preparerGrapheClimat } from '@/lib/climat-video/habillage';
@@ -283,6 +285,7 @@ export default function NoelBlanc() {
           )}
           <button type="button" disabled={attente} onClick={exporterImage} className={rouge}>Image PNG haute définition</button>
         </div>
+        <TexteClimat resume={() => (noels && parts ? resumeNoel({ annees: noels.annees, parts, zone: calcul?.zone ?? null }) : null)} />
         <fieldset className="grid gap-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-sm font-semibold">🎬 Vidéo {format.nom} {L}×{H} · {Math.round(chrono.total)} s</legend>
           <ReglagesClimat

@@ -6,9 +6,11 @@ import { normaliser } from '@/components/carte-meteo/CarteMeteo';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { chargerCommunes } from '@/components/carte-meteo/ChoixVilles';
 import { ChoixVoix, useApercu, useLogo, type Voix } from '@/components/climat-video/commun';
+import TexteClimat from '@/components/climat-video/TexteClimat';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
+import { resumeVagues } from '@/lib/climat-video/textes';
 import { chargerPolices } from '@/lib/climat-video/habillage';
 import { dessinerVagues, FORMATS_VAGUES, preparerScene, type InstantVagues } from '@/lib/vagues/dessin';
 import { aVille, chargerIndex, chargerVagues, dateDe, jourDe, mailleProche, nombre, periode, plusSeveres, type IndexVagues, type VaguesDuLieu } from '@/lib/vagues/donnees';
@@ -244,6 +246,7 @@ export default function VaguesTemperature() {
             Image PNG haute définition
           </button>
         </div>
+        <TexteClimat resume={() => (pret && index ? resumeVagues(pret.donnees, ville, index) : null)} />
         <fieldset className="grid gap-3 rounded-lg border border-border p-3 text-sm">
           <legend className="px-1 font-semibold">🎬 Vidéo</legend>
           <div className="grid gap-2 md:grid-cols-2">

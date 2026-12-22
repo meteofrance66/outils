@@ -5,11 +5,13 @@ import { normaliser } from '@/components/carte-meteo/CarteMeteo';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { chargerCommunes } from '@/components/carte-meteo/ChoixVilles';
 import { ChoixVoix, useApercu, useLogo, type Voix } from '@/components/climat-video/commun';
+import TexteClimat from '@/components/climat-video/TexteClimat';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { clicPause } from '@/lib/clic-pause';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
+import { resumeTheme } from '@/lib/climat-video/textes';
 import { chargerPolices } from '@/lib/climat-video/habillage';
 import { dessinerTemperatures, FORMATS_TEMPERATURES, preparerScene, type InstantTemperatures } from '@/lib/temperatures/dessin';
 import { chargerIndexPrecipitations, chargerPrecipitations, type IndexPrecipitations, type IndicateursPluie } from '@/lib/precipitations/donnees';
@@ -294,6 +296,7 @@ export default function TemperaturesCommune({ outil = 'temperatures' }: { outil?
             Image PNG haute définition
           </button>
         </div>
+        <TexteClimat resume={() => (donnees ? resumeTheme(donnees, ville) : null)} />
         <fieldset className="grid gap-3 rounded-lg border border-border p-3 text-sm">
           <legend className="px-1 font-semibold">🎬 Vidéo</legend>
           <div className="grid gap-2 md:grid-cols-2">

@@ -18,6 +18,8 @@ export interface RubriqueTexte {
   preposition?: string;
   /** Écart à une référence : le signe + est écrit devant les valeurs positives. */
   ecart?: boolean;
+  /** Décimales des valeurs (0 à 2) ; une par défaut. Deux pour les écarts de la température mondiale (+1,55°C). */
+  decimales?: number;
   stats?: { nombre: number; min: number; max: number; moyenne: number };
 }
 
@@ -42,7 +44,7 @@ export interface DemandeTexte {
 }
 
 const texte = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
-const nombre = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
+const nombre = (v: unknown, decimales = 1): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10 ** decimales) / 10 ** decimales : null);
 
 /** Valide et borne une demande reçue (côté serveur) ; null si elle est inutilisable. */
 export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
@@ -52,19 +54,20 @@ export function lireDemandeTexte(brut: unknown): DemandeTexte | null {
   const rubriques = (Array.isArray(c.rubriques) ? c.rubriques : []).slice(0, 6).flatMap((r): RubriqueTexte[] => {
     if (!r || typeof r !== 'object') return [];
     const x = r as Record<string, unknown>;
+    const decimales = typeof x.decimales === 'number' && [0, 1, 2].includes(x.decimales) ? x.decimales : 1;
     const classement = (Array.isArray(x.classement) ? x.classement : []).slice(0, 8).flatMap((l) => {
       const ligne = (l ?? {}) as Record<string, unknown>;
-      const valeur = nombre(ligne.valeur);
+      const valeur = nombre(ligne.valeur, decimales);
       const lieu = texte(ligne.lieu, 60);
       return valeur == null || !lieu ? [] : [{ lieu, departement: texte(ligne.departement, 4) || undefined, valeur }];
     });
     const s = (x.stats ?? null) as Record<string, unknown> | null;
     const stats =
       s && [s.nombre, s.min, s.max, s.moyenne].every((v) => nombre(v) != null)
-        ? { nombre: nombre(s.nombre)!, min: nombre(s.min)!, max: nombre(s.max)!, moyenne: nombre(s.moyenne)! }
+        ? { nombre: nombre(s.nombre)!, min: nombre(s.min, decimales)!, max: nombre(s.max, decimales)!, moyenne: nombre(s.moyenne, decimales)! }
         : undefined;
     const nom = texte(x.nom, 60);
-    return nom && classement.length ? [{ nom, unite: texte(x.unite, 70), sens: x.sens === 'plus basses' ? 'plus basses' : 'plus hautes', classement, stats }] : [];
+    return nom && classement.length ? [{ nom, unite: texte(x.unite, 70), sens: x.sens === 'plus basses' ? 'plus basses' : 'plus hautes', ...(x.ecart === true ? { ecart: true } : {}), ...(decimales !== 1 ? { decimales } : {}), classement, stats }] : [];
   });
   if (rubriques.length === 0) return null;
   return {
