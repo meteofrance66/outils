@@ -34,6 +34,7 @@ import ChoixThemeCarte from './ChoixThemeCarte';
 import { LIBELLES_COUCHES, type Couche } from '@/lib/carte-meteo/tuiles';
 import { ORDRE_STYLES_FOND, STYLES_FOND, estStyleFond } from '@/lib/carte-meteo/styles-fond';
 import { depStation, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bilan';
+import CarteClimatSynthese from './CarteClimatSynthese';
 import CarteSynthese, { type RubriqueSynthese } from './CarteSynthese';
 import { MASQUES_FRANCE, NOM_ECHEANCE, nomEcheanceCarte, SECOURS, codesDeLaZone, libelleJour, normaliser } from './CarteMeteo';
 import CartesEurope from './CartesEurope';
@@ -563,6 +564,12 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     return () => controleur.abort();
   }, [mode, enDepartement, departement, climatCommunes?.dep, erreurClimat]);
 
+  /** Régions des cartes climat : toutes, ou celle de la zone affichée. */
+  const regionsClimat = useMemo(
+    () => (niveau === 'france' || region.startsWith('gz:') || !REGIONS_FR.includes(region) ? REGIONS_FR : [niveau === 'region' ? region : REGION_PAR_DEPARTEMENT[departement]]),
+    [niveau, region, departement]
+  );
+
   /** Cartes climat : points (régions, départements ou communes) et teinte des départements, par thème. */
   const climat = useMemo(() => {
     const resultat: Record<string, { points: PointInfo[]; valeursDepartements?: Record<string, number> }> = {};
@@ -576,8 +583,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
           if (v != null) valeursDepartements[d] = v;
         }
         // Une étiquette par région ; en vue département, au centre du département (valeur de sa région).
-        const regions = niveau === 'france' || region.startsWith('gz:') || !REGIONS_FR.includes(region) ? REGIONS_FR : [niveau === 'region' ? region : REGION_PAR_DEPARTEMENT[departement]];
-        const points = regions
+        const points = regionsClimat
           .map((r): PointInfo | null => {
             const v = valeurDe(r);
             if (v == null) return null;
@@ -601,7 +607,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
       }
     }
     return resultat;
-  }, [horizon, niveau, region, departement, enDepartement, climatDeps, climatCommunes]);
+  }, [horizon, regionsClimat, departement, enDepartement, climatDeps, climatCommunes]);
 
   /** Points de prévision par thème (cumuls sur plusieurs jours : réponse du CEP ou de GFS à partir d'aujourd'hui). */
   const pointsPrevision = useMemo(() => {
@@ -812,9 +818,9 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   const clesGroupes = groupes.map((g) => g.groupe).join('|');
   useEffect(() => {
     if (uneCarte || !clesGroupes) return;
-    const valide = groupeChoisi === 'tous' || (groupeChoisi === ESSENTIEL && mode !== 'climat') || clesGroupes.split('|').includes(groupeChoisi);
-    if (!valide) setGroupeChoisi(mode === 'climat' ? clesGroupes.split('|')[0] : ESSENTIEL);
-  }, [uneCarte, clesGroupes, groupeChoisi, mode]);
+    const valide = groupeChoisi === 'tous' || groupeChoisi === ESSENTIEL || clesGroupes.split('|').includes(groupeChoisi);
+    if (!valide) setGroupeChoisi(ESSENTIEL);
+  }, [uneCarte, clesGroupes, groupeChoisi]);
   const baseRisque = dangerDe;
   const idRisque = (id: string, d: 'jour' | 'periode' | '24h') => {
     const base = baseRisque(id);
@@ -829,7 +835,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     const nom = groupe === GROUPE_MOIS && bilans?.mois ? libelleMoisCourt(bilans.mois.affiche) : groupe;
     return ICONES_GROUPE[groupe] ? `${ICONES_GROUPE[groupe]} ${nom}` : nom;
   };
-  const avecSynthese = !uneCarte && mode !== 'climat' && (groupeChoisi === 'tous' || groupeChoisi === ESSENTIEL);
+  const avecSynthese = !uneCarte && (groupeChoisi === 'tous' || groupeChoisi === ESSENTIEL);
   const chargement =
     mode === 'prevision'
       ? previsions?.cle !== cle && !erreur
@@ -1431,7 +1437,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
                 setGroupeChoisi(mode === 'prevision' ? GROUPE_RISQUES : e.target.value);
               } else setGroupeChoisi(e.target.value);
             }} className={selectBarre}>
-              {mode !== 'climat' && <option value={ESSENTIEL}>{ESSENTIEL} (maxi, mini, rafales, pluie)</option>}
+              <option value={ESSENTIEL}>{ESSENTIEL} ({mode === 'climat' ? `la France en ${horizon}` : 'maxi, mini, rafales, pluie'})</option>
               {mode === 'prevision' && <optgroup label="Phénomènes météo">{DANGERS.map((d) => <option key={d.id} value={`danger:${d.id}`}>{d.picto} {d.libelle}</option>)}</optgroup>}
               {groupes.map((g) => (
                 <option key={g.groupe} value={g.groupe}>
@@ -1606,7 +1612,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="w-40 text-xs font-bold uppercase tracking-wide text-muted">{ESSENTIEL}</span>
               <a href="#carte-essentiel" className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-bg">
-                Maxi, mini, rafales, pluie
+                {mode === 'climat' ? `La France en ${horizon}` : 'Maxi, mini, rafales, pluie'}
               </a>
             </div>
           )}
@@ -1651,9 +1657,17 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
           </p>
           {avecSynthese && (
             <section id="carte-essentiel" className="mt-8 scroll-mt-4">
-              <h2 className="border-b border-border pb-1 text-xl font-extrabold">{ESSENTIEL} : maxi, mini, plus fortes rafales et pluies</h2>
-              <div className="mt-4 grid grid-cols-1 gap-8 xl:grid-cols-2">
-                {mode === 'prevision' ? (
+              <h2 className="border-b border-border pb-1 text-xl font-extrabold">{ESSENTIEL} : {mode === 'climat' ? `la France en ${horizon}` : 'maxi, mini, plus fortes rafales et pluies'}</h2>
+              <div className={`mt-4 grid grid-cols-1 gap-8 ${mode === 'climat' ? 'mx-auto max-w-[1280px]' : 'xl:grid-cols-2'}`}>
+                {mode === 'climat' ? (
+                  <CarteClimatSynthese
+                    horizon={horizon}
+                    regions={regionsClimat.map((r) => ({ nom: r, ...centreRegion(r) }))}
+                    nomZone={regionsClimat.length === 1 ? regionsClimat[0] : 'France métropolitaine'}
+                    logoId={logoId}
+                    nomFichier={`carte-climat-${horizon}-synthese-${regionsClimat.length === 1 ? regionsClimat[0] : 'france'}`}
+                  />
+                ) : mode === 'prevision' ? (
                   <div className="min-w-0">
                     <CarteSynthese
                       key={zone}
