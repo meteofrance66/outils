@@ -112,7 +112,7 @@ const RUBRIQUES: Rubrique[] = [
       { href: '/outils/graph/?graphique=annees-chaudes&forme=rayures', libelle: '🌈 Les années en rayures' },
     ],
   },
-  { titre: 'Record', pages: ['/outils/records-temperature/', '/outils/nuits-tropicales/', '/outils/calendrier-inondations/', '/outils/neige-france/', '/outils/neige-noel/', '/outils/vagues-chaleur-froid/', '/outils/gelees-et-canicules/', '/outils/pluies-et-secheresses/', '/outils/temperature-mondiale/', '/outils/eau-qui-manque/', '/outils/dicrim/', '/outils/graph/'].map(lien) },
+  { titre: 'Record', pages: ['/outils/records-temperature/', '/outils/nuits-tropicales/', '/outils/calendrier-inondations/', '/outils/neige-france/', '/outils/neige-noel/', '/outils/vagues-chaleur-froid/', '/outils/gelees-et-canicules/', '/outils/pluies-et-secheresses/', '/outils/climat-2100/', '/outils/temperature-mondiale/', '/outils/eau-qui-manque/', '/outils/dicrim/', '/outils/graph/'].map(lien) },
 ];
 
 /** Menu horizontal en haut de toutes les pages : une entrée par rubrique, qui déroule ses pages (survol ou clic). « ALERTES » en rouge. */

@@ -249,6 +249,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/climat-2100/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🔮</span>
+            <span>
+              <strong className="block leading-snug">Ma commune en 2100</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Chaleur, pluie, sécheresse et risque de feux de votre commune en 2030, 2050 et 2100, comparés à 1976-2005 (Météo-France, DRIAS). En image.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/temperature-mondiale/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🌍</span>
             <span>

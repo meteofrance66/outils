@@ -97,6 +97,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/vagues-chaleur-froid/', libelle: 'Vagues de chaleur et de froid depuis 1958' },
       { href: '/outils/gelees-et-canicules/', libelle: 'Gelées, nuits tropicales et canicules depuis 1959' },
       { href: '/outils/pluies-et-secheresses/', libelle: 'Pluies et sécheresses depuis 1959' },
+      { href: '/outils/climat-2100/', libelle: 'Ma commune en 2100' },
       { href: '/outils/temperature-mondiale/', libelle: 'Température mondiale depuis 1850' },
       { href: '/outils/eau-qui-manque/', libelle: 'L’eau qui manque (restrictions d’eau)' },
       { href: '/outils/dicrim/', libelle: 'Risques majeurs : DICRIM renseigné ?' },
