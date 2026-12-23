@@ -5,14 +5,17 @@ const verifier = (nom: string, ok: boolean, detail = '') => {
   console.log(`${ok ? '✓' : '✗'} ${nom}${ok ? '' : ` : ${detail}`}`);
   if (!ok) echecs++;
 };
-// Coefficients publiés (horaire-maree.fr, Météo Consult, SHOM) : 2 points d'écart au plus.
+// Coefficients publiés (horaire-maree.fr, Météo Consult, SHOM) : 1 point d'écart au plus.
 const PUBLIES: Record<string, number[]> = {
-  '2015-03-21': [118, 119], '2026-11-26': [101, 100], '2026-12-24': [96, 99], '2026-12-25': [101, 102], '2026-12-26': [101, 100], '2027-01-04': [49, 52],
-  '2027-01-14': [63, 60], '2027-01-23': [103, 106], '2027-01-24': [107, 107], '2027-02-22': [110, 110], '2027-08-04': [108, 108], '2027-09-01': [108, 111], '2027-09-02': [112, 112],
+  '2015-03-21': [118, 119], '2026-11-26': [101, 100], '2026-12-24': [96, 99], '2026-12-25': [101, 102], '2026-12-26': [101, 100], '2027-01-04': [49, 52], '2027-01-14': [63, 60],
+  '2027-01-23': [103, 106], '2027-01-24': [107, 107], '2027-01-25': [105, 103], '2027-02-21': [105, 108], '2027-02-22': [110, 110], '2027-03-22': [102, 105], '2027-03-23': [106, 106], '2027-03-24': [105, 102],
+  '2027-04-08': [97, 97], '2027-04-09': [96, 95], '2027-04-21': [97, 96], '2027-05-07': [96, 96], '2027-06-06': [95, 95], '2027-07-05': [98, 100], '2027-07-06': [101, 100], '2027-07-07': [99, 96],
+  '2027-08-03': [104, 107], '2027-08-04': [108, 108], '2027-08-05': [107, 104], '2027-08-06': [100, 95], '2027-08-31': [98, 103], '2027-09-01': [108, 111], '2027-09-02': [112, 112], '2027-09-03': [110, 106], '2027-09-04': [101, 96],
+  '2027-09-29': [98, 103], '2027-09-30': [106, 108], '2027-10-01': [109, 108], '2027-10-02': [106, 102], '2027-10-29': [98, 99], '2027-10-30': [99, 99],
 };
 for (const [d, ref] of Object.entries(PUBLIES)) {
   const c = joursMaree(d, 1)[0].coefs.map((x) => x.coef);
-  verifier(`coefficients du ${d}`, c.length === ref.length && c.every((v, i) => Math.abs(v - ref[i]) <= 2), `${c.join('/')} au lieu de ${ref.join('/')}`);
+  verifier(`coefficients du ${d}`, c.length === ref.length && c.every((v, i) => Math.abs(v - ref[i]) <= 1), `${c.join('/')} au lieu de ${ref.join('/')}`);
 }
 verifier('minuit à Paris, hiver et été', new Date(minuitParis('2026-12-24')).toISOString() === '2026-12-23T23:00:00.000Z' && new Date(minuitParis('2027-07-14')).toISOString() === '2027-07-13T22:00:00.000Z');
 verifier('heure de Paris', heureMaree(Date.parse('2026-12-24T04:32:10Z')) === '5 h 32');
@@ -28,4 +31,6 @@ for (let k = 0; k < 365; k += 9) {
 verifier('pleines et basses mers alternées', !anomalies, anomalies);
 const g = grandesMarees('2026-12-23', 365);
 verifier('grandes marées : Noël 2026 en tête', g[0]?.du === '2026-12-25' || g[0]?.du === '2026-12-24', JSON.stringify(g[0]));
+const pics = g.map((x) => `${x.pic} ${x.coef}`).join(', ');
+verifier('grandes marées de 2027 : jour du plus fort coefficient', ['2027-01-24', '2027-02-22', '2027-03-23', '2027-07-06', '2027-08-04', '2027-09-02', '2027-10-01'].every((d) => pics.includes(d)), pics);
 process.exit(echecs ? 1 : 0);

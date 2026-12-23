@@ -31,14 +31,23 @@ export function portsDuJour(date: string): { id: string; nom: string; lat: numbe
 /** Prochaines grandes marées (coefficient de 100 ou plus) : périodes de jours consécutifs, avec le jour du plus fort coefficient. */
 export function grandesMarees(debut: string, jours: number): { du: string; au: string; pic: string; coef: number }[] {
   const res: { du: string; au: string; pic: string; coef: number }[] = [];
+  // À coefficient égal, le jour dont les deux marées sont les plus fortes.
+  let somme = 0;
   for (const j of joursMaree(debut, jours)) {
     const c = Math.max(0, ...j.coefs.map((x) => x.coef));
     if (c < 100) continue;
+    const total = j.coefs.reduce((x, y) => x + y.coef, 0);
     const d = res[res.length - 1];
     if (d && jourSuivant(d.au, 1) === j.date) {
       d.au = j.date;
-      if (c > d.coef) Object.assign(d, { pic: j.date, coef: c });
-    } else res.push({ du: j.date, au: j.date, pic: j.date, coef: c });
+      if (c > d.coef || (c === d.coef && total > somme)) {
+        Object.assign(d, { pic: j.date, coef: c });
+        somme = total;
+      }
+    } else {
+      res.push({ du: j.date, au: j.date, pic: j.date, coef: c });
+      somme = total;
+    }
   }
   return res;
 }

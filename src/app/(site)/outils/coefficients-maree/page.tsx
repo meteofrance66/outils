@@ -27,7 +27,7 @@ export default async function PageCoefficientsMaree() {
         <h2>À savoir</h2>
         <ul>
           <li>
-            <strong>Calcul Alertes Météo, à titre indicatif</strong> : ce ne sont pas les coefficients officiels du SHOM. L’écart est en général de 0 à 2 points. Les horaires sont ceux de la marée théorique, en heure de Paris.
+            <strong>Calcul Alertes Météo, à titre indicatif</strong> : ce ne sont pas les coefficients officiels du SHOM. L’écart est en général de 0 à 1 point, parfois 2. Les horaires sont ceux de la marée théorique, en heure de Paris.
           </li>
           <li>
             <strong>Ne pas utiliser pour naviguer</strong>, ni pour franchir un passage submersible : consultez{' '}

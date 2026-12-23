@@ -1,8 +1,9 @@
 /**
  * Marée astronomique calculée ici, à partir des constantes harmoniques des marégraphes français (TICON-4, CC BY 4.0, voir ports.ts).
  * Coefficient : hauteur de la pleine mer de Brest au-dessus du niveau moyen, onde semi-diurne seule, rapportée à l'unité de hauteur de
- * Brest (3,05 m), en centièmes. L'onde L2, mal séparée dans les constantes, est laissée de côté pour le coefficient : sur 27 valeurs publiées
- * (2015, 2026, 2027), l'écart est alors de 2 points au plus, contre 3 avec elle. Il est donc le même pour toute la Manche et l'Atlantique ; il n'existe pas en Méditerranée.
+ * Brest (3,05 m), en centièmes. Il est donc le même pour toute la Manche et l'Atlantique ; il n'existe pas en Méditerranée.
+ * Pour le coefficient, les ondes semi-diurnes de Brest sont ajustées de quelques millimètres (COEF_BREST) sur 76 coefficients publiés de 2015,
+ * 2026 et 2027 : écart de 1 point au plus, y compris sur les périodes laissées de côté pendant l'ajustement (2 points auparavant).
  */
 export type Constantes = Record<string, [amplitude: number, phase: number]>;
 export interface PortMaree {
@@ -20,6 +21,10 @@ export interface PleineMerBrest { t: number; coef: number }
 const RAD = Math.PI / 180;
 /** Unité de hauteur de Brest (m). */
 const UNITE_BREST = 3.05;
+/** Ondes de Brest propres au coefficient, à la place de celles du marégraphe (voir en tête). */
+const COEF_BREST: Constantes = {
+  M2: [2.052, 108.9], S2: [0.748, 148.3], N2: [0.412, 90], K2: [0.2, 149.5], NU2: [0.089, 90.2], MU2: [0.084, 105.4], '2N2': [0.045, 82], T2: [0.052, 139], L2: [0.023, 112],
+};
 
 /** [cycles par jour, s, h, p, p1, constante (degrés), correction nodale] */
 type Nodale = '1' | 'M2' | 'K2' | 'K1' | 'O1' | 'L2' | 'M4' | 'M6' | 'M3' | '-M2' | 'MK';
@@ -71,7 +76,7 @@ function preparer(c: Constantes, milieu: number, semiDiurne = false): (t: number
   const a = astres(milieu);
   const ondes = Object.entries(c).flatMap(([nom, [amp, g]]) => {
     const o = ONDES[nom];
-    if (!o || (semiDiurne && (o[0] !== 2 || nom === 'L2'))) return [];
+    if (!o || (semiDiurne && o[0] !== 2)) return [];
     const [f, u] = nodale(o[6], a.N, a.p);
     return [{ o, amp: amp * f, d: o[5] + u - g }];
   });
@@ -117,7 +122,7 @@ export function mareesPort(port: PortMaree, debut: number, fin: number): Maree[]
 
 /** Pleines mers de Brest et leur coefficient. */
 export function coefficients(brest: PortMaree, debut: number, fin: number): PleineMerBrest[] {
-  const f = preparer(brest.c, (debut + fin) / 2, true);
+  const f = preparer({ ...brest.c, ...COEF_BREST }, (debut + fin) / 2, true);
   const semi = extremes(f, debut - 4 * 3_600_000, fin + 4 * 3_600_000).filter((m) => m.type === 'PM');
   return mareesPort(brest, debut, fin).filter((m) => m.type === 'PM').map((m) => {
     const proche = semi.reduce((x, y) => (Math.abs(y.t - m.t) < Math.abs(x.t - m.t) ? y : x));
