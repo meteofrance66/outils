@@ -194,6 +194,17 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/probabilite-neige/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">❄️</span>
+            <span>
+              <strong className="block leading-snug">Probabilité de neige en %</strong>
+              <span className="mt-1 block text-sm text-muted">
+                Le risque de neige jour par jour sur 10 jours, en France et en Europe, d’après les 50 simulations du CEP. Carte et tableau en image.
+              </span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/neige-france/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🏔️</span>
             <span>

@@ -46,6 +46,7 @@ const RUBRIQUES: Rubrique[] = [
       '/outils/carte-meteo/tendances/',
       '/outils/carte-meteo/tendances-par-theme/',
       '/outils/carte-meteo-info/',
+      '/outils/probabilite-neige/',
       '/outils/previsions-saisonnieres/', '/outils/tendance-9-mois-france/',
     ].map(lien),
   },

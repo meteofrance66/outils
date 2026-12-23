@@ -40,7 +40,7 @@ export function couleurClasse(v: number | null, variable: Variable): string {
   return couleurs[k];
 }
 
-type Grille = { lats: number[]; lons: number[]; v: Float64Array };
+export type Grille = { lats: number[]; lons: number[]; v: Float64Array };
 
 /** Grille régulière (lignes du sud au nord, colonnes d'ouest en est) ; mailles sans valeur comblées par leurs voisines. */
 function grille(cellules: Cellule[], variable: Variable): Grille | null {
@@ -96,7 +96,7 @@ const cubique = (p0: number, p1: number, p2: number, p3: number, t: number) =>
   p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 
 /** Valeur interpolée (Catmull-Rom bicubique) en un point ; au-delà de la grille, la valeur du bord. */
-function valeurGrille(g: Grille, lat: number, lon: number): number {
+export function valeurGrille(g: Grille, lat: number, lon: number): number {
   const nI = g.lats.length;
   const nJ = g.lons.length;
   const fi = indice(g.lats, lat);
