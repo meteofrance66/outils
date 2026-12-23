@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
-import { dernierReleveSix, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
+import { dernierReleveSix, getRecords, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
 import { GRANDEURS_VEILLE, MODES_TEMPERATURE, temperaturesObservees, type JourneeTemperature, type ModeTemperature, type ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
+import { TYPES_BILAN } from '@/lib/carte-meteo/bilans-temperature';
+import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/obs-bilans';
+import { jourParis } from '@/lib/carte-meteo/obs-pictos';
 import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +16,7 @@ const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
  * GET /api/carte-meteo/observations-temperature/?mode=direct|maxi|mini&jour=0|-1&journee=0-24|6-6 : température de chaque station Météo-France, du moment
  * (« direct ») ou la plus haute / la plus basse de la journée (aujourd'hui depuis 0 h, ou hier), pour l'affiche des températures observées.
  * ?mode=pluie|rafales|soleil : pluie, rafale maximale ou ensoleillement de la veille (6 h UTC → 6 h UTC), pour la même affiche ;
+ * ?mode=maxi|mini&bilan=mois|record-mois|record-jour&periode=AAAA-MM|MM|MM-JJ : extrêmes du mois, ou records de climatologie du mois ou du jour.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
 export async function GET(req: Request) {
@@ -32,10 +36,28 @@ export async function GET(req: Request) {
   // Maximales : journée de 0 h à 24 h (par défaut) ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France).
   const journee: JourneeTemperature = mode === 'maxi' && url.searchParams.get('journee') === '6-6' ? '6-6' : '0-24';
 
+  const bilan = mode === 'direct' ? undefined : TYPES_BILAN.find((t) => t === url.searchParams.get('bilan'));
+  const demandee = url.searchParams.get('periode') ?? '';
+  const periode = /^[\d-]{2,7}$/.test(demandee) ? demandee : '';
+
   try {
     const snap = await getSnapshot();
     // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
+    if (bilan && mode !== 'direct') {
+      const nom = `${bilan}|${mode}|${periode}`;
+      const cleBilan = `${snap.updatedAt}|${jourParis(Date.now())}`;
+      let garde = caches.get(nom);
+      if (garde?.cle !== cleBilan) {
+        const reponse = bilan === 'mois' ? await extremesDuMois(snap, getSix(), mode, periode) : bilan === 'record-mois' ? recordsDuMois(snap, await getRecords(), mode, periode) : await recordsDuJour(snap, mode, periode);
+        if (!reponse) return NextResponse.json({ erreur: 'Données en cours de chargement. Réessayez dans une minute.' }, { status: 503 });
+        // Au plus une quarantaine de cartes en mémoire (dates choisies à la main).
+        if (caches.size > 40) for (const k of [...caches.keys()].filter((x) => x.startsWith('record-'))) caches.delete(k);
+        garde = { cle: cleBilan, reponse };
+        caches.set(nom, garde);
+      }
+      return NextResponse.json(garde.reponse, { headers: { 'Cache-Control': 'public, max-age=300' } });
+    }
     const nom = grandeur ? `${grandeur}|${jourGrandeur}` : `${mode}|${jour}|${journee}`;
     let cache = caches.get(nom);
     if (cache?.cle !== cle) {

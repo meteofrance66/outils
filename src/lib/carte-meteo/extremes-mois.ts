@@ -293,3 +293,14 @@ export async function bilanDuMois(mois: string, maintenant: number, stations: St
     },
   };
 }
+
+/** Maximale ou minimale de chaque station pour chacun des jours demandés (nul : jour illisible), valeurs isolées écartées comme dans le bilan du mois. */
+export async function extremesQuotidiens(dates: string[], maintenant: number, stations: StationMois[], champ: 'tx' | 'tn'): Promise<{ date: string; valeurs: Map<string, number> | null }[]> {
+  const voisines = voisinesDe(stations);
+  const aujourdhui = new Date(maintenant).toISOString().slice(0, 10);
+  const lus = await Promise.all(dates.map((d) => lireJour(d, aujourdhui)));
+  return lus.map((q, i) => ({
+    date: dates[i],
+    valeurs: q && new Map(Object.entries(q).flatMap(([id, x]): [string, number][] => (x[champ] != null && temperaturePlausible(x[champ]!) && plausibleCeJour(x[champ]!, voisines.get(id), q, champ) ? [[id, x[champ]!]] : []))),
+  }));
+}

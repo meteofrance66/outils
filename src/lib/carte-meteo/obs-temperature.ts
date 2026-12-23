@@ -1,5 +1,6 @@
 import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
+import type { BilanTemperature } from './bilans-temperature';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
 import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
@@ -34,6 +35,8 @@ export interface ReleveTemperature {
   h: string | null;
   /** L'heure est exacte (relevé de 6 minutes) et non la fin de l'heure de l'extrême. */
   exacte: boolean;
+  /** Date de la valeur sur une longue période, en clair (« le 14 », « en 1987 »), au lieu de l'heure. */
+  moment?: string;
   /** Station secondaire (réseau « étendu » de Météo-France). */
   secondaire?: boolean;
 }
@@ -52,6 +55,8 @@ export interface ReponseTemperature {
   journee?: JourneeTemperature;
   /** Pluie (mm), rafale maximale (km/h) ou ensoleillement (h) de la veille au lieu de la température : `v` est cette grandeur. */
   grandeur?: GrandeurVeille;
+  /** Extrêmes d'un mois, ou records de climatologie, au lieu de ceux d'une journée. */
+  bilan?: BilanTemperature;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

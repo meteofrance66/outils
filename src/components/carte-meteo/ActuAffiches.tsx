@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
+import type { TypeBilan } from '@/lib/carte-meteo/bilans-temperature';
 import CarteObsTemperature from './CarteObsTemperature';
 import QualiteAir from '@/components/pollution/QualiteAir';
 import VideoMontagne from './VideoMontagne';
@@ -21,6 +22,7 @@ type Visuel =
   | { id: string; type: 'jour'; mode: ModeTemperature }
   | { id: string; type: 'jour-obs'; grandeur: 'pluie' | 'rafales' }
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
+  | { id: string; type: 'bilan'; bilan: TypeBilan; mode: 'maxi' | 'mini' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'air' }
@@ -56,6 +58,24 @@ const LIGNES: Ligne[] = [
       { id: 'pluie', type: 'hier', carte: 'pluie', icone: '💧', libelle: 'Pluie' },
       { id: 'rafales', type: 'hier', carte: 'rafales', icone: '💨', libelle: 'Rafales' },
       { id: 'soleil', type: 'hier', carte: 'soleil', icone: '☀️', libelle: 'Soleil' },
+    ],
+  },
+  {
+    titre: 'Mois',
+    couleur: '#b45309',
+    visuels: [
+      { id: 'maxi-mois', type: 'bilan', bilan: 'mois', mode: 'maxi', icone: '🔥', libelle: 'Maxi du mois' },
+      { id: 'mini-mois', type: 'bilan', bilan: 'mois', mode: 'mini', icone: '❄️', libelle: 'Mini du mois' },
+    ],
+  },
+  {
+    titre: 'Climatologie',
+    couleur: '#7c3aed',
+    visuels: [
+      { id: 'record-maxi-mois', type: 'bilan', bilan: 'record-mois', mode: 'maxi', icone: '🔥', libelle: 'Maxi record du mois' },
+      { id: 'record-mini-mois', type: 'bilan', bilan: 'record-mois', mode: 'mini', icone: '❄️', libelle: 'Mini record du mois' },
+      { id: 'record-maxi-jour', type: 'bilan', bilan: 'record-jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi record du jour' },
+      { id: 'record-mini-jour', type: 'bilan', bilan: 'record-jour', mode: 'mini', icone: '❄️', libelle: 'Mini record du jour' },
     ],
   },
   {
@@ -129,7 +149,7 @@ export default function ActuAffiches() {
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Mois' || l.titre === 'Climatologie' || l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -185,6 +205,8 @@ export default function ActuAffiches() {
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (
         <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
+      ) : visuel.type === 'bilan' ? (
+        <CarteObsTemperature key={visuel.id} bilan={{ type: visuel.bilan, mode: visuel.mode }} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jour-obs' ? (
         <CarteObsTemperature key={visuel.id} grandeurDuJour={visuel.grandeur} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'hier' ? (
