@@ -951,6 +951,8 @@ export interface PointsNeige {
   r?: (number | null)[][];
   /** Pluies tombées : stations des bulles (dans l'ordre où les placer), avec la pluie mesurée à chaque pas (mm). */
   releves?: { nom: string; lat: number; lon: number; alt: number; serie: number[]; choisie: boolean }[];
+  /** Pluie et neige tombées (radar, pluviomètres, AROME, stations) : les heures où le radar n'est lu que sur ses images de 15 minutes. */
+  observe?: { heuresImages: string[] };
 }
 
 /** Options des points d'une zone : risque d'orage, et maille (degrés) d'une grande zone, un seul point gardé par case. */
@@ -1061,6 +1063,71 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
   })();
   cacheNeige.set(cle, { versions: versions.join(' '), lu: Date.now(), donnees });
   donnees.catch(() => cacheNeige.delete(cle));
+  return donnees;
+}
+
+/**
+ * Pluie et neige tombées, heure par heure, sur les quatre derniers jours : radar de Météo-France corrigé par les pluviomètres, AROME là
+ * où le radar voit mal, température des stations ramenée à l'altitude de chaque point (calcul horaire du VPS3.1, /opt/cumuls-observes).
+ * Mêmes fichiers et mêmes points que ceux d'AROME par département ; `CUMULS_OBSERVES_BASE` sert aux essais.
+ */
+const BASE_OBSERVE = process.env.CUMULS_OBSERVES_BASE ?? 'https://data.alertes-meteo.com/cumuls-observes';
+const cacheObserve = new Map<string, { version: string; donnees: Promise<PointsNeige> }>();
+let indexObserve: { lu: number; index: Promise<{ generated_at?: string; heures_images?: string[] }> } | null = null;
+
+export async function chargerPointsObserves(deps: string[], options: OptionsPoints = {}): Promise<PointsNeige> {
+  if (!indexObserve || Date.now() - indexObserve.lu > 5 * 60_000) {
+    const index = recuperer(`${BASE_OBSERVE}/index.json`, 15_000).then((r) => r.json() as Promise<{ generated_at?: string; heures_images?: string[] }>);
+    indexObserve = { lu: Date.now(), index };
+    index.catch(() => (indexObserve = null));
+  }
+  const index = await indexObserve.index.catch(() => null);
+  if (!index?.generated_at) throw new PrevisionsIndisponibles('Cumuls tombés momentanément indisponibles. Réessayez dans quelques minutes.');
+  const version = index.generated_at;
+  const cle = `${deps.join(',')}|${options.maille ?? ''}`;
+  const connu = cacheObserve.get(cle);
+  if (connu?.version === version) return connu.donnees;
+  const donnees = (async () => {
+    const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => (await (await recuperer(`${BASE_OBSERVE}/departements/${dep}.json`, 60_000)).json()) as FichierDepartement);
+    const sortie: PointsNeige = { modele: 'arome', runTime: version, debut: '', t: [], lat: [], lon: [], alt: [], p: [], tc: [], observe: { heuresImages: index.heures_images ?? [] } };
+    const vus = new Set<string>();
+    for (const r of fichiers) {
+      if (r.status === 'rejected' || !r.value.points) continue;
+      const f = r.value;
+      const points = r.value.points;
+      const cP = f.columns.values.indexOf('precipitation_mm');
+      const cT = f.columns.values.indexOf('temperature_c');
+      if (cP < 0 || cT < 0 || !f.forecast.length) continue;
+      if (!sortie.t.length) sortie.t = f.forecast.map(([t]) => t);
+      const j = new Map(f.forecast.map(([t]) => [t, sortie.t.indexOf(t)] as const));
+      for (const id of new Set(f.communes.map((c) => c[6]))) {
+        const pt = points[id];
+        if (!pt) continue;
+        const c = options.maille ? `${Math.floor(pt[1] / options.maille)},${Math.floor(pt[2] / options.maille)}` : `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`;
+        if (vus.has(c)) continue;
+        vus.add(c);
+        const p: (number | null)[] = sortie.t.map(() => null);
+        const tc: (number | null)[] = sortie.t.map(() => null);
+        for (const [t, valeurs] of f.forecast) {
+          const k = j.get(t) ?? -1;
+          if (k < 0) continue;
+          p[k] = valeurs[id]?.[cP] ?? null;
+          tc[k] = valeurs[id]?.[cT] ?? null;
+        }
+        sortie.lat.push(Math.round(pt[1] * 1e4) / 1e4);
+        sortie.lon.push(Math.round(pt[2] * 1e4) / 1e4);
+        sortie.alt.push(Math.round(pt[3]));
+        sortie.p.push(p);
+        sortie.tc.push(tc);
+      }
+    }
+    if (sortie.t.length < 2 || sortie.lat.length < 4) throw new PrevisionsIndisponibles('Pas encore assez d’heures de cumuls tombés pour cette zone.');
+    // Début : une heure avant la fin de la première heure.
+    sortie.debut = new Date(Date.parse(sortie.t[0]) - 3600_000).toISOString();
+    return sortie;
+  })();
+  cacheObserve.set(cle, { version, donnees });
+  donnees.catch(() => cacheObserve.delete(cle));
   return donnees;
 }
 

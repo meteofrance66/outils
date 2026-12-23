@@ -354,6 +354,8 @@ export interface Champ {
   ombreFond: Float32Array;
   /** Échelles adaptées aux plus forts cumuls de la vidéo : neige ou total, et pluie de la carte « pluie / neige ». */
   palettes: { principale: Palette; pluie: Palette | null };
+  /** Pluie et neige tombées (radar, pluviomètres, AROME, stations), et non prévues. */
+  observe: boolean;
 }
 
 /** Ombrage (éclairage du nord-ouest) de chaque pixel de sortie, d'après le relief. */
@@ -800,7 +802,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       }
   }
   const temperatures = froid && Number.isFinite(tMin) ? { min: tMin, max: tMax } : null;
-  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes, orages, grille: { G, gx, gy }, neigeDes, temperatures, altitudes: froid ? zp : null };
+  return { grandeur, x, y, w, h, indice, ombre, cumuls, pluies, instants, stations, ombreFond, palettes, orages, grille: { G, gx, gy }, neigeDes, temperatures, altitudes: froid ? zp : null, observe: !!donnees.observe };
 }
 
 /** Ombrage de tout le fond : à calculer une fois par format. */
@@ -1258,11 +1260,24 @@ export function dessinerDessus(g: Geometrie, hab: Habillage, terres: TerresNeige
     dessinerEchelle(ctx, hab, p, ecrits, P.x, bas, W, textes.fixe ? 'TEMPÉRATURES LES PLUS BASSES PRÉVUES (°C)' : 'TEMPÉRATURES PRÉVUES (°C)');
   } else if (grandeur === 'pluie-neige') {
     const w = (W - 26) / 2;
-    dessinerEchelle(ctx, hab, palettes.pluie ?? PLUIE, reperesRepartis(palettes.pluie ?? PLUIE, 6), P.x, bas, w, 'PLUIE (mm)');
-    dessinerEchelle(ctx, hab, palettes.principale, reperesRepartis(palettes.principale, 6), P.x + w + 26, bas, w, 'NEIGE FRAÎCHE (cm)');
+    dessinerEchelle(ctx, hab, palettes.pluie ?? PLUIE, reperesRepartis(palettes.pluie ?? PLUIE, 6), P.x, bas, w, champ.observe ? 'PLUIE TOMBÉE (mm)' : 'PLUIE (mm)');
+    dessinerEchelle(ctx, hab, palettes.principale, reperesRepartis(palettes.principale, 6), P.x + w + 26, bas, w, champ.observe ? 'NEIGE FRAÎCHE TOMBÉE (cm)' : 'NEIGE FRAÎCHE (cm)');
   } else {
     const p = palettes.principale;
-    const titreEchelle = grandeur === 'rafales' ? 'RAFALES MAXIMALES PRÉVUES (km/h)' : grandeur === 'orages' ? 'PRÉCIPITATIONS (mm)' : grandeur === 'pluie-obs' ? 'PLUIE TOMBÉE (mm)' : enEau(grandeur) ? 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)' : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)';
+    const titreEchelle =
+      grandeur === 'rafales'
+        ? 'RAFALES MAXIMALES PRÉVUES (km/h)'
+        : grandeur === 'orages'
+          ? 'PRÉCIPITATIONS (mm)'
+          : grandeur === 'pluie-obs'
+            ? 'PLUIE TOMBÉE (mm)'
+            : enEau(grandeur)
+              ? champ.observe
+                ? 'CUMULS DE PRÉCIPITATIONS TOMBÉES (mm)'
+                : 'CUMULS DE PRÉCIPITATIONS PRÉVUS (mm)'
+              : champ.observe
+                ? 'CUMULS DE NEIGE FRAÎCHE TOMBÉE (cm)'
+                : 'CUMULS DE NEIGE FRAÎCHE PRÉVUS (cm)';
     const ligneTitre = dessinerEchelle(ctx, hab, p, p.paliers.map((_, k) => k), P.x, bas, W, titreEchelle);
     if (grandeur === 'orages') dessinerCleOrages(ctx, hab, P.x, W, ligneTitre.y, ligneTitre.largeur);
   }
@@ -2162,7 +2177,10 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
   const ou = meilleure.simple ? (meilleure.a ?? aLieu(meilleure.nom)) : `en haut du domaine ${deLieu(meilleure.nom)}`;
   const domaines = champ.stations.some((s) => !s.simple);
   const points = champ.stations.some((s) => s.simple);
-  const symboles = domaines ? `▲ haut du domaine · ▼ bas du domaine${points ? ' · ● ville ou sommet' : ''}.` : '● cumul prévu au point indiqué.';
+  // Pluie et neige tombées (radar, stations) : « tombée » là où la prévision dit « prévue » ou « cumulée ».
+  const obs = champ.observe;
+  const tombee = obs ? ' tombée' : '';
+  const symboles = domaines ? `▲ haut du domaine · ▼ bas du domaine${points ? ' · ● ville ou sommet' : ''}.` : `● cumul ${obs ? 'tombé' : 'prévu'} au point indiqué.`;
 
   let titre: string;
   let sousTitre: string;
@@ -2226,12 +2244,12 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
   } else if (zone.plaine && champ.grandeur === 'neige') {
     titre =
       enPlaine >= 1
-        ? `Jusqu’à [${neigeTitre(enPlaine)}] de neige en plaine`
+        ? `Jusqu’à [${neigeTitre(enPlaine)}] de neige${tombee} en plaine`
         : montagne >= 1 && des != null
           ? `Neige [${neigeDes}] et jusqu’à [${neigeTitre(montagne)}] en montagne`
           : 'Pas de neige notable';
-    sousTitre = `Neige fraîche cumulée ${periode}${enPlaine >= 1 && villePlaine ? ` · ${enPlaine} cm ${villePlaine.a ?? aLieu(villePlaine.nom)}` : ''}${enPlaine >= 1 && des != null && des > 100 ? ` · neige ${neigeDes}` : ''}${enPlaine >= 1 && montagne > enPlaine ? ` · jusqu’à ${neigeTitre(montagne)} en montagne` : ''}`;
-    source = `● neige prévue dans la ville. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
+    sousTitre = `Neige fraîche ${obs ? 'tombée' : 'cumulée'} ${periode}${enPlaine >= 1 && villePlaine ? ` · ${enPlaine} cm ${villePlaine.a ?? aLieu(villePlaine.nom)}` : ''}${enPlaine >= 1 && des != null && des > 100 ? ` · neige ${neigeDes}` : ''}${enPlaine >= 1 && montagne > enPlaine ? ` · jusqu’à ${neigeTitre(montagne)} en montagne` : ''}`;
+    source = `● neige ${obs ? 'tombée' : 'prévue'} dans la ville. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
   } else if (zone.plaine && champ.grandeur === 'pluie-neige') {
     const pluie = maximum(champ.pluies?.[n]);
     titre =
@@ -2246,28 +2264,40 @@ export function textesAuto(champ: Champ, sourceModele: string, zone: ZoneNeige):
           : pluie >= 1
             ? `Jusqu’à [${pluie} mm] de pluie, pas de neige notable`
             : '[Temps sec]';
-    sousTitre = `Pluie et neige cumulées ${periode}${enPlaine >= 1 && villePlaine ? ` · ${enPlaine} cm de neige ${villePlaine.a ?? aLieu(villePlaine.nom)}` : ''}${montagne >= 1 ? ` · jusqu’à ${neigeTitre(montagne)} en montagne` : ''}`;
-    source = `● cumul prévu dans la ville (goutte : pluie, flocon : neige). Turquoise : pluie ; bleu à violet : neige. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
+    sousTitre = `Pluie et neige ${obs ? 'tombées' : 'cumulées'} ${periode}${enPlaine >= 1 && villePlaine ? ` · ${enPlaine} cm de neige ${villePlaine.a ?? aLieu(villePlaine.nom)}` : ''}${montagne >= 1 ? ` · jusqu’à ${neigeTitre(montagne)} en montagne` : ''}`;
+    source = `● cumul ${obs ? 'tombé' : 'prévu'} dans la ville (goutte : pluie, flocon : neige). Turquoise : pluie ; bleu à violet : neige. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
   } else if (champ.grandeur === 'total') {
     const eau = maximum(champ.cumuls[n]);
-    titre = eau >= 1 ? `Jusqu’à [${eau} mm] de précipitations` : '[Temps sec]';
-    sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} mm ${ou}` : ''}`;
-    source = `● cumul prévu dans la ville. ${sourceModele}, calcul Alertes-Météo. Pluie et neige comptées en eau : 1 mm ≈ 1 cm de neige fraîche`;
+    titre = eau >= 1 ? `Jusqu’à [${eau} mm] de précipitations${obs ? ' tombées' : ''}` : '[Temps sec]';
+    sousTitre = `Pluie et neige ${obs ? 'tombées' : 'cumulées'} ${periode}${max >= 1 ? ` · ${max} mm ${ou}` : ''}`;
+    source = `● cumul ${obs ? 'tombé' : 'prévu'} dans la ville. ${sourceModele}, calcul Alertes-Météo. Pluie et neige comptées en eau : 1 mm ≈ 1 cm de neige fraîche`;
   } else if (champ.grandeur === 'pluie-neige') {
     const pluie = maximum(champ.pluies?.[n]);
+    // Neige des bulles ; sans neige dans les bulles, celle de la carte (jamais « pas de neige » quand la carte en montre).
+    const neige = max >= 1 ? max : montagne;
     titre =
-      pluie >= 1 && max >= 1
-        ? `Jusqu’à [${pluie} mm] de pluie et [${neigeTitre(max)}] de neige`
-        : max >= 1
-          ? `Jusqu’à [${neigeTitre(max)}] de neige en altitude`
+      pluie >= 1 && neige >= 1
+        ? `Jusqu’à [${pluie} mm] de pluie et [${neigeTitre(neige)}] de neige`
+        : neige >= 1
+          ? `Jusqu’à [${neigeTitre(neige)}] de neige${tombee} en altitude`
           : pluie >= 1
             ? `Jusqu’à [${pluie} mm] de pluie, pas de neige`
             : '[Temps sec]';
-    sousTitre = `Pluie et neige cumulées ${periode}${max >= 1 ? ` · ${max} cm de neige ${ou}` : ''}`;
+    sousTitre = `Pluie et neige ${obs ? 'tombées' : 'cumulées'} ${periode}${max >= 1 ? ` · ${max} cm de neige ${ou}` : ''}`;
     source = `${symboles} Turquoise : pluie ; bleu à violet : neige. ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
   } else {
-    titre = max >= 100 ? 'Plus de [1 m] de neige en altitude' : max >= 2 ? `Jusqu’à [${max} cm] de neige en altitude` : max >= 1 ? 'Quelques [centimètres] de neige en altitude' : 'Pas de neige notable';
-    sousTitre = max >= 1 ? `Neige fraîche cumulée ${periode} · ${max} cm ${ou}` : `Neige fraîche cumulée ${periode}`;
+    // Neige des bulles ; sans neige dans les bulles, celle de la carte.
+    const neige = max >= 1 ? max : montagne;
+    titre =
+      neige >= 100
+        ? `Plus de [1 m] de neige${tombee} en altitude`
+        : neige >= 2
+          ? `Jusqu’à [${neige} cm] de neige${tombee} en altitude`
+          : neige >= 1
+            ? `Quelques [centimètres] de neige${tombee} en altitude`
+            : 'Pas de neige notable';
+    const cumulee = obs ? 'tombée' : 'cumulée';
+    sousTitre = max >= 1 ? `Neige fraîche ${cumulee} ${periode} · ${max} cm ${ou}` : `Neige fraîche ${cumulee} ${periode}`;
     source = `${symboles} ${sourceModele}, neige calculée selon l'altitude par Alertes-Météo · 1 mm d'eau = 1 cm`;
   }
   return { titre: typographieFr(`${zone.titre} : ${titre}`), sousTitre: typographieFr(sousTitre), source: typographieFr(source) };
