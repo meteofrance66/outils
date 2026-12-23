@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
+import type { CumulPluie } from './pluie-totale';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
 import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
@@ -57,6 +58,8 @@ export interface ReponseTemperature {
   grandeur?: GrandeurVeille;
   /** Extrêmes d'un mois, ou records de climatologie, au lieu de ceux d'une journée. */
   bilan?: BilanTemperature;
+  /** Pluie additionnée entre deux dates (grandeur « pluie »). */
+  cumul?: CumulPluie;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

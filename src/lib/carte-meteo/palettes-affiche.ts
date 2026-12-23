@@ -58,9 +58,8 @@ function paliers(arrets: [number, string][], pas: number): PaletteAffiche {
   };
 }
 
-/** Pluie (mm) : du sable clair (sec) au bleu, puis au violet et au rose pour les fortes pluies. */
-const PLUIE = paliers(
-  [
+/** Paliers de la pluie (mm) : du sable clair (sec) au bleu, puis au violet et au rose pour les fortes pluies. */
+const PALIERS_PLUIE: [number, string][] = [
     [0, '#f3efe4'],
     [1, '#cfe6f2'],
     [2, '#9fd0ea'],
@@ -71,9 +70,14 @@ const PLUIE = paliers(
     [50, '#6b1f9a'],
     [100, '#b0187a'],
     [200, '#e0115f'],
-  ],
-  0.05,
-);
+];
+const PLUIE = paliers(PALIERS_PLUIE, 0.05);
+const pluies = new Map([[1, PLUIE]]);
+/** Palette de la pluie d'une longue période : les mêmes couleurs, paliers multipliés par `k`. */
+export function palettePluie(k: number): PaletteAffiche {
+  if (!pluies.has(k)) pluies.set(k, paliers(PALIERS_PLUIE.map(([v, c]) => [v * k, c]), 0.05 * k));
+  return pluies.get(k)!;
+}
 
 /** Rafales (km/h) : du vert pâle (vent faible) au jaune, à l'orange, au rouge, puis au violet pour les tempêtes. */
 const RAFALES = paliers(

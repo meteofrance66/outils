@@ -14,7 +14,8 @@ import { distanceKm } from '@/lib/carte-meteo/radar';
 import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
-import { INFOS_VEILLE, PALETTES_VEILLE, PALETTE_TEMPERATURE } from '@/lib/carte-meteo/palettes-affiche';
+import { DUREES_PLUIE, facteurPalette, formatMm, nbJours, periodePluie, propositionsPluie } from '@/lib/carte-meteo/pluie-totale';
+import { INFOS_VEILLE, PALETTES_VEILLE, palettePluie, PALETTE_TEMPERATURE } from '@/lib/carte-meteo/palettes-affiche';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { aLieu, compterMots, heureDe, heureParis, longueurTitreCorrecte, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type Propositions, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
@@ -364,6 +365,41 @@ function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], al
   return { observees, presse: p, reseaux: p, institutionnel: p, choix: 'observees', raison: `la grandeur observée, puis la valeur la plus forte ${aujourdhui ? 'de la journée' : 'de la veille'}` };
 }
 
+/** Dates de début et de fin de la pluie totale ; la carte n'est relue qu'une fois les deux dates choisies et validées. */
+function ChoixDates({ cumul, choisir }: { cumul: ReponseTemperature['cumul']; choisir: (du: string, au: string) => void }) {
+  const [connu, setConnu] = useState(cumul);
+  const [du, setDu] = useState('');
+  const [au, setAu] = useState('');
+  useEffect(() => {
+    if (!cumul) return;
+    setConnu(cumul);
+    setDu(cumul.du);
+    setAu(cumul.au);
+  }, [cumul]);
+  const pret = !!connu && !!du && !!au && du <= au && du >= connu.min && au <= connu.max;
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 text-sm font-medium"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (pret) choisir(du, au);
+      }}
+    >
+      <label>
+        <span className="mb-1 block">Du</span>
+        <input type="date" value={du} min={connu?.min} max={connu?.max} onChange={(e) => setDu(e.target.value)} className={selectBarre} />
+      </label>
+      <label>
+        <span className="mb-1 block">Au (inclus)</span>
+        <input type="date" value={au} min={connu?.min} max={connu?.max} onChange={(e) => setAu(e.target.value)} className={selectBarre} />
+      </label>
+      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-[#e00020] disabled:opacity-50">
+        Afficher ces dates
+      </button>
+    </form>
+  );
+}
+
 interface Props {
   logoId: string;
   /** Début du nom du fichier exporté. */
@@ -379,6 +415,8 @@ interface Props {
   grandeurDuJour?: 'pluie' | 'rafales';
   /** Maxi ou mini du mois, ou records de climatologie d'un mois ou d'un jour (Actu) : la période se choisit au-dessus de l'affiche. */
   bilan?: { type: TypeBilan; mode: 'maxi' | 'mini' };
+  /** Pluie additionnée entre deux dates (Actu) : la période se choisit au-dessus de l'affiche. */
+  pluieTotale?: boolean;
 }
 
 /**
@@ -387,31 +425,30 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale }: Props) {
   /** Pluie, rafales ou soleil de la veille, ou pluie et rafales du jour ; nul pour la température. */
-  const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : (grandeurDuJour ?? null);
+  const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : pluieTotale ? 'pluie' : (grandeurDuJour ?? null);
   /** Carte imposée par le menu d'Actu : ni boutons de carte ni de jour. */
-  const imposee = !!(veille || carteDuJour || grandeurDuJour || bilan);
+  const imposee = !!(veille || carteDuJour || grandeurDuJour || bilan || pluieTotale);
   /** Mois ou jour demandé ; vide : celui en cours. */
-  const [periode, setPeriode] = useState('');
+  const [periode, setPeriode] = useState(pluieTotale ? '30j' : '');
   const infoVeille = grandeur ? INFOS_VEILLE[grandeur] : null;
-  const pal = grandeur ? PALETTES_VEILLE[grandeur] : PALETTE_TEMPERATURE;
   const unite = infoVeille?.unite ?? '°C';
   /** Valeur affichée : une décimale (température, pluie, soleil), entière pour les rafales. */
-  const fmt = (v: number) => (infoVeille?.decimales === 0 ? String(Math.round(v)) : nombre(v));
+  const fmt = (v: number) => (pluieTotale ? formatMm(v) : infoVeille?.decimales === 0 ? String(Math.round(v)) : nombre(v));
   const zoneEtat = useZone(veille ? 'obs-affiche-veille-zone' : 'obs-affiche-zone');
   // Villes importantes choisies pour la zone (vide : Paris et Lyon en bulle, noms automatiques).
   const choixVilles = useVillesChoisies(useMemo(() => codesDeLaZone(zoneEtat.zone), [zoneEtat.zone]));
   const choisiesZone = choixVilles.villes;
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [largeurCm, setLargeurCm] = useState(15);
-  const [mode, setMode] = useState<ModeTemperature>(bilan ? bilan.mode : veille === 'tn' ? 'mini' : veille || grandeurDuJour ? 'maxi' : carteDuJour ?? 'direct');
-  const [jour, setJour] = useState<0 | -1>(veille ? -1 : 0);
+  const [mode, setMode] = useState<ModeTemperature>(bilan ? bilan.mode : veille === 'tn' ? 'mini' : veille || grandeurDuJour || pluieTotale ? 'maxi' : carteDuJour ?? 'direct');
+  const [jour, setJour] = useState<0 | -1>(veille || pluieTotale ? -1 : 0);
   /** Maximales : journée de 6 h UTC à 6 h UTC (journée climatologique de Météo-France, par défaut) ou de 0 h à 24 h. */
   const [journee, setJournee] = useState<JourneeTemperature>('6-6');
   const parametreJournee = !grandeur && !bilan && mode === 'maxi' && journee === '6-6' ? '&journee=6-6' : '';
   const urlDonnees = (j: 0 | -1) =>
-    bilan ? `/api/carte-meteo/observations-temperature/?mode=${bilan.mode}&bilan=${bilan.type}${periode ? `&periode=${periode}` : ''}` : grandeur ? `/api/carte-meteo/observations-temperature/?mode=${grandeur}&jour=${j}` : `/api/carte-meteo/observations-temperature/?mode=${mode}&jour=${j}${parametreJournee}`;
+    pluieTotale ? `/api/carte-meteo/observations-temperature/?mode=pluie&cumul=${periode}` : bilan ? `/api/carte-meteo/observations-temperature/?mode=${bilan.mode}&bilan=${bilan.type}${periode ? `&periode=${periode}` : ''}` : grandeur ? `/api/carte-meteo/observations-temperature/?mode=${grandeur}&jour=${j}` : `/api/carte-meteo/observations-temperature/?mode=${mode}&jour=${j}${parametreJournee}`;
   const [releves, setDonnees] = useState<ReponseTemperature | null>(null);
   const [sansSecondaires, setSansSecondaires] = useState(false);
   // Choix gardé d'un onglet à l'autre (chaque carte d'Actu a sa propre affiche) et d'une visite à l'autre.
@@ -543,6 +580,13 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Une position de l'affiche est-elle sur le territoire (départements) ? */
   const surTerre = useMemo(() => masqueTerre(contoursZone.map((c) => c.d), vue, mise.L, mise.H), [contoursZone, vue, mise]);
 
+  /** Stations de la zone (toutes celles du pays quand c'est la France entière). */
+  const stationsZone = useMemo(() => (donnees && dansZone ? donnees.stations.filter((s) => dansZone(s.lat, s.lon)) : []), [donnees, dansZone]);
+  const pal = useMemo(
+    () => (pluieTotale ? palettePluie(facteurPalette(stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => s.v))) : grandeur ? PALETTES_VEILLE[grandeur] : PALETTE_TEMPERATURE),
+    [pluieTotale, stationsZone, altMax, grandeur],
+  );
+
   /** Image du champ de températures : les relevés de toutes les stations, interpolés, colorés pixel par pixel. */
   const champ = useMemo(() => {
     if (!donnees || typeof document === 'undefined') return null;
@@ -558,8 +602,6 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     return url ? { url, rect, grille } : null;
   }, [donnees, vue, altMax, boite, pal]);
 
-  /** Stations de la zone (toutes celles du pays quand c'est la France entière). */
-  const stationsZone = useMemo(() => (donnees && dansZone ? donnees.stations.filter((s) => dansZone(s.lat, s.lon)) : []), [donnees, dansZone]);
   const stationsEcran = useMemo(() => stationsZone.map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })), [stationsZone, vue]);
 
   /** Bulles : stations les plus froides et les plus chaudes (hors montagne), puis Paris et Lyon. */
@@ -595,7 +637,13 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       }
     };
     // Pluie, rafales, soleil : les valeurs les plus fortes seulement.
-    if (grandeur) extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus * 2);
+    // Pluie totale : la station la moins arrosée, citée dans le titre, a aussi sa bulle.
+    if (pluieTotale && extremesRetenus) {
+      const tries = [...base].sort((a, b) => b.s.v - a.s.v);
+      ajouter(tries[0], 'chaud');
+      if (tries[0].s.v >= 1) ajouter(tries[tries.length - 1], 'froid');
+      extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus * 2 - 2);
+    } else if (grandeur) extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus * 2);
     else {
       // Les deux extrêmes du titre d'abord : une station voisine du plus froid ne doit pas faire disparaître le plus chaud.
       if (extremesRetenus) {
@@ -670,6 +718,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     () =>
       !donnees
         ? null
+        : donnees.cumul
+          ? propositionsPluie(donnees.cumul, stationsZone, altMax, lieu ?? 'en France', niveau !== 'departement')
         : donnees.bilan
           ? propositionsBilan(donnees.bilan, donnees.mode, stationsZone, altMax, lieu ?? 'en France', niveau !== 'departement')
         : grandeur
@@ -688,13 +738,15 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const jusqua = donnees?.jusqua ?? '';
   const jourEntier = !!donnees && donnees.mode !== 'direct' && donnees.complete;
   const enCours = !!donnees && donnees.mode !== 'direct' && !donnees.complete && jour === 0;
-  const pastille = !donnees ? ['', ''] : donnees.bilan ? pastilleBilan(donnees.bilan) : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
+  const pastille = !donnees ? ['', ''] : donnees.cumul ? ['PLUIE TOTALE', `${nbJours(donnees.cumul)} JOUR${nbJours(donnees.cumul) > 1 ? 'S' : ''}`] : donnees.bilan ? pastilleBilan(donnees.bilan) : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
   // Journée de 6 h UTC à 6 h UTC : on écrit les heures de Paris réelles (7 h en hiver, 8 h en été).
   const sixASix = !!donnees && donnees.journee === '6-6';
   const heureDebut = sixASix ? heureParis(donnees!.debut) : '0h00';
   // Affiches « Hier » (Actu) : pas de période sous le nom de la légende, déjà donnée sous le titre.
   const sousLegende = !donnees || veille
     ? ''
+    : donnees.cumul
+    ? `mm, ${periodePluie(donnees.cumul)}`
     : donnees.bilan
     ? legendeBilan(donnees.bilan)
     : grandeur
@@ -860,7 +912,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal, choisiesZone]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
-  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${grandeur ?? mode}${parametreJournee ? '-6h-6h' : ''}${mode === 'direct' ? '' : jour === 0 ? (bilan ? `-${donnees?.bilan ? `${donnees.bilan.type}-${donnees.bilan.periode}` : bilan.type}` : grandeur ? '-du-jour' : '') : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
+  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${grandeur ?? mode}${parametreJournee ? '-6h-6h' : ''}${donnees?.cumul ? `-totale-${donnees.cumul.du}-au-${donnees.cumul.au}` : mode === 'direct' ? '' : jour === 0 ? (bilan ? `-${donnees?.bilan ? `${donnees.bilan.type}-${donnees.bilan.periode}` : bilan.type}` : grandeur ? '-du-jour' : '') : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
 
   async function exporterUn(m: Mise) {
     if (!carteRef.current) return;
@@ -921,7 +973,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       type: records ? `Records de climatologie des stations Météo-France : ${legendeTitre.toLowerCase()}` : `Observations des stations Météo-France : ${legendeTitre.toLowerCase()}`,
       // L'en-tête seul (« Températures observées ») : les extrêmes sont déjà dans les rubriques.
       titre: enTete.replace(/[[\]]/g, ''),
-      periode: donnees.bilan
+      periode: donnees.cumul
+        ? `pluie additionnée ${periodePluie(donnees.cumul)} (${nbJours(donnees.cumul)} jours)`
+        : donnees.bilan
         ? `${records ? 'records depuis le début des mesures, ' : ''}${periodeEnLettres(donnees.bilan)}${donnees.bilan.enCours ? ' (données provisoires)' : ''}`
         : grandeur
         ? jour === 0
@@ -1003,6 +1057,18 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             ))}
           </div>
         )}
+        {pluieTotale && (
+          <div className="flex w-full flex-wrap items-end gap-x-3 gap-y-2">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Période">
+              {DUREES_PLUIE.map((d) => (
+                <button key={d.id} type="button" aria-pressed={periode === d.id} onClick={() => setPeriode(d.id)} className={bouton(periode === d.id)}>
+                  {d.nom}
+                </button>
+              ))}
+            </div>
+            <ChoixDates cumul={donnees?.cumul} choisir={(du, au) => setPeriode(`${du}_${au}`)} />
+          </div>
+        )}
         {bilan?.type === 'mois' && (
           <label className="text-sm font-medium">
             <span className="mb-1 block">Mois</span>
@@ -1050,7 +1116,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             {choisiesZone.length > 0 && <option value={0}>Aucun : seulement mes villes</option>}
             {[1, 2, 3].map((n) => (
               <option key={n} value={n}>
-                {grandeur ? `${n * 2} valeurs les plus fortes` : `${n} plus froid${n > 1 ? 's' : ''} + ${n} plus chaud${n > 1 ? 's' : ''}`}
+                {pluieTotale ? `${n * 2} extrêmes, dont le moins arrosé` : grandeur ? `${n * 2} valeurs les plus fortes` : `${n} plus froid${n > 1 ? 's' : ''} + ${n} plus chaud${n > 1 ? 's' : ''}`}
               </option>
             ))}
           </select>
@@ -1391,7 +1457,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       {donnees && (
         <p className="mt-2 text-xs text-muted">
           Format {mise.id === 'print' ? `presse imprimée (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à l’export)`}. Les couleurs viennent des relevés des stations
-          Météo-France{sansSecondaires ? ' (principales seulement)' : ''} interpolés ; les bulles marquent {grandeur ? 'les valeurs les plus fortes' : 'les stations les plus froides et les plus chaudes'}
+          Météo-France{sansSecondaires ? ' (principales seulement)' : ''} interpolés ; les bulles marquent {pluieTotale ? 'les stations les plus arrosées et la moins arrosée' : grandeur ? 'les valeurs les plus fortes' : 'les stations les plus froides et les plus chaudes'}
           {sansMontagne ? ' (stations de plus de 1000 m écartées, aussi du fond de couleurs)' : ''}.{' '}
           {mode !== 'direct' && !grandeur && !bilan && 'Pour les extrêmes, l’heure est celle de l’heure complète qui contient l’extrême, ou l’heure exacte si elle est récente. '}
           Par défaut, le titre annonce ce qui est observé, puis les extrêmes et leurs lieux ; les formulations presse, réseaux sociaux et institutionnel restent au choix, et tout se modifie.

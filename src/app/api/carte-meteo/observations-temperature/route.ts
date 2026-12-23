@@ -4,6 +4,7 @@ import { dernierReleveSix, getRecords, getSix, getSnapshot, obsConfigured } from
 import { GRANDEURS_VEILLE, MODES_TEMPERATURE, temperaturesObservees, type JourneeTemperature, type ModeTemperature, type ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { TYPES_BILAN } from '@/lib/carte-meteo/bilans-temperature';
 import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/obs-bilans';
+import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
 import { jourParis } from '@/lib/carte-meteo/obs-pictos';
 import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
 
@@ -17,6 +18,7 @@ const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
  * (« direct ») ou la plus haute / la plus basse de la journée (aujourd'hui depuis 0 h, ou hier), pour l'affiche des températures observées.
  * ?mode=pluie|rafales|soleil : pluie, rafale maximale ou ensoleillement de la veille (6 h UTC → 6 h UTC), pour la même affiche ;
  * ?mode=maxi|mini&bilan=mois|record-mois|record-jour&periode=AAAA-MM|MM|MM-JJ : extrêmes du mois, ou records de climatologie du mois ou du jour.
+ * ?mode=pluie&cumul=30j|mois|annee|AAAA-MM-JJ_AAAA-MM-JJ : pluie additionnée sur la période (13 mois au plus).
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
 export async function GET(req: Request) {
@@ -44,6 +46,8 @@ export async function GET(req: Request) {
     const snap = await getSnapshot();
     // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
+    const cumul = grandeur === 'pluie' ? url.searchParams.get('cumul') : null;
+    if (cumul) return NextResponse.json(await pluieTotale(snap, cumul.slice(0, 21)), { headers: { 'Cache-Control': 'public, max-age=900' } });
     if (bilan && mode !== 'direct') {
       const nom = `${bilan}|${mode}|${periode}`;
       const cleBilan = `${snap.updatedAt}|${jourParis(Date.now())}`;

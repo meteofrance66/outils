@@ -14,7 +14,7 @@ const cleNom = (p: { nom: string; dep: string }) => `${normaliser(p.nom).replace
 
 /** Grandeur à lire sur Météo-Ciel pour cette affiche ; nulle si le poste ne peut pas la donner sur la même période. */
 function grandeurDe(r: ReponseTemperature | null): 'rafales' | 'pluie' | 'direct' | 'maxi' | null {
-  if (!r) return null;
+  if (!r || r.cumul) return null;
   if (r.grandeur) return r.grandeur === 'soleil' ? null : r.grandeur;
   if (r.mode === 'direct') return 'direct';
   return r.mode === 'maxi' && r.journee === '6-6' ? 'maxi' : null;

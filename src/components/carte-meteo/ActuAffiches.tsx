@@ -24,6 +24,7 @@ type Visuel =
   | { id: string; type: 'jour-obs'; grandeur: 'pluie' | 'rafales' }
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
   | { id: string; type: 'bilan'; bilan: TypeBilan; mode: 'maxi' | 'mini' }
+  | { id: string; type: 'pluie-totale' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'marees' }
@@ -61,6 +62,11 @@ const LIGNES: Ligne[] = [
       { id: 'rafales', type: 'hier', carte: 'rafales', icone: '💨', libelle: 'Rafales' },
       { id: 'soleil', type: 'hier', carte: 'soleil', icone: '☀️', libelle: 'Soleil' },
     ],
+  },
+  {
+    titre: 'Pluie',
+    couleur: '#1d4ed8',
+    visuels: [{ id: 'pluie-totale', type: 'pluie-totale', icone: '🌧️', libelle: 'Pluie totale sur une période' }],
   },
   {
     titre: 'Mois',
@@ -156,7 +162,7 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Mois' || l.titre === 'Climatologie' || l.titre === 'Mer' || l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Pluie' || l.titre === 'Mois' || l.titre === 'Climatologie' || l.titre === 'Mer' || l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -217,6 +223,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteCoefficients {...marees} />
       ) : visuel.type === 'radar' ? (
         <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
+      ) : visuel.type === 'pluie-totale' ? (
+        <CarteObsTemperature key={visuel.id} pluieTotale logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'bilan' ? (
         <CarteObsTemperature key={visuel.id} bilan={{ type: visuel.bilan, mode: visuel.mode }} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jour-obs' ? (

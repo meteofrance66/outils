@@ -8,7 +8,7 @@ import { depStation } from './stations-bilan';
  *  - derniers jours absents du fichier : archive des observations du VPS (journées d'au moins 18 relevés) ;
  *  - normales 1991-2020 de chaque mois recalculées sur les fichiers mensuels (au moins 20 années).
  */
-const BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE';
+export const BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE';
 const ARCHIVE = (process.env.OBS_ARCHIVE_URL || 'https://dicton-du-jour.alertes-meteo.com/donnees/observations').replace(/\/$/, '');
 const JOURS = 400;
 
@@ -32,7 +32,7 @@ export interface PluieDepartement {
 const jour = (t: number) => new Date(t).toISOString().slice(0, 10);
 const memoire = new Map<string, { a: number; v: Promise<PluieDepartement> }>();
 
-async function csv(url: string) {
+export async function csv(url: string) {
   const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(90_000) });
   if (!r.ok) throw new Error(`${url} : ${r.status}`);
   const lignes = gunzipSync(Buffer.from(await r.arrayBuffer())).toString('utf8').split('\n');
@@ -46,7 +46,7 @@ type Quotidien = Record<string, { rr?: number | null; n?: number }>;
 const journees = new Map<string, { a: number; v: Promise<Quotidien | null> }>();
 
 /** Relevés d'un jour de l'archive (toute la France) : gardés 30 minutes, une région les demande pour chacun de ses départements. */
-function journee(date: string): Promise<Quotidien | null> {
+export function journee(date: string): Promise<Quotidien | null> {
   const connue = journees.get(date);
   if (connue && Date.now() - connue.a < 30 * 60_000) return connue.v;
   const v = fetch(`${ARCHIVE}/jours/${date}/quotidien.json`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
