@@ -111,13 +111,14 @@ const INFOS: Record<GrandeurVideo, { fichier: string; aria: string; explication:
  * les stations de ski, villes et sommets.
  * Export en MP4 (avec une musique au choix) et en JPG, avec le texte posé sur la carte.
  */
-export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?: string; grandeur: GrandeurVideo }) {
+export default function VideoMontagne({ logoId = 'aucun', grandeur, dejaTombe = false }: { logoId?: string; grandeur: GrandeurVideo; dejaTombe?: boolean }) {
   /** Pluies tombées : relevés des stations, et non la prévision d'un modèle. */
   const releves = grandeur === 'pluie-obs';
   /** Neige, pluie et neige, total : prévu par les modèles, ou déjà tombé (radar et pluviomètres de Météo-France, AROME, stations). */
   const tombeePossible = grandeur === 'neige' || grandeur === 'pluie-neige' || grandeur === 'total';
   const [tombeChoisi, setTombe] = useState(false);
-  const tombe = tombeePossible && tombeChoisi;
+  // « Neige tombée (hier…) » de la page Actu : déjà tombé d'emblée, sans le choix « Prévu ».
+  const tombe = tombeePossible && (dejaTombe || tombeChoisi);
   // Les pluies tombées s'ouvrent sur les Pyrénées-Orientales, et gardent leur zone à part.
   const cleZone = releves ? 'video-pluies-tombees-zone' : 'video-montagne-zone';
   const [zoneId, setZoneId] = useState<IdZoneNeige>(releves ? 'po' : 'pyrenees');
@@ -629,7 +630,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             </button>
           </div>
         </fieldset>
-        {tombeePossible && (
+        {tombeePossible && !dejaTombe && (
           <fieldset className="w-full">
             <legend className="mb-1 text-sm font-medium">Données</legend>
             <div className="flex flex-wrap gap-1.5">
@@ -929,7 +930,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
             ? 'Bulles : cumul tombé dans la ville.'
             : zone.plaine
               ? 'Bulles : cumul tombé dans la ville (goutte : pluie, flocon : neige), les villes les plus enneigées d’abord.'
-              : 'Bulles : cumul tombé en haut (▲) et en bas (▼) du domaine skiable, ou dans la ville et au sommet indiqués (goutte : pluie, flocon : neige).'}{' '}
+              : 'Bulles : cumul tombé en bas du domaine skiable, ou dans la ville et au sommet indiqués (goutte : pluie, flocon : neige).'}{' '}
           Calcul Alertes-Météo sur des relevés en direct, avant contrôle par Météo-France : une estimation, pas une mesure de la neige au sol.
         </p>
       ) : grandeur === 'rafales' ? (

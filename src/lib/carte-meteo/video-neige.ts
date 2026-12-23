@@ -748,6 +748,9 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       const rien = gardee.map(() => 0);
       return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple: true, mixte: false, altitude: station.haut, a: station.a, haut: gardee, bas: gardee, pluieHaut: rien, pluieBas: rien, orage: [], instantMin: 0, choisie };
     }
+    // Déjà tombé (radar, stations) : une seule valeur par station de ski, celle du bas du domaine, sans le sommet.
+    const simple = !!station.simple || !!donnees.observe;
+    const altitude = station.simple || !donnees.observe ? station.haut : station.bas;
     const haut = [0];
     const bas = [0];
     const pluieHaut = [0];
@@ -757,7 +760,7 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       const v = valeursPas(ids, ws, k);
       const eau = v ? v[0] : 0;
       if (gO) orage[intervalle[k]] = Math.max(orage[intervalle[k]], orageDuPas(ids, ws, k));
-      const nh = !v || enEau(grandeur) ? 1 : fractionNeige(v[1] - GRADIENT * station.haut);
+      const nh = !v || enEau(grandeur) ? 1 : fractionNeige(v[1] - GRADIENT * altitude);
       const nbas = !v || enEau(grandeur) ? 1 : fractionNeige(v[1] - GRADIENT * station.bas);
       haut.push(haut[k] + eau * nh);
       bas.push(bas[k] + eau * nbas);
@@ -765,8 +768,8 @@ export function calculerChamp(g: Geometrie, zone: ZoneNeige, grandeur: GrandeurV
       pluieBas.push(pluieBas[k] + eau * (1 - nbas));
     }
     const garder = (serie: number[]) => gardes.map((i) => serie[i]);
-    const mixte = grandeur === 'pluie-neige' && !!station.simple && Math.round(haut[n]) >= 1 && Math.round(pluieHaut[n]) >= 1;
-    return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple: !!station.simple, mixte, altitude: station.haut, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage, instantMin: 0, choisie };
+    const mixte = grandeur === 'pluie-neige' && simple && Math.round(haut[n]) >= 1 && Math.round(pluieHaut[n]) >= 1;
+    return { nom: station.nom, lat: station.lat, lon: station.lon, x: p.x, y: p.y, simple, mixte, altitude, a: station.a, haut: garder(haut), bas: garder(bas), pluieHaut: garder(pluieHaut), pluieBas: garder(pluieBas), orage, instantMin: 0, choisie };
   });
   // Échelles : du plus fort cumul final, sur la carte comme dans les bulles.
   const fin = cumuls.length - 1;

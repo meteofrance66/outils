@@ -30,7 +30,8 @@ type Visuel =
   | { id: string; type: 'temperatures' }
   | { id: string; type: 'precipitations' }
   | { id: string; type: 'temperature-mondiale' }
-  | { id: string; type: 'video'; grandeur: GrandeurVideo };
+  // dejaTombe : la vidéo ne montre que ce qui est déjà tombé (radar, pluviomètres, AROME, stations), sans le choix « Prévu ».
+  | { id: string; type: 'video'; grandeur: GrandeurVideo; dejaTombe?: boolean };
 type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
 /** Toutes les affiches, rangées par moment : un clic = une affiche. */
@@ -78,6 +79,7 @@ const LIGNES: Ligne[] = [
     // France, Pyrénées, Alpes, Pyrénées-Orientales (seules ou avec l'Aude et l'Ariège), pourtour méditerranéen : la zone se choisit sous le menu.
     visuels: [
       { id: 'pluies-tombees', type: 'video', grandeur: 'pluie-obs', icone: '☔', libelle: 'Pluies tombées (hier…)' },
+      { id: 'neige-tombee', type: 'video', grandeur: 'neige', dejaTombe: true, icone: '❄️', libelle: 'Neige tombée (hier…)' },
       { id: 'neige', type: 'video', grandeur: 'neige', icone: '❄️', libelle: 'Chutes de neige' },
       { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
       { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
@@ -173,7 +175,12 @@ export default function ActuAffiches() {
       ) : visuel.type === 'temperature-mondiale' ? (
         <TemperatureMondiale />
       ) : visuel.type === 'video' ? (
-        <VideoMontagne key={visuel.grandeur === 'pluie-obs' ? 'releves' : 'previsions'} logoId={logoId} grandeur={visuel.grandeur} />
+        <VideoMontagne
+          key={visuel.grandeur === 'pluie-obs' ? 'releves' : visuel.dejaTombe ? 'tombees' : 'previsions'}
+          logoId={logoId}
+          grandeur={visuel.grandeur}
+          dejaTombe={visuel.dejaTombe}
+        />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'radar' ? (
