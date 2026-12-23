@@ -182,7 +182,7 @@ const EXTRAS_PRO: [string, string, string, string][] = [
 ];
 export const PICTOS_PRO_EXTRAS: PictoAlertes[] = EXTRAS_PRO.map(([fichier, label, categorie, motsCles]) => ({
   id: `ap:${fichier.replace(/\.\w+$/, '')}`,
-  fichier: `/pictos-alertes-pro/${fichier}?v=1`,
+  fichier: `/pictos-alertes-pro/${fichier}?v=2`,
   label,
   categorie,
   motsCles,

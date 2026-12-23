@@ -26,9 +26,14 @@ def goutte(x, y, e):
     )
 
 
-svg("goutte", "Goutte", goutte(32, 35, 1.9))
-svg("gouttes-2", "Deux gouttes", goutte(20, 27, 1.35) + goutte(44, 41, 1.35))
-svg("gouttes-3", "Trois gouttes", goutte(32, 19, 1.15) + goutte(16, 45, 1.15) + goutte(48, 45, 1.15))
+def petit(corps, e=0.6):
+    """Dessin réduit au centre du cadre : ces pictos doivent rester discrets à côté des nuages et des soleils."""
+    return f'<g transform="translate({32 - 32 * e:.1f} {32 - 32 * e:.1f}) scale({e})">{corps}</g>'
+
+
+svg("goutte", "Goutte", petit(goutte(32, 35, 1.9)))
+svg("gouttes-2", "Deux gouttes", petit(goutte(20, 27, 1.35) + goutte(44, 41, 1.35)))
+svg("gouttes-3", "Trois gouttes", petit(goutte(32, 19, 1.15) + goutte(16, 45, 1.15) + goutte(48, 45, 1.15)))
 
 
 def flocon(x, y, r):
@@ -38,9 +43,9 @@ def flocon(x, y, r):
     return f'{trait} stroke="#3f86c4" stroke-width="{r * 0.36 + 2.4:.2f}"/>{trait} stroke="#ffffff" stroke-width="{r * 0.36:.2f}"/>'
 
 
-svg("flocon", "Petit flocon", flocon(32, 32, 20))
-svg("flocons-2", "Deux petits flocons", flocon(19, 22, 12.5) + flocon(45, 42, 12.5))
-svg("flocons-3", "Trois petits flocons", flocon(32, 17, 11) + flocon(16, 45, 11) + flocon(48, 45, 11))
+svg("flocon", "Petit flocon", petit(flocon(32, 32, 20)))
+svg("flocons-2", "Deux petits flocons", petit(flocon(19, 22, 12.5) + flocon(45, 42, 12.5)))
+svg("flocons-3", "Trois petits flocons", petit(flocon(32, 17, 11) + flocon(16, 45, 11) + flocon(48, 45, 11)))
 FLECHE = '<path d="M32 4L48 25H38.5V59H25.5V25H16Z" fill="#ffffff" stroke="#000000" stroke-width="3.4" stroke-linejoin="miter"/>'
 for i, d in enumerate(DIRECTIONS):
     svg(f"fleche-{d}", f"Flèche blanche {d.upper()}", f'<g transform="rotate({i * 45} 32 32)">{FLECHE}</g>')
