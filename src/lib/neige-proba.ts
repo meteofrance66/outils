@@ -38,13 +38,31 @@ export function lireNeigeProba(brut: unknown, aujourdhui: string): NeigeProba | 
   return jours.length ? { run: d.run, membres: d.membres, seuils: d.seuils_cm, grille: g as NeigeProba['grille'], villes, jours } : null;
 }
 
+/** Seconde adresse des mêmes fichiers (API GitLab), quand la première refuse de répondre au serveur du site. */
+const SECOURS = 'https://gitlab.com/api/v4/projects/alertes-meteo-group%2Fcfsv2/repository/files';
+
+/**
+ * Dernières cartes publiées. En ligne, un échec lève une erreur : Next garde alors la dernière version réussie de la page
+ * au lieu de la remplacer par une carte vide. Pendant la construction du site, on renvoie null pour ne pas bloquer la mise en ligne.
+ */
 export async function chargerNeigeProba(zone: ZoneNeige): Promise<NeigeProba | null> {
-  try {
-    const res = await fetch(`${BASE}/${zone === 'europe' ? 'neige-europe' : 'neige'}.json`, { next: { revalidate: 1800 } });
-    return res.ok ? lireNeigeProba(await res.json(), new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })) : null;
-  } catch {
-    return null;
+  const fichier = `${zone === 'europe' ? 'neige-europe' : 'neige'}.json`;
+  const aujourdhui = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+  const echecs: string[] = [];
+  for (const url of [`${BASE}/${fichier}`, `${SECOURS}/${fichier}/raw?ref=data`]) {
+    try {
+      const res = await fetch(url, { next: { revalidate: 900 }, signal: AbortSignal.timeout(20_000) });
+      const donnees = res.ok ? lireNeigeProba(await res.json(), aujourdhui) : null;
+      if (donnees) return donnees;
+      echecs.push(res.ok ? 'contenu illisible ou périmé' : `HTTP ${res.status}`);
+    } catch (e) {
+      echecs.push(e instanceof Error ? e.message : 'erreur réseau');
+    }
   }
+  const message = `Probabilité de neige, ${fichier} : ${echecs.join(' ; ')}`;
+  if (process.env.NEXT_PHASE !== 'phase-production-build') throw new Error(message);
+  console.error(message);
+  return null;
 }
 
 /** Classes de probabilité (%) : une couleur de plus que les seuils. */

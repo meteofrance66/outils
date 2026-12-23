@@ -3,7 +3,7 @@ import CartesNeigeProba from '@/components/neige-proba/CartesNeigeProba';
 import { chargerNeigeProba } from '@/lib/neige-proba';
 import { tracesFrance } from '@/lib/saisonnier/geo-france';
 
-export const revalidate = 1800;
+export const revalidate = 900;
 
 export const metadata: Metadata = {
   title: 'Probabilité de neige en % : cartes de France et d’Europe sur 10 jours',
