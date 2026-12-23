@@ -7,7 +7,7 @@ import { EchelleApercu } from './FormatExport';
 /**
  * Textes et icônes posés à la main sur la carte météo (clic sur la carte), déplaçables à la souris, inclus dans l'export JPG.
  * Traits pointillés : deux bouts et un milieu à tirer (le milieu courbe le trait).
- * Icônes : jeu Alertes-meteo-Pro (dangers, gouttes, flèche orientable), météo (emojis), alertes (triangle jaune / orange / rouge) et vigilances (pastille de couleur et phénomène).
+ * Icônes : jeu Alertes-meteo-Pro (dangers, gouttes, flocons, flèche orientable), météo (emojis), alertes (triangle jaune / orange / rouge) et vigilances (pastille de couleur et phénomène).
  */
 
 export type FondTexte = 'aucun' | 'contour' | 'encadre' | 'bandeau';
@@ -174,7 +174,7 @@ export function styleTexte(a: Annotation): CSSProperties {
 }
 
 /** Trait pointillé : tirets longs comme sur les cartes de présentation ; poignées aux bouts (tirer) et au milieu (courber). */
-function DessinTrait({ a, poignees }: { a: Annotation; poignees: boolean }) {
+function DessinTrait({ a, couche }: { a: Annotation; couche: 'trait' | 'poignees' }) {
   const { dx = 0, dy = 0, cx = 0, cy = 0, taille } = a;
   const marge = taille / 2 + 14;
   const l = Math.max(Math.abs(dx), Math.abs(2 * cx)) + marge;
@@ -182,10 +182,14 @@ function DessinTrait({ a, poignees }: { a: Annotation; poignees: boolean }) {
   const chemin = `M${-dx} ${-dy}Q${2 * cx} ${2 * cy} ${dx} ${dy}`;
   return (
     <svg width={2 * l} height={2 * h} viewBox={`${-l} ${-h} ${2 * l} ${2 * h}`} style={{ display: 'block' }} aria-hidden>
-      <path d={chemin} fill="none" stroke={a.couleur} strokeWidth={taille} strokeLinecap="round" strokeDasharray={`${taille * 3} ${taille * 2.6}`} />
-      {/* Zone de prise plus large que le trait */}
-      <path className="cmap-sans-export" d={chemin} fill="none" stroke="#000000" strokeOpacity="0" strokeWidth={Math.max(22, taille + 10)} style={{ pointerEvents: 'stroke' }} />
-      {poignees &&
+      {couche === 'trait' && (
+        <>
+          <path d={chemin} fill="none" stroke={a.couleur} strokeWidth={taille} strokeLinecap="round" strokeDasharray={`${taille * 3} ${taille * 2.6}`} />
+          {/* Zone de prise plus large que le trait */}
+          <path className="cmap-sans-export" d={chemin} fill="none" stroke="#000000" strokeOpacity="0" strokeWidth={Math.max(22, taille + 10)} style={{ pointerEvents: 'stroke' }} />
+        </>
+      )}
+      {couche === 'poignees' &&
         (
           [
             ['debut', -dx, -dy],
@@ -242,13 +246,15 @@ export function CalqueAnnotations({ annotations, facteur, selection, enExport, o
 
   return (
     <>
-      {annotations.map((a) => (
+      {annotations.flatMap((a) => (a.type === 'trait' ? (!enExport && selection === a.id ? (['trait', 'poignees'] as const) : (['trait'] as const)) : (['objet'] as const)).map((couche) => (
         <div
-          key={a.id}
+          key={`${a.id}${couche}`}
           className="cmap-annotation"
           style={{
             left: a.x,
             top: a.y,
+            // Trait : sous les pictos, les températures et les rafales ; ses poignées restent au-dessus.
+            zIndex: couche === 'trait' ? 1 : couche === 'poignees' ? 7 : undefined,
             pointerEvents: a.type === 'trait' ? 'none' : undefined,
             outline: !enExport && a.type !== 'trait' && selection === a.id ? '2px dashed #f59e0b' : undefined,
             outlineOffset: 3,
@@ -260,14 +266,14 @@ export function CalqueAnnotations({ annotations, facteur, selection, enExport, o
           onPointerCancel={fin}
           onClick={(e) => e.stopPropagation()}
         >
-          {a.type === 'texte' ? <div style={styleTexte(a)}>{a.contenu || ' '}</div> : a.type === 'trait' ? <DessinTrait a={a} poignees={!enExport && selection === a.id} /> : <DessinIcone id={a.contenu} taille={a.taille} angle={a.angle} />}
-          {!enExport && (a.type !== 'trait' || selection === a.id) && (
+          {a.type === 'texte' ? <div style={styleTexte(a)}>{a.contenu || ' '}</div> : couche !== 'objet' ? <DessinTrait a={a} couche={couche} /> : <DessinIcone id={a.contenu} taille={a.taille} angle={a.angle} />}
+          {!enExport && couche !== 'trait' && (
             <button type="button" className="cmap-supprimer cmap-sans-export" style={a.type === 'trait' ? { fontSize: 22, pointerEvents: 'auto', left: `calc(50% + ${(a.cx ?? 0) + 16}px)`, top: `calc(50% + ${(a.cy ?? 0) - 34}px)` } : { fontSize: 22 }} title="Retirer" aria-label="Retirer" onClick={() => onSupprimer(a.id)}>
               ×
             </button>
           )}
         </div>
-      ))}
+      )))}
     </>
   );
 }
@@ -336,7 +342,7 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
 
       {typeEdite === 'icone' && (
         <div className="mt-2">
-          <p className="text-xs font-medium">Alertes-meteo-Pro : dangers, gouttes, flèche</p>
+          <p className="text-xs font-medium">Alertes-meteo-Pro : dangers, gouttes, flocons, flèche</p>
           <div className="mb-2 mt-0.5 grid grid-cols-6 gap-0.5">
             {ICONES_PRO.map((p) => {
               const nom = p.id === FLECHE_BLANCHE ? 'Flèche blanche (orientable)' : p.label;
@@ -404,7 +410,7 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
         <>
           <label className="mt-2 block text-xs font-medium">
             {typeEdite === 'trait' ? 'Épaisseur' : 'Taille'} : {reglages.taille} px
-            <input type="range" min={typeEdite === 'trait' ? 2 : typeEdite === 'texte' ? 12 : 20} max={typeEdite === 'trait' ? 20 : typeEdite === 'texte' ? 90 : 140} value={reglages.taille} onChange={(e) => onReglages({ taille: Number(e.target.value) })} className="block w-full" />
+            <input type="range" min={typeEdite === 'trait' ? 2 : 12} max={typeEdite === 'trait' ? 20 : typeEdite === 'texte' ? 90 : 140} value={reglages.taille} onChange={(e) => onReglages({ taille: Number(e.target.value) })} className="block w-full" />
           </label>
           {typeEdite !== 'icone' && (
             <>
