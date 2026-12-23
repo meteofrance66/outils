@@ -126,10 +126,10 @@ async function lireBase(snap: ObsSnapshot): Promise<Base> {
   return calcul;
 }
 
-/** Totaux des stations entre deux jours (indices compris) ; 3 % de jours manquants au plus, et aucun sur une courte période. */
+/** Totaux des stations entre deux jours (indices compris) ; 3 % de jours manquants au plus (un jour dès 30 jours : la veille n'est pas encore publiée partout), et aucun sur une période plus courte. */
 export function totaux(stations: Station[], i0: number, i1: number): (Omit<Station, 'rr'> & { v: number })[] {
   const n = i1 - i0 + 1;
-  const manquantsMax = Math.floor(n * 0.03);
+  const manquantsMax = n >= 30 ? Math.max(1, Math.floor(n * 0.03)) : 0;
   const bruts = stations.flatMap(({ rr, ...s }) => {
     let v = 0;
     let manquants = 0;

@@ -29,6 +29,7 @@ deux[6] = null;
 const t = totaux([s('a', 0, jours(2)), s('b', 1, jours(2)), s('c', 2, jours(2)), s('trou', 3, trou), s('deux', 4, deux), s('bouche', 5, jours(0.1))], 0, 39);
 // Un jour manquant sur 40 est admis, pas deux ; le pluviomètre bouché (4 mm contre 80) est écarté.
 assert.deepEqual(t.map((x) => [x.id, x.v]), [['a', 80], ['b', 80], ['c', 80], ['trou', 78]]);
+assert.equal(totaux([s('trou', 3, trou)], 0, 29)[0].v, 58, 'un jour manquant sur 30');
 assert.deepEqual(totaux([s('trou', 3, trou)], 0, 9), [], 'aucun jour manquant sur une courte période');
 
 const releves = [1, 2, 3, 4, 5].map((k) => ({ id: String(k), nom: 'CERET', dep: '66', lat: 42, lon: 2, alt: 10, v: k * 30, h: null, exacte: false }));
