@@ -17,7 +17,9 @@ const JOURS = 400;
 const VALIDITE = 3 * 3_600_000;
 const CONCURRENCE = 8;
 interface Station { id: string; nom: string; dep: string; lat: number; lon: number; alt: number; rr: (number | null)[] }
-interface Base { a: number; debut: string; fin: string; stations: Station[] }
+/** À augmenter quand le calcul change : la copie sur disque d'une version précédente est ignorée. */
+const VERSION = 2;
+interface Base { version: number; a: number; debut: string; fin: string; stations: Station[] }
 
 const FICHIER = path.join(process.env.OBS_CACHE_DIR || path.join(process.cwd(), '.cache', 'obs'), 'pluie-periode.json');
 let base: Base | null = null;
@@ -42,7 +44,7 @@ async function lireDepartement(fichier: string, debut: string, annee: number): P
   return [...stations.values()];
 }
 
-/** Pluie d'une journée (6 h UTC à 6 h UTC le lendemain) d'après les relevés horaires ; nulle dès qu'il manque plus d'une heure. */
+/** Pluie d'une journée (6 h UTC à 6 h UTC le lendemain) d'après les relevés horaires ; 18 heures au moins, comme pour l'archive des observations. */
 export function pluieJournee(obs: { time: string; rr1?: number }[] | undefined, date: string): number | null {
   const de = Date.parse(`${date}T06:00:00Z`);
   let v = 0;
@@ -53,7 +55,7 @@ export function pluieJournee(obs: { time: string; rr1?: number }[] | undefined, 
     v += o.rr1;
     n++;
   }
-  return n >= 23 ? Math.round(v * 10) / 10 : null;
+  return n >= 18 ? Math.round(v * 10) / 10 : null;
 }
 
 async function calculer(snap: ObsSnapshot): Promise<Base> {
@@ -97,12 +99,12 @@ async function calculer(snap: ObsSnapshot): Promise<Base> {
     if (couverture(i) < attendue * 0.5) break;
     fin = i;
   }
-  return { a: Date.now(), debut, fin: ajouterJours(debut, fin), stations };
+  return { version: VERSION, a: Date.now(), debut, fin: ajouterJours(debut, fin), stations };
 }
 
 /** Toute la France, gardée 3 heures en mémoire et sur disque ; une version plus ancienne sert pendant qu'une nouvelle se prépare. */
 async function lireBase(snap: ObsSnapshot): Promise<Base> {
-  if (!base) base = await readFile(FICHIER, 'utf8').then((t) => JSON.parse(t) as Base).catch(() => null);
+  if (!base) base = await readFile(FICHIER, 'utf8').then((t) => JSON.parse(t) as Base).then((b) => (b.version === VERSION ? b : null)).catch(() => null);
   if (base && Date.now() - base.a < VALIDITE) return base;
   calcul ??= calculer(snap)
     .then(async (b) => {

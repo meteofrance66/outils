@@ -35,10 +35,11 @@ const releves = [1, 2, 3, 4, 5].map((k) => ({ id: String(k), nom: 'CERET', dep: 
 const p = propositionsPluie({ du: '2026-11-23', au: '2026-12-22', min: '', max: '' }, releves, 5000, 'sur les Pyrénées-Orientales', false)!.observees;
 assert.equal(p.titre, 'Pluie totale en 30 jours sur les Pyrénées-Orientales\nLe plus arrosé : [150 mm] à Ceret\nLe moins arrosé : [30,0 mm] à Ceret');
 assert.equal(p.sous, 'Du 23 novembre au 22 décembre 2026, 90,0 mm en moyenne');
-// Journée de 6 h UTC à 6 h UTC : le relevé de 6 h appartient à la veille, une heure manquante au plus.
+// Journée de 6 h UTC à 6 h UTC : le relevé de 6 h appartient à la veille, 18 heures au moins.
 const heures = Array.from({ length: 48 }, (_, h) => ({ time: new Date(Date.UTC(2026, 11, 22, h)).toISOString(), rr1: h <= 6 ? 5 : 1 }));
 assert.equal(pluieJournee(heures, '2026-12-22'), 24);
 assert.equal(pluieJournee(heures.filter((_, h) => h !== 10), '2026-12-22'), 23);
-assert.equal(pluieJournee(heures.filter((_, h) => h !== 10 && h !== 11), '2026-12-22'), null);
+assert.equal(pluieJournee(heures.filter((_, h) => h < 10 || h > 15), '2026-12-22'), 18);
+assert.equal(pluieJournee(heures.filter((_, h) => h < 10 || h > 16), '2026-12-22'), null);
 assert.equal(pluieJournee(undefined, '2026-12-22'), null);
 console.log('ok');
