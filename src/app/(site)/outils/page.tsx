@@ -205,6 +205,15 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/coefficients-maree/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🌊</span>
+            <span>
+              <strong className="block leading-snug">Coefficients de marée</strong>
+              <span className="mt-1 block text-sm text-muted">Carte de France du jour, horaires des pleines mers dans 14 ports et prochaines grandes marées.</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/neige-france/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🏔️</span>
             <span>
