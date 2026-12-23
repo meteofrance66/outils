@@ -7,7 +7,7 @@ import { COORDS_DEPARTEMENTS } from './departements-coords';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { ALTITUDE_MAX_VILLE_FRANCE, VILLES_FRANCE } from './villes-france';
 import { pictoDepuisPrevision } from './pictos';
-import { CODES_DEPARTEMENTS, MODELES_MOYENNE, MODELES_MOYENNE_FRANCE, ajouterJours, modeleDisponible, pluieJusquaFinDuRun, pluieJusquaMinuit, pluiesMaximales, pointDepuisSerie, rafaleJusquaFinDuRun, rafaleJusquaMinuit, type ModeleMeteo, type ModeleSource, type PluiePoints, type PointCarte, type Serie } from './previsions-modeles';
+import { CODES_DEPARTEMENTS, MODELES_MOYENNE, MODELES_MOYENNE_FRANCE, ajouterJours, modeleDisponible, pluieJusquaFinDuRun, pluieJusquaMinuit, pluiesMaximales, pointDepuisSerie, rafaleDeJour, rafaleJusquaFinDuRun, rafaleJusquaMinuit, type ModeleMeteo, type ModeleSource, type PluiePoints, type PointCarte, type Serie, type VentProche } from './previsions-modeles';
 
 /**
  * Prévisions de la carte météo : les paquets départementaux publiés par les pipelines d'alertesmeteo-hub (branche `data`),
@@ -72,6 +72,8 @@ const LIBELLES: Record<ModeleSource, string> = {
 const VILLES_PAR_DEPARTEMENT = 30;
 /** Altitude maximale (m) du point qui représente un département sur la carte de France. */
 const ALTITUDE_MAX_FRANCE = 500;
+/** Rayon (km) autour d'une ville où l'on cherche la rafale la plus forte (Météo de la semaine). */
+const RAYON_VENT_KM = 7;
 const CANDIDATES_VILLES = 100;
 /** Cartes de montagne : communes dont le point du modèle est à cette altitude (m) ou plus, quelques-unes par département. */
 const ALTITUDE_MONTAGNE = 1000;
@@ -86,6 +88,8 @@ interface Ville {
   lat: number;
   lon: number;
   serie: Serie;
+  /** Rafales autour de la ville (villes d'un département seulement). */
+  vent?: VentProche;
   /** Ville à toujours afficher (retouche manuelle). */
   prioritaire?: boolean;
   /** Picto au plus près de la ville même en bord de frontière ou de côte (retouche manuelle). */
@@ -190,7 +194,7 @@ const etatIndex = ((globalThis as { __etatIndexMeteo?: unknown }).__etatIndexMet
 }) as { enCours: Map<string, Promise<Copie | null>>; echecs: Map<string, number> };
 const dossierCache = join(tmpdir(), 'outils-carte-meteo');
 /** Version du format des extraits : à changer quand « extraire » évolue (les fichiers des versions précédentes sont purgés). */
-const VERSION_CACHE = 'v26'; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
+const VERSION_CACHE = 'v27'; // v27 : rafales dans les 7 km autour des villes (Météo de la semaine) ; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
 let purgeFaite = false;
 
 /** Supprime les extraits d'anciennes versions restés sur le disque (une seule fois par démarrage). */
@@ -516,12 +520,34 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
     const bas = serieDuPoint(fichier, c, proche.pointId);
     return { ...serie, rafale: bas.rafale, vent: bas.vent, direction: bas.direction };
   };
+  // Météo de la semaine : la rafale la plus forte des points du modèle dans les 7 km autour de la ville. Le point du centre est souvent
+  // abrité (Perpignan : 60 km/h annoncés, 69 mesurés à la station de l'aéroport). Les points bien plus hauts que la ville sont écartés.
+  const ventProche = (v: (typeof communes)[number]): VentProche => {
+    const deVallee = altitude(v.pointId) > ALTITUDE_MAX_FRANCE && pointsBas.length ? pointsBas.reduce((a, b) => (distance(v, b) < distance(v, a) ? b : a)) : null;
+    const depart = deVallee && distance(v, deVallee) <= 0.4 ? deVallee : v;
+    const plafond = Math.min(altitude(depart.pointId) + 150, depart === v ? Infinity : ALTITUDE_MAX_FRANCE);
+    const ids = [...new Set([depart.pointId, ...communes.filter((x) => distance(v, x) <= RAYON_VENT_KM / 111 && altitude(x.pointId) <= plafond).map((x) => x.pointId)])];
+    const vent: VentProche = { t: [], rafale: [], direction: [] };
+    for (const [t, valeurs] of fichier.forecast) {
+      let k = -1;
+      for (const id of ids) {
+        const r = valeurs[id]?.[c.wind_gust_kmh];
+        if (typeof r === 'number' && (k < 0 || r > (valeurs[k][c.wind_gust_kmh] as number))) k = id;
+      }
+      const d = k < 0 ? null : valeurs[k][c.wind_direction_deg];
+      vent.t.push(t);
+      vent.rafale.push(k < 0 ? null : (valeurs[k][c.wind_gust_kmh] as number));
+      vent.direction.push(typeof d === 'number' ? d : null);
+    }
+    return vent;
+  };
   const villes = choisies.map((v) => ({
     code: v.code,
     nom: v.nom,
     lat: retouche?.centres?.[v.nom]?.[0] ?? v.lat,
     lon: retouche?.centres?.[v.nom]?.[1] ?? v.lon,
     serie: ventDeVallee(v, serieALAltitude(serieDuPoint(fichier, c, v.pointId), altitude(v.pointId), retouche?.altitudes?.[v.nom])),
+    vent: ventProche(v),
     ...(gardees.includes(v) ? { prioritaire: true } : {}),
     ...(gardees.includes(v) || retouche?.exactes?.includes(v.nom) ? { placeExacte: true } : {}),
     // Altitude de la ville (retouche manuelle, sinon point du modèle) : sert à classer côte / terres / reliefs dans le texte des vidéos.
@@ -1279,7 +1305,10 @@ export async function chargerPrevisionsCarte(modele: ModeleMeteo, dateISO: strin
 export async function chargerPrevisionsVilles(modele: ModeleMeteo, dateISO: string, dep: string, finPeriode?: string): Promise<PointCarte[]> {
   if (modele === 'moyenne') return chargerPrevisionsVillesMoyenne(dateISO, dep);
   const extrait = await extraitDepartement(modele, dep);
-  const points = extrait.villes.map((v) => ({ ...pointDepuisSerie(v.code, v.nom, v.serie, dateISO, finPeriode), lat: v.lat, lon: v.lon, ...(v.prioritaire ? { prioritaire: true } : {}), ...(v.placeExacte ? { placeExacte: true } : {}), ...(v.altitude != null ? { altitude: v.altitude } : {}) }));
+  const points = extrait.villes.map((v) => {
+    const proche = v.vent ? rafaleDeJour(v.vent, dateISO) : null;
+    return { ...pointDepuisSerie(v.code, v.nom, v.serie, dateISO, finPeriode), ...(proche ? { rafaleProche: proche.rafale, directionRafaleProche: proche.direction } : {}), lat: v.lat, lon: v.lon, ...(v.prioritaire ? { prioritaire: true } : {}), ...(v.placeExacte ? { placeExacte: true } : {}), ...(v.altitude != null ? { altitude: v.altitude } : {}) };
+  });
   const valides = points.filter((p) => finPeriode ? aValeursPeriode(p) : p.tempApresMidi != null);
   if (!valides.length) throw new Error(`${LIBELLES[modele]} : aucune donnée pour le ${dateISO} (département ${dep})`);
   return valides;

@@ -115,6 +115,9 @@ export interface PointCarte {
   tempApresMidi: number | null;
   rafaleApresMidi: number | null;
   rafaleJournee: number | null;
+  /** Météo de la semaine : rafale la plus forte de 8 h à 20 h (heure de Paris) dans les 7 km autour de la ville, et sa direction. */
+  rafaleProche?: number | null;
+  directionRafaleProche?: number | null;
   /** Direction du vent (degrés, d'où il vient) à l'heure de la rafale maximale. */
   directionRafaleApresMidi: number | null;
   directionRafaleJournee: number | null;
@@ -723,6 +726,25 @@ export function pointDepuisSerie(code: string, nom: string, brute: Serie, dateIS
     pluieApresMidiNuit: arrondi(somme(apresMidiNuit.map((i) => serie.pluie[i])), 1),
     rafaleApresMidiNuit: arrondi(maximum(apresMidiNuit.map((i) => serie.rafale[i]))),
   };
+}
+
+/** Vent autour d'une ville : à chaque échéance du modèle, la rafale la plus forte des points voisins et sa direction. */
+export interface VentProche {
+  t: string[];
+  rafale: (number | null)[];
+  direction: (number | null)[];
+}
+
+/** Rafale la plus forte d'un jour entre 8 h et 20 h (heure de Paris), avec sa direction ; null sans échéance dans ce créneau. */
+export function rafaleDeJour(vent: VentProche, dateISO: string): { rafale: number | null; direction: number | null } {
+  let k = -1;
+  vent.t.forEach((t, i) => {
+    const v = vent.rafale[i];
+    if (v == null || !ventPlausible(v) || (k >= 0 && v <= vent.rafale[k]!)) return;
+    const l = dateHeureParis(t);
+    if (l.date === dateISO && l.heure >= 8 && l.heure <= 20) k = i;
+  });
+  return k < 0 ? { rafale: null, direction: null } : { rafale: Math.round(vent.rafale[k]!), direction: vent.direction[k] };
 }
 
 /** Date du jour à Paris, au format YYYY-MM-DD. */

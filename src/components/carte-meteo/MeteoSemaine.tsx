@@ -939,7 +939,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               <table className="text-sm">
                 <thead>
                   <tr className="text-left text-muted">
-                    <th className="pr-3">Jour</th><th className="pr-3">Mini</th><th className="pr-3">Maxi</th><th className="pr-3">Rafale</th><th className="pr-3">Pluie</th><th>Modèles</th>
+                    <th className="pr-3">Jour</th><th className="pr-3">Mini</th><th className="pr-3">Maxi</th><th className="pr-3">Rafale (8 h à 20 h)</th><th className="pr-3">Pluie</th><th>Modèles</th>
                   </tr>
                 </thead>
                 <tbody>

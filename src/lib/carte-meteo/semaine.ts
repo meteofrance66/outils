@@ -24,7 +24,7 @@ export interface JourSemaine {
   maxi: number | null;
   /** Cumul de la journée (mm). */
   pluie: number | null;
-  /** Rafale maximale (km/h) et direction d'où vient le vent à ce moment (degrés). */
+  /** Rafale la plus forte (km/h) de 8 h à 20 h dans les 7 km autour de la ville, et direction d'où vient le vent à ce moment (degrés). */
   rafale: number | null;
   direction: number | null;
   /** Picto (jeu Alertes Météo). */
@@ -97,12 +97,12 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
   const voile = pp.filter((p) => p.voileJournee).length * 2 > pp.length;
   // Rafale : la plus forte des modèles, avec la direction donnée par ce modèle (une moyenne de directions n'a pas de sens).
   // Moyenne de tous les modèles : la rafale du modèle le plus proche de la moyenne (la plus forte d'une dizaine de modèles exagérerait).
-  const rafales = pp.filter((p) => p.rafaleJournee != null);
-  const rafaleMoyenne = moyenne(rafales.map((p) => p.rafaleJournee));
+  const rafales = pp.filter((p) => p.rafaleProche != null);
+  const rafaleMoyenne = moyenne(rafales.map((p) => p.rafaleProche));
   const avecRafale =
     choix === 'tous' && rafaleMoyenne != null
-      ? rafales.sort((a, b) => Math.abs(a.rafaleJournee! - rafaleMoyenne) - Math.abs(b.rafaleJournee! - rafaleMoyenne))[0]
-      : rafales.sort((a, b) => b.rafaleJournee! - a.rafaleJournee!)[0];
+      ? rafales.sort((a, b) => Math.abs(a.rafaleProche! - rafaleMoyenne) - Math.abs(b.rafaleProche! - rafaleMoyenne))[0]
+      : rafales.sort((a, b) => b.rafaleProche! - a.rafaleProche!)[0];
   const picto = pp.length ? (pictoDepuisPrevision({ code, nuages, pluie, temperature: maxi, voile }, 'alertes') as string) : null;
   return {
     date,
@@ -110,8 +110,8 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
     maxi: maxi == null ? null : Math.round(maxi * 10) / 10,
     pluie: pluie == null ? null : Math.round(Math.max(0, pluie) * 10) / 10,
     // Rafales annoncées de 5 en 5 km/h, comme sur les autres cartes.
-    rafale: (choix === 'tous' ? rafaleMoyenne : avecRafale?.rafaleJournee) != null ? Math.round((choix === 'tous' ? rafaleMoyenne! : avecRafale!.rafaleJournee!) / 5) * 5 : null,
-    direction: avecRafale?.directionRafaleJournee ?? null,
+    rafale: (choix === 'tous' ? rafaleMoyenne : avecRafale?.rafaleProche) != null ? Math.round((choix === 'tous' ? rafaleMoyenne! : avecRafale!.rafaleProche!) / 5) * 5 : null,
+    direction: avecRafale?.directionRafaleProche ?? null,
     picto,
     modeles: [...new Set(points.map((x) => NOMS[x.modele] ?? x.modele))],
   };

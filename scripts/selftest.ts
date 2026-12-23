@@ -7,7 +7,7 @@ import { matchStations, parseSynop } from '../src/lib/obs/synop';
 import marignane from './fixtures/normales-13054001.json';
 import { regrouperMorceaux } from '../src/lib/carte-meteo/fronts';
 import { sousPlafondAltitude } from '../src/lib/carte-meteo/stations-bilan';
-import { pluiesMaximales, pointDepuisSerie } from '../src/lib/carte-meteo/previsions-modeles';
+import { pluiesMaximales, pointDepuisSerie, rafaleDeJour } from '../src/lib/carte-meteo/previsions-modeles';
 import { compterMots, propositionsTitres, typographieFr } from '../src/lib/carte-meteo/affiche-textes';
 import { noter, verifierDonnees, verifierTextes } from '../src/lib/carte-meteo/affiche-controle';
 import { mesuresAberrantes } from '../src/lib/carte-meteo/valeurs-aberrantes';
@@ -335,5 +335,12 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
     eq('formats : canevas de la presse imprimée = dessin 1080 × 1350 agrandi de ×1,64', c.l === 1080 && c.h === 1350 && Math.abs(c.echelle - 1772 / 1080) < 1e-9 && c.dpi === 300);
     eq('formats : canevas numérique à l’échelle 1', tailleCanevas('16x9').l === 1920 && tailleCanevas('16x9').echelle === 1);
   }
+}
+{
+  // Météo de la semaine : rafales de 8 h à 20 h, heure de Paris (UTC+1 en hiver) ; la nuit et les valeurs absurdes sont écartées.
+  const vent = { t: ['2026-12-23T06:00:00Z', '2026-12-23T07:00:00Z', '2026-12-23T12:00:00Z', '2026-12-23T15:00:00Z', '2026-12-23T19:00:00Z', '2026-12-23T20:00:00Z', '2026-12-24T12:00:00Z'], rafale: [110, 50, 400, null, 72, 95, 130], direction: [1, 2, 3, 4, 310, 6, 7] };
+  const r = rafaleDeJour(vent, '2026-12-23');
+  eq('rafales de la semaine : 8 h à 20 h seulement', r.rafale === 72 && r.direction === 310, JSON.stringify(r));
+  eq('rafales de la semaine : jour sans donnée', rafaleDeJour(vent, '2026-12-26').rafale === null);
 }
 process.exit(fail ? 1 : 0);
