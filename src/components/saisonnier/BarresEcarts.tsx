@@ -420,7 +420,7 @@ export default function BarresEcarts({ zones, init, sourcesMois = [] }: { zones:
 )}
       <p className="text-xs text-muted">
         Écart à la normale moyen sur la zone : pluie en % de la normale, température en °C. Les barres de chaque rangée sont à la même échelle ; l’échelle change d’un graphique à l’autre.
-        {periode.mois && source.id !== 'cfsv2'
+        {periode.mois && source.id !== 'cfsv2' && source.id !== 'nasa'
           ? ' Prévisions saisonnières du Copernicus Climate Change Service (C3S), licence CC-BY : contient des informations modifiées du C3S ; normale = moyenne des rétroprévisions 1993-2016 du modèle.'
           : ''}
       </p>

@@ -6,7 +6,7 @@ import type { Cellule } from './cfsv2';
 
 export const CFSV2_FRANCE_URL = process.env.CFSV2_FRANCE_URL ?? 'https://gitlab.com/alertes-meteo-group/cfsv2/-/raw/data/france.json';
 
-export type EcheanceFrance = { cle: string; titre: string; sousTitre?: string; t2m: number | null; pluiePct: number | null; cellules: Cellule[]; etiquettes?: string[]; /** Semaines : premier et dernier jour (AAAA-MM-JJ). */ debut?: string; fin?: string };
+export type EcheanceFrance = { cle: string; titre: string; sousTitre?: string; t2m: number | null; pluiePct: number | null; cellules: Cellule[]; etiquettes?: string[]; /** Semaines : premier et dernier jour (AAAA-MM-JJ). */ debut?: string; fin?: string; /** Simulations de l'ensemble, et combien sont plus chaudes que la normale en France. */ simulations?: { total: number; chaudes: number } };
 export type SaisonnierFrance = { init: string; hebdo: EcheanceFrance[]; mensuel: EcheanceFrance[] };
 
 const nombre = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);

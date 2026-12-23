@@ -105,7 +105,10 @@ function Carte({ e, variable, traces, clip, surTerre, chiffres, taille }: { e: E
 
 const bouton = (actif: boolean) => `rounded-full border px-4 py-1.5 text-sm font-semibold ${actif ? 'border-primary bg-primary text-white' : 'border-border bg-surface'}`;
 
-export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines = false, colonnes = 3 }: { donnees: SaisonnierFrance; traces: { code: string; d: string }[]; /** Masque terre (serveur) : étiquettes des courbes posées sur la France. */ masque?: Masque | null; avecSemaines?: boolean; /** Cartes par ligne (2 = cartes plus grandes, chiffres plus lisibles). */ colonnes?: 2 | 3 }) {
+/** Modèle affiché : `run` = « run du 23 décembre 2026 » ou « publication de décembre 2026 ». */
+export type ModeleFrance = { id: string; nom: string; run: string; detail: string };
+
+export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines = false, colonnes = 3, modele }: { /** Absent : CFSv2. */ modele?: ModeleFrance; donnees: SaisonnierFrance; traces: { code: string; d: string }[]; /** Masque terre (serveur) : étiquettes des courbes posées sur la France. */ masque?: Masque | null; avecSemaines?: boolean; /** Cartes par ligne (2 = cartes plus grandes, chiffres plus lisibles). */ colonnes?: 2 | 3 }) {
   const id = useId().replace(/:/g, '');
   const [variable, setVariable] = useState<Variable>('t');
   const [pas, setPas] = useState<'hebdo' | 'mensuel'>(avecSemaines && donnees.hebdo.length ? 'hebdo' : 'mensuel');
@@ -128,16 +131,19 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
     });
     if (valeurs.length === 0) return null;
     valeurs.sort((a, b) => b.valeur - a.valeur);
-    return { type: 'Prévisions saisonnières, écart à la normale', titre: variable === 't' ? 'Écart de température à la normale' : 'Écart de pluie à la normale', periode: pas === 'hebdo' ? '8 prochaines semaines' : '9 prochains mois', zone: 'France', source: 'modèle saisonnier', rubriques: [{ nom: variable === 't' ? 'Écart de température' : 'Écart de pluie', unite: variable === 't' ? '°C' : '%', ecart: true, sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
+    return { type: 'Prévisions saisonnières, écart à la normale', titre: variable === 't' ? 'Écart de température à la normale' : 'Écart de pluie à la normale', periode: pas === 'hebdo' ? '8 prochaines semaines' : `${nMois} prochains mois`, zone: 'France', source: `modèle ${m.nom}, ${m.run}`, rubriques: [{ nom: variable === 't' ? 'Écart de température' : 'Écart de pluie', unite: variable === 't' ? '°C' : '%', ecart: true, sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
   };
-  const run = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const jourRun = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const m: ModeleFrance = modele ?? { id: 'cfsv2', nom: 'CFSv2 (NOAA)', run: `run du ${jourRun}`, detail: 'mailles d’environ 1°' };
+  const nMois = donnees.mensuel.length;
+  const avecSimulations = echeances.some((e) => e.simulations);
 
   const formatExport = useFormatExport('origine');
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {
     if (!noeud) return;
     setExportEnCours(true);
     try {
-      await formatExport.exporter(noeud, `${nom}-${pas === 'hebdo' ? '8-semaines' : '9-mois'}-france-${donnees.init}`, noeud.scrollWidth, noeud.scrollHeight);
+      await formatExport.exporter(noeud, `${nom}-${pas === 'hebdo' ? '8-semaines' : '9-mois'}-france-${modele ? `${modele.id}-` : ''}${donnees.init}`, noeud.scrollWidth, noeud.scrollHeight);
     } finally {
       setExportEnCours(false);
     }
@@ -209,8 +215,8 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
             <img src={logo.fichier} alt="" style={{ height: 72, background: logo.fondBlanc === false ? 'transparent' : '#fff', borderRadius: 8 }} />
           ) : null}
           <p className="text-center font-bold text-white">
-            {variable === 't' ? 'ÉCART DE TEMPÉRATURE À LA NORMALE' : 'ÉCART DE PLUIE À LA NORMALE'} — FRANCE, {pas === 'hebdo' ? '8 PROCHAINES SEMAINES' : '9 PROCHAINS MOIS'}
-            <span className="block text-xs font-normal opacity-80">Modèle CFSv2 (NOAA), run du {run} · www.alertes-meteo.com</span>
+            {variable === 't' ? 'ÉCART DE TEMPÉRATURE À LA NORMALE' : 'ÉCART DE PLUIE À LA NORMALE'} — FRANCE, {pas === 'hebdo' ? '8 PROCHAINES SEMAINES' : `${nMois} PROCHAINS MOIS`}
+            <span className="block text-xs font-normal opacity-80">Modèle {m.nom}, {m.run} · www.alertes-meteo.com</span>
           </p>
         </div>
         <div className={`grid gap-3 sm:grid-cols-2 ${parLigne === 3 ? 'lg:grid-cols-3' : parLigne === 4 ? 'lg:grid-cols-4' : parLigne === 5 ? 'lg:grid-cols-5' : ''}`}>
@@ -222,7 +228,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
       </div>
 )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-bold">Tableau France : {pas === 'hebdo' ? '8 semaines' : '9 mois'}</h3>
+        <h3 className="text-lg font-bold">Tableau France : {pas === 'hebdo' ? '8 semaines' : `${nMois} mois`}</h3>
         <button type="button" disabled={exportEnCours} onClick={() => exporter(tableau.current, 'tableau')} className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-semibold hover:border-primary disabled:opacity-50">
           {exportEnCours ? 'Export…' : 'Exporter le tableau en JPG'}
         </button>
@@ -236,6 +242,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
               <th className="px-2 py-1.5 text-left">{pas === 'hebdo' ? 'Semaine' : 'Mois'}</th>
               <th className="px-2 py-1.5">Température</th>
               <th className="px-2 py-1.5">Pluie</th>
+              {avecSimulations ? <th className="px-2 py-1.5">Simulations plus chaudes que la normale</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -250,15 +257,16 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
                 <td className="px-2 py-1.5 text-center font-semibold tabular-nums" style={{ background: couleur(e.pluiePct, 'pluie') }}>
                   {fmtP(e.pluiePct)}
                 </td>
+                {avecSimulations ? <td className="px-2 py-1.5 text-center tabular-nums">{e.simulations ? `${e.simulations.chaudes} sur ${e.simulations.total}` : '–'}</td> : null}
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-zinc-500">Écarts moyens sur la France métropolitaine, modèle CFSv2 (NOAA), run du {run} · www.alertes-meteo.com</p>
+        <p className="mt-2 text-xs text-zinc-500">Écarts moyens sur la France métropolitaine, modèle {m.nom}, {m.run} · www.alertes-meteo.com</p>
       </div>
 )}
       <p className="text-xs text-muted">
-        Écart à la normale du modèle CFSv2 (NOAA, mailles d&apos;environ 1°), à lire comme une tendance et non comme une prévision jour par jour. Pour l&apos;Occitanie, le détail par semaine et le tableau :{' '}
+        Écart à la normale du modèle {m.nom} ({m.detail}), à lire comme une tendance et non comme une prévision jour par jour. Pour l&apos;Occitanie, le détail par semaine et le tableau :{' '}
         <a href="/outils/previsions-saisonnieres/" className="underline">
           prévisions saisonnières
         </a>
