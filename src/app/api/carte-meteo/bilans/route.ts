@@ -4,6 +4,7 @@ import { THEMES_BILAN, type ReponseBilans } from '@/lib/carte-meteo/cartes-info'
 import { buildRanking, getRanking, windows } from '@/lib/obs/rankings';
 import { dernierReleveSix, getRecords, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
 import { bilanDuMois, moisDisponibles } from '@/lib/carte-meteo/extremes-mois';
+import { ecartsPluieAnnee, pluieDeLAnnee } from '@/lib/carte-meteo/pluie-annee';
 import { ilYAUnAn } from '@/lib/carte-meteo/il-y-a-un-an';
 
 export const dynamic = 'force-dynamic';
@@ -68,6 +69,8 @@ export async function GET(req: Request) {
       const stations = snap.stations.filter((s) => s.lat != null && s.lon != null && s.kind !== 'amateur');
       const indice = new Map(stations.map((s, i) => [s.id, i]));
       const cartes: ReponseBilans['cartes'] = {};
+      /** Données lues en arrière-plan pas encore arrivées : la réponse ne sera pas gardée. */
+      let enAttente = false;
       // Bilan du mois : archive des stations sur le VPS (indisponible = cartes vides, le reste des bilans s'affiche).
       // Département = 2 premiers chiffres du numéro de station (nom des fichiers horaires de l'archive, « 20 » pour la Corse).
       const mois = THEMES_BILAN.some((t) => t.mois)
@@ -77,6 +80,16 @@ export async function GET(req: Request) {
         if (theme.anPasse) continue; // calculées après la boucle, à partir de la maximale d'hier et de la minimale de la nuit
         if (theme.direct && theme.direct.vue !== 'releve') continue; // records et écarts : après la boucle (maxi et mini du jour)
         if (theme.pluie && theme.pluie.vue !== 'releve') continue; // normales, records et écarts : après la boucle (pluie du jour)
+        if (theme.pluieAnnee) {
+          const annee = pluieDeLAnnee();
+          if (!annee) enAttente = true;
+          const ecarts = annee && ecartsPluieAnnee(annee, stations.map((s) => ({ id: s.id, lat: s.lat!, lon: s.lon! })), records);
+          cartes[theme.id] = {
+            fenetre: ecarts ? `${ecarts.periode} · normales 1991-2020` : 'pluie de l’année en cours de chargement',
+            valeurs: ecarts ? [...ecarts.valeurs].map(([id, v]) => [indice.get(id)!, v] as [number, number]) : [],
+          };
+          continue;
+        }
         if (theme.neigeMontagne) {
           const valeurs: [number, number][] = [];
           for (const s of stations) {
@@ -123,7 +136,6 @@ export async function GET(req: Request) {
         tx: { jour: jourParis(w.txFin.start + 3600_000), recentes: 'tx-hier' },
         tn: { jour: jourParis(w.tnFin.end - 3600_000), recentes: 'tn-hier' },
       } as const;
-      let enAttente = false;
       for (const theme of THEMES_BILAN.filter((t) => t.anPasse)) {
         const { champ, ecart } = theme.anPasse!;
         const ref = reference[champ];
@@ -213,7 +225,7 @@ export async function GET(req: Request) {
         };
       }
       cache = {
-        // Relevés de l'an dernier pas encore lus : réponse non gardée, la suivante sera recalculée.
+        // Relevés de l'an dernier ou pluie de l'année pas encore lus : réponse non gardée, la suivante sera recalculée.
         cle: enAttente ? `${cle}|un-an-en-attente` : cle,
         reponse: {
           majA: snap.updatedAt,

@@ -124,6 +124,8 @@ export interface ThemeBilan extends ThemeInfo {
    * record de pluie en 24 h du mois ou absolu de chaque station, ou pluie de la journée en % de ce record.
    */
   pluie?: { vue: VuePluie };
+  /** Pluie depuis le 1er janvier, en écart (%) à la normale 1991-2020 (voir pluie-annee.ts). */
+  pluieAnnee?: boolean;
 }
 
 const p = (min: number, fond: string, texte: string, libelle: string, neutre = false): Palier => ({ min, fond, texte, libelle, neutre });
@@ -281,6 +283,17 @@ const PALIERS_ECART_PLUIE: Palier[] = [
   p(-50, '#fdb863', NOIR, '-20 à -49 %'),
   p(-75, '#e08214', NOIR, '-50 à -74 %'),
   p(-Infinity, '#b35806', BLANC, '-75 % et plus'),
+];
+
+/** Pluie de l'année rapportée à la normale (%) : écarts plus resserrés que sur un mois. */
+const PALIERS_ECART_PLUIE_ANNEE: Palier[] = [
+  p(50, '#16307a', BLANC, '+50 % et plus'),
+  p(25, '#1d4ed8', BLANC, '+25 à +49 %'),
+  p(10, '#7cb6f7', NOIR, '+10 à +24 %'),
+  p(-9, '#e5e7eb', NOIR, 'Proche de la normale (moins de 10 %)'),
+  p(-24, '#fdb863', NOIR, '-10 à -24 %'),
+  p(-49, '#e08214', NOIR, '-25 à -49 %'),
+  p(-Infinity, '#b35806', BLANC, '-50 % et plus'),
 ];
 
 /** Ensoleillement du mois rapporté à la normale (%). */
@@ -701,6 +714,7 @@ export const THEMES_BILAN: ThemeBilan[] = [
   { id: 'vent-mois', groupe: 'Bilan du mois', classement: '', mois: 'vent', titre: 'VENT MOYEN', court: 'Vent moyen', unite: 'km/h', decimales: 0, paliers: PALIERS_VENT_MOIS, ordre: 'desc', titreTop: 'Les plus ventés' },
   { id: 'n-tx', groupe: 'Écarts à la normale', classement: 'n-tx', titre: 'MAXIMALES : ÉCART À LA NORMALE', court: 'Écart des maximales', unite: '°', decimales: 1, paliers: PALIERS_ECART, ordre: 'desc', titreTop: 'Les plus au-dessus', signe: true },
   { id: 'n-tn', groupe: 'Écarts à la normale', classement: 'n-tn', titre: 'MINIMALES : ÉCART À LA NORMALE', court: 'Écart des minimales', unite: '°', decimales: 1, paliers: PALIERS_ECART, ordre: 'desc', titreTop: 'Les plus au-dessus', signe: true },
+  { id: 'nrr-annee', groupe: 'Écarts à la normale', classement: '', pluieAnnee: true, titre: 'PLUIE DE L’ANNÉE : ÉCART À LA NORMALE', court: 'Pluie de l’année', unite: '%', decimales: 0, paliers: PALIERS_ECART_PLUIE_ANNEE, ordre: 'desc', titreTop: 'Les plus excédentaires', signe: true },
   { id: 'rr6', groupe: 'Pluie', classement: 'rr6', titre: 'PLUIE DEPUIS 6 H UTC', court: 'Pluie depuis ce matin', aide: 'Cumul depuis 6 h UTC (7 h en hiver, 8 h en été) jusqu’à maintenant.', unite: 'mm', decimales: 1, paliers: PALIERS_PLUIE, ordre: 'desc', titreTop: 'Les plus arrosés' },
   { id: 'rr0', groupe: 'Pluie', classement: 'rr0', titre: 'PLUIE DE LA JOURNÉE (DEPUIS 00 H)', court: 'Pluie de la journée', aide: 'Cumul depuis 00 h (minuit, heure de Paris) jusqu’à maintenant.', unite: 'mm', decimales: 1, paliers: PALIERS_PLUIE, ordre: 'desc', titreTop: 'Les plus arrosés' },
   { id: 'rr24c', groupe: 'Pluie', classement: 'rr24c', titre: 'PLUIE DE LA JOURNÉE CLIMATOLOGIQUE (6 H → 6 H UTC)', court: 'Pluie journée climatologique', aide: 'Dernière journée complète de 6 h UTC à 6 h UTC (7 h → 7 h en hiver) : la journée de référence des records.', unite: 'mm', decimales: 1, paliers: PALIERS_PLUIE, ordre: 'desc', titreTop: 'Les plus arrosés' },

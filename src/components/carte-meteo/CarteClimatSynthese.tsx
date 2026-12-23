@@ -36,6 +36,8 @@ const INDICATEURS = [
 ];
 const MARGE = 20;
 const LARGEUR_ENCADRE = 256;
+/** Nuits chaudes données par un multiplicateur (Occitanie) : « ×5 ». */
+const foisDe = (region: string, t: ThemeClimat, horizon: Horizon) => (t.regional === 'nuitsChaudes' ? CLIMAT_REGIONS[region]?.nuitsFois?.[horizon] ?? null : null);
 const valeurDe = (region: string, t: ThemeClimat, horizon: Horizon) => CLIMAT_REGIONS[region]?.[t.regional!]?.[horizon] ?? null;
 
 /**
@@ -88,10 +90,11 @@ export default function CarteClimatSynthese({ horizon, regions, nomZone, logoId,
   const hauteurLogo = logoUrl ? 83 : 0;
 
   // Légende à gauche, sous le logo : sens des pictogrammes, puis teintes présentes sur la carte.
-  const manquante = regions.some((r) => INDICATEURS.some((i) => valeurDe(r.nom, i.theme, horizon) == null));
+  const manquante = regions.some((r) => INDICATEURS.some((i) => valeurDe(r.nom, i.theme, horizon) == null && foisDe(r.nom, i.theme, horizon) == null));
+  const fois = regions.map((r) => foisDe(r.nom, INDICATEURS[2].theme, horizon)).find((f) => f != null) ?? null;
   const paliers = INDICATEURS[0].theme.paliers.filter((p) => Object.values(remplissages).includes(p.fond));
   const yLecture = logoUrl ? 21 + hauteurLogo + 16 : 96;
-  const hLecture = 40 + INDICATEURS.length * 24 + 20 + (manquante ? 20 : 0);
+  const hLecture = 40 + INDICATEURS.length * 24 + 20 + (fois ? 20 : 0) + (manquante ? 20 : 0);
   const yTeintes = yLecture + hLecture + 14;
 
   const taille = seule ? 34 : 15;
@@ -213,10 +216,11 @@ export default function CarteClimatSynthese({ horizon, regions, nomZone, logoId,
               <div className="cclimat-valeurs">
                 {INDICATEURS.map(({ theme: t, icone, suffixe }) => {
                   const v = valeurDe(nom, t, horizon);
+                  const f = foisDe(nom, t, horizon);
                   return (
                     <span key={t.id}>
                       <i>{icone}</i>
-                      {v == null ? '–' : `${texteInfo(t, v)}${suffixe}`}
+                      {v == null ? (f ? `×${f}` : '–') : `${texteInfo(t, v)}${suffixe}`}
                     </span>
                   );
                 })}
@@ -234,6 +238,7 @@ export default function CarteClimatSynthese({ horizon, regions, nomZone, logoId,
                 </li>
               ))}
               <li style={{ color: '#cbd5e1', fontSize: 12 }}>* par rapport à 1976-2005</li>
+              {fois && <li style={{ color: '#cbd5e1', fontSize: 12 }}>×{fois} : {fois} fois plus qu’en 1976-2005</li>}
               {manquante && <li style={{ color: '#cbd5e1', fontSize: 12 }}>– : non publié par Météo-France</li>}
             </ul>
           </div>

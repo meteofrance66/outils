@@ -16,6 +16,8 @@ export interface ClimatRegion {
   jours35: Valeurs;
   /** Nuits « chaudes » par an (minimale au-dessus de 20°C). */
   nuitsChaudes: Valeurs;
+  /** Fiche qui donne un multiplicateur (« 5 fois plus de nuits chaudes » qu'en 1976-2005) au lieu d'un nombre de nuits. */
+  nuitsFois?: Record<Horizon, number>;
   /** Jours par an de sol sec. */
   solSec: Valeurs;
   /** Évolution (%) du cumul de pluie de l'été (juin à août). */
@@ -112,6 +114,7 @@ export const CLIMAT_REGIONS: Record<string, ClimatRegion> = {
     rechauffement: { 2050: 2.2, 2100: 3.5 },
     jours35: { 2050: 7.7, 2100: 17.8, ref: 1 },
     nuitsChaudes: { 2050: null, 2100: null, ref: null },
+    nuitsFois: { 2050: 5, 2100: 8 },
     solSec: { 2050: 126, 2100: 151, ref: 93 },
     pluieEte: { 2050: -15, 2100: -24 },
     feux: { 2050: 6.7, 2100: 13.4, ref: 2.5 },
