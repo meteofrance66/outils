@@ -1,6 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import ActuAffiches from '@/components/carte-meteo/ActuAffiches';
+import { aujourdhuiParis } from '@/lib/carte-meteo/previsions-modeles';
+import { grandesMarees } from '@/lib/marees/jours';
+import { tracesFrance } from '@/lib/saisonnier/geo-france';
+
+export const revalidate = 900;
 
 export const metadata: Metadata = {
   title: 'Actu : affiches des températures et radar de la pluie, prêts pour les réseaux',
@@ -9,7 +14,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/outils/actu/' },
 };
 
-export default function PageActu() {
+export default async function PageActu() {
+  const aujourdhui = aujourdhuiParis();
+  const marees = { aujourdhui, traces: await tracesFrance().catch(() => []), grandes: grandesMarees(aujourdhui, 365) };
   return (
     <>
       <h1 className="text-3xl font-extrabold">Actu : les visuels du moment</h1>
@@ -22,7 +29,7 @@ export default function PageActu() {
         </Link>
       </p>
       <div className="mt-6">
-        <ActuAffiches />
+        <ActuAffiches marees={marees} />
       </div>
       <p className="mt-8 max-w-3xl text-muted">
         Les affiches reprennent les relevés des stations Météo-France : aujourd&apos;hui (température en direct, maxi et mini du jour, pluie et rafales depuis minuit) et hier

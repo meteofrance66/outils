@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import type { TypeBilan } from '@/lib/carte-meteo/bilans-temperature';
@@ -14,6 +14,7 @@ import NoelBlanc from '@/components/neige-france/NoelBlanc';
 import TemperatureMondiale from '@/components/temperature-mondiale/TemperatureMondiale';
 import TemperaturesCommune from '@/components/temperatures/TemperaturesCommune';
 import VaguesTemperature from '@/components/vagues/VaguesTemperature';
+import CarteCoefficients from '@/components/marees/CarteCoefficients';
 import MeteoSemaine from './MeteoSemaine';
 
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
@@ -25,6 +26,7 @@ type Visuel =
   | { id: string; type: 'bilan'; bilan: TypeBilan; mode: 'maxi' | 'mini' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
+  | { id: string; type: 'marees' }
   | { id: string; type: 'air' }
   | { id: string; type: 'neige-france' }
   | { id: string; type: 'noel-blanc' }
@@ -84,6 +86,11 @@ const LIGNES: Ligne[] = [
     visuels: [{ id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo à plusieurs jours' }],
   },
   {
+    titre: 'Mer',
+    couleur: '#0369a1',
+    visuels: [{ id: 'marees', type: 'marees', icone: '🌊', libelle: 'Coefficients de marée' }],
+  },
+  {
     titre: 'Radar',
     couleur: '#10b981',
     visuels: [{ id: 'radar', type: 'radar', icone: '📡', libelle: 'Pluie en direct' }],
@@ -128,7 +135,7 @@ const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre 
  * aujourd'hui (température en direct, maxi et mini du jour, pluie et rafales depuis minuit), hier (maxi, mini, pluie, rafales, soleil), la qualité de l'air, le radar de la pluie
  * (image fixe, vidéo MP4 et GIF animé), pour la France, une région ou un département, en 4:5, 16:9, 9:16 et presse imprimée.
  */
-export default function ActuAffiches() {
+export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof CarteCoefficients> }) {
   const [choix, setChoix] = useState('direct');
   const [logoId, setLogoId] = useState('aucun');
   const visuel = TOUS.find((v) => v.id === choix) ?? TOUS[0];
@@ -149,7 +156,7 @@ export default function ActuAffiches() {
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Mois' || l.titre === 'Climatologie' || l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle} ${l.titre === 'Mois' || l.titre === 'Climatologie' || l.titre === 'Mer' || l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -162,6 +169,8 @@ export default function ActuAffiches() {
             </div>
           ))}
         </div>
+        {/* La carte des marées a son propre choix de logo. */}
+        {visuel.type !== 'marees' && (
         <label className="mt-3 flex w-fit items-center gap-2 text-sm font-medium">
           Logo
           <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className={selectBarre}>
@@ -172,6 +181,7 @@ export default function ActuAffiches() {
             ))}
           </select>
         </label>
+        )}
       </div>
       {visuel.type === 'air' ? (
         <>
@@ -203,6 +213,8 @@ export default function ActuAffiches() {
         />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
+      ) : visuel.type === 'marees' ? (
+        <CarteCoefficients {...marees} />
       ) : visuel.type === 'radar' ? (
         <CarteRadar logoId={logoId} nomFichier="radar-pluie" />
       ) : visuel.type === 'bilan' ? (
