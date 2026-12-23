@@ -58,8 +58,9 @@ function paliers(arrets: [number, string][], pas: number): PaletteAffiche {
   };
 }
 
-/** Paliers de la pluie (mm) : du sable clair (sec) au bleu, puis au violet et au rose pour les fortes pluies. */
-const PALIERS_PLUIE: [number, string][] = [
+/** Pluie (mm) : du sable clair (sec) au bleu, puis au violet et au rose pour les fortes pluies. */
+const PLUIE = paliers(
+  [
     [0, '#f3efe4'],
     [1, '#cfe6f2'],
     [2, '#9fd0ea'],
@@ -70,13 +71,40 @@ const PALIERS_PLUIE: [number, string][] = [
     [50, '#6b1f9a'],
     [100, '#b0187a'],
     [200, '#e0115f'],
-];
-const PLUIE = paliers(PALIERS_PLUIE, 0.05);
-const pluies = new Map([[1, PLUIE]]);
-/** Palette de la pluie d'une longue période : les mêmes couleurs, paliers multipliés par `k`. */
-export function palettePluie(k: number): PaletteAffiche {
-  if (!pluies.has(k)) pluies.set(k, paliers(PALIERS_PLUIE.map(([v, c]) => [v * k, c]), 0.05 * k));
-  return pluies.get(k)!;
+  ],
+  0.05,
+);
+
+/** Pluie totale : 16 couleurs franches, sans dégradé (violet, bleu, vert, jaune, orange, rouge, rose), une par palier. */
+const COULEURS_CUMUL = ['#d9b8ff', '#a23bea', '#22bde8', '#1b80e2', '#1a2ae0', '#7cf5a0', '#66dc16', '#14c637', '#129a2a', '#f8f04a', '#ffd400', '#ff9000', '#ff7070', '#f01010', '#ff62f5', '#d400d4'];
+const cumuls = new Map<string, PaletteAffiche>();
+/** Palette à couleurs franches : la couleur change exactement à chaque seuil (15 seuils, 16 couleurs). */
+export function paletteCumul(seuils: number[]): PaletteAffiche {
+  const cle = seuils.join();
+  const connue = cumuls.get(cle);
+  if (connue) return connue;
+  const couleurs = COULEURS_CUMUL.map(hex);
+  const n = couleurs.length;
+  const rvb = (v: number) => {
+    const i = seuils.findIndex((s) => v < s);
+    return couleurs[i < 0 ? n - 1 : i];
+  };
+  const pas = seuils[0] / 20;
+  const p: PaletteAffiche = {
+    rvb,
+    degrade: `linear-gradient(90deg, ${COULEURS_CUMUL.map((c, i) => `${c} ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`,
+    reperes: seuils.map((t, i) => ({ t, pos: (i + 1) / n })),
+    tableMin: 0,
+    tablePas: pas,
+    table: () => {
+      const taille = Math.round(seuils[seuils.length - 1] / pas) + 2;
+      const table = new Uint8Array(taille * 3);
+      for (let i = 0; i < taille; i++) table.set(rvb(i * pas + 1e-9), i * 3);
+      return table;
+    },
+  };
+  cumuls.set(cle, p);
+  return p;
 }
 
 /** Rafales (km/h) : du vert pâle (vent faible) au jaune, à l'orange, au rouge, puis au violet pour les tempêtes. */

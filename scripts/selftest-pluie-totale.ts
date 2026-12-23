@@ -1,7 +1,8 @@
 // Pluie totale sur une période (Actu) : dates, totaux, textes. npx tsx --conditions=react-server scripts/selftest-pluie-totale.ts
 import assert from 'node:assert/strict';
 import { pluieJournee, totaux } from '../src/lib/carte-meteo/pluie-periode';
-import { bornesPluie, facteurPalette, formatMm, nbJours, periodePluie, propositionsPluie } from '../src/lib/carte-meteo/pluie-totale';
+import { paletteCumul } from '../src/lib/carte-meteo/palettes-affiche';
+import { bornesPluie, seuilsPluie, formatMm, nbJours, periodePluie, propositionsPluie } from '../src/lib/carte-meteo/pluie-totale';
 
 const b = (d: string) => Object.values(bornesPluie(d, '2025-11-19', '2026-12-22')).join(' ');
 assert.equal(b('30j'), '2026-11-23 2026-12-22');
@@ -18,7 +19,19 @@ assert.equal(periodePluie({ du: '2025-12-23', au: '2026-12-22' }), 'du 23 décem
 assert.equal(periodePluie({ du: '2026-12-01', au: '2026-12-01' }), 'le 1er décembre 2026');
 assert.equal(nbJours({ du: '2026-10-01', au: '2026-10-31' }), 31);
 assert.deepEqual([formatMm(0), formatMm(12.34), formatMm(99.96), formatMm(1234.5)], ['0,0', '12,3', '100', '1235']);
-assert.deepEqual([facteurPalette([5, 20]), facteurPalette([150]), facteurPalette([900]), facteurPalette([])], [1, 2, 10, 1]);
+assert.deepEqual([[5, 20], [150], [500], [1200], []].map((v) => seuilsPluie(v)[0]), [1, 10, 25, 200, 1]);
+// Couleurs franches : elles changent au seuil exact, dans la bulle comme dans le fond de carte.
+for (const v of [[20], [150], [500], [1200]]) {
+  const seuils = seuilsPluie(v);
+  const p = paletteCumul(seuils);
+  const table = p.table();
+  assert.equal(new Set(p.reperes.map((r) => r.pos)).size, 15);
+  for (const s of seuils) {
+    assert.notDeepEqual(p.rvb(s - 0.01), p.rvb(s));
+    const i = Math.round(s / p.tablePas) * 3;
+    assert.deepEqual([...table.slice(i, i + 3)], p.rvb(s));
+  }
+}
 
 const s = (id: string, k: number, rr: (number | null)[]) => ({ id, nom: id, dep: '66', lat: 42.6 + k * 0.02, lon: 2.8, alt: 10, rr });
 const jours = (v: number) => Array(40).fill(v) as number[];

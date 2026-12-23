@@ -45,11 +45,18 @@ export const nbJours = (c: Pick<CumulPluie, 'du' | 'au'>) => joursEntre(c.du, c.
 
 /** Millimètres : une décimale au-dessous de 100, entier au-delà. */
 export const formatMm = (v: number) => (v >= 99.95 ? String(Math.round(v)) : v.toFixed(1).replace('.', ','));
-/** Échelle des couleurs : les paliers d'une journée (0 à 200 mm) multipliés par 1, 2, 5, 10 ou 20 selon les totaux de la carte. */
-export function facteurPalette(valeurs: number[]): number {
+/** Échelles de couleurs (mm) : quelques jours, un mois, une saison, une année. */
+const ECHELLES: { jusqua: number; seuils: number[] }[] = [
+  { jusqua: 40, seuils: [1, 2, 4, 6, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150] },
+  { jusqua: 250, seuils: [10, 20, 30, 40, 50, 60, 70, 80, 100, 125, 150, 200, 300, 400, 600] },
+  { jusqua: 600, seuils: [25, 50, 75, 100, 150, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1000] },
+  { jusqua: Infinity, seuils: [200, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600, 1800, 2000, 2500] },
+];
+/** Seuils des couleurs, selon les plus forts totaux de la carte (95 % des stations au-dessous). */
+export function seuilsPluie(valeurs: number[]): number[] {
   const tri = [...valeurs].sort((a, b) => a - b);
   const haut = tri[Math.floor(tri.length * 0.95)] ?? 0;
-  return [1, 2, 5, 10].find((k) => haut <= 100 * k) ?? 20;
+  return ECHELLES.find((e) => haut <= e.jusqua)!.seuils;
 }
 
 export function propositionsPluie(c: CumulPluie, stations: ReleveTemperature[], altMax: number, lieu: string, avecDep: boolean): Propositions | null {

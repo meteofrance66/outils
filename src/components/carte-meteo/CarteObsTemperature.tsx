@@ -14,8 +14,8 @@ import { distanceKm } from '@/lib/carte-meteo/radar';
 import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
-import { DUREES_PLUIE, facteurPalette, formatMm, nbJours, periodePluie, propositionsPluie } from '@/lib/carte-meteo/pluie-totale';
-import { INFOS_VEILLE, PALETTES_VEILLE, palettePluie, PALETTE_TEMPERATURE } from '@/lib/carte-meteo/palettes-affiche';
+import { DUREES_PLUIE, seuilsPluie, formatMm, nbJours, periodePluie, propositionsPluie } from '@/lib/carte-meteo/pluie-totale';
+import { INFOS_VEILLE, PALETTES_VEILLE, paletteCumul, PALETTE_TEMPERATURE } from '@/lib/carte-meteo/palettes-affiche';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { aLieu, compterMots, heureDe, heureParis, longueurTitreCorrecte, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type Propositions, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
@@ -26,7 +26,7 @@ import { FICHIERS_CONTOURS, codesDeLaZone, normaliser, useContours } from './Car
 import { TerresCote, useTerres } from './FondStyle';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
-import ChoixVilles, { useVillesChoisies } from './ChoixVilles';
+import ChoixVilles, { chargerCommunes, useVillesChoisies } from './ChoixVilles';
 import TexteSurCarte from './TexteSurCarte';
 import PostesManquants, { usePostesManquants } from './PostesManquants';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
@@ -48,7 +48,18 @@ const VILLES: [string, number, number][] = [
   ['Paris', 48.86, 2.35], ['Limoges', 45.83, 1.26], ['Poitiers', 46.58, 0.34], ['Reims', 49.26, 4.03], ['Metz', 49.12, 6.18], ['Perpignan', 42.7, 2.9],
 ];
 /** Villes dont la station est mise en bulle (en plus des extrêmes), quand elle est assez loin des extrêmes ; motif du nom de leur station de référence. */
+const PERPIGNAN = { nom: 'Perpignan', lat: 42.699, lon: 2.895, alt: 30, dep: '66' };
 const VILLES_BULLE: [string, RegExp][] = [['Paris', /montsouris/i], ['Lyon', /bron/i]];
+
+/** Nombres de villes proposés sur la carte de pluie totale. */
+const NB_VILLES = [10, 15, 20, 30];
+/** Ville affichée avec la valeur de sa station. */
+interface VilleChiffree {
+  nom: string;
+  pos: Position;
+  valeur: number;
+  id: string;
+}
 
 const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).toUpperCase();
 const jourCourt = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
@@ -475,6 +486,21 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** « Aucun extrême » n'a de sens qu'avec des villes choisies. */
   const extremesRetenus = nbExtremes || choisiesZone.length ? nbExtremes : 2;
   const [avecVilles, setAvecVilles] = useState(true);
+  /** Pluie totale : nombre de villes affichées avec leur pluie (0 : automatique, les noms seulement). Choix gardé d'une visite à l'autre. */
+  const [nbVilles, setNbVilles] = useState(0);
+  useEffect(() => {
+    if (!pluieTotale) return;
+    try {
+      const n = Number(localStorage.getItem('pluie-totale-villes'));
+      if (NB_VILLES.includes(n)) setNbVilles(n);
+    } catch {}
+  }, [pluieTotale]);
+  const choisirNbVilles = (n: number) => {
+    setNbVilles(n);
+    try {
+      localStorage.setItem('pluie-totale-villes', String(n));
+    } catch {}
+  };
   // Pluie, rafales et soleil : les stations de montagne comptent (pas de biais d'altitude comme pour la température).
   const [sansMontagne, setSansMontagne] = useState(!grandeur);
   const [surlignage, setSurlignage] = useState<'auto' | 'bleu' | 'jaune'>('auto');
@@ -583,7 +609,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Stations de la zone (toutes celles du pays quand c'est la France entière). */
   const stationsZone = useMemo(() => (donnees && dansZone ? donnees.stations.filter((s) => dansZone(s.lat, s.lon)) : []), [donnees, dansZone]);
   const pal = useMemo(
-    () => (pluieTotale ? palettePluie(facteurPalette(stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => s.v))) : grandeur ? PALETTES_VEILLE[grandeur] : PALETTE_TEMPERATURE),
+    () => (pluieTotale ? paletteCumul(seuilsPluie(stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => s.v))) : grandeur ? PALETTES_VEILLE[grandeur] : PALETTE_TEMPERATURE),
     [pluieTotale, stationsZone, altMax, grandeur],
   );
 
@@ -593,14 +619,14 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     const marge = 0.03 * Math.max(boite.maxX - boite.minX, boite.maxY - boite.minY);
     const zone = { x0: boite.minX - marge, y0: boite.minY - marge, x1: boite.maxX + marge, y1: boite.maxY + marge };
     const points = donnees.stations.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.v }));
-    const grille = calculerChamp(points, zone, 3 / vue.echelle);
+    const grille = calculerChamp(points, zone, 3 / vue.echelle, pluieTotale ? (niveau === 'france' ? 0.35 : 0.22) : undefined);
     if (!grille) return null;
     const a = versEcran({ x: zone.x0, y: zone.y0 }, vue);
     const b = versEcran({ x: zone.x1, y: zone.y1 }, vue);
     const rect = { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
-    const url = rasteriser(grille, vue, rect, 1.25, pal.table(), pal.tableMin, pal.tablePas);
+    const url = rasteriser(grille, vue, rect, pluieTotale ? 2.5 : 1.25, pal.table(), pal.tableMin, pal.tablePas);
     return url ? { url, rect, grille } : null;
-  }, [donnees, vue, altMax, boite, pal]);
+  }, [donnees, vue, altMax, boite, pal, pluieTotale, niveau]);
 
   const stationsEcran = useMemo(() => stationsZone.map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })), [stationsZone, vue]);
 
@@ -655,7 +681,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus - 1);
     }
     // Villes choisies : le relevé de la station la plus proche (12 km et 300 m de dénivelé au plus), celle qui porte son nom d'abord.
-    for (const v of choisiesZone) {
+    // Pluie totale : Perpignan toujours en bulle quand il est dans la zone ; avec un nombre de villes, les villes choisies passent en étiquettes.
+    const perpignan = pluieTotale && (niveau === 'france' || selection.has('66')) ? [PERPIGNAN] : [];
+    for (const v of pluieTotale ? [...perpignan, ...(nbVilles ? [] : choisiesZone.filter((x) => normaliser(x.nom) !== 'perpignan'))] : choisiesZone) {
       const n = normaliser(v.nom);
       const voisines = base
         .map((c) => ({ c, km: distanceKm(v.lat, v.lon, c.s.lat, c.s.lon) }))
@@ -664,7 +692,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const station = voisines.find((x) => ` ${normaliser(x.c.s.nom)} `.includes(` ${n} `))?.c ?? voisines[0]?.c;
       if (station && !choisies.some((b) => b.id === station.s.id)) ajouter(station, 'ville', v.nom);
     }
-    for (const [nomVille, motif] of choisiesZone.length ? [] : VILLES_BULLE) {
+    for (const [nomVille, motif] of choisiesZone.length || nbVilles ? [] : VILLES_BULLE) {
       const [, lat, lon] = VILLES.find((v) => v[0] === nomVille)!;
       const ville = versEcran(versMonde(lat, lon), vue);
       // La station de référence de la ville si elle est là, sinon la plus proche du centre.
@@ -672,9 +700,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const proche = voisines.find((c) => motif.test(c.s.nom)) ?? voisines.sort((a, b) => Math.hypot(a.x - ville.x, a.y - ville.y) - Math.hypot(b.x - ville.x, b.y - ville.y))[0];
       if (proche && !choisies.some((b) => b.id === proche.s.id) && loin(proche, 60)) ajouter(proche, 'ville');
     }
+    // Pluie totale : Perpignan se place en premier, au plus près de la ville.
+    if (pluieTotale) choisies.sort((a, b) => Number(normaliser(b.nom) === 'perpignan') - Number(normaliser(a.nom) === 'perpignan'));
     return choisies;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone]);
+  }, [donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection]);
 
   const placees = useMemo(() => {
     const centre = versEcran({ x: (boite.minX + boite.maxX) / 2, y: (boite.minY + boite.maxY) / 2 }, vue);
@@ -685,13 +715,93 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Villes à étiqueter : les grandes villes de France, ou celles de la région ou du département. */
   const villesDeLaZone: [string, number, number][] = useMemo(() => (choisiesZone.length ? choisiesZone.map((v) => [v.nom, v.lat, v.lon] as [string, number, number]) : niveau === 'france' ? VILLES : VILLES_REPERES.filter((v) => selection.has(v[3])).map((v) => [v[0], v[1], v[2]] as [string, number, number])), [niveau, selection, choisiesZone]);
 
+  /** Communes de la région ou du département, chargées seulement quand un nombre de villes est demandé. */
+  const [communes, setCommunes] = useState<Awaited<ReturnType<typeof chargerCommunes>> | null>(null);
+  useEffect(() => {
+    if (!nbVilles || niveau === 'france' || communes) return;
+    let actif = true;
+    chargerCommunes().then((c) => actif && setCommunes(c)).catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [nbVilles, niveau, communes]);
+
+  /** Villes possibles avec leur pluie, par ordre d'importance : les villes choisies, les grandes villes, puis (région, département) les
+   * communes qui ont leur propre station et les autres stations sous leur nom. Une station ne sert qu'une fois. */
+  const villesChiffrees = useMemo((): VilleChiffree[] => {
+    if (!nbVilles) return [];
+    const base = stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ s, n: ` ${normaliser(s.nom).replace(/\bst(e?)\b/g, 'saint$1')} ` }));
+    type Candidate = { nom: string; lat: number; lon: number; alt: number | null; km: number; /** Seulement une station qui porte ce nom. */ exact?: boolean };
+    const candidates: Candidate[] = [
+      ...choisiesZone.map((v) => ({ ...v, km: 12 })),
+      ...VILLES_REPERES.filter((v) => niveau === 'france' || selection.has(v[3])).map(([nom, lat, lon]) => ({ nom, lat, lon, alt: null, km: 12 })),
+      ...(niveau === 'france' || !communes ? [] : [...selection].flatMap((d) => (communes[d] ?? []).map(([nom, lat, lon, alt], rang) => ({ nom, lat, lon, alt, km: 12, exact: true, rang }))).sort((a, b) => a.rang - b.rang)),
+    ];
+    // Région ou département : les stations restantes complètent, sous leur propre nom.
+    if (niveau !== 'france') candidates.push(...base.map(({ s }) => ({ nom: typographieFr(nomPropre(s.nom)), lat: s.lat, lon: s.lon, alt: s.alt, km: 1 })));
+    const pris = new Set<string>();
+    const noms = new Set<string>();
+    return candidates.flatMap((v) => {
+      const n = normaliser(v.nom);
+      if (noms.has(n)) return [];
+      let mieux: { s: ReleveTemperature; note: number } | null = null;
+      for (const { s, n: nomStation } of base) {
+        if (Math.abs(s.lat - v.lat) > 0.12 || Math.abs(s.lon - v.lon) > 0.18) continue;
+        const km = distanceKm(v.lat, v.lon, s.lat, s.lon);
+        if (km > v.km || (v.alt != null && Math.abs((s.alt ?? v.alt) - v.alt) > 300)) continue;
+        // La station qui porte le nom de la ville d'abord, puis la plus proche.
+        const memeNom = nomStation.includes(` ${n} `);
+        if (v.exact && !memeNom) continue;
+        const note = km - (memeNom ? 100 : 0);
+        if (!mieux || note < mieux.note) mieux = { s, note };
+      }
+      if (!mieux || pris.has(mieux.s.id)) return [];
+      pris.add(mieux.s.id);
+      noms.add(n);
+      return [{ nom: v.nom, pos: versEcran(versMonde(v.lat, v.lon), vue), valeur: mieux.s.v, id: mieux.s.id }];
+    });
+  }, [nbVilles, stationsZone, altMax, choisiesZone, niveau, selection, communes, vue]);
+
   /** Villes étiquetées (point + nom), loin des bulles et sans se chevaucher. */
   const etiquettes = useMemo(() => {
     if (!avecVilles || !surTerre) return [];
     const obstacles = placees.map((b) => b.rect);
     const points = placees.map((b) => b.pos);
     const traits = placees.map((b) => [b.ancre, b.pos] as [Position, Position]);
-    const posees: { nom: string; pos: Position; rect: Rect; gauche: boolean }[] = [];
+    const posees: { nom: string; pos: Position; rect: Rect; gauche: boolean; valeur?: string; largeurValeur?: number }[] = [];
+    if (nbVilles) {
+      // Bien réparties d'abord, puis de plus en plus serrées jusqu'au nombre demandé. Une ville déjà en bulle compte.
+      const dejaLa = placees.filter((b) => b.role === 'ville').length;
+      const etendue = Math.hypot((boite.maxX - boite.minX) * vue.echelle, (boite.maxY - boite.minY) * vue.echelle);
+      for (const serrage of [1, 0.7, 0.45, 0.2, 0]) {
+        const ecart = Math.max(14, (serrage * etendue) / (1.5 * Math.sqrt(nbVilles)));
+        for (const v of villesChiffrees) {
+          if (posees.length + dejaLa >= nbVilles) break;
+          if (posees.some((p) => p.nom === v.nom) || placees.some((b) => b.id === v.id || normaliser(b.nom) === normaliser(v.nom))) continue;
+          const { pos } = v;
+          if ([...points, ...posees.map((p) => p.pos)].some((p) => Math.hypot(p.x - pos.x, p.y - pos.y) < ecart)) continue;
+          const point = { x: pos.x - 5, y: pos.y - 5, w: 10, h: 10 };
+          if ([...obstacles, ...posees.map((p) => p.rect)].some((o) => seTouchent(point, o, 1))) continue;
+          const valeur = `${fmt(v.valeur)} ${unite}`;
+          const largeurValeur = valeur.length * 7.6 + 10;
+          const w = Math.max(v.nom.length * 7.5 + 4, largeurValeur + 1);
+          const h = 35;
+          const places = [
+            { x: pos.x + 7, y: pos.y - h / 2 }, { x: pos.x - 7 - w, y: pos.y - h / 2 }, { x: pos.x - w / 2, y: pos.y + 6 }, { x: pos.x - w / 2, y: pos.y - 6 - h },
+            { x: pos.x + 5, y: pos.y + 1 }, { x: pos.x + 5, y: pos.y - h - 1 }, { x: pos.x - 5 - w, y: pos.y + 1 }, { x: pos.x - 5 - w, y: pos.y - h - 1 },
+          ];
+          for (const place of places) {
+            const rect = { ...place, w, h };
+            if (rect.x < mise.cadre.gauche + 6 || rect.x + w > mise.cadre.droite - 6 || rect.y < mise.cadre.haut || rect.y + h > mise.cadre.bas) continue;
+            if ([...obstacles, ...posees.map((p) => p.rect)].some((o) => seTouchent(rect, o, 2)) || traits.some(([a, b]) => segmentTouche(rect, a, b))) continue;
+            if ([...points, ...posees.map((p) => p.pos)].some((p) => seTouchent(rect, { x: p.x - 5, y: p.y - 5, w: 10, h: 10 }, 1))) continue;
+            posees.push({ nom: v.nom, pos, rect, gauche: false, valeur, largeurValeur });
+            break;
+          }
+        }
+      }
+      return posees;
+    }
     const maxVilles = choisiesZone.length || (niveau === 'departement' ? 5 : 8);
     // Sur une carte locale, peu de villes : elles peuvent être plus près des stations en bulle.
     const ecartPoint = choisiesZone.length ? 12 : niveau === 'france' ? 46 : niveau === 'region' ? 36 : 26;
@@ -711,7 +821,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       }
     }
     return posees;
-  }, [avecVilles, surTerre, placees, vue, mise, villesDeLaZone, niveau, choisiesZone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avecVilles, surTerre, placees, vue, mise, villesDeLaZone, niveau, choisiesZone, nbVilles, villesChiffrees, boite]);
+  const lieuxAffiches = etiquettes.length + placees.length;
 
   /** Trois formulations du titre d'après les relevés, et celle retenue. */
   const propositions = useMemo(
@@ -734,6 +846,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const sousBrut = sousSaisi ?? proposition.sous;
 
   const infoMode = MODES.find((m) => m.id === mode)!;
+  /** Pluie totale : 16 cases de couleur, sur toute la largeur du pied. */
+  const largeurLegende = pluieTotale ? mise.pied.w : mise.pied.legende;
   const legendeTitre = infoVeille?.legende ?? infoMode.legende;
   const jusqua = donnees?.jusqua ?? '';
   const jourEntier = !!donnees && donnees.mode !== 'direct' && donnees.complete;
@@ -763,7 +877,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Postes ajoutés visibles sur cette carte : la source les nomme. */
   const ajoutsZone = stationsZone.filter((s) => s.id.startsWith('mc-') && (s.alt ?? 0) <= altMax);
   const mentionAjouts = !ajoutsZone.length ? '' : `, station${ajoutsZone.length > 1 ? 's' : ''} amateur${ajoutsZone.length > 1 ? 's' : ''}${ajoutsZone.length <= 3 ? ` (${ajoutsZone.map((x) => typographieFr(nomPropre(x.nom))).join(', ')})` : ''}`;
-  const piedAuto = `Source : Météo-France${mentionAjouts || ', stations d’observation'}. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.`;
+  const piedAuto = `Source : Météo-France${mentionAjouts || ', stations d’observation'}. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}${nbVilles && avecVilles ? '. Villes : station la plus proche (12 km au plus)' : ''}.`;
   const pied = piedSaisi ?? piedAuto;
 
   // Textes affichés : typographie française corrigée automatiquement (apostrophes, espaces insécables, signe moins), première lettre en capitale.
@@ -1161,6 +1275,20 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             <input type="checkbox" checked={avecVilles} onChange={(e) => setAvecVilles(e.target.checked)} />
             Noms des villes
           </label>
+          {pluieTotale && (
+            <label className="flex items-center gap-1.5 text-sm font-medium" title="Chaque ville avec sa pluie mesurée ; Perpignan est toujours affiché quand il est dans la zone">
+              Villes avec leur pluie
+              <select value={nbVilles} disabled={!avecVilles} onChange={(e) => choisirNbVilles(Number(e.target.value))} className={selectBarre}>
+                <option value={0}>Automatique</option>
+                {NB_VILLES.map((n) => (
+                  <option key={n} value={n}>
+                    {n} villes
+                  </option>
+                ))}
+              </select>
+              {nbVilles > 0 && avecVilles && donnees && lieuxAffiches < nbVilles && <span className="text-xs font-normal text-muted">{lieuxAffiches} lieux affichés : pas d’autre station ou plus de place</span>}
+            </label>
+          )}
           <label className="flex items-center gap-1.5 text-sm font-medium" title="Ignore les stations au-dessus de 1000 m : ni bulle, ni couleur">
             <input type="checkbox" checked={sansMontagne} onChange={(e) => setSansMontagne(e.target.checked)} />
             Sans stations au-dessus de 1000 m
@@ -1270,6 +1398,14 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   <path key={c.code} d={c.d} fill="none" stroke={hab.departements.couleur} strokeOpacity={hab.departements.opacite} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
                 ))}
               </g>
+              {/* Pluie totale : départements de la zone en noir, nets sur les couleurs franches. */}
+              {pluieTotale && (
+                <g transform={transformation}>
+                  {contoursZone.map((c) => (
+                    <path key={c.code} d={c.d} fill="none" stroke="#101418" strokeOpacity={0.85} strokeWidth={0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  ))}
+                </g>
+              )}
               {/* Traits reliant chaque bulle à sa station. */}
               {placees.map((b) => (
                 <line key={`l${b.id}`} x1={b.ancre.x} y1={b.ancre.y} x2={b.pos.x} y2={b.pos.y} stroke={hab.trait.couleur} strokeWidth={1.3} strokeOpacity={hab.trait.opacite} />
@@ -1280,6 +1416,17 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               {etiquettes.map((e) => (
                 <g key={e.nom}>
                   <circle cx={e.pos.x} cy={e.pos.y} r={4.2} fill={hab.point.fond} stroke={hab.point.bord} strokeWidth={1.5} />
+                  {e.valeur ? (
+                    <g textAnchor="middle" fontFamily={POLICE} fill="#101418">
+                      <text x={e.rect.x + e.rect.w / 2} y={e.rect.y + 12} fontSize={13} fontWeight={800} stroke="#ffffff" strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
+                        {e.nom}
+                      </text>
+                      <rect x={e.rect.x + e.rect.w / 2 - e.largeurValeur! / 2} y={e.rect.y + 16} width={e.largeurValeur} height={18} rx={4} fill="#ffffff" stroke="#101418" strokeWidth={1} />
+                      <text x={e.rect.x + e.rect.w / 2} y={e.rect.y + 30} fontSize={14.5} fontWeight={900}>
+                        {e.valeur}
+                      </text>
+                    </g>
+                  ) : (
                   <text
                     x={e.gauche ? e.pos.x - 9 : e.pos.x + 9}
                     y={e.pos.y + 5.5}
@@ -1295,6 +1442,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   >
                     {e.nom}
                   </text>
+                  )}
                 </g>
               ))}
             </svg>
@@ -1388,15 +1536,15 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
 
             {/* Pied : légende des températures, puis source. */}
             <div ref={piedRef} style={{ position: 'absolute', left: mise.pied.x, bottom: mise.pied.bas, width: mise.pied.w, display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ width: mise.pied.legende }}>
+              <div style={{ width: largeurLegende }}>
                 <div style={{ fontSize: 14, lineHeight: 1.25 }}>
                   <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15 }}>{legendeTitre}</span>
                   <span style={{ marginLeft: 10, fontWeight: 500, color: hab.secondaire }}>{legendeAffichee}</span>
                 </div>
-                <div style={{ marginTop: 7, height: 13, borderRadius: 7, background: pal.degrade, boxShadow: `0 0 0 1px ${hab.contourLegende}` }} />
+                <div style={{ marginTop: 7, height: pluieTotale ? 20 : 13, borderRadius: pluieTotale ? 3 : 7, background: pal.degrade, boxShadow: `0 0 0 1px ${hab.contourLegende}` }} />
                 <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
-                  {pal.reperes.map((r) => (
-                    <div key={r.t} style={{ position: 'absolute', left: r.pos * mise.pied.legende - 30, top: 0, width: 60, textAlign: 'center', fontSize: 15.5, fontWeight: 800, color: hab.reperes, lineHeight: '21px' }}>
+                  {pal.reperes.filter((r, i) => !pluieTotale || largeurLegende > 600 || r.t < 1000 || i % 2 === 0).map((r) => (
+                    <div key={r.t} style={{ position: 'absolute', left: r.pos * largeurLegende - 30, top: 0, width: 60, textAlign: 'center', fontSize: pluieTotale ? (largeurLegende < 500 ? 11 : 13.5) : 15.5, fontWeight: 800, color: hab.reperes, lineHeight: '21px' }}>
                       {r.t < 0 ? `−${-r.t}` : r.t}
                     </div>
                   ))}

@@ -77,8 +77,9 @@ export interface ChampTemperature {
 /**
  * Champ de températures sur la zone `[x0, x1] × [y0, y1]` (monde), nœuds espacés de `pas` : moyenne des stations voisines pondérée par
  * une gaussienne dont la largeur suit la densité des stations (resserrée là où elles sont nombreuses), puis quelques lissages.
+ * `finesse` : part de la distance aux stations voisines qui fait la largeur ; plus petite, le champ colle davantage à chaque station.
  */
-export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number): ChampTemperature | null {
+export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number, finesse = 0.9): ChampTemperature | null {
   if (points.length < 4) return null;
   const nx = Math.ceil((zone.x1 - zone.x0) / pas) + 4;
   const ny = Math.ceil((zone.y1 - zone.y0) / pas) + 4;
@@ -156,7 +157,7 @@ export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0
         d2[i] = dd;
         valeurs[i] = pv[n];
       }
-      const largeur = Math.max(Math.sqrt(d2[nb - 1]) * 0.9, pas * 3);
+      const largeur = Math.max(Math.sqrt(d2[nb - 1]) * finesse, pas * 3);
       const l2 = largeur * largeur;
       let somme = 0;
       let poids = 0;
