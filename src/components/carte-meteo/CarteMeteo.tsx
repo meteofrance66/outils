@@ -19,7 +19,7 @@ import { themeCarte } from '@/lib/carte-meteo/themes-carte';
 import EtatRunModele from './EtatRunModele';
 import { THEMES_CARTE, averseNuageGris, estPictoImage, estPictoNeige, pictoDepuisPrevision, type JeuPictos, type PictoMeteo } from '@/lib/carte-meteo/pictos';
 import { useFormatExport } from './FormatExport';
-import { CalqueAnnotations, PanneauAnnotations, type Annotation, type ReglagesAnnotation } from './Annotations';
+import { CalqueAnnotations, PanneauAnnotations, type Annotation, type ReglagesAnnotation, type TypeAnnotation } from './Annotations';
 import { DEPARTEMENTS_MER_A_L_EST, ORDRE_STYLES_FOND, STYLES_FOND, estStyleFond, type StyleFond } from '@/lib/carte-meteo/styles-fond';
 import { CREDITS_COUCHES, LIBELLES_COUCHES, coucheParDefaut, type Couche } from '@/lib/carte-meteo/tuiles';
 import {
@@ -566,12 +566,15 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const [modeAjoutRafale, setModeAjoutRafale] = useState(false);
   /** Textes et icônes posés à la main (clic sur la carte), propres à chaque zone ; réglages des prochains ajouts. */
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
-  const [modeAnnotation, setModeAnnotation] = useState<'texte' | 'icone' | null>(null);
+  const [modeAnnotation, setModeAnnotation] = useState<TypeAnnotation | null>(null);
   const [annotationChoisie, setAnnotationChoisie] = useState<number | null>(null);
   const [texteNouveau, setTexteNouveau] = useState('Texte');
   const [iconeNouvelle, setIconeNouvelle] = useState('vigi:orange:orages');
   const [reglagesTexte, setReglagesTexte] = useState<ReglagesAnnotation>({ couleur: '#ffffff', taille: 36, gras: true, fond: 'contour', police: 'impact' });
   const [tailleIcone, setTailleIcone] = useState(56);
+  /** Prochaine flèche blanche (vers le nord-est) et prochain trait pointillé (noir). */
+  const [angleFlecheBlanche, setAngleFlecheBlanche] = useState(45);
+  const [reglagesTrait, setReglagesTrait] = useState({ couleur: '#111111', taille: 6 });
   /** Valeur et direction des prochaines rafales posées (tramontane / mistral par défaut : vent de nord-ouest). */
   const [rafaleNouvelle, setRafaleNouvelle] = useState('80');
   const [provenanceNouvelle, setProvenanceNouvelle] = useState(315);
@@ -1504,15 +1507,15 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   function ajouterAnnotation(x: number, y: number) {
     if (!modeAnnotation) return;
     const id = Date.now();
-    const reglages = modeAnnotation === 'texte' ? reglagesTexte : { ...reglagesTexte, taille: tailleIcone };
-    setAnnotations((liste) => [...liste, { id, zone, x: Math.round(x), y: Math.round(y), type: modeAnnotation, contenu: modeAnnotation === 'texte' ? texteNouveau : iconeNouvelle, ...reglages }]);
+    const reglages = modeAnnotation === 'trait' ? { ...reglagesTexte, ...reglagesTrait, dx: 90, dy: -80, cx: 0, cy: 0 } : modeAnnotation === 'texte' ? reglagesTexte : { ...reglagesTexte, taille: tailleIcone, angle: angleFlecheBlanche };
+    setAnnotations((liste) => [...liste, { id, zone, x: Math.round(x), y: Math.round(y), type: modeAnnotation, contenu: modeAnnotation === 'trait' ? '' : modeAnnotation === 'texte' ? texteNouveau : iconeNouvelle, ...reglages }]);
     setAnnotationChoisie(id);
   }
   const annotationSelectionnee = annotations.find((a) => a.id === annotationChoisie && a.zone === zone) ?? null;
   const modifierAnnotation = (champs: Partial<Annotation>) =>
     annotationSelectionnee && setAnnotations((liste) => liste.map((a) => (a.id === annotationSelectionnee.id ? { ...a, ...champs } : a)));
   /** Choisit le mode d'ajout (pictos, rafales, textes et icônes) : un seul à la fois. */
-  function choisirModeAnnotation(mode: 'texte' | 'icone' | null) {
+  function choisirModeAnnotation(mode: TypeAnnotation | null) {
     setModeAnnotation(mode);
     setAnnotationChoisie(null);
     if (mode) {
@@ -1902,7 +1905,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
         selection={annotationChoisie}
         enExport={enExport}
         onSelectionner={setAnnotationChoisie}
-        onDeplacer={(id, x, y) => setAnnotations((liste) => liste.map((a) => (a.id === id ? { ...a, x, y } : a)))}
+        onModifier={(id, champs) => setAnnotations((liste) => liste.map((a) => (a.id === id ? { ...a, ...champs } : a)))}
         onSupprimer={(id) => {
           setAnnotations((liste) => liste.filter((a) => a.id !== id));
           if (annotationChoisie === id) setAnnotationChoisie(null);
@@ -2107,13 +2110,18 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
               annotationSelectionnee
                 ? annotationSelectionnee
                 : modeAnnotation === 'icone'
-                  ? { ...reglagesTexte, taille: tailleIcone }
-                  : reglagesTexte
+                  ? { ...reglagesTexte, taille: tailleIcone, angle: angleFlecheBlanche }
+                  : modeAnnotation === 'trait'
+                    ? { ...reglagesTexte, ...reglagesTrait }
+                    : reglagesTexte
             }
             onReglages={(r) => {
               const type = annotationSelectionnee?.type ?? modeAnnotation;
               if (type === 'icone') {
                 if (r.taille != null) setTailleIcone(r.taille);
+                if (r.angle != null) setAngleFlecheBlanche(r.angle);
+              } else if (type === 'trait') {
+                setReglagesTrait((x) => ({ couleur: r.couleur ?? x.couleur, taille: r.taille ?? x.taille }));
               } else setReglagesTexte((x) => ({ ...x, ...r }));
               modifierAnnotation(r);
             }}

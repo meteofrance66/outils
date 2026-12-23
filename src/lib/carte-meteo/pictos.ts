@@ -156,14 +156,46 @@ export const PICTOS_ALERTES: PictoAlertes[] = ICONES_ALERTES.map(([nom, label, c
   motsCles,
 }));
 
-/** Icônes Alertes-meteo-Pro : les mêmes icônes, contour sombre épais et couleurs franches (voir scripts/pictos-pro.mjs). */
-export const PICTOS_ALERTES_PRO: PictoAlertes[] = ICONES_ALERTES.map(([nom, label, categorie, motsCles]) => ({
-  id: `ap:${nom}`,
-  fichier: `/pictos-alertes-pro/${nom}.svg?v=2`,
+/** Pictos propres au jeu Pro, absents du jeu classique (voir scripts/pictos-pro-extra.py) : [fichier, libellé, catégorie, mots-clés]. */
+const EXTRAS_PRO: [string, string, string, string][] = [
+  ['danger-glissante.png', 'Danger : route glissante', 'Dangers', 'verglas panneau triangle'],
+  ['danger-neige.png', 'Danger : neige', 'Dangers', 'verglas flocon panneau triangle'],
+  ['danger-inondation.png', 'Danger : route inondée', 'Dangers', 'inondation crue panneau triangle'],
+  ['danger-orages.png', 'Danger : orages', 'Dangers', 'foudre éclair panneau triangle'],
+  ['danger-vent.png', 'Danger : vent', 'Dangers', 'rafales manche à air panneau triangle'],
+  ['danger-chaleur.png', 'Danger : température', 'Dangers', 'chaleur canicule froid thermomètre panneau triangle'],
+  ['danger-attention.png', 'Danger : attention', 'Dangers', 'exclamation panneau triangle'],
+  ['goutte.svg', 'Goutte', 'Gouttes', 'pluie eau'],
+  ['gouttes-2.svg', 'Deux gouttes', 'Gouttes', 'pluie eau'],
+  ['gouttes-3.svg', 'Trois gouttes', 'Gouttes', 'pluie eau'],
+  ['fleche-n.svg', 'Flèche blanche vers le nord', 'Flèches blanches', 'direction vent haut'],
+  ['fleche-ne.svg', 'Flèche blanche vers le nord-est', 'Flèches blanches', 'direction vent haut droite'],
+  ['fleche-e.svg', 'Flèche blanche vers l’est', 'Flèches blanches', 'direction vent droite'],
+  ['fleche-se.svg', 'Flèche blanche vers le sud-est', 'Flèches blanches', 'direction vent bas droite'],
+  ['fleche-s.svg', 'Flèche blanche vers le sud', 'Flèches blanches', 'direction vent bas'],
+  ['fleche-so.svg', 'Flèche blanche vers le sud-ouest', 'Flèches blanches', 'direction vent bas gauche'],
+  ['fleche-o.svg', 'Flèche blanche vers l’ouest', 'Flèches blanches', 'direction vent gauche'],
+  ['fleche-no.svg', 'Flèche blanche vers le nord-ouest', 'Flèches blanches', 'direction vent haut gauche'],
+];
+export const PICTOS_PRO_EXTRAS: PictoAlertes[] = EXTRAS_PRO.map(([fichier, label, categorie, motsCles]) => ({
+  id: `ap:${fichier.replace(/\.\w+$/, '')}`,
+  fichier: `/pictos-alertes-pro/${fichier}?v=1`,
   label,
   categorie,
   motsCles,
 }));
+
+/** Icônes Alertes-meteo-Pro : les mêmes icônes, contour sombre épais et couleurs franches (voir scripts/pictos-pro.mjs). */
+export const PICTOS_ALERTES_PRO: PictoAlertes[] = [
+  ...PICTOS_PRO_EXTRAS,
+  ...ICONES_ALERTES.map(([nom, label, categorie, motsCles]) => ({
+    id: `ap:${nom}`,
+    fichier: `/pictos-alertes-pro/${nom}.svg?v=2`,
+    label,
+    categorie,
+    motsCles,
+  })),
+];
 
 /** Libellés des emojis, pour l'infobulle et la recherche. */
 export const LIBELLES_EMOJIS: Record<string, string> = {

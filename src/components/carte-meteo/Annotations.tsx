@@ -1,22 +1,26 @@
 'use client';
 
 import { useContext, useRef, type CSSProperties, type PointerEvent as PointerEventReact } from 'react';
+import { PICTOS_PRO_EXTRAS, cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import { EchelleApercu } from './FormatExport';
 
 /**
  * Textes et icônes posés à la main sur la carte météo (clic sur la carte), déplaçables à la souris, inclus dans l'export JPG.
- * Icônes : météo (emojis), alertes (triangle jaune / orange / rouge) et vigilances (pastille de couleur et phénomène).
+ * Traits pointillés : deux bouts et un milieu à tirer (le milieu courbe le trait).
+ * Icônes : jeu Alertes-meteo-Pro (dangers, gouttes, flèche orientable), météo (emojis), alertes (triangle jaune / orange / rouge) et vigilances (pastille de couleur et phénomène).
  */
 
 export type FondTexte = 'aucun' | 'contour' | 'encadre' | 'bandeau';
 export type PoliceTexte = 'impact' | 'arial' | 'georgia';
+
+export type TypeAnnotation = 'texte' | 'icone' | 'trait';
 
 export interface Annotation {
   id: number;
   zone: string;
   x: number;
   y: number;
-  type: 'texte' | 'icone';
+  type: TypeAnnotation;
   /** Texte (plusieurs lignes possibles) ou identifiant de l'icône (voir ICONES_*). */
   contenu: string;
   couleur: string;
@@ -25,9 +29,16 @@ export interface Annotation {
   gras: boolean;
   fond: FondTexte;
   police: PoliceTexte;
+  /** Flèche : angle en degrés (0 = vers le haut, sens des aiguilles d'une montre). */
+  angle?: number;
+  /** Trait : bouts en (x − dx, y − dy) et (x + dx, y + dy) ; il passe au milieu par (x + cx, y + cy). `taille` = épaisseur. */
+  dx?: number;
+  dy?: number;
+  cx?: number;
+  cy?: number;
 }
 
-export type ReglagesAnnotation = Pick<Annotation, 'couleur' | 'taille' | 'gras' | 'fond' | 'police'>;
+export type ReglagesAnnotation = Pick<Annotation, 'couleur' | 'taille' | 'gras' | 'fond' | 'police' | 'angle'>;
 
 export const COULEURS_TEXTE = [
   { valeur: '#ffffff', nom: 'Blanc' },
@@ -49,6 +60,10 @@ export const POLICES: { valeur: PoliceTexte; nom: string; css: string }[] = [
 
 /** Icônes météo (emojis). */
 export const ICONES_METEO = ['☀️', '🌤️', '⛅', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '⚡', '🌨️', '❄️', '🧊', '🌫️', '💨', '🌪️', '🌀', '🌊', '💧', '☔', '🌡️', '🔥', '🥵', '🥶', '🌈', '🏔️', '🌙'];
+
+/** Pictos Alertes-meteo-Pro proposés en icônes libres : dangers, gouttes et une seule flèche (orientée par l'angle). */
+export const FLECHE_BLANCHE = 'ap:fleche-n';
+const ICONES_PRO = PICTOS_PRO_EXTRAS.filter((p) => !p.id.startsWith('ap:fleche-') || p.id === FLECHE_BLANCHE);
 
 export const NIVEAUX_ALERTE = [
   { id: 'jaune', nom: 'Jaune', fond: '#ffe600', texte: '#111111' },
@@ -85,7 +100,11 @@ export function nomIcone(id: string): string {
 }
 
 /** Dessin d'une icône à la taille donnée (px). Couleurs en attributs SVG : html-to-image ne recopie pas les styles CSS du SVG. */
-export function DessinIcone({ id, taille }: { id: string; taille: number }) {
+export function DessinIcone({ id, taille, angle = 0 }: { id: string; taille: number; angle?: number }) {
+  if (id.startsWith('ap:')) {
+    // eslint-disable-next-line @next/next/no-img-element -- petite icône locale (public/)
+    return <img src={cheminPictoImage(id)} alt="" draggable={false} style={{ display: 'block', height: taille, width: 'auto', maxWidth: 'none', transform: id === FLECHE_BLANCHE && angle ? `rotate(${angle}deg)` : undefined }} />;
+  }
   const [genre, niveau, phenomene] = id.split(':');
   const couleurs = NIVEAUX_ALERTE.find((x) => x.id === niveau) ?? NIVEAUX_ALERTE[1];
   if (genre === 'alerte') {
@@ -154,6 +173,32 @@ export function styleTexte(a: Annotation): CSSProperties {
   return base;
 }
 
+/** Trait pointillé : tirets longs comme sur les cartes de présentation ; poignées aux bouts (tirer) et au milieu (courber). */
+function DessinTrait({ a, poignees }: { a: Annotation; poignees: boolean }) {
+  const { dx = 0, dy = 0, cx = 0, cy = 0, taille } = a;
+  const marge = taille / 2 + 14;
+  const l = Math.max(Math.abs(dx), Math.abs(2 * cx)) + marge;
+  const h = Math.max(Math.abs(dy), Math.abs(2 * cy)) + marge;
+  const chemin = `M${-dx} ${-dy}Q${2 * cx} ${2 * cy} ${dx} ${dy}`;
+  return (
+    <svg width={2 * l} height={2 * h} viewBox={`${-l} ${-h} ${2 * l} ${2 * h}`} style={{ display: 'block' }} aria-hidden>
+      <path d={chemin} fill="none" stroke={a.couleur} strokeWidth={taille} strokeLinecap="round" strokeDasharray={`${taille * 3} ${taille * 2.6}`} />
+      {/* Zone de prise plus large que le trait */}
+      <path className="cmap-sans-export" d={chemin} fill="none" stroke="#000000" strokeOpacity="0" strokeWidth={Math.max(22, taille + 10)} style={{ pointerEvents: 'stroke' }} />
+      {poignees &&
+        (
+          [
+            ['debut', -dx, -dy],
+            ['fin', dx, dy],
+            ['milieu', cx, cy],
+          ] as const
+        ).map(([nom, x, y]) => (
+          <circle key={nom} className="cmap-sans-export" data-poignee={nom} cx={x} cy={y} r={9} fill={nom === 'milieu' ? '#ffffff' : '#f59e0b'} stroke="#111111" strokeWidth={2} style={{ pointerEvents: 'all', cursor: 'crosshair' }} />
+        ))}
+    </svg>
+  );
+}
+
 interface PropsCalque {
   annotations: Annotation[];
   /** Mise à l'échelle de la carte à l'écran (déplacements en pixels de la carte). */
@@ -162,26 +207,34 @@ interface PropsCalque {
   /** Export en cours : ni cadre de sélection ni croix. */
   enExport: boolean;
   onSelectionner: (id: number | null) => void;
-  onDeplacer: (id: number, x: number, y: number) => void;
+  onModifier: (id: number, champs: Partial<Annotation>) => void;
   onSupprimer: (id: number) => void;
 }
 
 /** Calque des textes et icônes, posé par-dessus la carte (enfant de CarteRendu, donc inclus dans l'export). */
-export function CalqueAnnotations({ annotations, facteur, selection, enExport, onSelectionner, onDeplacer, onSupprimer }: PropsCalque) {
-  const glisser = useRef<{ id: number; sx: number; sy: number; x0: number; y0: number } | null>(null);
+export function CalqueAnnotations({ annotations, facteur, selection, enExport, onSelectionner, onModifier, onSupprimer }: PropsCalque) {
+  const glisser = useRef<{ sx: number; sy: number; a: Annotation; poignee?: string } | null>(null);
   const echelleApercu = useContext(EchelleApercu);
 
   const debut = (e: PointerEventReact<HTMLDivElement>, a: Annotation) => {
     if ((e.target as HTMLElement).closest('button')) return;
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    glisser.current = { id: a.id, sx: e.clientX, sy: e.clientY, x0: a.x, y0: a.y };
+    glisser.current = { sx: e.clientX, sy: e.clientY, a, poignee: (e.target as Element).getAttribute('data-poignee') ?? undefined };
     onSelectionner(a.id);
   };
   const pendant = (e: PointerEventReact<HTMLDivElement>) => {
     const g = glisser.current;
     if (!g) return;
-    onDeplacer(g.id, Math.round(g.x0 + (e.clientX - g.sx) / (facteur * echelleApercu)), Math.round(g.y0 + (e.clientY - g.sy) / (facteur * echelleApercu)));
+    const { a, poignee } = g;
+    const mx = (e.clientX - g.sx) / (facteur * echelleApercu);
+    const my = (e.clientY - g.sy) / (facteur * echelleApercu);
+    if (poignee === 'milieu') onModifier(a.id, { cx: Math.round((a.cx ?? 0) + mx), cy: Math.round((a.cy ?? 0) + my) });
+    else if (poignee) {
+      // Un bout tiré : l'autre reste en place, le centre suit de moitié.
+      const sens = poignee === 'fin' ? 1 : -1;
+      onModifier(a.id, { x: a.x + mx / 2, y: a.y + my / 2, dx: (a.dx ?? 0) + (sens * mx) / 2, dy: (a.dy ?? 0) + (sens * my) / 2 });
+    } else onModifier(a.id, { x: Math.round(a.x + mx), y: Math.round(a.y + my) });
   };
   const fin = () => {
     glisser.current = null;
@@ -196,19 +249,20 @@ export function CalqueAnnotations({ annotations, facteur, selection, enExport, o
           style={{
             left: a.x,
             top: a.y,
-            outline: !enExport && selection === a.id ? '2px dashed #f59e0b' : undefined,
+            pointerEvents: a.type === 'trait' ? 'none' : undefined,
+            outline: !enExport && a.type !== 'trait' && selection === a.id ? '2px dashed #f59e0b' : undefined,
             outlineOffset: 3,
           }}
-          title="Glisser pour déplacer · clic pour modifier"
+          title={a.type === 'trait' ? 'Glisser pour déplacer · clic, puis tirer les bouts ou le milieu' : 'Glisser pour déplacer · clic pour modifier'}
           onPointerDown={(e) => debut(e, a)}
           onPointerMove={pendant}
           onPointerUp={fin}
           onPointerCancel={fin}
           onClick={(e) => e.stopPropagation()}
         >
-          {a.type === 'texte' ? <div style={styleTexte(a)}>{a.contenu || ' '}</div> : <DessinIcone id={a.contenu} taille={a.taille} />}
-          {!enExport && (
-            <button type="button" className="cmap-supprimer cmap-sans-export" style={{ fontSize: 22 }} title="Retirer" aria-label="Retirer" onClick={() => onSupprimer(a.id)}>
+          {a.type === 'texte' ? <div style={styleTexte(a)}>{a.contenu || ' '}</div> : a.type === 'trait' ? <DessinTrait a={a} poignees={!enExport && selection === a.id} /> : <DessinIcone id={a.contenu} taille={a.taille} angle={a.angle} />}
+          {!enExport && (a.type !== 'trait' || selection === a.id) && (
+            <button type="button" className="cmap-supprimer cmap-sans-export" style={a.type === 'trait' ? { fontSize: 22, pointerEvents: 'auto', left: `calc(50% + ${(a.cx ?? 0) + 16}px)`, top: `calc(50% + ${(a.cy ?? 0) - 34}px)` } : { fontSize: 22 }} title="Retirer" aria-label="Retirer" onClick={() => onSupprimer(a.id)}>
               ×
             </button>
           )}
@@ -219,8 +273,8 @@ export function CalqueAnnotations({ annotations, facteur, selection, enExport, o
 }
 
 interface PropsPanneau {
-  mode: 'texte' | 'icone' | null;
-  onMode: (mode: 'texte' | 'icone' | null) => void;
+  mode: TypeAnnotation | null;
+  onMode: (mode: TypeAnnotation | null) => void;
   /** Texte et icône des prochains ajouts. */
   texte: string;
   onTexte: (texte: string) => void;
@@ -243,12 +297,13 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
   const niveauVigi = (icone.startsWith('vigi:') || icone.startsWith('alerte:') ? icone.split(':')[1] : 'orange') as NiveauAlerte;
   return (
     <div className="mt-3 rounded-lg border border-border p-2">
-      <p className="text-sm font-semibold">Textes et icônes</p>
+      <p className="text-sm font-semibold">Textes, icônes et traits</p>
       <div className="mt-1 flex gap-1">
         {(
           [
             ['texte', 'Ajouter du texte'],
             ['icone', 'Ajouter une icône'],
+            ['trait', 'Trait pointillé'],
           ] as const
         ).map(([m, libelle]) => (
           <button
@@ -262,10 +317,10 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
           </button>
         ))}
       </div>
-      {mode && !selection && <p className="mt-1 text-xs text-muted">Clique sur la carte à l&apos;endroit voulu. Ensuite, glisse pour déplacer ; clic dessus pour modifier ; la croix rouge le retire.</p>}
+      {mode && !selection && <p className="mt-1 text-xs text-muted">Clique sur la carte à l&apos;endroit voulu. Ensuite, glisse pour déplacer ; clic dessus pour modifier ; la croix rouge le retire.{mode === 'trait' && ' Tire les ronds orange pour allonger ou tourner le trait, le rond blanc pour le courber.'}</p>}
       {selection && (
         <p className="mt-1 text-xs font-medium text-primary">
-          {selection.type === 'texte' ? 'Texte sélectionné' : 'Icône sélectionnée'} : les réglages ci-dessous s&apos;y appliquent.{' '}
+          {selection.type === 'texte' ? 'Texte sélectionné' : selection.type === 'trait' ? 'Trait sélectionné' : 'Icône sélectionnée'} : les réglages ci-dessous s&apos;y appliquent.{' '}
           <button type="button" onClick={onDeselectionner} className="underline">
             Terminer
           </button>
@@ -281,6 +336,23 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
 
       {typeEdite === 'icone' && (
         <div className="mt-2">
+          <p className="text-xs font-medium">Alertes-meteo-Pro : dangers, gouttes, flèche</p>
+          <div className="mb-2 mt-0.5 grid grid-cols-6 gap-0.5">
+            {ICONES_PRO.map((p) => {
+              const nom = p.id === FLECHE_BLANCHE ? 'Flèche blanche (orientable)' : p.label;
+              return (
+                <button key={p.id} type="button" title={nom} aria-label={nom} aria-pressed={(selection?.contenu ?? icone) === p.id} onClick={() => onIcone(p.id)} className={`flex items-center justify-center rounded p-0.5 ${(selection?.contenu ?? icone) === p.id ? 'bg-primary/20 ring-1 ring-primary' : 'hover:bg-bg'}`}>
+                  <DessinIcone id={p.id} taille={28} angle={45} />
+                </button>
+              );
+            })}
+          </div>
+          {(selection?.contenu ?? icone) === FLECHE_BLANCHE && (
+            <label className="mb-2 block text-xs font-medium">
+              Direction de la flèche : {reglages.angle ?? 0}°
+              <input type="range" min={0} max={355} step={5} value={reglages.angle ?? 0} onChange={(e) => onReglages({ angle: Number(e.target.value) })} className="block w-full" />
+            </label>
+          )}
           <p className="text-xs font-medium">Météo</p>
           <div className="mt-0.5 grid grid-cols-7 gap-0.5">
             {ICONES_METEO.map((e) => (
@@ -331,10 +403,10 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
       {typeEdite && (
         <>
           <label className="mt-2 block text-xs font-medium">
-            Taille : {reglages.taille} px
-            <input type="range" min={typeEdite === 'texte' ? 12 : 20} max={typeEdite === 'texte' ? 90 : 140} value={reglages.taille} onChange={(e) => onReglages({ taille: Number(e.target.value) })} className="block w-full" />
+            {typeEdite === 'trait' ? 'Épaisseur' : 'Taille'} : {reglages.taille} px
+            <input type="range" min={typeEdite === 'trait' ? 2 : typeEdite === 'texte' ? 12 : 20} max={typeEdite === 'trait' ? 20 : typeEdite === 'texte' ? 90 : 140} value={reglages.taille} onChange={(e) => onReglages({ taille: Number(e.target.value) })} className="block w-full" />
           </label>
-          {typeEdite === 'texte' && (
+          {typeEdite !== 'icone' && (
             <>
               <p className="mt-2 text-xs font-medium">Couleur</p>
               <div className="mt-0.5 flex flex-wrap items-center gap-1">
@@ -352,6 +424,10 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
                 ))}
                 <input type="color" value={reglages.couleur} onChange={(e) => onReglages({ couleur: e.target.value })} title="Autre couleur" className="h-6 w-7 cursor-pointer rounded border border-border bg-surface p-0" />
               </div>
+            </>
+          )}
+          {typeEdite === 'texte' && (
+            <>
               <div className="mt-2 grid grid-cols-2 gap-1">
                 <label className="text-xs font-medium">
                   Police
@@ -384,7 +460,7 @@ export function PanneauAnnotations({ mode, onMode, texte, onTexte, icone, onIcon
 
       {nombre > 0 && (
         <button type="button" className="btn-ghost mt-2 rounded-md px-2 py-1 text-xs" onClick={onToutRetirer}>
-          Retirer les textes et icônes ({nombre})
+          Retirer les textes, icônes et traits ({nombre})
         </button>
       )}
     </div>
