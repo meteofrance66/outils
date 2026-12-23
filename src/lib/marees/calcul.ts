@@ -11,7 +11,7 @@ export interface PortMaree {
   nom: string;
   lat: number;
   lon: number;
-  /** Niveau moyen au-dessus de la plus basse mer astronomique (m), proche du zéro des cartes. */
+  /** Niveau moyen au-dessus du zéro des cartes marines (m). */
   moyen: number;
   c: Constantes;
 }
@@ -114,7 +114,7 @@ function extremes(f: (t: number) => number, debut: number, fin: number): Maree[]
   return bruts;
 }
 
-/** Marées d'un port ; hauteurs au-dessus de la plus basse mer astronomique. */
+/** Marées d'un port ; hauteurs au-dessus du zéro des cartes marines. */
 export function mareesPort(port: PortMaree, debut: number, fin: number): Maree[] {
   const marge = 4 * 3_600_000;
   return extremes(preparer(port.c, (debut + fin) / 2), debut - marge, fin + marge).filter((m) => m.t >= debut && m.t < fin).map((m) => ({ ...m, h: m.h + port.moyen }));

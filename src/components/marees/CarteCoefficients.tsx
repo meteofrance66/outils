@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useFormatExport } from '@/components/carte-meteo/FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { NIVEAUX_COEF, grandesMarees, heureMaree, joursMaree, niveauCoef, portsDuJour } from '@/lib/marees/jours';
+import { NIVEAUX_COEF, grandesMarees, hauteurMaree, heureMaree, joursMaree, niveauCoef, portsDuJour } from '@/lib/marees/jours';
 import { HAUTEUR_FR, projeterFrance } from '@/lib/saisonnier/france';
 
 const date = (iso: string, options: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { ...options, timeZone: 'UTC' }).replace(/(^| )1 (?=\p{L})/u, '$11er ');
@@ -13,8 +13,8 @@ const jourCourt = (iso: string) => majuscule(date(iso, { weekday: 'short', day: 
 
 /** Étiquette de chaque port : position sur la carte et alignement, en mer autant que possible, reliée au port par un trait. */
 const PLACES: Record<string, [x: number, y: number, 'start' | 'middle' | 'end']> = {
-  dunkerque: [263, 11, 'start'], boulogne: [212, 9, 'end'], dieppe: [194, 51, 'end'], 'le-havre': [194, 104, 'start'], cherbourg: [100, 44, 'middle'],
-  'saint-malo': [86, 87, 'middle'], roscoff: [16, 91, 'middle'], brest: [27, 135, 'end'], concarneau: [27, 179, 'end'], 'saint-nazaire': [96, 205, 'end'],
+  dunkerque: [263, 11, 'start'], boulogne: [212, 9, 'end'], dieppe: [194, 51, 'end'], 'le-havre': [194, 104, 'start'], cherbourg: [84, 44, 'middle'],
+  'saint-malo': [85, 87, 'middle'], roscoff: [6, 91, 'middle'], brest: [27, 135, 'end'], concarneau: [16, 179, 'end'], 'saint-nazaire': [96, 205, 'end'],
   'les-sables': [104, 247, 'end'], 'la-rochelle': [125, 286, 'end'], arcachon: [127, 325, 'end'], 'saint-jean-de-luz': [112, 365, 'end'],
 };
 const CADRE = { x: -108, y: -14, l: 588 };
@@ -35,6 +35,7 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
   const [debut, setDebut] = useState(aujourdhui);
   const [jourChoisi, setJourChoisi] = useState(aujourdhui);
   const [horaires, setHoraires] = useState(true);
+  const [hauteurs, setHauteurs] = useState(false);
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
   const [copie, setCopie] = useState(false);
@@ -59,7 +60,7 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
   const suite = grandes.find((g) => g.au > jour.date && g.du > jour.date);
   const texte = [
     `🌊 Coefficients de marée du ${jourLong(jour.date)} : ${jour.coefs.map((c) => c.coef).join(' puis ')} (${niveauCoef(plusFort).nom.toLowerCase()}).`,
-    `Pleines mers : ${ports.filter((p) => ['saint-malo', 'brest', 'la-rochelle', 'arcachon'].includes(p.id)).map((p) => `${p.nom} ${p.marees.filter((m) => m.type === 'PM').map((m) => heureMaree(m.t)).join(' et ')}`).join(' ; ')}.`,
+    `Pleines mers : ${ports.filter((p) => ['saint-malo', 'brest', 'la-rochelle', 'arcachon'].includes(p.id)).map((p) => `${p.nom} ${p.marees.filter((m) => m.type === 'PM').map((m) => `${heureMaree(m.t)}${hauteurs ? ` (${hauteurMaree(m.h)})` : ''}`).join(' et ')}`).join(' ; ')}.`,
     suite ? `Prochaine grande marée : ${jourLong(suite.pic)}, coefficient ${suite.coef}.` : '',
     'Calcul Alertes Météo, à titre indicatif : ne pas utiliser pour naviguer.',
   ].filter(Boolean).join('\n');
@@ -107,6 +108,10 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
           <input type="checkbox" checked={horaires} onChange={(e) => setHoraires(e.target.checked)} />
           Horaires des pleines mers
         </label>
+        <label className="flex items-center gap-1.5 text-sm font-medium">
+          <input type="checkbox" checked={hauteurs} onChange={(e) => setHauteurs(e.target.checked)} />
+          Hauteur d’eau de chaque port (au lieu du coefficient)
+        </label>
         <label className="flex items-center gap-2 text-sm font-medium">
           Logo
           <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1.5">
@@ -125,7 +130,7 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
       {formatExport.apercu(
         <div className="mx-auto w-full max-w-4xl">
           <div ref={planche} className="w-full rounded-xl bg-[#0b2a4a] p-3">
-            {entete('COEFFICIENTS DE MARÉE', majuscule(jourLong(jour.date)))}
+            {entete(hauteurs ? 'COEFFICIENTS ET HAUTEURS DE MARÉE' : 'COEFFICIENTS DE MARÉE', majuscule(jourLong(jour.date)))}
             <svg viewBox={`${CADRE.x} ${CADRE.y} ${CADRE.l} ${hauteur}`} className="block w-full overflow-hidden rounded-lg" role="img" aria-label={`Coefficients de marée du ${jourLong(jour.date)} : ${jour.coefs.map((c) => c.coef).join(' puis ')}`}>
               <rect x={CADRE.x} y={CADRE.y} width={CADRE.l} height={hauteur} fill="#8fb8dc" />
               {traces.map((t) => (
@@ -159,8 +164,12 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
               {ports.map((p) => {
                 const o = projeterFrance(p.lat, p.lon);
                 const [ex, y, ancre] = PLACES[p.id];
-                const l = 25;
-                const total = jour.coefs.length * l - 2;
+                const pm = p.marees.filter((m) => m.type === 'PM');
+                const cases = hauteurs
+                  ? pm.map((m) => ({ t: m.t, texte: hauteurMaree(m.h), fond: '#0b2a4a', encre: '#ffffff' }))
+                  : jour.coefs.map((c) => ({ t: c.t, texte: String(c.coef), fond: niveauCoef(c.coef).couleur, encre: niveauCoef(c.coef).texte }));
+                const l = hauteurs ? 36 : 25;
+                const total = cases.length * l - 2;
                 const x0 = ancre === 'start' ? ex : ancre === 'end' ? ex - total : ex - total / 2;
                 return (
                   <g key={p.id}>
@@ -170,19 +179,16 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
                       <text x={ex} y={y - 2.5} fontSize={10} fontWeight={800}>{p.nom}</text>
                       {horaires ? (
                         <text x={ex} y={y + 24} fontSize={8.6} fontWeight={700}>
-                          {p.marees.filter((m) => m.type === 'PM').map((m) => heureMaree(m.t)).join(' · ')}
+                          {pm.map((m) => heureMaree(m.t)).join(' · ')}
                         </text>
                       ) : null}
                     </g>
-                    {jour.coefs.map((c, i) => {
-                      const n = niveauCoef(c.coef);
-                      return (
-                        <g key={c.t} textAnchor="middle">
-                          <rect x={x0 + i * l} y={y + 1} width={l - 2} height={14} rx={3.5} fill={n.couleur} stroke="#ffffff" strokeWidth={0.8} />
-                          <text x={x0 + i * l + (l - 2) / 2} y={y + 12} fontSize={11} fontWeight={800} fill={n.texte}>{c.coef}</text>
-                        </g>
-                      );
-                    })}
+                    {cases.map((c, i) => (
+                      <g key={c.t} textAnchor="middle">
+                        <rect x={x0 + i * l} y={y + 1} width={l - 2} height={14} rx={3.5} fill={c.fond} stroke="#ffffff" strokeWidth={0.8} />
+                        <text x={x0 + i * l + (l - 2) / 2} y={y + 12} fontSize={hauteurs ? 10 : 11} fontWeight={800} fill={c.encre}>{c.texte}</text>
+                      </g>
+                    ))}
                   </g>
                 );
               })}
@@ -195,7 +201,11 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
                 </span>
               ))}
             </div>
-            {horaires ? <p className="mt-1.5 text-center text-xs text-white opacity-80">Sous chaque port : heures des pleines mers (heure de Paris)</p> : null}
+            {horaires || hauteurs ? (
+              <p className="mt-1.5 text-center text-xs text-white opacity-80">
+                {hauteurs ? `Sous chaque port : hauteur${horaires ? ' et heure (Paris)' : ''} des pleines mers, au-dessus du zéro des cartes marines. Niveaux moyens : Shom` : 'Sous chaque port : heures des pleines mers (heure de Paris)'}
+              </p>
+            ) : null}
           </div>
         </div>
       )}

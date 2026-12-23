@@ -33,4 +33,14 @@ const g = grandesMarees('2026-12-23', 365);
 verifier('grandes marées : Noël 2026 en tête', g[0]?.du === '2026-12-25' || g[0]?.du === '2026-12-24', JSON.stringify(g[0]));
 const pics = g.map((x) => `${x.pic} ${x.coef}`).join(', ');
 verifier('grandes marées de 2027 : jour du plus fort coefficient', ['2027-01-24', '2027-02-22', '2027-03-23', '2027-07-06', '2027-08-04', '2027-09-02', '2027-10-01'].every((d) => pics.includes(d)), pics);
+// Hauteurs au-dessus du zéro des cartes : pleines mers publiées à Brest, puis niveau de vive-eau (coefficient 95) du Shom dans chaque port.
+const hBrest = (d: string, i: number) => portsDuJour(d).find((p) => p.id === 'brest')!.marees.filter((m) => m.type === 'PM')[i].h;
+for (const [d, i, h] of [['2027-03-21', 0, 7.07], ['2027-03-21', 1, 7.09], ['2027-02-01', 0, 5.2], ['2027-10-02', 0, 7.35]] as const) verifier(`hauteur à Brest le ${d}`, Math.abs(hBrest(d, i) - h) <= 0.1, `${hBrest(d, i)} au lieu de ${h}`);
+const PMVE: Record<string, number> = { dunkerque: 6.05, boulogne: 9, dieppe: 9.5, 'le-havre': 8, cherbourg: 6.45, 'saint-malo': 12.2, roscoff: 8.9, brest: 7.05, concarneau: 5.1, 'saint-nazaire': 5.9, 'les-sables': 5.35, 'la-rochelle': 6.1, arcachon: 4.35, 'saint-jean-de-luz': 4.35 };
+const vives = joursMaree('2027-01-01', 365).filter((j) => j.coefs.length > 1 && j.coefs.every((c) => c.coef >= 92 && c.coef <= 98)).map((j) => portsDuJour(j.date));
+for (const [id, ref] of Object.entries(PMVE)) {
+  const h = vives.flatMap((v) => v.find((p) => p.id === id)!.marees.filter((m) => m.type === 'PM').map((m) => m.h));
+  const moyenne = h.reduce((x, y) => x + y, 0) / h.length;
+  verifier(`vive-eau à ${id} (${moyenne.toFixed(2)} m)`, Math.abs(moyenne - ref) <= 0.25, `${ref} m attendus`);
+}
 process.exit(echecs ? 1 : 0);

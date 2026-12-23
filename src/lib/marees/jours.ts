@@ -8,6 +8,8 @@ export const heureMaree = (t: number) => {
   const [h, m] = heureParis.format(new Date(Math.round(t / 60_000) * 60_000)).split(':');
   return `${Number(h)} h ${m}`;
 };
+/** Hauteur d'eau, « 7,1 m ». */
+export const hauteurMaree = (h: number) => `${h.toFixed(1).replace('.', ',')} m`;
 /** Minuit à Paris (ms UTC) au début du jour. */
 export function minuitParis(iso: string): number {
   const t = Date.parse(`${iso}T00:00:00Z`);
