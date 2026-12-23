@@ -965,6 +965,14 @@ export class PrevisionsIndisponibles extends Error {}
 
 const cacheNeige = new Map<string, { versions: string; lu: number; donnees: Promise<PointsNeige> }>();
 
+/**
+ * Modèles dont `precipitation_mm` ne compte que la pluie : leur neige (`snowfall_mm`, équivalent en eau) est à part et s'y ajoute
+ * (vérifié dans les fichiers des départements le 22/12/2026 : 0 mm de précipitations là où ils font neiger). Chez les autres,
+ * `precipitation_mm` comprend déjà la neige. HARMONIE du KNMI publie sa neige en cumul depuis le début du passage : elle n'est pas lue,
+ * ses précipitations la comprennent.
+ */
+const PRECIPITATIONS_SANS_NEIGE: ReadonlySet<ModeleSource> = new Set<ModeleSource>(['arome', 'arpege']);
+
 export async function chargerPointsNeige(modele: ModeleSource, deps: string[], debutISO: string, jours: number, options: OptionsPoints = {}): Promise<PointsNeige> {
   // La copie lue peut changer d'un département à l'autre : on suit le passage de chacune.
   const passages = (await Promise.all(deps.map((d) => passageCourant(modele, d)))).map((p) => p ?? '');
@@ -990,6 +998,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
       const f = r.value;
       const cols = f.columns.values;
       const cP = cols.indexOf('precipitation_mm');
+      const cN = PRECIPITATIONS_SANS_NEIGE.has(modele) ? cols.indexOf('snowfall_mm') : -1;
       const cT = cols.indexOf('temperature_c');
       // Absente de certains modèles (Harmonie du DMI) : pas de risque d'orage (valeurs nulles).
       const cO = options.orage ? cols.indexOf('thunder_risk_code') : -1;
@@ -1016,8 +1025,10 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
           const j = k == null ? -1 : sortie.t.indexOf(t);
           if (j < 0) continue;
           const vp = valeurs[id]?.[cP];
+          const vn = cN >= 0 ? valeurs[id]?.[cN] : null;
           const vt = valeurs[id]?.[cT];
-          p[j] = typeof vp === 'number' ? Math.round(vp * 10) / 10 : null;
+          // Pluie et neige (équivalent en eau) : la vidéo refait le partage selon la température et l'altitude.
+          p[j] = typeof vp === 'number' ? Math.round((vp + (typeof vn === 'number' && vn > 0 ? vn : 0)) * 10) / 10 : null;
           tc[j] = typeof vt === 'number' ? Math.round(vt * 10) / 10 : null;
           if (cO >= 0) {
             const vo = valeurs[id]?.[cO];

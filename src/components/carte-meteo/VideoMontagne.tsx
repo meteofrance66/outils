@@ -228,7 +228,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur }: { logoId?:
     if (releves || donnees?.cle === cle) return;
     const controleur = new AbortController();
     setErreur(null);
-    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}${orages ? '&orage=1' : ''}${rafales ? '&rafale=1' : ''}&v=5`, { signal: controleur.signal })
+    fetch(`/api/carte-meteo/neige-massif/?massif=${zone.id}&modele=${modele}${orages ? '&orage=1' : ''}${rafales ? '&rafale=1' : ''}&v=6`, { signal: controleur.signal })
       .then(async (r) => {
         if (r.ok) return (await r.json()) as PointsNeige;
         // Le serveur explique pourquoi (modèle arrêté, rien publié pour la zone…).
