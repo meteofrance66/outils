@@ -1,5 +1,6 @@
 import { rangGrandeVille } from './grandes-villes';
 import 'server-only';
+import { allegerExtrait } from './alleger-extrait';
 import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -664,13 +665,13 @@ async function lireExtraitDepartement(modele: ModeleSource, dep: string): Promis
   if (enMemoire && (!runTime || enMemoire.runTime === runTime)) return enMemoire;
   const surDisque = await lireDisque(cle);
   if (surDisque && (!runTime || surDisque.runTime === runTime)) {
-    memoire.set(cle, surDisque);
+    memoire.set(cle, allegerExtrait(surDisque));
     return surDisque;
   }
   try {
     const brut = await lireDepartement(modele, dep);
     const fichier = 'time' in brut ? await depuisIconEu(brut, dep) : brut;
-    const extrait = extraire(dep, fichier, runTime ?? new Date().toISOString());
+    const extrait = allegerExtrait(extraire(dep, fichier, runTime ?? new Date().toISOString()));
     memoire.set(cle, extrait);
     await ecrireDisque(cle, extrait);
     return extrait;
