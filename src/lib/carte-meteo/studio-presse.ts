@@ -2,6 +2,7 @@ import type { Famille, Portee } from '@/lib/records-temperature/types';
 import { aLieu, heureDe, nombre, typographieFr } from './affiche-textes';
 import { dureeSansGel, pasEncoreGele, type SansGel } from './dernier-gel';
 import { dureeSansPluie } from './sans-pluie';
+import type { SoleilPresse } from './soleil-week-end';
 import type { VerglasPresse } from './verglas';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { nomPropre } from './noms-stations';
@@ -69,6 +70,8 @@ export interface DonneesPresse {
   sansGel?: SansGel;
   /** Nuit à venir et communes à risque de verglas ; absent tant que les prévisions ne sont pas lues. */
   verglas?: VerglasPresse;
+  /** Soleil prévu le week-end dans les villes ; absent tant que les prévisions ne sont pas lues. */
+  soleil?: SoleilPresse;
   /** Jour en cours, et jour des valeurs complètes (AAAA-MM-JJ). */
   jour: string;
   hier: string;
@@ -82,7 +85,7 @@ export interface DonneesPresse {
   marees: { pic: string; coef: number }[];
 }
 
-export type IdCarte = 'direct' | 'variation' | 'verglas' | 'sans-pluie' | 'sans-gel' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
+export type IdCarte = 'direct' | 'variation' | 'verglas' | 'soleil-week-end' | 'sans-pluie' | 'sans-gel' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
 export interface Sujet {
   id: string;
   /** Importance, de 0 à 100. */

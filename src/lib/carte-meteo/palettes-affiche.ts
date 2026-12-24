@@ -156,6 +156,9 @@ const SOLEIL = paliers(
   0.02,
 );
 
+/** Soleil de deux jours additionnés : mêmes couleurs, deux fois plus d'heures. */
+export const PALETTE_SOLEIL_2J: PaletteAffiche = paliers([[0, '#9aa3ad'], [2, '#c3c3b3'], [4, '#e3dcae'], [8, '#f3e18a'], [12, '#f8cf55'], [16, '#f6b22c'], [20, '#ef8f1a'], [24, '#dd6912']], 0.04);
+
 /** Palette de durées (jours), étalée du jour même à plusieurs mois ou années : [jours, couleur, légende]. */
 const paletteJours = (arrets: [number, string, string][]): PaletteAffiche => {
   const convertir = (v: number) => Math.log1p(Math.max(0, v));

@@ -1,11 +1,8 @@
 import 'server-only';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { lecteurPrevisions, type BasePrevisions, type FichierCommunes } from './base-previsions';
 import { instantParis, jourParis } from './obs-pictos';
 import type { ReleveTemperature, ReponseTemperature } from './obs-temperature';
 import { ajouterJours } from './pluie-totale';
-import { CODES_DEPARTEMENTS } from './previsions-modeles';
-import { lireDepartement, passageCourant } from './sources';
 import { HEURES_NUIT, heuresVerglas, niveauxVerglas, plageVerglas, type HeurePrevue, type NuitVerglas, type VerglasPresse } from './verglas';
 
 /**
@@ -13,8 +10,7 @@ import { HEURES_NUIT, heuresVerglas, niveauxVerglas, plageVerglas, type HeurePre
  * départementaux de sources.ts. On garde une commune (la plus peuplée) par carré d'environ 10 km.
  */
 const H = 3_600_000;
-const VERSION = 1;
-const CONCURRENCE = 4;
+const VERSION = 2;
 /** Un passage plus vieux ne décrit plus la nuit à venir. */
 const PASSAGE_MAX = 36 * H;
 const NUITS_MAX = 3;
@@ -32,13 +28,6 @@ export interface PointVerglas {
   /** Par soir : un chiffre par heure de 18 h à 12 h (« - » : prévision absente). */
   nuits: Record<string, string>;
 }
-interface Base { version: number; passage: string; soirs: string[]; points: PointVerglas[] }
-interface FichierCommunes {
-  columns: { values: string[] };
-  communes: [string, string, string[], number, number, number, number][];
-  points?: [number, number, number, number][];
-  forecast: [string, (number | null)[][]][];
-}
 
 /** Soirs dont la nuit (18 h à midi) est couverte jusqu'au bout. */
 export function soirsCouverts(premiere: number, derniere: number): string[] {
@@ -48,7 +37,7 @@ export function soirsCouverts(premiere: number, derniere: number): string[] {
 }
 
 /** Une commune par carré d'environ 10 km, avec ses niveaux de verglas. */
-export function pointsDepartement(f: FichierCommunes, dep: string): { points: PointVerglas[]; soirs: string[] } {
+export function pointsDepartement(f: FichierCommunes, dep: string): { points: PointVerglas[]; jours: string[] } {
   const col = (n: string) => f.columns.values.indexOf(n);
   const [iT, iTd, iH, iP, iS, iB, iM, iHaut, iC, iV, iVis] = ['temperature_c', 'dewpoint_c', 'humidity_pct', 'precipitation_mm', 'snowfall_mm', 'cloud_low_pct', 'cloud_mid_pct', 'cloud_high_pct', 'cloud_cover_pct', 'wind_speed_kmh', 'visibility_km'].map(col);
   if (iT < 0 || iP < 0) throw new Error(`verglas : colonnes absentes (${dep})`);
@@ -80,64 +69,10 @@ export function pointsDepartement(f: FichierCommunes, dep: string): { points: Po
     }));
     return { id: `c${c[0]}`, nom: c[1], dep, lat: Math.round(c[4] * 1000) / 1000, lon: Math.round(c[5] * 1000) / 1000, alt, hab: c[3], nuits };
   });
-  return { points, soirs };
+  return { points, jours: soirs };
 }
 
-const bases = new Map<Modele, Base>();
-const calculs = new Map<Modele, Promise<Base>>();
-const fichier = (m: Modele) => path.join(process.env.OBS_CACHE_DIR || path.join(process.cwd(), '.cache', 'obs'), `verglas-${m}.json`);
-const age = (b: Base) => Date.now() - Date.parse(b.passage.split('|')[0]);
-
-async function calculer(modele: Modele, passage: string): Promise<Base> {
-  const points: PointVerglas[] = [];
-  let soirs: string[] | null = null;
-  let suivant = 0;
-  await Promise.all(
-    Array.from({ length: CONCURRENCE }, async () => {
-      while (suivant < CODES_DEPARTEMENTS.length) {
-        const dep = CODES_DEPARTEMENTS[suivant++];
-        const lu = pointsDepartement((await lireDepartement(modele, dep)) as unknown as FichierCommunes, dep);
-        points.push(...lu.points);
-        // Une copie d'un autre passage peut s'arrêter plus tôt : seules les nuits complètes partout comptent.
-        soirs = soirs ? soirs.filter((s) => lu.soirs.includes(s)) : lu.soirs;
-        // Lecture d'un fichier de plusieurs Mo : on rend la main au serveur.
-        await new Promise((r) => setImmediate(r));
-      }
-    }),
-  );
-  return { version: VERSION, passage, soirs: soirs ?? [], points };
-}
-
-/** Prévisions d'un modèle, refaites à chaque passage ; `attendre` : faux pour se contenter de ce qui est prêt. */
-async function lireBase(modele: Modele, attendre = true): Promise<Base | null> {
-  if (!bases.has(modele)) {
-    const lue = await readFile(fichier(modele), 'utf8').then((t) => JSON.parse(t) as Base).catch(() => null);
-    if (lue?.version === VERSION && !bases.has(modele)) bases.set(modele, lue);
-  }
-  const passage = await passageCourant(modele);
-  const connue = bases.get(modele);
-  const utile = connue && age(connue) < PASSAGE_MAX ? connue : null;
-  if (!passage || connue?.passage === passage) return utile;
-  let calcul = calculs.get(modele);
-  if (!calcul) {
-    calcul = calculer(modele, passage)
-      .then(async (b) => {
-        bases.set(modele, b);
-        await mkdir(path.dirname(fichier(modele)), { recursive: true })
-          .then(() => writeFile(`${fichier(modele)}.tmp`, JSON.stringify(b)))
-          .then(() => rename(`${fichier(modele)}.tmp`, fichier(modele)))
-          .catch((e) => console.error('Verglas : copie sur disque', e));
-        return b;
-      })
-      .finally(() => calculs.delete(modele));
-    calculs.set(modele, calcul);
-    calcul.catch((e) => console.error('Verglas', modele, e));
-  }
-  // Le passage d'avant sert pendant qu'on lit le nouveau.
-  if (utile || !attendre) return utile;
-  const b = await calcul;
-  return age(b) < PASSAGE_MAX ? b : null;
-}
+const lecteur = lecteurPrevisions<PointVerglas, Modele>({ nom: 'verglas', version: VERSION, ageMax: PASSAGE_MAX, resumer: pointsDepartement });
 
 /** Première nuit proposée : celle qui finit ce matin jusqu'à 10 h, ensuite celle qui vient. */
 export function soirParDefaut(maintenant: number): string {
@@ -145,12 +80,12 @@ export function soirParDefaut(maintenant: number): string {
   return maintenant < instantParis(jour, 10) ? ajouterJours(jour, -1) : jour;
 }
 
-export function reponseVerglas(prets: { modele: Modele; base: Pick<Base, 'passage' | 'soirs' | 'points'> }[], demande: string, maintenant: number): ReponseTemperature | null {
+export function reponseVerglas(prets: { modele: Modele; base: Pick<BasePrevisions<PointVerglas>, 'passage' | 'jours' | 'points'> }[], demande: string, maintenant: number): ReponseTemperature | null {
   const premier = soirParDefaut(maintenant);
-  const nuits = [...new Set(prets.flatMap((p) => p.base.soirs))].filter((s) => s >= premier).sort().slice(0, NUITS_MAX);
+  const nuits = [...new Set(prets.flatMap((p) => p.base.jours))].filter((s) => s >= premier).sort().slice(0, NUITS_MAX);
   const soir = nuits.includes(demande) ? demande : nuits[0];
   // AROME d'abord (1,3 km), ARPEGE pour les nuits qu'il ne couvre pas.
-  const choix = prets.find((p) => p.base.soirs.includes(soir));
+  const choix = prets.find((p) => p.base.jours.includes(soir));
   if (!soir || !choix) return null;
   const t0 = instantParis(soir, 18);
   const passe = Math.max(0, Math.min(HEURES_NUIT - 1, Math.floor((maintenant - t0) / H)));
@@ -172,7 +107,7 @@ export function reponseVerglas(prets: { modele: Modele; base: Pick<Base, 'passag
 
 /** Réponse de l'affiche « Verglas : les heures à risque » ; `demande` : jour du soir voulu, vide pour la nuit à venir. */
 export async function verglasNuit(demande = '', attendre = true): Promise<ReponseTemperature | null> {
-  const [arome, arpege] = await Promise.all((['arome', 'arpege'] as const).map((m) => lireBase(m, attendre).catch((e: Error) => (console.error('Verglas', m, e.message), null))));
+  const [arome, arpege] = await Promise.all((['arome', 'arpege'] as const).map((m) => lecteur.lire(m, attendre).catch((e: Error) => (console.error('Verglas', m, e.message), null))));
   return reponseVerglas([...(arome ? [{ modele: 'arome' as const, base: arome }] : []), ...(arpege ? [{ modele: 'arpege' as const, base: arpege }] : [])], demande, Date.now());
 }
 
@@ -185,8 +120,5 @@ export async function verglasPresse(): Promise<VerglasPresse | undefined> {
 /** Saison du verglas (octobre à avril) : les nouvelles prévisions sont lues d'avance. */
 export async function preparerVerglas(): Promise<void> {
   if ([5, 6, 7, 8, 9].includes(new Date().getUTCMonth() + 1)) return;
-  for (const m of ['arome', 'arpege'] as const) {
-    await lireBase(m);
-    await calculs.get(m)?.catch(() => {});
-  }
+  for (const m of ['arome', 'arpege'] as const) await lecteur.preparer(m);
 }

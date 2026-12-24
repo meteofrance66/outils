@@ -68,6 +68,8 @@ export interface EntreeDonnees {
   nStations: number;
   maintenant: number;
   /** Mesures aberrantes exclues par le serveur (capteur défaillant). */
+  /** Jours annoncés (1 par défaut ; 2 : week-end). */
+  nbJours?: number;
   ecartees?: MesureEcartee[];
 }
 
@@ -96,7 +98,7 @@ export function verifierDonnees(e: EntreeDonnees): Verification[] {
 
   const debut = Date.parse(e.debut);
   const fin = Date.parse(e.jusqua);
-  const periodeOk = e.mode === 'direct' || (fin >= debut - 60_000 && fin <= debut + 24 * 3_600_000 + 60_000);
+  const periodeOk = e.mode === 'direct' || (fin >= debut - 60_000 && fin <= debut + (e.nbJours ?? 1) * 24 * 3_600_000 + 60_000);
   const periode: Verification = { categorie: 'meteo', libelle: 'Période d’observation', points: 3, obtenus: periodeOk ? 3 : 0, detail: periodeOk ? undefined : 'relevés hors de la journée annoncée' };
   if (!periodeOk) periode.bloque = 'La période des relevés ne correspond pas à la journée annoncée.';
   return [fraicheur, stations, periode];

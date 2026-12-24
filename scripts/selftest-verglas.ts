@@ -71,8 +71,8 @@ assert.throws(() => pointsDepartement({ ...fichier, columns: { values: ['x'] } }
 // Réponse : AROME d'abord, ARPEGE pour les nuits suivantes ; les heures passées ne comptent plus.
 const points = (nuits: Record<string, string>): PointVerglas[] => Array.from({ length: 300 }, (_, i) => ({ id: `c${i}`, nom: `Lieu ${i}`, dep: '15', lat: 45 + i / 1000, lon: 3, alt: 300, hab: i, nuits: Object.fromEntries(Object.entries(nuits).map(([s, n]) => [s, i === 7 ? n : '0'.repeat(18)])) }));
 const prets = [
-  { modele: 'arome' as const, base: { passage: '2026-12-24T06:00:00Z|x', soirs: ['2026-12-23', '2026-12-24'], points: points({ '2026-12-23': '0'.repeat(18), '2026-12-24': '110000000002230000' }) } },
-  { modele: 'arpege' as const, base: { passage: '2026-12-24T00:00:00Z', soirs: ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'], points: points({ '2026-12-25': '000000000000000001' }) } },
+  { modele: 'arome' as const, base: { passage: '2026-12-24T06:00:00Z|x', jours: ['2026-12-23', '2026-12-24'], points: points({ '2026-12-23': '0'.repeat(18), '2026-12-24': '110000000002230000' }) } },
+  { modele: 'arpege' as const, base: { passage: '2026-12-24T00:00:00Z', jours: ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'], points: points({ '2026-12-25': '000000000000000001' }) } },
 ];
 const midi = Date.parse('2026-12-24T11:00:00Z');
 const r = reponseVerglas(prets, 'nuit', midi)!;

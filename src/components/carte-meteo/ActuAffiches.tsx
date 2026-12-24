@@ -33,6 +33,7 @@ type Visuel =
   | { id: string; type: 'sans-gel' }
   | { id: string; type: 'sans-pluie' }
   | { id: string; type: 'verglas' }
+  | { id: string; type: 'soleil-week-end' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'marees' }
@@ -109,6 +110,7 @@ const LIGNES: Ligne[] = [
     visuels: [
       { id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo à plusieurs jours' },
       { id: 'verglas', type: 'verglas', icone: '🧊', libelle: 'Verglas : les heures à risque' },
+      { id: 'soleil-week-end', type: 'soleil-week-end', icone: '☀️', libelle: 'Soleil du week-end' },
     ],
   },
   {
@@ -251,6 +253,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} sols logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jamais-vu' ? (
         <CarteObsTemperature key={visuel.id} jamais="pluie" logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'soleil-week-end' ? (
+        <CarteObsTemperature key={visuel.id} soleilPrevu logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'verglas' ? (
         <CarteObsTemperature key={visuel.id} verglas logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'sans-pluie' ? (

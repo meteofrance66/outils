@@ -1,5 +1,6 @@
 import { MODELES_MOYENNE_FRANCE, type ModeleSource } from './previsions-modeles';
 import { passageCourant, prechaufferModele } from './sources';
+import { preparerSoleil } from './soleil-week-end-serveur';
 import { preparerVerglas } from './verglas-serveur';
 
 /**
@@ -36,8 +37,9 @@ export function demarrerPrechauffage(): void {
         prechauffes.set(modele, passage);
         console.log(`Carte météo : cache préchauffé, ${modele} ${charges} départements en ${Math.round((Date.now() - debut) / 1000)} s (passage ${passage.split('|')[0]})`);
       }
-      // Carte « Verglas » : d'après les mêmes fichiers, déjà en mémoire.
+      // Cartes « Verglas » et « Soleil du week-end » : d'après les mêmes fichiers, déjà en mémoire.
       await preparerVerglas();
+      await preparerSoleil();
     } catch (e) {
       console.error('Carte météo : préchauffage interrompu', e);
     } finally {

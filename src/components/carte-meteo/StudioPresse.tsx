@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { lireJson } from '@/lib/carte-meteo/lire-json';
+import { sujetSoleil } from '@/lib/carte-meteo/soleil-week-end';
 import { sujetVerglas } from '@/lib/carte-meteo/verglas';
 import { bilanJamais, sujetJamais, type RapportJamais } from '@/lib/carte-meteo/jamais-vu';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
@@ -30,6 +31,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'pluie-normale': { nom: 'Pluie par rapport à la normale', props: { pluieNormale: true } },
   sols: { nom: 'Sécheresse des sols', props: { sols: true } },
   verglas: { nom: 'Verglas : les heures à risque', props: { verglas: true } },
+  'soleil-week-end': { nom: 'Soleil du week-end', props: { soleilPrevu: true } },
   'sans-pluie': { nom: 'Depuis combien de jours il n’a pas plu', props: { sansPluie: true } },
   'sans-gel': { nom: 'Depuis quand il n’a pas gelé', props: { sansGel: true } },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
@@ -207,7 +209,7 @@ export default function StudioPresse() {
     const records = filtrer(donnees.records);
     return {
       n: stations.length,
-      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),

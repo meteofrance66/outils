@@ -11,6 +11,7 @@ import { jourParis } from './obs-pictos';
 import { temperaturesObservees, type ReponseTemperature } from './obs-temperature';
 import { depuisDernierGel } from './dernier-gel-serveur';
 import { depuisDernierePluie } from './sans-pluie-serveur';
+import { soleilPresse } from './soleil-week-end-serveur';
 import { verglasPresse } from './verglas-serveur';
 import { variation24h } from './obs-variation';
 import { veilleObservee } from './obs-veille';
@@ -60,7 +61,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   const hier = maxiHier?.jour ?? pluieHier?.jour ?? jour;
   /** Une source en panne laisse sa rubrique vide, sans faire tomber la page. */
   const tenter = <T,>(nom: string, p: Promise<T>) => p.catch((e: Error) => (console.error('[studio-presse]', nom, e.message), null));
-  const [cumul, normales, records, recordsHier, menaces, rjx, rjn, gel, sec, verglas] = await Promise.all([
+  const [cumul, normales, records, recordsHier, menaces, rjx, rjn, gel, sec, verglas, soleil] = await Promise.all([
     tenter('pluie', pluieTotale(snap, '30j')),
     tenter('normales', getRecords()),
     tenter('records', chargerJour()),
@@ -71,6 +72,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
     tenter('dernier gel', depuisDernierGel(snap, six)),
     tenter('dernière pluie', depuisDernierePluie(snap)),
     tenter('verglas', verglasPresse()),
+    tenter('soleil du week-end', soleilPresse()),
   ]);
   const stations = new Map<string, StationPresse>();
   const poser = <C extends keyof StationPresse>(r: ReponseTemperature | null, champ: C, valeur: (x: ReponseTemperature['stations'][number]) => StationPresse[C]) => {
@@ -112,6 +114,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
     variation: variation?.variation,
     sansGel: gel?.sansGel,
     verglas: verglas ?? undefined,
+    soleil: soleil ?? undefined,
     jour,
     hier,
     finPluie: cumul?.cumul?.au ?? hier,
