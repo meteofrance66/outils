@@ -2,6 +2,7 @@ import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
 import type { SansGel } from './dernier-gel';
+import type { SansPluie } from './sans-pluie';
 import type { EcartNormale } from './ecart-normale';
 import type { RapportJamais } from './jamais-vu';
 import type { CumulPluie } from './pluie-totale';
@@ -72,6 +73,8 @@ export interface ReponseTemperature {
   variation?: Variation24h;
   /** Jours depuis le dernier gel au lieu de la température : `v` est ce nombre de jours. */
   sansGel?: SansGel;
+  /** Jours depuis la dernière pluie au lieu de la température : `v` est ce nombre de jours. */
+  sansPluie?: SansPluie;
   /** Pluie par rapport à la normale, sur la grille SIM : les villes et leurs valeurs (%) sont calculées par l'affiche. */
   rapport?: RapportPluie;
   /** Humidité des sols d'un jour, sur la même grille : même principe. */

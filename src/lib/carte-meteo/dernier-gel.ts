@@ -41,13 +41,16 @@ export const debutSaison = (jour: string) => `${Number(jour.slice(0, 4)) - (jour
 /** La station n'a pas encore gelé depuis le 1er juillet. */
 export const pasEncoreGele = (v: number, jour: string) => v > joursEntre(debutSaison(jour), jour);
 
+/** Part (%) arrondie, sans jamais écrire 0 ou 100 % quand ce n'est pas exactement le cas. */
+export const partStations = (n: number, total: number) => (n === 0 ? 0 : n === total ? 100 : Math.min(99, Math.max(1, Math.round((n / total) * 100))));
+
 /** Titre : la plus longue durée sans gel et son lieu, puis la part des stations où il a gelé ces sept derniers jours. */
 export function propositionsGel(g: SansGel, stations: ReleveTemperature[], altMax: number, lieu: string, avecDep: boolean): Propositions | null {
   const base = stations.filter((s) => (s.alt ?? 0) <= altMax).sort((a, b) => b.v - a.v);
   if (base.length < 3) return null;
   const r = base[0];
   const dep = DEPARTEMENTS_FR[r.dep];
-  const part = Math.round((base.filter((s) => s.v < 7).length / base.length) * 100);
+  const part = partStations(base.filter((s) => s.v < 7).length, base.length);
   const longue = dureeSansGel(r.v, r.moment);
   const p = {
     titre: [

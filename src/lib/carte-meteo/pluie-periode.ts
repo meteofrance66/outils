@@ -16,7 +16,8 @@ import type { ReleveTemperature, ReponseTemperature } from './obs-temperature';
 const JOURS = 400;
 const VALIDITE = 3 * 3_600_000;
 const CONCURRENCE = 8;
-interface Station { id: string; nom: string; dep: string; lat: number; lon: number; alt: number; rr: (number | null)[] }
+export interface StationPeriode { id: string; nom: string; dep: string; lat: number; lon: number; alt: number; rr: (number | null)[] }
+type Station = StationPeriode;
 /** À augmenter quand le calcul change : la copie sur disque d'une version précédente est ignorée. */
 const VERSION = 2;
 interface Base { version: number; a: number; debut: string; fin: string; stations: Station[] }
@@ -103,7 +104,7 @@ async function calculer(snap: ObsSnapshot): Promise<Base> {
 }
 
 /** Toute la France, gardée 3 heures en mémoire et sur disque ; une version plus ancienne sert pendant qu'une nouvelle se prépare. */
-async function lireBase(snap: ObsSnapshot): Promise<Base> {
+export async function lireBase(snap: ObsSnapshot): Promise<Base> {
   if (!base) base = await readFile(FICHIER, 'utf8').then((t) => JSON.parse(t) as Base).then((b) => (b.version === VERSION ? b : null)).catch(() => null);
   if (base && Date.now() - base.a < VALIDITE) return base;
   calcul ??= calculer(snap)

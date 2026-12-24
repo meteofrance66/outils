@@ -1,6 +1,7 @@
 import type { Famille, Portee } from '@/lib/records-temperature/types';
 import { aLieu, heureDe, nombre, typographieFr } from './affiche-textes';
 import { dureeSansGel, pasEncoreGele, type SansGel } from './dernier-gel';
+import { dureeSansPluie } from './sans-pluie';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { nomPropre } from './noms-stations';
 import { formatMm } from './pluie-totale';
@@ -20,6 +21,9 @@ export interface StationPresse {
   t?: number;
   /** Variation de la température en 24 heures. */
   dt?: number;
+  /** Jours depuis la dernière pluie de 1 mm ou plus, et sa date en clair. */
+  sec?: number;
+  secm?: string;
   /** Jours depuis le dernier gel. */
   gel?: number;
   /** Date de ce gel, en clair. */
@@ -75,7 +79,7 @@ export interface DonneesPresse {
   marees: { pic: string; coef: number }[];
 }
 
-export type IdCarte = 'direct' | 'variation' | 'sans-gel' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
+export type IdCarte = 'direct' | 'variation' | 'sans-pluie' | 'sans-gel' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
 export interface Sujet {
   id: string;
   /** Importance, de 0 à 100. */
@@ -98,8 +102,8 @@ export interface Chiffre {
 
 /** Comme sur les affiches de température : les stations de montagne sont écartées. */
 export const ALT_MAX = 1000;
-type Cle = 't' | 'dt' | 'gel' | 'tx' | 'tn' | 'raf' | 'rr' | 'txh' | 'tnh' | 'rafh' | 'rrh' | 'solh' | 'r30';
-const TEMPERATURES = new Set<string>(['t', 'dt', 'gel', 'tx', 'tn', 'txh', 'tnh']);
+type Cle = 't' | 'dt' | 'sec' | 'gel' | 'tx' | 'tn' | 'raf' | 'rr' | 'txh' | 'tnh' | 'rafh' | 'rrh' | 'solh' | 'r30';
+const TEMPERATURES = new Set<string>(['t', 'dt', 'sec', 'gel', 'tx', 'tn', 'txh', 'tnh']);
 
 const dateUtc = (iso: string) => new Date(`${iso}T12:00:00Z`);
 /** « mercredi 23 décembre ». */
@@ -260,6 +264,17 @@ export function sujetsPresse(d: DonneesPresse, stations: StationPresse[], record
       id: 'gel', note: borner(16 + part * 34 + Math.max(0, -bas.v) * 2.4), rubrique: 'Gel', couleur: '#0369a1', carte: 'mini',
       titre: `Gel : ${degres(bas.v)} ${ou(bas.s, avecDep)} depuis minuit`,
       texte: `${pluriel(gel.length, 'station')} sur ${tn.length} (à moins de 1000 m d’altitude) ${gel.length > 1 ? 'sont descendues' : 'est descendue'} à 0°C ou moins.`,
+    });
+  }
+  // Temps sec : une part notable des stations sans pluie depuis quinze jours.
+  const secs15 = mesures(stations, 'sec');
+  const longs = secs15.filter((x) => x.v >= 15);
+  if (secs15.length >= 3 && longs.length / secs15.length >= 0.1) {
+    const long = secs15[0];
+    sujets.push({
+      id: 'sans-pluie', note: borner(22 + (longs.length / secs15.length) * 30 + Math.min(25, long.v / 3)), rubrique: 'Sans pluie', couleur: '#92400e', carte: 'sans-pluie',
+      titre: `${capitale(lieu)} : pas de pluie depuis 15 jours ou plus pour ${pluriel(longs.length, 'station')} sur ${secs15.length}`,
+      texte: `Le plus longtemps : ${dureeSansPluie(long.v, long.s.secm)} sans pluie ${ou(long.s, avecDep)} (${long.s.secm}). Un jour de pluie compte à partir de 1 mm.`,
     });
   }
   // Saison froide (octobre à mars) : la part des stations où il n'a pas encore gelé.

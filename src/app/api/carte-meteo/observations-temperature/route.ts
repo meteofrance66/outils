@@ -8,6 +8,7 @@ import { TYPES_BILAN } from '@/lib/carte-meteo/bilans-temperature';
 import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/obs-bilans';
 import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
 import { depuisDernierGel } from '@/lib/carte-meteo/dernier-gel-serveur';
+import { depuisDernierePluie } from '@/lib/carte-meteo/sans-pluie-serveur';
 import { variation24h } from '@/lib/carte-meteo/obs-variation';
 import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
@@ -43,7 +44,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?jamais=pluie|moy|maxi|mini&periode=auto|annee-auto|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
- * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins.
+ * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
 export async function GET(req: Request) {
@@ -108,10 +109,11 @@ export async function GET(req: Request) {
     }
     const variation = url.searchParams.get('variation') === '24h';
     const gel = url.searchParams.get('depuis') === 'gel';
-    const nom = gel ? `gel|${jourParis(Date.now())}` : variation ? 'variation' : grandeur ? `${grandeur}|${jourGrandeur}` : `${mode}|${jour}|${journee}`;
+    const sec = url.searchParams.get('depuis') === 'pluie';
+    const nom = sec ? `sec|${jourParis(Date.now())}` : gel ? `gel|${jourParis(Date.now())}` : variation ? 'variation' : grandeur ? `${grandeur}|${jourGrandeur}` : `${mode}|${jour}|${journee}`;
     let cache = caches.get(nom);
     if (cache?.cle !== cle) {
-      const reponse = gel ? await depuisDernierGel(snap, getSix()) : variation ? variation24h(snap, getSix()) : grandeur ? veilleObservee(snap, getSix(), grandeur, jourGrandeur) : temperaturesObservees(snap, getSix(), mode, jour, journee);
+      const reponse = sec ? await depuisDernierePluie(snap) : gel ? await depuisDernierGel(snap, getSix()) : variation ? variation24h(snap, getSix()) : grandeur ? veilleObservee(snap, getSix(), grandeur, jourGrandeur) : temperaturesObservees(snap, getSix(), mode, jour, journee);
       if (!reponse) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
       cache = { cle, reponse };
       caches.set(nom, cache);

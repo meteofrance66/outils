@@ -10,6 +10,7 @@ import { debutTemperatures, recordsDuJour } from './obs-bilans';
 import { jourParis } from './obs-pictos';
 import { temperaturesObservees, type ReponseTemperature } from './obs-temperature';
 import { depuisDernierGel } from './dernier-gel-serveur';
+import { depuisDernierePluie } from './sans-pluie-serveur';
 import { variation24h } from './obs-variation';
 import { veilleObservee } from './obs-veille';
 import { pluieTotale } from './pluie-periode';
@@ -58,7 +59,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   const hier = maxiHier?.jour ?? pluieHier?.jour ?? jour;
   /** Une source en panne laisse sa rubrique vide, sans faire tomber la page. */
   const tenter = <T,>(nom: string, p: Promise<T>) => p.catch((e: Error) => (console.error('[studio-presse]', nom, e.message), null));
-  const [cumul, normales, records, recordsHier, menaces, rjx, rjn, gel] = await Promise.all([
+  const [cumul, normales, records, recordsHier, menaces, rjx, rjn, gel, sec] = await Promise.all([
     tenter('pluie', pluieTotale(snap, '30j')),
     tenter('normales', getRecords()),
     tenter('records', chargerJour()),
@@ -67,6 +68,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
     tenter('records du jour', recordsDuJour(snap, 'maxi', jour.slice(5))),
     tenter('records du jour', recordsDuJour(snap, 'mini', jour.slice(5))),
     tenter('dernier gel', depuisDernierGel(snap, six)),
+    tenter('dernière pluie', depuisDernierePluie(snap)),
   ]);
   const stations = new Map<string, StationPresse>();
   const poser = <C extends keyof StationPresse>(r: ReponseTemperature | null, champ: C, valeur: (x: ReponseTemperature['stations'][number]) => StationPresse[C]) => {
@@ -89,6 +91,8 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   poser(pluieHier, 'rrh', (x) => x.v);
   poser(veilleObservee(snap, six, 'soleil'), 'solh', (x) => x.v);
   poser(cumul, 'r30', (x) => x.v);
+  poser(sec, 'sec', (x) => x.v);
+  poser(sec, 'secm', (x) => x.moment);
   poser(gel, 'gel', (x) => x.v);
   poser(gel, 'gelm', (x) => x.moment);
   poser(rjx, 'rjx', (x) => [x.v, x.moment ?? '']);

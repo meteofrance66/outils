@@ -156,25 +156,40 @@ const SOLEIL = paliers(
   0.02,
 );
 
-/** Jours sans gel : bleu quand le gel est récent, crème vers un mois, orange vers un an, puis rouge. */
-export const PALETTE_GEL: PaletteAffiche = (() => {
-  const arrets: [number, string, string][] = [
-    [0, '#1d4f9c', 'gel'],
-    [3, '#3f86cf', '3 j'],
-    [7, '#86bfe6', '7 j'],
-    [15, '#c3e0ef', '15 j'],
-    [30, '#f6f1df', '1 mois'],
-    [90, '#fbdf96', '3 mois'],
-    [180, '#f8b758', '6 mois'],
-    [365, '#ea7a36', '1 an'],
-    [730, '#cc4430', '2 ans'],
-    [1825, '#a01d31', '5 ans'],
-    [3650, '#5f0f2e', '10 ans'],
-  ];
+/** Palette de durées (jours), étalée du jour même à plusieurs mois ou années : [jours, couleur, légende]. */
+const paletteJours = (arrets: [number, string, string][]): PaletteAffiche => {
   const convertir = (v: number) => Math.log1p(Math.max(0, v));
   const p = paliers(arrets.map(([v, c]) => [convertir(v), c]), 0.02);
   return { ...p, rvb: (v) => p.rvb(convertir(v)), convertir, reperes: p.reperes.map((r, i) => ({ t: arrets[i][0], pos: r.pos, texte: arrets[i][2] })) };
-})();
+};
+
+/** Jours sans gel : bleu quand le gel est récent, crème vers un mois, orange vers un an, puis rouge. */
+export const PALETTE_GEL = paletteJours([
+  [0, '#1d4f9c', 'gel'],
+  [3, '#3f86cf', '3 j'],
+  [7, '#86bfe6', '7 j'],
+  [15, '#c3e0ef', '15 j'],
+  [30, '#f6f1df', '1 mois'],
+  [90, '#fbdf96', '3 mois'],
+  [180, '#f8b758', '6 mois'],
+  [365, '#ea7a36', '1 an'],
+  [730, '#cc4430', '2 ans'],
+  [1825, '#a01d31', '5 ans'],
+  [3650, '#5f0f2e', '10 ans'],
+]);
+
+/** Jours sans pluie : bleu quand il vient de pleuvoir, crème vers une semaine, ocre puis brun quand la sécheresse dure. */
+export const PALETTE_SEC = paletteJours([
+  [0, '#1d4f9c', 'pluie'],
+  [1, '#3f86cf', '1 j'],
+  [3, '#9fcdea', '3 j'],
+  [7, '#f6f1df', '7 j'],
+  [15, '#fbdc8a', '15 j'],
+  [30, '#f0a848', '1 mois'],
+  [60, '#cf6a2c', '2 mois'],
+  [90, '#9c3d1e', '3 mois'],
+  [180, '#5a2214', '6 mois'],
+]);
 
 /** Écart à la normale (°C) : bleu au-dessous, blanc autour de zéro, rouge au-dessus ; symétrique. */
 export const PALETTE_ECART = paliers(
