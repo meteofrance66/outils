@@ -238,7 +238,7 @@ export default function StudioPresse() {
       ) : (
         <>
           {ouverte && (
-            <section ref={refCarte} aria-label="Carte ouverte" className="scroll-mt-28">
+            <section ref={refCarte} aria-label="Carte ouverte" className="min-w-0 scroll-mt-28">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-bold">{CARTES[ouverte].nom}</h2>
                 <button type="button" onClick={() => setOuverte(null)} className={boutonSimple}>

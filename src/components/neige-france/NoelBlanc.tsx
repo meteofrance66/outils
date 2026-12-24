@@ -2,13 +2,15 @@
 
 import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import BoutonGif from '@/components/carte-meteo/BoutonGif';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
 import { ChoixVoix, useApercu, useLogo, ZonesTikTok, type Voix } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
 import TexteClimat from '@/components/climat-video/TexteClimat';
 import { resumeNoel } from '@/lib/climat-video/textes';
-import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
+import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { CONFIG_CLIMAT, FORMATS_CLIMAT, NOMS_COULEURS, rampe, rvb, type ConfigClimat } from '@/lib/climat-video/config';
 import { chargerPolices, dessinerHabillage, miseClimat, preparerGrapheClimat } from '@/lib/climat-video/habillage';
 import { chargerGeo, chargerRelief, dessinerVilles, partsZone, peindreCarte, peindreMailles, preparerFixe, reliefDeLaZone, type Fixe, type Geo, type Relief, type Vue } from '@/lib/neige-france/carte';
@@ -198,22 +200,22 @@ export default function NoelBlanc() {
     const blob = await new Promise<Blob | null>((r) => toile.current!.toBlob(r, 'image/png'));
     if (blob) telechargerBlob(blob, nomFichier('png'));
   }
-  async function exporterVideo() {
+  async function exporterVideo(sortie: SortieVideo) {
     if (!chrono) return;
     setApercu(false);
     try {
-      setExport('Création de la vidéo…');
-      const blob = await encoderMp4Anime(chrono.total, L, H, (ctx, t) => void dessinateur(ctx, 1, chrono.rang(t), t, chrono.fin(t)), {
-        musique: await musique.prete(),
+      setExport(sortie === 'gif' ? 'Création du GIF…' : 'Création de la vidéo…');
+      const blob = await encoderAnime(sortie, chrono.total, L, H, (ctx, t) => void dessinateur(ctx, 1, chrono.rang(t), t, chrono.fin(t)), {
+        musique: sortie === 'mp4' ? await musique.prete() : null,
         voix: voix?.buffer,
         fps: config.fps,
         debit: config.fps === 60 ? 14_000_000 : 10_000_000,
-        progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),
+        progres: (p) => setExport(avancementVideo(sortie, p)),
       });
-      telechargerBlob(blob, nomFichier('mp4'));
+      telechargerBlob(blob, nomFichier(sortie));
       setExport(null);
     } catch (e) {
-      setExport(e instanceof Error ? e.message : "La vidéo n'a pas pu être créée.");
+      setExport(e instanceof Error ? e.message : "L'animation n'a pas pu être créée.");
     }
   }
 
@@ -306,8 +308,9 @@ export default function NoelBlanc() {
           />
           <ChoixMusique etat={musique} />
           <ChoixVoix voix={voix} onChange={setVoix} duree={chrono.total} />
-          <div>
-            <button type="button" disabled={occupe || attente || !polices} onClick={exporterVideo} className={rouge}>🎞️ Créer la vidéo MP4</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={occupe || attente || !polices} onClick={() => exporterVideo('mp4')} className={rouge}>🎞️ Créer la vidéo MP4</button>
+            <BoutonGif disabled={occupe || attente || !polices} onClick={() => exporterVideo('gif')} />
           </div>
           {export_ && <p className="text-sm text-muted" aria-live="polite">{export_}</p>}
         </fieldset>

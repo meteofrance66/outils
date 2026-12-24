@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { cadrerAuFormat, capturerCanevas, exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { tailleGif } from '@/lib/carte-meteo/video-gif';
 import {
   FORMATS_EXPORT,
   LARGEUR_IMPRESSION_DEFAUT_CM,
@@ -182,6 +183,13 @@ export function useFormatExport(defaut: IdFormatExport | typeof FORMAT_ORIGINE =
     return exporterAuFormat(noeud, `${nomFichier}-${suffixeFichier(f, largeurCm)}`, largeur, hauteur, tailleExport(f, largeurCm), fond);
   };
 
+  /** Image de `noeud` pour un GIF (960 px au plus), au format choisi ; la presse imprimée n'anime rien : le GIF y prend le format 4:5. */
+  const capturerGif = (noeud: HTMLElement, largeur: number, hauteur: number, fond = '#0b2a4a') => {
+    if (origine) return capturerCanevas(noeud, largeur, hauteur, Math.min(1.5, 960 / Math.max(largeur, hauteur)), fond);
+    const t = tailleExport(format === 'print' ? '4x5' : format, largeurCm);
+    return cadrerAuFormat(noeud, largeur, hauteur, tailleGif(t.largeur, t.hauteur), fond);
+  };
+
   // Cadre 1280 × 720 (graphiques et cartes dessinés dans le cadre commun) : 16:9 garde la taille habituelle (carré sur petit écran) ; les formats hauts
   // sont dessinés en 720 px de large, à leurs proportions.
   const cadre = format === '16x9' ? undefined : format === '9x16' ? CADRE_9X16 : CADRE_4X5;
@@ -192,5 +200,5 @@ export function useFormatExport(defaut: IdFormatExport | typeof FORMAT_ORIGINE =
   /** Format 16:9 choisi : les cartes plus étroites (France en 4:3) s'élargissent à 1280 × 720 pour remplir tout le cadre. */
   const en16x9 = choix === '16x9';
 
-  return { format, en16x9, setFormat: (id: IdFormatExport) => setChoix(id), largeurCm, setLargeurCm, taille, selecteur, exporter, cadre, apercu };
+  return { format, en16x9, setFormat: (id: IdFormatExport) => setChoix(id), largeurCm, setLargeurCm, taille, selecteur, exporter, capturerGif, cadre, apercu };
 }

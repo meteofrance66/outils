@@ -2,6 +2,9 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useFormatExport } from '@/components/carte-meteo/FormatExport';
+import BoutonGif from '@/components/carte-meteo/BoutonGif';
+import { useGifJours } from '@/components/carte-meteo/useGifJours';
+import { avancementVideo } from '@/lib/carte-meteo/video-gif';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { NIVEAUX_COEF, grandesMarees, hauteurMaree, heureMaree, joursMaree, niveauCoef, portsDuJour } from '@/lib/marees/jours';
 import { HAUTEUR_FR, projeterFrance } from '@/lib/saisonnier/france';
@@ -38,6 +41,7 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
   const [hauteurs, setHauteurs] = useState(false);
   const [logoId, setLogoId] = useState('alertesmeteo');
   const [exportEnCours, setExportEnCours] = useState(false);
+  const gif = useGifJours();
   const [copie, setCopie] = useState(false);
   const planche = useRef<HTMLDivElement>(null);
   const tableau = useRef<HTMLDivElement>(null);
@@ -73,6 +77,12 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
     } finally {
       setExportEnCours(false);
     }
+  };
+
+  /** Les dix jours, l'un après l'autre. */
+  const exporterGif = () => {
+    const avant = jourChoisi;
+    gif.creer(jours.map((j) => j.date), setJourChoisi, () => formatExport.capturerGif(planche.current!, planche.current!.scrollWidth, planche.current!.scrollHeight), `carte-coefficients-maree-du-${jours[0].date}.gif`, () => setJourChoisi(avant));
   };
 
   const entete = (titre: string, sous: string) => (
@@ -125,6 +135,9 @@ export default function CarteCoefficients({ aujourdhui, traces, grandes }: { auj
         <button type="button" disabled={exportEnCours} onClick={() => exporter(planche.current, `carte-coefficients-maree-${jour.date}`)} className={`${boutonExport} ml-auto`}>
           {exportEnCours ? 'Export…' : 'Exporter la carte en JPG'}
         </button>
+        <BoutonGif onClick={exporterGif} disabled={exportEnCours || gif.part != null} className="!px-3 !py-1.5" />
+        {gif.part != null && <span className="text-sm font-medium" role="status">{avancementVideo('gif', gif.part)}</span>}
+        {gif.erreur && <span className="text-sm text-danger" role="alert">{gif.erreur}</span>}
       </div>
       {formatExport.selecteur}
       {formatExport.apercu(

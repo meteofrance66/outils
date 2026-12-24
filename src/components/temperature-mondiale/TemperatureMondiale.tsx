@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import BoutonGif from '@/components/carte-meteo/BoutonGif';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { ChoixVoix, useApercu, useLogo, type Voix } from '@/components/climat-video/commun';
 import TexteClimat from '@/components/climat-video/TexteClimat';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
+import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { clicPause } from '@/lib/clic-pause';
 import { creerChronologie } from '@/lib/climat-video/chronologie';
 import { resumeMonde } from '@/lib/climat-video/textes';
@@ -144,22 +146,22 @@ export default function TemperatureMondiale() {
     const blob = await new Promise<Blob | null>((r) => toile.current!.toBlob(r, 'image/png'));
     if (blob) telechargerBlob(blob, nomFichier('png'));
   }
-  async function exporterVideo() {
+  async function exporterVideo(sortie: SortieVideo) {
     if (!chrono || !scene) return;
     setApercu(false);
     try {
-      setExport('Création de la vidéo…');
-      const blob = await encoderMp4Anime(chrono.total, scene.L, scene.H, (ctx, t) => dessinerMonde(ctx, scene, textes, instant(t), logo), {
-        musique: await musique.prete(),
+      setExport(sortie === 'gif' ? 'Création du GIF…' : 'Création de la vidéo…');
+      const blob = await encoderAnime(sortie, chrono.total, scene.L, scene.H, (ctx, t) => dessinerMonde(ctx, scene, textes, instant(t), logo), {
+        musique: sortie === 'mp4' ? await musique.prete() : null,
         voix: voix?.buffer,
         fps: reglages.fps,
         debit: reglages.fps === 60 ? 14_000_000 : 10_000_000,
-        progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),
+        progres: (p) => setExport(avancementVideo(sortie, p)),
       });
-      telechargerBlob(blob, nomFichier('mp4'));
+      telechargerBlob(blob, nomFichier(sortie));
       setExport(null);
     } catch (e) {
-      setExport(e instanceof Error ? e.message : "La vidéo n'a pas pu être créée.");
+      setExport(e instanceof Error ? e.message : "L'animation n'a pas pu être créée.");
     }
   }
 
@@ -329,10 +331,11 @@ export default function TemperatureMondiale() {
           </div>
           <ChoixMusique etat={musique} />
           <ChoixVoix voix={voix} onChange={setVoix} duree={reglages.duree} />
-          <div>
-            <button type="button" disabled={!chrono || !polices || occupe} onClick={exporterVideo} className="rounded-lg bg-[#e00020] px-4 py-2 font-semibold text-white disabled:opacity-60">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={!chrono || !polices || occupe} onClick={() => exporterVideo('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 font-semibold text-white disabled:opacity-60">
               🎞️ Créer la vidéo MP4 ({format.nom} {format.L}×{format.H})
             </button>
+            <BoutonGif disabled={!chrono || !polices || occupe} onClick={() => exporterVideo('gif')} />
           </div>
           {export_ && (
             <p className="text-muted" aria-live="polite">

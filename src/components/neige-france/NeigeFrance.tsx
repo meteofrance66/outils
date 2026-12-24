@@ -3,10 +3,12 @@
 import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chargerNeige, dateDuJour, derniereNeige, DIX_ANS, jourDeLaDate, moyennesHivers, SURFACE_FRANCE, type DonneesNeige } from '@/lib/neige-france/donnees';
-import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
+import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { AMBRE, BLANC, chargerGeo, chargerRelief, dessinerVilles, estAllongee, MOIS, partsZone, peindreCarte, peindreMailles, POLICE, POLICE_TITRE, pourcent, preparerFixe, RAMPE, reliefDeLaZone, rgb, surfaceArrondie, type Cadre, type CouleursMailles, type Fixe, type Geo, type Relief, type Vue } from '@/lib/neige-france/carte';
 import SelecteurZone from '@/components/carte-meteo/SelecteurZone';
 import { surfaceZone, VALEUR_MEDITERRANEE, villesDeLaZone, zoneNeige, type Ville } from '@/lib/neige-france/zones';
+import BoutonGif from '@/components/carte-meteo/BoutonGif';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { useApercu } from '@/components/climat-video/commun';
 import ReglagesClimat from '@/components/climat-video/ReglagesClimat';
@@ -554,7 +556,7 @@ export default function NeigeFrance() {
     if (blob) telechargerBlob(blob, nomFichier('png'));
   }
 
-  async function exporterVideo() {
+  async function exporterVideo(sortie: SortieVideo) {
     const rendu = fabriquer(1);
     if (!rendu || !d) return;
     setLecture(false);
@@ -565,11 +567,13 @@ export default function NeigeFrance() {
       setExport('La fin de la vidéo doit venir après son début.');
       return;
     }
+    const debutExport = sortie === 'gif' ? 'Création du GIF…' : 'Création de la vidéo…';
     if (rendu.video && chrono) {
       try {
-        setExport('Création de la vidéo…');
+        setExport(debutExport);
         let e = derniereNeige(d, j0);
-        const blob = await encoderMp4Anime(
+        const blob = await encoderAnime(
+          sortie,
           chrono.total,
           rendu.L,
           rendu.H,
@@ -578,12 +582,12 @@ export default function NeigeFrance() {
             e = derniereNeige(d, n, e);
             dessinerVideo(ctx, rendu, n, e.dernier, { t, fin: chrono.fin(t) });
           },
-          { musique: await musique.prete(), voix: voix?.buffer, fps: config.fps, debit: config.fps === 60 ? 14_000_000 : 10_000_000, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
+          { musique: sortie === 'mp4' ? await musique.prete() : null, voix: voix?.buffer, fps: config.fps, debit: config.fps === 60 ? 14_000_000 : 10_000_000, progres: (p) => setExport(avancementVideo(sortie, p)) },
         );
-        telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-tiktok.mp4`);
+        telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-tiktok.${sortie}`);
         setExport(null);
       } catch (err) {
-        setExport(err instanceof Error ? err.message : "La vidéo n'a pas pu être créée.");
+        setExport(err instanceof Error ? err.message : "L'animation n'a pas pu être créée.");
       }
       return;
     }
@@ -591,8 +595,9 @@ export default function NeigeFrance() {
     const duree = 1 + (j1 - j0) / vitesse + 3;
     let e = derniereNeige(d, j0);
     try {
-      setExport('Création de la vidéo…');
-      const blob = await encoderMp4Anime(
+      setExport(debutExport);
+      const blob = await encoderAnime(
+        sortie,
         duree,
         rendu.L,
         rendu.H,
@@ -601,12 +606,12 @@ export default function NeigeFrance() {
           e = derniereNeige(d, n, e);
           dessiner(ctx, rendu, n, e.dernier);
         },
-        { musique: await musique.prete(), fonduNoir: 0.8, progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`) },
+        { musique: sortie === 'mp4' ? await musique.prete() : null, fonduNoir: 0.8, progres: (p) => setExport(avancementVideo(sortie, p)) },
       );
-      telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-${formatId}.mp4`);
+      telechargerBlob(blob, `neige-${zone?.id ?? 'france'}-${debutVideo}-${finVideo}-${formatId}.${sortie}`);
       setExport(null);
     } catch (err) {
-      setExport(err instanceof Error ? err.message : "La vidéo n'a pas pu être créée.");
+      setExport(err instanceof Error ? err.message : "L'animation n'a pas pu être créée.");
     }
   }
 
@@ -753,10 +758,11 @@ export default function NeigeFrance() {
               {erreurVoix && <span role="alert" className="text-danger">{erreurVoix}</span>}
             </div>
           )}
-          <div>
-            <button type="button" disabled={!!export_?.endsWith('…') || !!export_?.includes('%')} onClick={exporterVideo} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={!!export_?.endsWith('…') || !!export_?.includes('%')} onClick={() => exporterVideo('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
               🎞️ Créer la vidéo MP4 ({format.nom} {format.L}×{format.H})
             </button>
+            <BoutonGif disabled={!!export_?.endsWith('…') || !!export_?.includes('%')} onClick={() => exporterVideo('gif')} />
           </div>
           {export_ && <p className="text-sm text-muted" aria-live="polite">{export_}</p>}
         </fieldset>

@@ -4,6 +4,7 @@ import { clicPause } from '@/lib/clic-pause';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
+import { encoderGifAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { texteVoix } from '@/lib/carte-meteo/texte-voix';
 import { PREFIXE_VOIX_PC, VOIX_CHOIX, VOIX_PC_URL } from '@/lib/carte-meteo/voix-choix';
@@ -658,7 +659,7 @@ export default function StudioVideo() {
     c.toBlob((b) => b && telechargerBlob(b, `${miniature ? 'miniature-youtube' : 'image'}-${slug(projet.nom)}.png`), 'image/png');
   }
 
-  async function exporterMp4() {
+  async function exporterVideo(type: SortieVideo) {
     setErreur(null);
     setInfo(null);
     if (manquants.length) {
@@ -673,14 +674,44 @@ export default function StudioVideo() {
     setExportEnCours(true);
     annulerExport.current = false;
     setProgres(0);
-    const k4 = projet.qualite === '4k';
+    const k4 = projet.qualite === '4k' && type === 'mp4';
     const echelle = k4 ? 2 : 1;
     const W = L * echelle;
     const Hh = H * echelle;
     const fps = projet.fps;
     const debit = k4 ? 40_000_000 : 10_000_000;
     const lecteurs = new Map<string, LecteurVideo>();
+    const tampons = creerTampons(W, Hh);
+    const images = new Map<string, Dessinable | null>();
+    const c: Contexte = { projet, plan, g: geometrie(L, H), logo, fond: fondImage(), media: (k, e) => images.get(`${k}:${e}`) ?? null };
+    const dessinerInstant = async (ctx: CanvasRenderingContext2D, t: number) => {
+      if (annulerExport.current) throw new Error('Export annulé.');
+      const v = scenesVisibles(plan, t);
+      images.clear();
+      for (const { k, tau } of [{ k: v.k, tau: v.tau }, ...(v.avant ? [v.avant] : [])]) {
+        const s = plan[k];
+        const [vitesse, boucle] = vitesseBoucle(projet, s);
+        for (const [e, nom] of mediasScene(projet, s).entries()) {
+          const m = nom ? medias.current.get(nom) : undefined;
+          if (!m) continue;
+          const ts = tempsMedia(tau, m.duree, vitesse, boucle);
+          if (m.type === 'video') {
+            const cle = `${k}:${e}`;
+            let lecteur = lecteurs.get(cle);
+            if (!lecteur) lecteurs.set(cle, (lecteur = new LecteurVideo(m.fichier)));
+            images.set(cle, await lecteur.image(ts));
+          } else images.set(`${k}:${e}`, imageApercu(m, ts));
+        }
+      }
+      dessinerImage(ctx, c, t, tampons, echelle);
+    };
     try {
+      if (type === 'gif') {
+        const blob = await encoderGifAnime(total, W, Hh, dessinerInstant, { progres: setProgres });
+        telechargerBlob(blob, `studio-meteo-${slug(projet.nom)}-${projet.format}.gif`);
+        setInfo(`GIF exporté : ${hms(total)}, sans son, ${(blob.size / 1e6).toFixed(1).replace('.', ',')} Mo.`);
+        return;
+      }
       if (!(await canEncodeVideo('avc', { width: W, height: Hh, bitrate: debit }).catch(() => false))) {
         throw new Error(k4 ? 'Ce navigateur ne sait pas encoder en 4K : choisissez Full HD.' : 'Ce navigateur ne sait pas créer de MP4 (H.264). Essayez Chrome ou Edge à jour.');
       }
@@ -703,32 +734,10 @@ export default function StudioVideo() {
         await sourceAudio.add(son);
         sourceAudio.close();
       }
-      const g = geometrie(L, H);
-      const t2 = creerTampons(W, Hh);
-      const images = new Map<string, Dessinable | null>();
-      const c: Contexte = { projet, plan, g, logo, fond: fondImage(), media: (k, e) => images.get(`${k}:${e}`) ?? null };
       const nb = Math.max(1, Math.round(total * fps));
       for (let n = 0; n < nb; n++) {
-        if (annulerExport.current) throw new Error('Export annulé.');
         const t = n / fps;
-        const v = scenesVisibles(plan, t);
-        images.clear();
-        for (const { k, tau } of [{ k: v.k, tau: v.tau }, ...(v.avant ? [v.avant] : [])]) {
-          const s = plan[k];
-          const [vitesse, boucle] = vitesseBoucle(projet, s);
-          for (const [e, nom] of mediasScene(projet, s).entries()) {
-            const m = nom ? medias.current.get(nom) : undefined;
-            if (!m) continue;
-            const ts = tempsMedia(tau, m.duree, vitesse, boucle);
-            if (m.type === 'video') {
-              const cle = `${k}:${e}`;
-              let lecteur = lecteurs.get(cle);
-              if (!lecteur) lecteurs.set(cle, (lecteur = new LecteurVideo(m.fichier)));
-              images.set(`${k}:${e}`, await lecteur.image(ts));
-            } else images.set(`${k}:${e}`, imageApercu(m, ts));
-          }
-        }
-        dessinerImage(ctx, c, t, t2, echelle);
+        await dessinerInstant(ctx, t);
         await source.add(t, 1 / fps);
         if (n % 5 === 0) {
           setProgres(n / nb);
@@ -1254,9 +1263,14 @@ export default function StudioVideo() {
                   </button>
                 </div>
               ) : (
-                <button className={boutonFort} onClick={() => void exporterMp4()} disabled={plan.length === 0}>
-                  🎞️ Exporter la vidéo MP4 ({hms(total)})
-                </button>
+                <>
+                  <button className={boutonFort} onClick={() => void exporterVideo('mp4')} disabled={plan.length === 0}>
+                    🎞️ Exporter la vidéo MP4 ({hms(total)})
+                  </button>
+                  <button className={bouton} onClick={() => void exporterVideo('gif')} disabled={plan.length === 0} title="La même animation en GIF : en boucle, sans son, grand côté de 960 px au plus, 90 secondes au plus">
+                    🖼 Exporter en GIF animé (sans son)
+                  </button>
+                </>
               )}
               <div className="flex flex-wrap gap-2">
                 <button className={bouton} onClick={() => exporterImage(true)} disabled={exportEnCours}>

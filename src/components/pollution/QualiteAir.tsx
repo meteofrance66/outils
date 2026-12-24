@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import CarteAtmo, { FOND, pourcent, type Effectifs } from './CarteAtmo';
 import TexteSurCarte from '@/components/carte-meteo/TexteSurCarte';
 import { useFormatExport } from '@/components/carte-meteo/FormatExport';
+import BoutonGif from '@/components/carte-meteo/BoutonGif';
+import { useGifJours } from '@/components/carte-meteo/useGifJours';
+import { avancementVideo } from '@/lib/carte-meteo/video-gif';
 import { chargerContours, type Contour } from '@/lib/records-temperature/contours';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { appartientARegion } from '@/lib/carte-meteo/regions-fr';
@@ -82,6 +85,7 @@ export default function QualiteAir() {
   const [sousTitreLibre, setSousTitreLibre] = useState<string | null>(null);
   const [selection, setSelection] = useState<string | null>(null);
   const [exportEnCours, setExportEnCours] = useState(false);
+  const gif = useGifJours();
   const carteRef = useRef<HTMLDivElement>(null);
   const formatExport = useFormatExport('origine', { note: 'L’aperçu est dessiné au format choisi : l’image exportée est identique, à la résolution du format.' });
   const origine = formatExport.format === '16x9' && !formatExport.en16x9;
@@ -176,7 +180,7 @@ export default function QualiteAir() {
 
   const ecart = jour && donnees ? ecartJours(donnees.aujourdhui, jour.date) : 0;
   const estDemain = ecart > 0;
-  const titreAuto = ecart === -1 ? 'Qualité de l’air hier' : ecart === 0 ? 'Qualité de l’air aujourd’hui' : ecart === 1 ? 'Qualité de l’air demain' : ecart === 2 ? 'Qualité de l’air après-demain' : `Qualité de l’air ${jour ? jourLong(jour.date) : ''}`;
+  const titreAuto = ecart === -1 ? 'Qualité de l’air hier' : ecart === 0 ? 'Qualité de l’air aujourd’hui' : `Qualité de l’air ${jour ? jourLong(jour.date) : ''}`;
   const cams = source === 'cams';
   const mention = cams ? MENTION_CAMS : MENTION_ATMO;
   const titre = titreLibre ?? titreAuto;
@@ -203,6 +207,17 @@ export default function QualiteAir() {
     } finally {
       setExportEnCours(false);
     }
+  }
+
+  /** Tous les jours publiés, l'un après l'autre. */
+  function exporterGif() {
+    if (!donnees || !jour) return;
+    const [avantDate, avantSelection] = [dateJour, selection];
+    setSelection(null);
+    gif.creer(donnees.jours.map((j) => j.date), setDateJour, () => formatExport.capturerGif(carteRef.current!, W, H, FOND), `${nomFichier.replace(jour.date, `du-${donnees.jours[0].date}`)}.gif`, () => {
+      setDateJour(avantDate);
+      setSelection(avantSelection);
+    });
   }
 
   function texteCalcule(): string | null {
@@ -365,6 +380,9 @@ export default function QualiteAir() {
         <button type="button" disabled={exportEnCours} onClick={exporterImage} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {exportEnCours ? 'Export…' : 'Exporter en JPG'}
         </button>
+        {donnees.jours.length > 1 && <BoutonGif onClick={exporterGif} disabled={exportEnCours || gif.part != null || (!!dep && !contoursDep)} />}
+        {gif.part != null && <span className="text-sm font-medium" role="status">{avancementVideo('gif', gif.part)}</span>}
+        {gif.erreur && <span className="text-sm text-danger" role="alert">{gif.erreur}</span>}
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesIA} redacteur={async () => texteCalcule()} />
         </div>

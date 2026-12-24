@@ -2,13 +2,13 @@
 
 import { clicPause } from '@/lib/clic-pause';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
 import { HABILLAGES, MISES, type IdFormat, type IdHabillage } from '@/lib/carte-meteo/affiche-style';
 import { tailleExport } from '@/lib/carte-meteo/formats-export';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
 import { MODELES, type ModeleMeteo } from '@/lib/carte-meteo/previsions-modeles';
 import { horsZone, infoModeleVideo, nomCompletModele, texteRun } from '@/lib/carte-meteo/modeles-video';
+import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import type { PointsNeige } from '@/lib/carte-meteo/sources';
 import { capturerCalqueTexte } from '@/lib/carte-meteo/ExportJpg';
@@ -39,8 +39,8 @@ import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { useTerres } from './FondStyle';
 import TexteSurCarte from './TexteSurCarte';
 import ChoixVilles, { useVillesChoisies, type VilleChoisie } from './ChoixVilles';
+import BoutonGif from './BoutonGif';
 import ChoixMusique, { useMusique } from './ChoixMusique';
-import { preparerPisteSon } from '@/lib/carte-meteo/video-musique';
 import { arrondiPluie, bornesDe, libelleBorne, periodesProposees, pluieDeLaPeriode, stationDeLaVille, stationsDesBulles, type Periode, type ReponsePluieRelevee } from '@/lib/carte-meteo/pluie-relevee';
 const JOURS_MAX = 7;
 const AUCUNE_HEURE: string[] = [];
@@ -426,44 +426,28 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur, dejaTombe = 
       ? `${info.fichier}${tombe ? '-tombee' : ''}-${zone.id}-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(periode.debut)}-${Math.round(joursRetenus * 24)}h-${formatId}${fixe ? '-carte-fixe' : ''}.${ext}`
       : `${info.fichier}-${zone.id}-${points?.t[0]?.slice(0, 10) ?? ''}-${joursRetenus}-jours-${modele}-${formatId}${fixe ? '-carte-fixe' : ''}.${ext}`;
 
-  async function exporterMp4() {
+  async function exporterVideo(sortie: SortieVideo) {
     if (!scene) return;
     setLecture(false);
     setErreur(null);
-    const fps = 30;
-    const debit = 10_000_000;
     try {
-      if (!(await canEncodeVideo('avc', { width: g.L, height: g.H, bitrate: debit }).catch(() => false))) {
-        throw new Error('Ce navigateur ne sait pas créer de vidéo MP4 (encodage H.264). Essayez avec Chrome ou Edge à jour.');
-      }
-      const c = document.createElement('canvas');
-      c.width = g.L;
-      c.height = g.H;
-      const ctx = c.getContext('2d')!;
       const calque = document.createElement('canvas');
       const texte = carteRef.current ? await capturerCalqueTexte(carteRef.current, mise.L, mise.H, g.L / mise.L) : null;
-      const out = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
-      const source = new CanvasSource(c, { codec: 'avc', bitrate: debit, keyFrameInterval: 2 });
-      out.addVideoTrack(source, { frameRate: fps });
-      const envoyerSon = await preparerPisteSon(out, await musique.prete(), duree);
-      await out.start();
-      await envoyerSon();
-      const nb = Math.round(duree * fps);
-      for (let i = 0; i < nb; i++) {
-        dessinerImage(ctx, scene, i / fps, calque);
-        if (texte) ctx.drawImage(texte, 0, 0, g.L, g.H);
-        await source.add(i / fps, 1 / fps);
-        if (i % 10 === 0) {
-          setEtat(`Vidéo : ${Math.round((i / nb) * 100)} %`);
-          await new Promise((r) => setTimeout(r, 0));
-        }
-      }
-      source.close();
-      await out.finalize();
-      telechargerBlob(new Blob([out.target.buffer!], { type: 'video/mp4' }), nomFichier('mp4'));
+      const blob = await encoderAnime(
+        sortie,
+        duree,
+        g.L,
+        g.H,
+        (ctx, t) => {
+          dessinerImage(ctx, scene, t, calque);
+          if (texte) ctx.drawImage(texte, 0, 0, g.L, g.H);
+        },
+        { musique: sortie === 'mp4' ? await musique.prete() : null, debit: 10_000_000, progres: (p) => setEtat(avancementVideo(sortie, p)) },
+      );
+      telechargerBlob(blob, nomFichier(sortie));
     } catch (e) {
       console.error('Vidéo de montagne', e);
-      setErreur((e as Error).message || "La vidéo n'a pas pu être créée.");
+      setErreur((e as Error).message || "L'animation n'a pas pu être créée.");
     } finally {
       setEtat(null);
     }
@@ -875,9 +859,10 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur, dejaTombe = 
           className="min-w-48 flex-1"
           aria-label="Moment de la vidéo"
         />
-        <button type="button" onClick={exporterMp4} disabled={!!etat || !pret || musique.chargement} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+        <button type="button" onClick={() => exporterVideo('mp4')} disabled={!!etat || !pret || musique.chargement} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
           {etat ?? `🎬 Vidéo MP4 (${g.L} × ${g.H})${musique.musique ? ' avec musique' : ''}`}
         </button>
+        <BoutonGif onClick={() => exporterVideo('gif')} disabled={!!etat || !pret} />
         </>
         )}
         <button

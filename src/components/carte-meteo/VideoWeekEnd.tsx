@@ -22,6 +22,8 @@ import { APPARITIONS_CARTES, dureeApparitionParDefaut, dureeMiniChamps, dureePar
 import { REPERES_66, useGeoChamps, type VilleRepere } from './useGeoChamps';
 import { DESCENTE, jouerEnBoucle, MONTEE } from '@/lib/carte-meteo/video-musique';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
+import { avancementVideo, encoderGifAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
+import BoutonGif from './BoutonGif';
 
 /** Tracé de la côte, tel que le rend `chargerCote`. */
 type SecteurCote = Awaited<ReturnType<typeof chargerCote>>;
@@ -2725,7 +2727,7 @@ export default function VideoWeekEnd({
     volumeMusiqueRef.current = musiqueVolume * (voixValide ? 0.5 : 1);
   }, [musiqueVolume, voixValide]);
 
-  const exporter = useCallback(async () => {
+  const exporter = useCallback(async (type: SortieVideo) => {
     if (!contexte) return;
     const annoncesAudio = annoncesPlacees(contexte).flatMap((a) => {
       const dite = voixValide?.annonces[a.id];
@@ -2757,6 +2759,11 @@ export default function VideoWeekEnd({
         lien.click();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       };
+
+      if (type === 'gif') {
+        telecharger(await encoderGifAnime(total, format.l, format.h, (x, s) => dessiner(x, s, contexte), { progres: (p) => setEtat(avancementVideo('gif', p)) }), 'gif');
+        return;
+      }
 
       // Avertissement affiché après l'export si la vidéo sort sans voix alors qu'on en attendait une.
       let avertissement: string | null = soustitres.length > 0 && !voixValide ? 'Vidéo exportée SANS voix : clique d’abord sur « Générer la voix » (à refaire si tu modifies le texte).' : null;
@@ -2798,11 +2805,11 @@ export default function VideoWeekEnd({
 
       // Repli (navigateur sans WebCodecs) : enregistrement en temps réel.
       const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-      const type = types.find((x) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(x));
-      if (!type) throw new Error("Ce navigateur n'enregistre pas de vidéo.");
+      const mime = types.find((x) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(x));
+      if (!mime) throw new Error("Ce navigateur n'enregistre pas de vidéo.");
       dessiner(ctx, 0, contexte);
       const flux = c.captureStream(FPS);
-      const enregistreur = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+      const enregistreur = new MediaRecorder(flux, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
       const morceaux: Blob[] = [];
       enregistreur.ondataavailable = (e) => e.data.size && morceaux.push(e.data);
       const fini = new Promise<void>((r) => (enregistreur.onstop = () => r()));
@@ -2820,7 +2827,7 @@ export default function VideoWeekEnd({
       });
       enregistreur.stop();
       await fini;
-      telecharger(new Blob(morceaux, { type: type.split(';')[0] }), type.startsWith('video/mp4') ? 'mp4' : 'webm');
+      telecharger(new Blob(morceaux, { type: mime.split(';')[0] }), mime.startsWith('video/mp4') ? 'mp4' : 'webm');
       // Cet export de secours n'enregistre que l'image : ni voix ni musique.
       if (voixValide || musique) setErreur('Ce navigateur ne sait pas encoder le MP4 image par image : vidéo exportée SANS voix ni musique. Utilise Chrome ou Edge à jour sur ordinateur.');
     } catch (e) {
@@ -3440,9 +3447,10 @@ export default function VideoWeekEnd({
             ))}
           </select>
         </label>
-        <button type="button" onClick={exporter} disabled={!contexte || !!etat} className="btn-primary rounded-lg px-4 py-3 font-semibold disabled:opacity-60">
+        <button type="button" onClick={() => exporter('mp4')} disabled={!contexte || !!etat} className="btn-primary rounded-lg px-4 py-3 font-semibold disabled:opacity-60">
           {etat ?? '🎬 Créer la vidéo (MP4)'}
         </button>
+        <BoutonGif onClick={() => exporter('gif')} disabled={!contexte || !!etat} />
         <p className="text-xs text-muted">
           Format {format.l} × {format.h}, {Math.round(total)} secondes :{' '}
           {genre === 'alerte'
@@ -3469,9 +3477,10 @@ export default function VideoWeekEnd({
           <input type="range" min={0} max={total} step={0.05} value={Math.min(t, total)} onChange={(e) => { setLecture(false); setT(Number(e.target.value)); }} className="flex-1" aria-label="Position dans la vidéo" />
           <span className="w-14 text-right text-xs tabular-nums text-muted">{Math.round(t * 10) / 10} s</span>
         </div>
-        <button type="button" onClick={exporter} disabled={!contexte || !!etat} className="btn-primary w-full rounded-lg px-4 py-3 font-semibold disabled:opacity-60" style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }}>
+        <button type="button" onClick={() => exporter('mp4')} disabled={!contexte || !!etat} className="btn-primary w-full rounded-lg px-4 py-3 font-semibold disabled:opacity-60" style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }}>
           {etat ?? '🎬 Créer la vidéo (MP4)'}
         </button>
+        <BoutonGif onClick={() => exporter('gif')} disabled={!contexte || !!etat} />
         {genre === 'previsions' && (
         <div className="flex w-full flex-col gap-2" style={{ maxWidth: format.h > format.l ? '26rem' : format.l > format.h ? '46rem' : '32rem' }}>
           <button type="button" onClick={genererTexte} disabled={!contexte || texteEnCours} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium disabled:opacity-60">

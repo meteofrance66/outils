@@ -179,6 +179,14 @@ export interface SortieJpg {
  * avec une marge. L'image est dessinée directement à la taille finale (pas d'agrandissement après coup, donc pas de flou).
  */
 export async function exporterAuFormat(noeud: HTMLElement, nomFichier: string, largeur: number, hauteur: number, sortie: SortieJpg, fond?: string): Promise<void> {
+  const cadre = await cadrerAuFormat(noeud, largeur, hauteur, sortie, fond);
+  const blob = await new Promise<Blob | null>((resolve) => cadre.toBlob(resolve, 'image/jpeg', 0.93));
+  if (!blob) throw new Error("L'image n'a pas pu être encodée");
+  telecharger(new Uint8Array(await blob.arrayBuffer()), nomFichier, sortie.dpi);
+}
+
+/** La même image dans son cadre, sous forme de canevas (GIF jour après jour). */
+export async function cadrerAuFormat(noeud: HTMLElement, largeur: number, hauteur: number, sortie: SortieJpg, fond?: string): Promise<HTMLCanvasElement> {
   const couleur = fond ?? fondDe(noeud, '#0b2a4a');
   const memeProportion = Math.abs(largeur / hauteur - sortie.largeur / sortie.hauteur) < 0.02;
   const marge = memeProportion ? 0 : Math.round(Math.min(sortie.largeur, sortie.hauteur) * 0.04);
@@ -230,10 +238,7 @@ export async function exporterAuFormat(noeud: HTMLElement, nomFichier: string, l
   }
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image, x0, y0, lw, lh);
-
-  const blob = await new Promise<Blob | null>((resolve) => cadre.toBlob(resolve, 'image/jpeg', 0.93));
-  if (!blob) throw new Error("L'image n'a pas pu être encodée");
-  telecharger(new Uint8Array(await blob.arrayBuffer()), nomFichier, sortie.dpi);
+  return cadre;
 }
 
 const TABLE_CRC = (() => {

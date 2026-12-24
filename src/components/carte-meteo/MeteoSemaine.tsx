@@ -4,7 +4,8 @@ import { clicPause } from '@/lib/clic-pause';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { capturerCanevas } from '@/lib/carte-meteo/ExportJpg';
-import { encoderMp4Anime, telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+import { avancementVideo, encoderAnime } from '@/lib/carte-meteo/video-gif';
+import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { cheminPictoImage } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
@@ -13,6 +14,7 @@ import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type IdThemeSemaine, type ThemeSemaine, type ZoneLibre } from '@/lib/carte-meteo/themes-semaine';
 import { PARTICULES, preparerParticules, type TypeParticule } from '@/lib/carte-meteo/particules-video';
 import { aPicto3d, dessinerPicto3d, imagePicto3d } from '@/lib/carte-meteo/pictos-3d';
+import BoutonGif from './BoutonGif';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
@@ -511,11 +513,11 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     };
   };
 
-  async function exporter(type: 'jpeg' | 'png' | 'webp' | 'mp4') {
+  async function exporter(type: 'jpeg' | 'png' | 'webp' | 'mp4' | 'gif') {
     if (!affiche.current) return;
     const nom = `meteo-semaine-${secteur.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${donnees?.debut ?? ''}-${format.id}`;
     try {
-      if (type === 'mp4') {
+      if (type === 'mp4' || type === 'gif') {
         // Entrée animée : le titre glisse depuis la gauche, puis les jours arrivent un par un (avec un léger rebond) au-dessus du fond ;
         // l'affiche complète reste ensuite affichée, et le tout se rejoue `nbBoucles` fois. Neige, pluie, feuilles… passent devant l'écran tout du long, la musique
         // choisie est ajoutée. Chaque calque est capturé à part puis assemblé image par image.
@@ -560,15 +562,17 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
         const decor = voir.deco ? await preparerDecor(theme, zone, calquesCoupes, L, H) : null;
         const vent = preparerVent(particules, L, H, intensite);
         const surcouche = particules.length ? preparerDevant(particules, L, H, intensite, palette, zone) : undefined;
-        const blob = await encoderMp4Anime(
-          dureeTotale,
+        const blob = await encoderAnime(
+          type,
+          // Le GIF tourne en boucle tout seul : une seule fois l'animation suffit.
+          type === 'gif' ? dureeBoucle : dureeTotale,
           L,
           H,
           async (ctx, t) => {
             // `tb` : instant dans la boucle en cours ; décorations et pictos suivent `t`, sans à-coup d'une boucle à l'autre.
             const boucle = Math.min(nbBoucles - 1, Math.floor(t / dureeBoucle + 1e-6));
             const tb = Math.max(0, t - boucle * dureeBoucle);
-            const visible = boucle < nbBoucles - 1 ? borne((dureeBoucle - tb) / FONDU_BOUCLE) : 1;
+            const visible = boucle < nbBoucles - 1 && type === 'mp4' ? borne((dureeBoucle - tb) / FONDU_BOUCLE) : 1;
             ctx.drawImage(fond, 0, 0, L, H);
             if (decor) await decor(ctx, t);
             // Le vent passe derrière tous les textes : titre, jours et pied sont dessinés ensuite.
@@ -663,13 +667,13 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             ctx.globalAlpha = 1;
           },
           {
-            musique: await musique.prete(),
+            musique: type === 'mp4' ? await musique.prete() : null,
             surcouche,
             fonduNoir: fonduNoir ? 0.8 : 0,
-            progres: (p) => setExport(`Encodage de la vidéo… ${Math.round(p * 100)} %`),
+            progres: (p) => setExport(avancementVideo(type, p)),
           },
         );
-        telechargerBlob(blob, `${nom}.mp4`);
+        telechargerBlob(blob, `${nom}.${type}`);
       } else {
         setExport('Export…');
         const c = await capturerCanevas(affiche.current, L, H, 1, theme.uni);
@@ -924,10 +928,11 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </label>
           </div>
           <ChoixMusique etat={musique} />
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
               🎞️ Créer la vidéo MP4 ({format.nom} {L}×{H})
             </button>
+            <BoutonGif disabled={!jours.length || !!export_} onClick={() => exporter('gif')} />
           </div>
         </fieldset>
         {export_ && <p className="text-sm text-muted" aria-live="polite">{export_}</p>}

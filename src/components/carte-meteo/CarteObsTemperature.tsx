@@ -4,7 +4,11 @@ import { segmentTouche, traitsGenes } from '@/lib/carte-meteo/traits';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde, type Vue, type Zone } from '@/lib/carte-meteo/projection-france';
-import { exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { capturerCanevas, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
+import { dessinateurAffiche } from '@/lib/carte-meteo/affiche-animee';
+import { avancementVideo, encoderGifAnime } from '@/lib/carte-meteo/video-gif';
+import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+import BoutonGif from './BoutonGif';
 import { DPI_IMPRESSION } from '@/lib/carte-meteo/formats-export';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
 import { ChoixFormatExport } from './FormatExport';
@@ -711,6 +715,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const [piedSaisi, setPiedSaisi] = useState<string | null>(null);
   const [largeurColonne, setLargeurColonne] = useState(800);
   const [enExport, setEnExport] = useState(false);
+  /** Avancement du GIF (0 à 1), null hors création. */
+  const [partGif, setPartGif] = useState<number | null>(null);
   const [erreurExport, setErreurExport] = useState<string | null>(null);
   const [mesures, setMesures] = useState<Mesures | null>(null);
   const [maintenant, setMaintenant] = useState(() => Date.now());
@@ -1280,6 +1286,45 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     }
   }
 
+  /** L'affiche en GIF : quatre captures (fond, couleurs, villes, tout), puis l'animation dessinée à partir d'elles. */
+  async function exporterGif() {
+    const noeud = carteRef.current;
+    if (!noeud || bloque) return;
+    setErreurExport(null);
+    setEnExport(true);
+    setPartGif(0);
+    const ratio = 960 / Math.max(mise.L, mise.H);
+    const capturer = async (masques: string[]) => {
+      const caches = masques.flatMap((m) => [...noeud.querySelectorAll<HTMLElement | SVGElement>(`[data-anim="${m}"]`)]);
+      const avant = caches.map((e) => e.style.visibility);
+      caches.forEach((e) => (e.style.visibility = 'hidden'));
+      try {
+        return await capturerCanevas(noeud, mise.L, mise.H, ratio, hab.mer);
+      } finally {
+        caches.forEach((e, i) => (e.style.visibility = avant[i]));
+      }
+    };
+    try {
+      const complet = await capturer([]);
+      setPartGif(0.05);
+      const villes = await capturer(['bulle']);
+      setPartGif(0.1);
+      const couleurs = await capturer(['bulle', 'ville']);
+      setPartGif(0.15);
+      const fond = await capturer(['bulle', 'ville', 'couleurs']);
+      setPartGif(0.2);
+      const { duree, dessiner } = dessinateurAffiche({ fond, couleurs, villes, complet }, placees, ratio, etiquettes.length > 0);
+      const blob = await encoderGifAnime(duree, complet.width, complet.height, dessiner, { progres: (p) => setPartGif(0.2 + 0.8 * p) });
+      telechargerBlob(blob, `${nomExport(mise)}.gif`);
+    } catch (e) {
+      console.error("GIF de l'affiche", e);
+      setErreurExport('Le GIF n’a pas pu être créé. Réessayez dans un instant.');
+    } finally {
+      setPartGif(null);
+      setEnExport(false);
+    }
+  }
+
   /** Les trois formats numériques, l'un après l'autre (le navigateur peut demander d'autoriser plusieurs téléchargements). */
   async function exporterTous() {
     if (bloque) return;
@@ -1643,6 +1688,12 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               Exporter les 3 formats
             </button>
           )}
+          {formatId !== 'print' && <BoutonGif onClick={exporterGif} disabled={enExport || !donnees || bloque} className="!px-3 !py-1.5" />}
+          {partGif != null && (
+            <span className="text-sm font-medium" role="status">
+              {avancementVideo('gif', partGif)}
+            </span>
+          )}
         </div>
         {/* Un relevé amateur est une température, pas un écart : pas d'ajout sur cette carte. */}
         {!relatif && <PostesManquants etat={postes} departements={niveau === 'france' ? null : selection} nomZone={nomZone || 'France'} unite={unite} />}
@@ -1734,7 +1785,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   ))}
                 </g>
               )}
-              {champ && <image href={champ.url} x={champ.rect.x} y={champ.rect.y} width={champ.rect.w} height={champ.rect.h} preserveAspectRatio="none" clipPath={`url(#${idClip})`} />}
+              {champ && <image data-anim="couleurs" href={champ.url} x={champ.rect.x} y={champ.rect.y} width={champ.rect.w} height={champ.rect.h} preserveAspectRatio="none" clipPath={`url(#${idClip})`} />}
               <g transform={transformation}>
                 {contoursDep.map((c) => (
                   <path key={c.code} d={c.d} fill="none" stroke={hab.departements.couleur} strokeOpacity={hab.departements.opacite} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
@@ -1750,17 +1801,17 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               )}
               {/* Traits reliant chaque bulle à sa station. */}
               {placees.map((b) => (
-                <g key={`l${b.id}`}>
+                <g key={`l${b.id}`} data-anim="bulle">
                   {/* Records : liseré blanc, pour que le trait se voie sur les couleurs les plus sombres. */}
                   {jamais && <line x1={b.ancre.x} y1={b.ancre.y} x2={b.pos.x} y2={b.pos.y} stroke="#ffffff" strokeWidth={3.4} strokeOpacity={0.85} />}
                   <line x1={b.ancre.x} y1={b.ancre.y} x2={b.pos.x} y2={b.pos.y} stroke={hab.trait.couleur} strokeWidth={1.3} strokeOpacity={hab.trait.opacite} />
                 </g>
               ))}
               {placees.map((b) => (
-                <circle key={`p${b.id}`} cx={b.pos.x} cy={b.pos.y} r={4.6} fill={hab.point.fond} stroke={hab.point.bord} strokeWidth={1.6} />
+                <circle key={`p${b.id}`} data-anim="bulle" cx={b.pos.x} cy={b.pos.y} r={4.6} fill={hab.point.fond} stroke={hab.point.bord} strokeWidth={1.6} />
               ))}
               {etiquettes.map((e) => (
-                <g key={e.nom}>
+                <g key={e.nom} data-anim="ville">
                   <circle cx={e.pos.x} cy={e.pos.y} r={4.2} fill={hab.point.fond} stroke={hab.point.bord} strokeWidth={1.5} />
                   {e.valeur ? (
                     <g textAnchor="middle" fontFamily={POLICE} fill="#101418">
@@ -1833,7 +1884,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               const encre = encreBulle(rvb);
               const [valeur, suite, avant] = ecrire(b.releve.v);
               return (
-                <div key={b.id}>
+                <div key={b.id} data-anim="bulle">
                   <div
                     style={{
                       position: 'absolute',
