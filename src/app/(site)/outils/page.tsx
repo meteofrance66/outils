@@ -214,6 +214,15 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/ombres-europe/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🧍</span>
+            <span>
+              <strong className="block leading-snug">Longueur des ombres en Europe</strong>
+              <span className="mt-1 block text-sm text-muted">Votre ombre heure par heure, du lever au coucher du soleil, à la date choisie. Image, vidéo MP4 et GIF.</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/coefficients-maree/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🌊</span>
             <span>

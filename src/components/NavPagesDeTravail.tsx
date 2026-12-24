@@ -61,6 +61,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/carte-meteo-info/?cartes=france-isobares', libelle: 'France : isobares' },
       { href: '/outils/probabilite-neige/', libelle: '❄️ Probabilité de neige (France, Europe)' },
       { href: '/outils/neige-3d/', libelle: '🏔️ Neige en 3D (PO, Aude, Ariège)' },
+      { href: '/outils/ombres-europe/', libelle: '🧍 Longueur des ombres (Europe, France)' },
       { href: '/outils/coefficients-maree/', libelle: '🌊 Coefficients de marée' },
       { href: '/outils/previsions-saisonnieres/', libelle: 'Prévisions saisonnières' },
       { href: '/outils/tendance-9-mois-france/', libelle: 'Tendance à 9 mois : France' },
