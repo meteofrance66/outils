@@ -7,6 +7,7 @@ import { segmentTouche, traitsGenes } from './traits';
 import { dessinerAverses, dessinerNuages, type Pluie } from './video-pluie';
 import { rvbTemperature } from './palette-affiche';
 import { cheminBordTerrestre, cheminEtranger, LISERE } from './lisere-cote';
+import { fractionNeige, GRADIENT } from '@/lib/neige-3d/physique';
 import { arrondiPluie, memeLieu, periodeTitre, textePluie } from './pluie-relevee';
 
 /**
@@ -31,10 +32,6 @@ export const enVent = (g: GrandeurVideo) => g === 'rafales';
 export const enEau = (g: GrandeurVideo) => g === 'total' || g === 'orages' || g === 'pluie-obs';
 
 export const POLICE_NEIGE = "'Inter Meteo', Inter, 'Segoe UI', system-ui, Arial, sans-serif";
-const GRADIENT = 0.006;
-const PLUIE_DES = 2;
-const NEIGE_SOUS = 0.5;
-const fractionNeige = (t: number) => (t <= NEIGE_SOUS ? 1 : t >= PLUIE_DES ? 0 : (PLUIE_DES - t) / (PLUIE_DES - NEIGE_SOUS));
 
 type Rvb = [number, number, number];
 /** Paliers d'une légende et leurs couleurs, avec la table de couleurs (TABLE teintes de 0 au dernier palier). */
@@ -66,7 +63,7 @@ function palette(paliers: number[], couleurs: Rvb[]): Palette {
   return { paliers, couleurs, table };
 }
 /** Neige fraîche (cm) : du voile de neige au violet des très gros cumuls (onze teintes, du plus faible au plus fort). */
-const RAMPE_NEIGE: Rvb[] = [[202, 222, 247], [170, 200, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [141, 27, 103], [109, 20, 82], [66, 9, 52]];
+export const RAMPE_NEIGE: Rvb[] = [[202, 222, 247], [170, 200, 240], [138, 177, 232], [111, 147, 224], [122, 116, 214], [141, 87, 200], [162, 61, 180], [168, 36, 127], [141, 27, 103], [109, 20, 82], [66, 9, 52]];
 /** Pluie (mm) de la carte « pluie / neige » : du turquoise au vert d'eau profond, puis or, orange et rouge, distincts de la neige. */
 const RAMPE_PLUIE: Rvb[] = [[200, 244, 236], [142, 229, 219], [80, 208, 203], [34, 180, 184], [14, 148, 160], [10, 114, 134], [242, 206, 74], [247, 163, 40], [240, 108, 42], [216, 54, 60], [146, 24, 66]];
 /** Total des précipitations (mm) : de l'eau claire au bleu roi, puis indigo, violet, magenta, corail et or. */

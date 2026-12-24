@@ -205,6 +205,15 @@ export default async function AllTools() {
           </Link>
         </li>
         <li>
+          <Link href="/outils/neige-3d/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
+            <span aria-hidden className="text-3xl">🏔️</span>
+            <span>
+              <strong className="block leading-snug">Neige en 3D : PO, Aude, Ariège</strong>
+              <span className="mt-1 block text-sm text-muted">La neige au sol et la neige prévue sur le relief en 3D, station par station. Image, vidéo MP4 et GIF.</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link href="/outils/coefficients-maree/" className="card flex h-full gap-3 p-4 transition-shadow hover:shadow-md">
             <span aria-hidden className="text-3xl">🌊</span>
             <span>
