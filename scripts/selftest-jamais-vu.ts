@@ -2,7 +2,7 @@
 // npx tsx --conditions=react-server scripts/selftest-jamais-vu.ts
 import assert from 'node:assert/strict';
 import {
-  bilanJamais, bornesEntieres, bornesJamais, echelleAge, ecrireJamais, JAMAIS, legendeJamais, motsJamais, pastilleJamais, periodeEnClair, PERIODES_ENTIERES, periodeEntiere, phraseDepuis, phraseRangJamais,
+  bilanJamais, bornesEntieres, bornesJamais, echelleAge, ecrireJamais, JAMAIS, legendeJamais, motsJamais, nomBilan, pastilleJamais, propositionsBilanPasse, periodeEnClair, PERIODES_ENTIERES, periodeEntiere, phraseDepuis, phraseRangJamais,
   propositionsJamais, resumeJamais, sujetJamais, valeurJamais, verifierJamais, type BilanJamais, type MesureJamais, type RapportJamais,
 } from '../src/lib/carte-meteo/jamais-vu';
 import { assembler, clesPeriode, valeursPeriode } from '../src/lib/carte-meteo/jamais-vu-sim';
@@ -95,7 +95,7 @@ const direct = (a: number, du: string, au: string, i: number) => {
   assert.deepEqual([ecrireJamais('depuis', echelleAge(-JAMAIS), r0), ecrireJamais('depuis', echelleAge(JAMAIS), r0)], [['record', 'sec', ''], ['record', 'arrosé', '']]);
   assert.deepEqual([5, 10, 20, 30, 7.5].map(echelleAge), [1, 2, 3, 4, 1.5]);
   const m = { x: [0, 80, 160, 240], y: [0, 0, 0, 0], deps: ['66', '66 11', '11', '75'], ...c.mailles };
-  assert.deepEqual([0, 1, 2, 3].map((i) => ecrireJamais('place', valeurJamais('place', m, i, 68), r0).join(' ').trim()), ['record arrosé', '2e plus sec', '2e plus arrosé', 'record sec']);
+  assert.deepEqual([0, 1, 2, 3].map((i) => ecrireJamais('place', valeurJamais('place', m, i, 68, 'pluie')!, r0).join(' ').trim()), ['record arrosé', '2e plus sec', '2e plus arrosé', 'record sec']);
   assert.equal(ecrireJamais('place', 50, r0)[0], 'habituel');
 
   // Périodes : mois en cours, mois précédent en début de mois, un an au plus, premières données.
@@ -106,6 +106,15 @@ const direct = (a: number, du: string, au: string, i: number) => {
   for (const { id } of PERIODES_ENTIERES) for (const a of [1960, 2003, 2024, 2026]) assert.equal(periodeEntiere(bornesEntieres(id, a))?.id, id);
   assert.deepEqual([bornesEntieres('12-02', 2024), bornesEntieres('01-12', 2025)], [{ du: '2023-12-01', au: '2024-02-29' }, { du: '2025-01-01', au: '2025-12-31' }]);
   assert.deepEqual([['2026-11-01', '2026-11-30'], ['2025-12-01', '2026-02-28'], ['2025-01-01', '2025-12-31'], ['2026-12-01', '2026-12-22'], ['2026-12-22', '2026-12-22']].map(([du, au]) => periodeEnClair({ du, au })), ['Novembre 2026', 'Hiver 2025-2026', 'Année 2025', 'Du 1er au 22 décembre 2026', 'Le 22 décembre 2026']);
+
+  // Dernier mois entier : le mois en cours dès que son dernier jour est connu.
+  assert.deepEqual([bornes('mois-entier'), bornes('mois-entier', '2026-12-31'), bornes('mois-entier', '2027-01-01'), bornes('mois-entier', '2024-02-29')], ['2026-11-01 2026-11-30', '2026-12-01 2026-12-31', '2026-12-01 2026-12-31', '2024-02-01 2024-02-29']);
+  // Écart à la normale : % pour la pluie (rien si la normale est trop petite), dixièmes de degré pour la température.
+  const e1 = { ...m, valeur: [5000, 100, 22_480, 0], normale: [10_000, 150, 18_710, 0] };
+  assert.deepEqual([valeurJamais('ecart', e1, 0, 68, 'pluie'), valeurJamais('ecart', e1, 1, 68, 'pluie'), valeurJamais('ecart', e1, 2, 68, 'moy')], [-50, null, 3.8]);
+  assert.deepEqual([ecrireJamais('ecart', -50, r0), ecrireJamais('ecart', 3.8, { ...r0, mesure: 'moy' })].map((x) => simple(x.join(' ')).trim()), ['−50 %', '+3,8 °C']);
+  assert.deepEqual([['2003-08-01', '2003-08-31'], ['2003-04-01', '2003-04-30'], ['1976-01-01', '1976-12-31'], ['1962-12-01', '1963-02-28'], ['2020-03-01', '2020-05-31'], ['2026-01-01', '2026-12-22']].map(([du, au]) => nomBilan({ du, au })),
+    ['Bilan d’août 2003', 'Bilan d’avril 2003', 'Bilan de l’année 1976', 'Bilan de l’hiver 1962-1963', 'Bilan du printemps 2020', 'Bilan du 1er janvier au 22 décembre 2026']);
 
   // Mots de la saison.
   const mots = (mesure: MesureJamais, du: string, au: string) => { const x = motsJamais({ mesure, du, au }); return `${x.bas[0]} ${x.haut[0]}`; };
@@ -162,6 +171,25 @@ const direct = (a: number, du: string, au: string, i: number) => {
   assert.deepEqual([pastilleJamais(rapport()), pastilleJamais(novembre)], [['PLUIE', '22 JOURS'], ['PLUIE', 'NOVEMBRE 2026']]);
   assert.deepEqual(legendeJamais(rapport({ mesure: 'moy' }), 'place'), ['DU PLUS FROID AU PLUS DOUX', '1/10 : 1 an sur 10']);
 
+  // Bilan d'un mois ou d'une année : température et pluie, puis leur rang ; le contrôle est complet dans tous les cas.
+  const aout2003 = { du: '2003-08-01', au: '2003-08-31', rang: 44 };
+  const bp = (rx: RapportJamais, b: BilanJamais, autre: { r: RapportJamais; b: BilanJamais } | null, lieu = 'en France') => propositionsBilanPasse(rx, b, autre, lieu, false)!.observees;
+  const pluie2003 = { r: rapport(aout2003), b: bilan({ valeur: 45.8, normale: 69.5, ecart: -34, rang: 11 }) };
+  const b2003 = bp(rapport({ mesure: 'moy', ...aout2003 }), { ...chaleur, valeur: 22.5, normale: 18.7, ecart: 3.8, rang: 1 }, pluie2003);
+  assert.equal(simple(b2003.titre), 'Bilan d’août 2003 Température : 22,5°C, [+3,8°C] par rapport à la normale Pluie : 45,8 mm, [−34 %] par rapport à la normale');
+  assert.equal(b2003.sous, 'Mois d’août le plus chaud et 11e mois d’août le plus sec depuis 1959');
+  assert.equal(propositionsBilanPasse(rapport(), null, null, 'en France', true), null);
+  const complet = { ...m, x: Array(9892).fill(0) };
+  for (const mesure of ['pluie', 'moy', 'maxi', 'mini'] as MesureJamais[]) for (const [du, au, rang] of [['1959-01-01', '1959-01-31', 0], ['2003-08-01', '2003-08-31', 44], ['1976-01-01', '1976-12-31', 17], ['1962-12-01', '1963-02-28', 14], ['2026-01-01', '2026-12-22', 67]] as const) for (const place1 of [1, 9, 40]) for (const place2 of [2, 40]) {
+    const de = (x: MesureJamais, place: number) => ({ r: rapport({ mesure: x, du, au, rang, mailles: complet }), b: bilan({ valeur: x === 'pluie' ? 1234 : -10.4, normale: 1300, ecart: x === 'pluie' ? 123 : -10.4, sens: x === 'pluie' ? 'haut' : 'bas', rang: place }) });
+    const [a, z] = [de(mesure, place1), de(mesure === 'pluie' ? 'moy' : 'pluie', place2)];
+    const p = bp(a.r, a.b, z, 'sur les Pyrénées-Orientales');
+    for (const l of p.titre.split('\n')) assert.ok(l.length <= 74, `${l.length} : ${l}`);
+    assert.ok(!/demain|undefined|null|NaN/i.test(`${p.titre}${p.sous}`), p.sous);
+    const k = verifierJamais({ rapport: a.r, bilanPasse: true, bilan: a.b, titre: p.titre, sous: p.sous, pied: 'Source : Météo-France', saisi: false, maintenant: Date.parse('2026-12-24T10:00:00Z') });
+    assert.deepEqual(k.filter((x) => x.obtenus < x.points).map((x) => `${x.libelle} : ${p.titre} / ${p.sous}`), []);
+  }
+
   // Toutes les combinaisons : lignes de détail de 58 caractères au plus (une ligne en 9:16), trois lignes au plus, jamais « demain », contrôle complet.
   const grand = { ...m, x: Array(9892).fill(0) };
   let n = 0;
@@ -212,6 +240,10 @@ const direct = (a: number, du: string, au: string, i: number) => {
     assert.deepEqual([pal.rvb(echelleAge(-29)), pal.rvb(echelleAge(19))], [pal.rvb(echelleAge(-20)), pal.rvb(echelleAge(10))]);
     assert.deepEqual(pal.reperes.map((x) => x.texte ?? x.t), ['record', 30, 20, 10, 5, 5, 10, 20, 30, 'record']);
     pal.reperes.forEach((x, i) => assert.ok(Math.abs(x.pos + pal.reperes[9 - i].pos - 1) < 1e-9));
+    const ecarts = grandeur === 'pluie' ? [-90, -40, -20, 0, 15, 40, 80, 150] : [-8, -5, -3, -1.5, -0.7, 0, 0.7, 1.5, 3, 5, 8];
+    assert.equal(new Set(ecarts.map((x) => PALETTES_JAMAIS[grandeur].ecart.rvb(x).join())).size, ecarts.length);
+    // Température : dégradé continu, il passe par des rouges et des bleus moyens ; les chiffres des bulles sont gros et gras (3 suffit).
+    for (const x of ecarts) assert.ok(Math.max(contraste([255, 255, 255], PALETTES_JAMAIS[grandeur].ecart.rvb(x)), contraste(encre, PALETTES_JAMAIS[grandeur].ecart.rvb(x))) >= (grandeur === 'pluie' ? 4.5 : 3), `contraste écart ${grandeur} ${x}`);
     assert.equal(PALETTES_JAMAIS[grandeur].place.reperes.length, 9);
     for (const p of [0.7, 3, 8, 15, 50, 85, 92, 97, 99.3]) assert.ok(Math.max(contraste([255, 255, 255], PALETTES_JAMAIS[grandeur].place.rvb(p)), contraste(encre, PALETTES_JAMAIS[grandeur].place.rvb(p))) >= 4.5, `contraste place ${grandeur} ${p}`);
   }

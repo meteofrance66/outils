@@ -34,6 +34,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'soleil-week-end': { nom: 'Soleil du week-end', props: { soleilPrevu: true } },
   'sans-pluie': { nom: 'Depuis combien de jours il n’a pas plu', props: { sansPluie: true } },
   'sans-gel': { nom: 'Depuis quand il n’a pas gelé', props: { sansGel: true } },
+  'bilan-passe': { nom: 'Bilan d’un mois ou d’une année depuis 1959', props: { jamais: 'moy', bilanPasse: true, periodeJamais: 'mois-entier' } },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
   'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
   'jamais-pluie-annee': { nom: 'Pluie de l’année : du jamais vu depuis…', props: { jamais: 'pluie', periodeJamais: 'annee-auto' } },

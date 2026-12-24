@@ -264,10 +264,11 @@ function paletteDepuis(couleurs: string[]): PaletteAffiche {
 }
 /** Du jamais vu : pluie (brun : sec, bleu : arrosé) et température (bleu : froid, rouge : chaud), pour chaque vue. */
 export const PALETTES_JAMAIS: Record<'pluie' | 'temperature', Record<VueJamais, PaletteAffiche>> = {
-  pluie: { depuis: paletteDepuis(['#4a0f07', '#7f2413', '#b5431f', '#e08a50', '#f5c79c', '#f4eedd', '#c3e0ec', '#83bfe0', '#3a77ba', '#24559c', '#13264f']), place: PALETTES_SOLS.rarete },
+  pluie: { depuis: paletteDepuis(['#4a0f07', '#7f2413', '#b5431f', '#e08a50', '#f5c79c', '#f4eedd', '#c3e0ec', '#83bfe0', '#3a77ba', '#24559c', '#13264f']), place: PALETTES_SOLS.rarete, ecart: PALETTE_RAPPORT },
   temperature: {
     depuis: paletteDepuis(['#0c1f4f', '#1f4f9a', '#3874b5', '#86bfe0', '#c8e2ee', '#f5f0e2', '#fbd5b4', '#f2a272', '#c8472d', '#971a1d', '#560912']),
     place: palettePlace(['#0c1f4f', '#2a62ad', '#63a6d6', '#b9dcea', '#f5f0e2', '#fbd0aa', '#ef9562', '#c93f2f', '#560912']),
+    ecart: PALETTE_ECART,
   },
 };
 

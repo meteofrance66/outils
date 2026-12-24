@@ -2,7 +2,7 @@ import { compterMots, longueurTitreCorrecte, nombre, typographieFr, type Proposi
 import type { Verification } from './affiche-controle';
 import { MOIS_FR } from './bilans-temperature';
 import { ecartSigne } from './ecart-normale';
-import { NORMALE_MIN, pourcentSigne } from './pluie-normale';
+import { ecartPluie, NORMALE_MIN, pourcentSigne } from './pluie-normale';
 import { ajouterJours, bornesPluie, formatMm, joursEntre, nbJours, periodePluie, type CumulPluie } from './pluie-totale';
 import { place } from './sols';
 import type { Sujet } from './studio-presse';
@@ -19,10 +19,11 @@ export const MESURES_JAMAIS: { id: MesureJamais; nom: string; pastille: string }
   { id: 'maxi', nom: 'Maxi (après-midi)', pastille: 'MAXI' },
   { id: 'mini', nom: 'Mini (nuits)', pastille: 'MINI' },
 ];
-export type VueJamais = 'depuis' | 'place';
+export type VueJamais = 'depuis' | 'place' | 'ecart';
 export const VUES_JAMAIS: { id: VueJamais; nom: string }[] = [
   { id: 'depuis', nom: 'Depuis quand' },
   { id: 'place', nom: 'Place parmi les années' },
+  { id: 'ecart', nom: 'Écart à la normale' },
 ];
 
 /** Aucune année plus tôt n'a fait au moins autant : écrit à la place d'un nombre d'années. */
@@ -59,12 +60,17 @@ export interface RapportJamais extends CumulPluie {
 
 /**
  * Période demandée, un an au plus ; « auto » : le mois en cours, ou le mois précédent en entier tant que le mois n'a pas dix jours ;
- * « annee-auto » : depuis le 1er janvier, ou l'année précédente en entier en janvier et en février.
+ * « mois-entier » : le dernier mois terminé ; « annee-auto » : depuis le 1er janvier, ou l'année précédente en entier en janvier et en février.
  */
 export function bornesJamais(demande: string, min: string, max: string): { du: string; au: string } {
   if (demande === 'annee-auto') {
     const a = Number(max.slice(0, 4));
     return Number(max.slice(5, 7)) > 2 ? { du: `${a}-01-01`, au: max } : { du: `${a - 1}-01-01`, au: `${a - 1}-12-31` };
+  }
+  if (demande === 'mois-entier') {
+    // Le mois en cours compte dès que son dernier jour est connu.
+    const au = ajouterJours(`${ajouterJours(max, 1).slice(0, 7)}-01`, -1);
+    return { du: `${au.slice(0, 7)}-01`, au };
   }
   const debutMois = `${max.slice(0, 7)}-01`;
   const veille = ajouterJours(debutMois, -1);
@@ -131,10 +137,12 @@ const ageDe = (position: number) => {
   return p >= 4.9999 ? JAMAIS : Math.round(CRANS[k] + (p - k) * (CRANS[k + 1] - CRANS[k]));
 };
 
-/** Valeur de la maille `i` sur l'échelle de la vue choisie. */
-export const valeurJamais = (vue: VueJamais, m: MaillesJamais, i: number, annees: number) => (vue === 'depuis' ? echelleAge(m.age[i]) : place(m.bas[i], m.hauts[i], annees));
+/** Valeur de la maille `i` sur l'échelle de la vue choisie ; écart à la normale en % (pluie, nul si la normale est trop petite) ou en °C. */
+export const valeurJamais = (vue: VueJamais, m: MaillesJamais, i: number, annees: number, mesure: MesureJamais): number | null =>
+  vue === 'depuis' ? echelleAge(m.age[i]) : vue === 'place' ? place(m.bas[i], m.hauts[i], annees) : mesure === 'pluie' ? ecartPluie(m.valeur[i] / 10, m.normale[i] / 10) : Math.round((m.valeur[i] - m.normale[i]) / 100) / 10;
 /** Écriture d'une valeur de l'affiche : le texte principal, ce qui le suit et ce qui le précède (« depuis » 2015, 4e « plus sec »). */
 export function ecrireJamais(vue: VueJamais, v: number, r: Pick<RapportJamais, 'mesure' | 'du' | 'au' | 'annees'>): [string, string, string] {
+  if (vue === 'ecart') return r.mesure === 'pluie' ? [pourcentSigne(v), '%', ''] : [ecartSigne(v), '°C', ''];
   const mots = motsJamais(r);
   if (vue === 'depuis') {
     const age = ageDe(v);
@@ -290,11 +298,41 @@ export function propositionsJamais(r: RapportJamais, vue: VueJamais, b: BilanJam
   return { observees: p, presse: p, reseaux: p, institutionnel: p, choix: 'observees', raison: 'la dernière année comparable, la valeur et la normale de la zone, puis la part du territoire concernée' };
 }
 
+/** « Bilan d’août 2003 », « Bilan de l’année 1976 », « Bilan de l’hiver 1962-1963 », « Bilan du 1er janvier au 22 décembre 2026 ». */
+export function nomBilan(p: Pick<CumulPluie, 'du' | 'au'>): string {
+  const nom = nomPeriode(p);
+  const clair = periodeEnClair(p);
+  const minuscule = clair.charAt(0).toLowerCase() + clair.slice(1);
+  if (!nom) return `Bilan ${/^du /.test(minuscule) ? minuscule : `: ${minuscule}`}`;
+  return `Bilan ${MOIS_FR.includes(nom) ? de(minuscule) : nom === 'printemps' ? `du ${minuscule}` : `de l’${minuscule}`}`;
+}
+
+/** Une mesure et sa place : la valeur de la zone, l'écart entre crochets. */
+const ligneBilan = (r: RapportJamais, b: BilanJamais) =>
+  `${{ pluie: 'Pluie', moy: 'Température', maxi: 'Maxi moyenne', mini: 'Mini moyenne' }[r.mesure]} : ${chiffre(r, b.valeur)}${b.ecart == null ? '' : `, [${r.mesure === 'pluie' ? `${pourcentSigne(b.ecart)} %` : `${ecartSigne(b.ecart)}°C`}] par rapport à la normale`}`;
+
+/** Carte « Bilan depuis 1959 » : la mesure de la carte et l'autre (`autre` : pluie, ou température), puis leur rang parmi toutes les années. */
+export function propositionsBilanPasse(r: RapportJamais, b: BilanJamais | null, autre: { r: RapportJamais; b: BilanJamais } | null, lieu: string, avecDep: boolean): Propositions | null {
+  if (!b) return null;
+  const ou = lieu === 'en France' ? '' : ` ${avecDep ? lieu : lieu.replace(/^sur (?=l)/, 'dans ')}`;
+  const mesures = [{ r, b }, ...(autre ? [autre] : [])];
+  const rangs = mesures.map((m) => phraseRangJamais(m.b, m.r)).filter(Boolean);
+  const nom = nomPeriode(r);
+  const p = {
+    titre: [`${nomBilan(r)}${ou}`, ...mesures.map((m) => ligneBilan(m.r, m.b))].join('\n'),
+    sous: rangs.length
+      ? capitale(rangs.map((x, i) => (i < rangs.length - 1 ? x.replace(/ depuis \d{4}$/, '') : x)).join(' et '))
+      : `Aucun rang marquant parmi les ${r.annees} ${!nom ? 'années, aux mêmes dates' : nom === 'année' ? 'années' : MOIS_FR.includes(nom) ? `mois ${de(nom)}` : `${nom}s`.replace(/ss$/, 's')} depuis ${r.premiere}`,
+  };
+  return { observees: p, presse: p, reseaux: p, institutionnel: p, choix: 'observees', raison: 'la température et la pluie de la zone, leur écart à la normale, puis leur rang parmi toutes les années' };
+}
+
 /** Phrase qui résume la zone pour le texte de publication. */
 export const resumeJamais = (b: BilanJamais, r: RapportJamais) => [comparaison(b, r, false), phraseDepuis(b, r), phraseRangJamais(b, r)].filter(Boolean).join(' ; ');
 
 /** Nom et complément de la légende. */
 export function legendeJamais(r: RapportJamais, vue: VueJamais): [string, string] {
+  if (vue === 'ecart') return [`${{ pluie: 'PLUIE', moy: 'TEMPÉRATURE', maxi: 'MAXI', mini: 'MINI' }[r.mesure]} : ÉCART À LA NORMALE`, `${r.mesure === 'pluie' ? '%' : '°C'}, normale 1991-2020`];
   const { bas, haut } = motsJamais(r);
   return vue === 'depuis' ? ['PAS VU DEPUIS… (ANS)', `← plus ${bas[0]} · plus ${haut[0]} →`] : [`DU PLUS ${bas[0].toUpperCase()} AU PLUS ${haut[0].toUpperCase()}`, '1/10 : 1 an sur 10'];
 }
@@ -327,8 +365,8 @@ export function sujetJamais(r: RapportJamais, b: BilanJamais | null, lieu: strin
   };
 }
 
-/** Contrôle des données et des textes de l'affiche : mêmes catégories et mêmes points que les autres (rigueur 30, qualité éditoriale 15). */
-export function verifierJamais(e: { rapport: RapportJamais; bilan: BilanJamais | null; titre: string; sous: string; pied: string; saisi: boolean; maintenant: number }): Verification[] {
+/** `bilanPasse` : comparé à la normale et à toutes les années, aussi les suivantes, les premières années de la série ne manquent de rien. Contrôle des données et des textes de l'affiche : mêmes catégories et mêmes points que les autres (rigueur 30, qualité éditoriale 15). */
+export function verifierJamais(e: { rapport: RapportJamais; bilan: BilanJamais | null; titre: string; sous: string; pied: string; saisi: boolean; maintenant: number; bilanPasse?: boolean }): Verification[] {
   const { rapport: r, bilan: b } = e;
   const titre = e.titre.replace(/[[\]]/g, '').replace(/[\u00a0\u202f]/g, ' ');
   const retard = joursEntre(r.max, new Date(e.maintenant).toISOString().slice(0, 10));
@@ -349,10 +387,10 @@ export function verifierJamais(e: { rapport: RapportJamais; bilan: BilanJamais |
       ? { categorie: 'meteo', libelle: 'Données récentes', points: 5, obtenus: retard <= 4 ? 5 : retard <= 8 ? 2 : 0, detail: `données jusqu’au ${r.max.slice(8)}/${r.max.slice(5, 7)}` }
       : { categorie: 'meteo', libelle: 'Période passée, terminée', points: 5, obtenus: 5, detail: periodeEnClair(r) },
     { categorie: 'meteo', libelle: 'Toute la France couverte', points: 4, obtenus: r.mailles.x.length >= 9000 ? 4 : 0, detail: `${r.mailles.x.length} carrés de 8 km` },
-    { categorie: 'meteo', libelle: 'Assez d’années pour comparer', points: 3, obtenus: r.annees >= 30 && r.rang >= 10 ? 3 : 0, detail: `${r.annees} années` },
+    { categorie: 'meteo', libelle: 'Assez d’années pour comparer', points: 3, obtenus: r.annees >= 30 && (e.bilanPasse || r.rang >= 10) ? 3 : 0, detail: `${r.annees} années` },
     { categorie: 'meteo', libelle: 'Titre cohérent avec les données', points: 10, obtenus: juste ? 10 : e.saisi ? 5 : 0, detail: juste ? undefined : probleme, bloque: juste || e.saisi ? undefined : probleme },
     { categorie: 'meteo', libelle: `Unité de mesure (${r.mesure === 'pluie' ? 'mm' : '°C'})`, points: 3, obtenus: 3 },
-    { categorie: 'meteo', libelle: 'Dates et comparaison expliquées', points: 3, obtenus: e.sous.includes(r.au.slice(0, 4)) && e.sous.includes(String(r.premiere)) ? 3 : 0 },
+    { categorie: 'meteo', libelle: 'Dates et comparaison expliquées', points: 3, obtenus: `${titre} ${e.sous}`.includes(r.au.slice(0, 4)) && e.sous.includes(String(r.premiere)) ? 3 : 0 },
     { categorie: 'meteo', libelle: 'Source citée', points: 2, obtenus: /météo-france/i.test(e.pied) ? 2 : 0 },
     { categorie: 'editorial', libelle: 'Titre court (5 à 12 mots, ou par ligne)', points: 3, obtenus: longueurTitreCorrecte(titre) ? 3 : 0, detail: `${compterMots(titre)} mots` },
     { categorie: 'editorial', libelle: 'Typographie française', points: 4, obtenus: 4 },
