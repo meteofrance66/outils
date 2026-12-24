@@ -78,8 +78,9 @@ export interface ChampTemperature {
  * Champ de températures sur la zone `[x0, x1] × [y0, y1]` (monde), nœuds espacés de `pas` : moyenne des stations voisines pondérée par
  * une gaussienne dont la largeur suit la densité des stations (resserrée là où elles sont nombreuses), puis quelques lissages.
  * `finesse` : part de la distance aux stations voisines qui fait la largeur ; plus petite, le champ colle davantage à chaque station.
+ * `lissages` : passes de moyenne 3 × 3, plus nombreuses pour des formes plus rondes.
  */
-export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number, finesse = 0.9): ChampTemperature | null {
+export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0: number; x1: number; y1: number }, pas: number, finesse = 0.9, lissages = LISSAGES): ChampTemperature | null {
   if (points.length < 4) return null;
   const nx = Math.ceil((zone.x1 - zone.x0) / pas) + 4;
   const ny = Math.ceil((zone.y1 - zone.y0) / pas) + 4;
@@ -171,7 +172,7 @@ export function calculerChamp(points: PointTemperature[], zone: { x0: number; y0
   }
   // Lissages : des courbes régulières plutôt que le bruit des capteurs.
   let a = brut;
-  for (let passe = 0; passe < LISSAGES; passe++) {
+  for (let passe = 0; passe < lissages; passe++) {
     const b = new Float64Array(nx * ny);
     for (let m = 1; m < ny - 1; m++)
       for (let k = 1; k < nx - 1; k++) {

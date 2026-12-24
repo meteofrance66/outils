@@ -619,7 +619,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     const marge = 0.03 * Math.max(boite.maxX - boite.minX, boite.maxY - boite.minY);
     const zone = { x0: boite.minX - marge, y0: boite.minY - marge, x1: boite.maxX + marge, y1: boite.maxY + marge };
     const points = donnees.stations.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.v }));
-    const grille = calculerChamp(points, zone, 3 / vue.echelle, pluieTotale ? (niveau === 'france' ? 0.35 : 0.22) : undefined);
+    const grille = calculerChamp(points, zone, 3 / vue.echelle, pluieTotale ? (niveau === 'france' ? 0.4 : 0.28) : undefined, pluieTotale ? 14 : undefined);
     if (!grille) return null;
     const a = versEcran({ x: zone.x0, y: zone.y0 }, vue);
     const b = versEcran({ x: zone.x1, y: zone.y1 }, vue);
@@ -846,7 +846,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const sousBrut = sousSaisi ?? proposition.sous;
 
   const infoMode = MODES.find((m) => m.id === mode)!;
-  /** Pluie totale : 16 cases de couleur, sur toute la largeur du pied. */
+  /** Pluie totale : 15 repères, sur toute la largeur du pied. */
   const largeurLegende = pluieTotale ? mise.pied.w : mise.pied.legende;
   const legendeTitre = infoVeille?.legende ?? infoMode.legende;
   const jusqua = donnees?.jusqua ?? '';
@@ -1398,11 +1398,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   <path key={c.code} d={c.d} fill="none" stroke={hab.departements.couleur} strokeOpacity={hab.departements.opacite} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
                 ))}
               </g>
-              {/* Pluie totale : départements de la zone en noir, nets sur les couleurs franches. */}
+              {/* Pluie totale : départements de la zone en traits fins, sombres et discrets. */}
               {pluieTotale && (
                 <g transform={transformation}>
                   {contoursZone.map((c) => (
-                    <path key={c.code} d={c.d} fill="none" stroke="#101418" strokeOpacity={0.85} strokeWidth={0.9} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                    <path key={c.code} d={c.d} fill="none" stroke="#101418" strokeOpacity={0.42} strokeWidth={0.7} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
                   ))}
                 </g>
               )}
@@ -1421,7 +1421,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                       <text x={e.rect.x + e.rect.w / 2} y={e.rect.y + 12} fontSize={13} fontWeight={800} stroke="#ffffff" strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
                         {e.nom}
                       </text>
-                      <rect x={e.rect.x + e.rect.w / 2 - e.largeurValeur! / 2} y={e.rect.y + 16} width={e.largeurValeur} height={18} rx={4} fill="#ffffff" stroke="#101418" strokeWidth={1} />
+                      <rect x={e.rect.x + e.rect.w / 2 - e.largeurValeur! / 2} y={e.rect.y + 16} width={e.largeurValeur} height={18} rx={9} fill="#ffffff" fillOpacity={0.94} stroke="#101418" strokeOpacity={0.22} strokeWidth={0.8} />
                       <text x={e.rect.x + e.rect.w / 2} y={e.rect.y + 30} fontSize={14.5} fontWeight={900}>
                         {e.valeur}
                       </text>
@@ -1541,7 +1541,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   <span style={{ fontWeight: 900, letterSpacing: '0.07em', fontSize: 15 }}>{legendeTitre}</span>
                   <span style={{ marginLeft: 10, fontWeight: 500, color: hab.secondaire }}>{legendeAffichee}</span>
                 </div>
-                <div style={{ marginTop: 7, height: pluieTotale ? 20 : 13, borderRadius: pluieTotale ? 3 : 7, background: pal.degrade, boxShadow: `0 0 0 1px ${hab.contourLegende}` }} />
+                <div style={{ marginTop: 7, height: pluieTotale ? 16 : 13, borderRadius: pluieTotale ? 8 : 7, background: pal.degrade, boxShadow: `0 0 0 1px ${hab.contourLegende}` }} />
                 <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
                   {pal.reperes.filter((r, i) => !pluieTotale || largeurLegende > 600 || r.t < 1000 || i % 2 === 0).map((r) => (
                     <div key={r.t} style={{ position: 'absolute', left: r.pos * largeurLegende - 30, top: 0, width: 60, textAlign: 'center', fontSize: pluieTotale ? (largeurLegende < 500 ? 11 : 13.5) : 15.5, fontWeight: 800, color: hab.reperes, lineHeight: '21px' }}>

@@ -75,31 +75,42 @@ const PLUIE = paliers(
   0.05,
 );
 
-/** Pluie totale : 16 couleurs franches, sans dégradé (violet, bleu, vert, jaune, orange, rouge, rose), une par palier. */
-const COULEURS_CUMUL = ['#d9b8ff', '#a23bea', '#22bde8', '#1b80e2', '#1a2ae0', '#7cf5a0', '#66dc16', '#14c637', '#129a2a', '#f8f04a', '#ffd400', '#ff9000', '#ff7070', '#f01010', '#ff62f5', '#d400d4'];
+/** Pluie totale : 16 couleurs douces qui se fondent l'une dans l'autre (lilas, bleu, vert, jaune, orange, rouge, violet). */
+const COULEURS_CUMUL = ['#e6d8f8', '#b99ae6', '#93cdf2', '#55abe8', '#286cc6', '#2b9db8', '#3fb68c', '#66c75f', '#a3d64c', '#f0e95a', '#fdca3e', '#f99a38', '#ee663e', '#d6323c', '#c23a94', '#86289a'];
 const cumuls = new Map<string, PaletteAffiche>();
-/** Palette à couleurs franches : la couleur change exactement à chaque seuil (15 seuils, 16 couleurs). */
+/** Palette fondue : 15 seuils à intervalles égaux dans la légende ; chaque couleur est pure au milieu de sa case, puis passe à la suivante. */
 export function paletteCumul(seuils: number[]): PaletteAffiche {
   const cle = seuils.join();
   const connue = cumuls.get(cle);
   if (connue) return connue;
   const couleurs = COULEURS_CUMUL.map(hex);
   const n = couleurs.length;
-  const rvb = (v: number) => {
+  /** Place d'une valeur dans la légende, en cases (0 à n) : même calcul pour les bulles, le fond et la barre. */
+  const place = (v: number) => {
+    if (v <= 0) return 0;
     const i = seuils.findIndex((s) => v < s);
-    return couleurs[i < 0 ? n - 1 : i];
+    if (i < 0) return Math.min(n, n - 1 + (v - seuils[n - 2]) / (seuils[n - 2] - seuils[n - 3]));
+    const bas = i ? seuils[i - 1] : 0;
+    return i + (v - bas) / (seuils[i] - bas);
+  };
+  const rvb = (v: number): [number, number, number] => {
+    const x = Math.max(0, Math.min(n - 1, place(v) - 0.5));
+    const i = Math.min(n - 2, Math.floor(x));
+    const f = x - i;
+    const [a, b] = [couleurs[i], couleurs[i + 1]];
+    return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f)];
   };
   const pas = seuils[0] / 20;
   const p: PaletteAffiche = {
     rvb,
-    degrade: `linear-gradient(90deg, ${COULEURS_CUMUL.map((c, i) => `${c} ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`,
+    degrade: `linear-gradient(90deg, ${COULEURS_CUMUL.map((c, i) => `${c} ${((i + 0.5) / n) * 100}%`).join(', ')})`,
     reperes: seuils.map((t, i) => ({ t, pos: (i + 1) / n })),
     tableMin: 0,
     tablePas: pas,
     table: () => {
-      const taille = Math.round(seuils[seuils.length - 1] / pas) + 2;
+      const taille = Math.round((2 * seuils[n - 2] - seuils[n - 3]) / pas) + 1;
       const table = new Uint8Array(taille * 3);
-      for (let i = 0; i < taille; i++) table.set(rvb(i * pas + 1e-9), i * 3);
+      for (let i = 0; i < taille; i++) table.set(rvb(i * pas), i * 3);
       return table;
     },
   };

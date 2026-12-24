@@ -20,16 +20,17 @@ assert.equal(periodePluie({ du: '2026-12-01', au: '2026-12-01' }), 'le 1er déce
 assert.equal(nbJours({ du: '2026-10-01', au: '2026-10-31' }), 31);
 assert.deepEqual([formatMm(0), formatMm(12.34), formatMm(99.96), formatMm(1234.5)], ['0,0', '12,3', '100', '1235']);
 assert.deepEqual([[5, 20], [150], [500], [1200], []].map((v) => seuilsPluie(v)[0]), [1, 10, 25, 200, 1]);
-// Couleurs franches : elles changent au seuil exact, dans la bulle comme dans le fond de carte.
+// Couleurs fondues : aucune marche entre deux valeurs voisines, et la même couleur dans la bulle et dans le fond de carte.
 for (const v of [[20], [150], [500], [1200]]) {
   const seuils = seuilsPluie(v);
   const p = paletteCumul(seuils);
   const table = p.table();
   assert.equal(new Set(p.reperes.map((r) => r.pos)).size, 15);
   for (const s of seuils) {
-    assert.notDeepEqual(p.rvb(s - 0.01), p.rvb(s));
+    const [avant, apres] = [p.rvb(s * 0.999), p.rvb(s)];
+    assert.ok(avant.every((c, k) => Math.abs(c - apres[k]) <= 4), `marche à ${s}`);
     const i = Math.round(s / p.tablePas) * 3;
-    assert.deepEqual([...table.slice(i, i + 3)], p.rvb(s));
+    assert.deepEqual([...table.slice(i, i + 3)], apres);
   }
 }
 
