@@ -11,7 +11,7 @@ import { ajouterJours } from './pluie-totale';
  */
 const VIDE = -2147483648;
 const PREMIERE = Number(DEBUT_JAMAIS.slice(0, 4));
-const DOSSIERS: Record<MesureJamais, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn' };
+const DOSSIERS: Record<MesureJamais, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn', gel: 'gel' };
 /** Environ 1 Mo par carte, 3 Mo par fichier. */
 const MAX_CARTES = 12;
 const MAX_FICHIERS = 6;
@@ -62,7 +62,7 @@ export function clesPeriode(du: string, au: string): { fin: string; veille: stri
 }
 
 /**
- * Valeur de la période, chaque année où elle est complète : pluie en centièmes de mm, température moyenne en millièmes de °C. `lire` donne la somme
+ * Valeur de la période, chaque année où elle est complète : pluie en centièmes de mm, jours de gel en centièmes de jour, température moyenne en millièmes de °C. `lire` donne la somme
  * depuis le 1er janvier, une ligne de `n` valeurs par année depuis `origine` ; la période passe au plus un 1er janvier.
  */
 export async function valeursPeriode(mesure: MesureJamais, du: string, au: string, origine: number, n: number, lire: (cle: string) => Promise<Int32Array>): Promise<{ premiere: number; v: Float64Array }> {
@@ -84,7 +84,7 @@ export async function valeursPeriode(mesure: MesureJamais, du: string, au: strin
     }
     premiere ||= a;
     const jours = Math.round((jourDe(a, fin) - jourDe(debut, du.slice(5))) / 86_400_000) + 1;
-    const unite = mesure === 'pluie' ? 10 : 100 / jours;
+    const unite = mesure === 'pluie' ? 10 : mesure === 'gel' ? 100 : 100 / jours;
     const x = new Float64Array(n);
     for (let i = 0; i < n; i++) x[i] = (total[i] + (reste ? reste[i] : 0) - (tetes ? tetes[i] : 0)) * unite;
     lignes.push(x);

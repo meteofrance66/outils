@@ -10,11 +10,12 @@ Sorties dans SORTIE :
                            29 février d'une année ordinaire : la somme au 28 février.
                            Entiers 32 bits signés, rangés octet par octet (tous les octets faibles d'abord, puis les suivants, jusqu'aux
                            octets forts) : le fichier compressé est un tiers plus petit.
+  gel|chaud/MM-JJ.bin.gz   même rangement : nombre de jours de gel (minimale de 0,5°C ou moins, voir COMPTES), et de jours à 30°C ou plus
   grille.json              pour chaque maille : [Lambert II étendu x, y (hm), latitude, longitude, [départements]]
   index.json               première année, premier et dernier jours, écrit en dernier
 
 Usage : cumuls.py DOSSIER GRILLE.json DEPARTEMENTS.json SORTIE
-        La première fois, toutes les années ; ensuite, seulement l'année en cours et la précédente (les fichiers inchangés restent en place).
+        La première fois (ou pour un champ nouveau), toutes les années ; ensuite, seulement l'année en cours et la précédente (les fichiers inchangés restent en place).
 """
 import array
 import datetime as dt
@@ -25,7 +26,11 @@ import os
 import sys
 from multiprocessing import get_context
 
-CHAMPS = ('rr', 't', 'tn', 'tx')
+CHAMPS = ('rr', 't', 'tn', 'tx', 'gel', 'chaud')
+# Jours comptés : valeur quotidienne lue, et condition (dixièmes de °C).
+# Gel : l'analyse (minimum des heures, moyenne de 8 km) est un peu plus douce que les minimales des stations. Comptées à 0°C, les gelées manquent
+# à 18 % en plaine ; à 0,5°C, à 4 % (0 % en montagne) : 258 stations de 12 départements, 2025 et 2026.
+COMPTES = {'gel': ('tn', lambda v: v <= 5), 'chaud': ('tx', lambda v: v >= 300)}
 VIDE16 = -32768
 VIDE = -2147483648
 PREMIERE = 1958
@@ -45,7 +50,8 @@ def provisoire(champ, a):
 def additionner(tache):
     """Écrit les sommes de chaque jour de l'année, sans compression ; rend le nombre de jours."""
     champ, a = tache
-    with gzip.open(os.path.join(DOSSIER, f'{champ}-{a}.bin.gz')) as g:
+    source, compter = COMPTES.get(champ, (champ, None))
+    with gzip.open(os.path.join(DOSSIER, f'{source}-{a}.bin.gz')) as g:
         x = array.array('h')
         x.frombytes(g.read())
     assert len(x) % N == 0, (champ, a)
@@ -60,7 +66,7 @@ def additionner(tache):
                 continue
             jour = x[d * N:(d + 1) * N]
             assert min(jour) != VIDE16, f'{champ} {a}, jour {d + 1} : valeur absente'
-            somme = array.array('i', map(operator.add, somme, jour))
+            somme = array.array('i', map(operator.add, somme, map(compter, jour) if compter else jour))
             f.write(somme.tobytes())
     return champ, a, jours
 
@@ -122,12 +128,13 @@ def main():
     N = len(points)
     assert len(deps) == N
     derniere = max(a for a in range(PREMIERE, dt.date.today().year + 1) if os.path.exists(os.path.join(DOSSIER, f'rr-{a}.bin.gz')))
-    fait = os.path.exists(os.path.join(SORTIE, 'index.json'))
-    annees = range(derniere - 1 if fait else PREMIERE, derniere + 1)
     ecrits = 0
     fins = set()
     for champ in CHAMPS:
         os.makedirs(os.path.join(SORTIE, champ), exist_ok=True)
+        # Champ complet : seules les deux dernières années peuvent changer.
+        fait = sum(n.endswith('.bin.gz') for n in os.listdir(os.path.join(SORTIE, champ))) == len(CLES)
+        annees = range(derniere - 1 if fait else PREMIERE, derniere + 1)
         # « fork » : les processus héritent des réglages.
         with get_context('fork').Pool(int(os.environ.get('PROCESSUS', '3'))) as pool:
             jours = sorted((a, j) for _, a, j in pool.imap_unordered(additionner, [(champ, a) for a in annees]))

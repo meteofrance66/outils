@@ -44,7 +44,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?mode=pluie&cumul=30j|mois|annee|AAAA-MM-JJ_AAAA-MM-JJ : pluie additionnée sur la période (13 mois au plus).
  * ?mode=pluie&normale=mois|30j|… : pluie de chaque maille SIM (8 km) et sa normale 1991-2020 aux mêmes dates, mêmes périodes que « cumul ».
  * ?sols=dernier|AAAA-MM-JJ : humidité des sols de chaque maille SIM ce jour-là, sa normale et sa place parmi toutes les années depuis 1959.
- * ?jamais=pluie|moy|maxi|mini&periode=auto|annee-auto|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
+ * ?jamais=pluie|moy|maxi|mini|gel&periode=auto|annee-auto|mois-entier|saison-gel|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
  * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
     if (rapport) return await envoyerGrille(req, await pluieEtNormale(rapport.slice(0, 21)));
     const sols = url.searchParams.get('sols');
     if (sols) return await envoyerGrille(req, await humiditeDesSols(sols.slice(0, 10)));
-    const jamais = MESURES_JAMAIS.find((m) => m.id === url.searchParams.get('jamais'))?.id;
+    const jamais = url.searchParams.get('jamais') === 'gel' ? 'gel' : MESURES_JAMAIS.find((m) => m.id === url.searchParams.get('jamais'))?.id;
     if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
     const verglas = url.searchParams.get('verglas');
     if (verglas) {

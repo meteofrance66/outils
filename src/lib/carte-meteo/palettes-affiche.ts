@@ -4,7 +4,7 @@
  * Comme pour la température, chaque repère de la légende occupe la même largeur : les valeurs courantes sont détaillées, les extrêmes resserrés.
  */
 import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs } from './palette-affiche';
-import type { VueJamais } from './jamais-vu';
+import type { MesureJamais, VueJamais } from './jamais-vu';
 import type { GrandeurVeille } from './obs-temperature';
 import type { VueSols } from './sols';
 
@@ -263,7 +263,7 @@ function paletteDepuis(couleurs: string[]): PaletteAffiche {
   };
 }
 /** Du jamais vu : pluie (brun : sec, bleu : arrosé) et température (bleu : froid, rouge : chaud), pour chaque vue. */
-export const PALETTES_JAMAIS: Record<'pluie' | 'temperature', Record<VueJamais, PaletteAffiche>> = {
+export const PALETTES_JAMAIS: Record<'pluie' | 'temperature', Record<Exclude<VueJamais, 'nombre'>, PaletteAffiche>> = {
   pluie: { depuis: paletteDepuis(['#4a0f07', '#7f2413', '#b5431f', '#e08a50', '#f5c79c', '#f4eedd', '#c3e0ec', '#83bfe0', '#3a77ba', '#24559c', '#13264f']), place: PALETTES_SOLS.rarete, ecart: PALETTE_RAPPORT },
   temperature: {
     depuis: paletteDepuis(['#0c1f4f', '#1f4f9a', '#3874b5', '#86bfe0', '#c8e2ee', '#f5f0e2', '#fbd5b4', '#f2a272', '#c8472d', '#971a1d', '#560912']),
@@ -271,6 +271,16 @@ export const PALETTES_JAMAIS: Record<'pluie' | 'temperature', Record<VueJamais, 
     ecart: PALETTE_ECART,
   },
 };
+
+/** Jours de gel : crème sans gel, puis bleus et violet ; écart en jours et rangs, rouge quand il gèle moins, bleu quand il gèle plus. */
+export const PALETTES_JOURS_GEL: Record<VueJamais, PaletteAffiche> = {
+  nombre: paliers([[0, '#fbf0d5'], [2, '#e6eee9'], [5, '#c6e0ed'], [10, '#9ccbe8'], [20, '#6aa9db'], [30, '#3f83c8'], [50, '#2560ab'], [80, '#1d4388'], [120, '#3c2c7c'], [200, '#5f1a6d']], 0.25),
+  ecart: paliers([[-40, '#6b0a1e'], [-20, '#c3252b'], [-10, '#e5694a'], [-5, '#f7b088'], [-2, '#fbdcc0'], [0, '#f8f5ee'], [2, '#cfe3f0'], [5, '#93c4e6'], [10, '#4a90d0'], [20, '#1f5fb0'], [40, '#08306b']], 0.25),
+  place: palettePlace(['#560912', '#c93f2f', '#ef9562', '#fbd0aa', '#f5f0e2', '#b9dcea', '#63a6d6', '#2a62ad', '#0c1f4f']),
+  depuis: paletteDepuis(['#560912', '#971a1d', '#c8472d', '#f2a272', '#fbd5b4', '#f5f0e2', '#c8e2ee', '#86bfe0', '#3874b5', '#1f4f9a', '#0c1f4f']),
+};
+export const paletteJamais = (mesure: MesureJamais, vue: VueJamais): PaletteAffiche =>
+  mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
 
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 
