@@ -279,8 +279,16 @@ export const PALETTES_JOURS_GEL: Record<VueJamais, PaletteAffiche> = {
   place: palettePlace(['#560912', '#c93f2f', '#ef9562', '#fbd0aa', '#f5f0e2', '#b9dcea', '#63a6d6', '#2a62ad', '#0c1f4f']),
   depuis: paletteDepuis(['#560912', '#971a1d', '#c8472d', '#f2a272', '#fbd5b4', '#f5f0e2', '#c8e2ee', '#86bfe0', '#3874b5', '#1f4f9a', '#0c1f4f']),
 };
+/** Jours de chaleur : crème sans chaleur, puis jaune, orange, rouge et violet sombre ; écart et rangs, bleu quand il y en a moins, rouge quand il y en a plus. */
+export const PALETTES_JOURS_CHAUD: Record<VueJamais, PaletteAffiche> = {
+  nombre: paliers([[0, '#f6f3ea'], [2, '#fdf0c0'], [5, '#fde08a'], [10, '#fcc257'], [20, '#f79a3c'], [30, '#ec6a2c'], [50, '#cf3a24'], [80, '#9c1b22'], [120, '#5c0f2b']], 0.25),
+  // Jusqu'à 70 jours : l'année 2026 dépasse la normale de plus de 40 jours presque partout.
+  ecart: paliers([[-70, '#08306b'], [-50, '#1f5fb0'], [-30, '#4a90d0'], [-15, '#93c4e6'], [-5, '#cfe3f0'], [0, '#f8f5ee'], [5, '#fbdcc0'], [15, '#f7b088'], [30, '#e5694a'], [50, '#b81f2a'], [70, '#560817']], 0.25),
+  place: PALETTES_JAMAIS.temperature.place,
+  depuis: PALETTES_JAMAIS.temperature.depuis,
+};
 export const paletteJamais = (mesure: MesureJamais, vue: VueJamais): PaletteAffiche =>
-  mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
+  mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : mesure === 'chaud' ? PALETTES_JOURS_CHAUD[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
 
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 

@@ -36,6 +36,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'sans-gel': { nom: 'Depuis quand il n’a pas gelé', props: { sansGel: true } },
   'bilan-passe': { nom: 'Bilan d’un mois ou d’une année depuis 1959', props: { jamais: 'moy', bilanPasse: true, periodeJamais: 'mois-entier' } },
   'jours-gel': { nom: 'Jours de gel et normale', props: { jamais: 'gel', periodeJamais: 'saison-gel' } },
+  'jours-chaud': { nom: 'Jours de chaleur (30°C ou plus) et normale', props: { jamais: 'chaud', periodeJamais: 'annee-chaud' } },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
   'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
   'jamais-pluie-annee': { nom: 'Pluie de l’année : du jamais vu depuis…', props: { jamais: 'pluie', periodeJamais: 'annee-auto' } },
@@ -186,12 +187,12 @@ export default function StudioPresse() {
   // Pluie et température du mois et de l'année face à toutes les années depuis 1959 : mêmes adresses que les cartes, gardées par le navigateur.
   useEffect(() => {
     let actif = true;
-    const lire = (mesure: 'pluie' | 'moy' | 'gel', periode: string) =>
+    const lire = (mesure: 'pluie' | 'moy' | 'gel' | 'chaud', periode: string) =>
       fetch(`/api/carte-meteo/observations-temperature/?jamais=${mesure}&periode=${periode}`)
         .then((r) => (r.ok ? lireJson<{ jamais?: RapportJamais }>(r) : null))
         .then((j) => (j?.jamais ? [j.jamais] : []))
         .catch(() => []);
-    Promise.all([lire('pluie', 'auto'), lire('moy', 'auto'), lire('pluie', 'annee-auto'), lire('moy', 'annee-auto'), lire('gel', 'saison-gel')]).then((l) => actif && setJamais(l.flat()));
+    Promise.all([lire('pluie', 'auto'), lire('moy', 'auto'), lire('pluie', 'annee-auto'), lire('moy', 'annee-auto'), lire('gel', 'saison-gel'), lire('chaud', 'annee-chaud')]).then((l) => actif && setJamais(l.flat()));
     return () => {
       actif = false;
     };

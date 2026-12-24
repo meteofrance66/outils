@@ -16,7 +16,7 @@ import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
 import { pluieEtNormale } from '@/lib/carte-meteo/pluie-normale-sim';
 import { humiditeDesSols } from '@/lib/carte-meteo/sols-sim';
-import { MESURES_JAMAIS } from '@/lib/carte-meteo/jamais-vu';
+import { estComptee, MESURES_JAMAIS } from '@/lib/carte-meteo/jamais-vu';
 import { jamaisVu } from '@/lib/carte-meteo/jamais-vu-sim';
 import { jourParis } from '@/lib/carte-meteo/obs-pictos';
 import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
@@ -78,7 +78,8 @@ export async function GET(req: Request) {
     if (rapport) return await envoyerGrille(req, await pluieEtNormale(rapport.slice(0, 21)));
     const sols = url.searchParams.get('sols');
     if (sols) return await envoyerGrille(req, await humiditeDesSols(sols.slice(0, 10)));
-    const jamais = url.searchParams.get('jamais') === 'gel' ? 'gel' : MESURES_JAMAIS.find((m) => m.id === url.searchParams.get('jamais'))?.id;
+    const mesureDemandee = url.searchParams.get('jamais');
+    const jamais = estComptee(mesureDemandee) ? mesureDemandee : MESURES_JAMAIS.find((m) => m.id === mesureDemandee)?.id;
     if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
     const verglas = url.searchParams.get('verglas');
     if (verglas) {

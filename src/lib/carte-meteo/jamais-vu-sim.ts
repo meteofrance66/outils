@@ -1,6 +1,6 @@
 import 'server-only';
 import { comparer, depotSim } from './depot-sim';
-import { bornesJamais, DEBUT_JAMAIS, type MesureJamais } from './jamais-vu';
+import { bornesJamais, estComptee, DEBUT_JAMAIS, type MesureJamais } from './jamais-vu';
 import type { ReponseTemperature } from './obs-temperature';
 import { ajouterJours } from './pluie-totale';
 
@@ -11,7 +11,7 @@ import { ajouterJours } from './pluie-totale';
  */
 const VIDE = -2147483648;
 const PREMIERE = Number(DEBUT_JAMAIS.slice(0, 4));
-const DOSSIERS: Record<MesureJamais, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn', gel: 'gel' };
+const DOSSIERS: Record<MesureJamais, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn', gel: 'gel', chaud: 'chaud' };
 /** Environ 1 Mo par carte, 3 Mo par fichier. */
 const MAX_CARTES = 12;
 const MAX_FICHIERS = 6;
@@ -84,7 +84,7 @@ export async function valeursPeriode(mesure: MesureJamais, du: string, au: strin
     }
     premiere ||= a;
     const jours = Math.round((jourDe(a, fin) - jourDe(debut, du.slice(5))) / 86_400_000) + 1;
-    const unite = mesure === 'pluie' ? 10 : mesure === 'gel' ? 100 : 100 / jours;
+    const unite = mesure === 'pluie' ? 10 : estComptee(mesure) ? 100 : 100 / jours;
     const x = new Float64Array(n);
     for (let i = 0; i < n; i++) x[i] = (total[i] + (reste ? reste[i] : 0) - (tetes ? tetes[i] : 0)) * unite;
     lignes.push(x);

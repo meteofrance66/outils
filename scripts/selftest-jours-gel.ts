@@ -1,7 +1,7 @@
 // Jours de gel (Actu, Studio Presse) : comptage, périodes, écart, textes, contrôle, couleurs.
 // npx tsx --conditions=react-server scripts/selftest-jours-gel.ts
 import assert from 'node:assert/strict';
-import { bilanJamais, bornesJamais, decalerPeriode, ecrireJamais, legendeJamais, pastilleJamais, propositionsJoursGel, resumeJamais, sujetJamais, valeurJamais, verifierJamais, type BilanJamais, type RapportJamais } from '../src/lib/carte-meteo/jamais-vu';
+import { bilanJamais, bornesJamais, decalerPeriode, ecrireJamais, legendeJamais, pastilleJamais, propositionsJours, resumeJamais, sujetJamais, valeurJamais, verifierJamais, type BilanJamais, type RapportJamais } from '../src/lib/carte-meteo/jamais-vu';
 import { valeursPeriode } from '../src/lib/carte-meteo/jamais-vu-sim';
 import { comparer } from '../src/lib/carte-meteo/depot-sim';
 import { paletteJamais } from '../src/lib/carte-meteo/palettes-affiche';
@@ -54,12 +54,12 @@ const lire = async (cle: string) => {
   assert.deepEqual(pastilleJamais(rapport()), ['JOURS DE GEL', 'DU 01/10 AU 22/12']);
 
   const bilan = (x: Partial<BilanJamais> = {}): BilanJamais => ({ valeur: 9.3, normale: 14.2, ecart: -4.9, net: true, sens: 'bas', rang: 8, depuis: 2022, cote: 'bas', rares: 0, records: 0, extremes: 0, ...x });
-  const titres = (r: RapportJamais, b: BilanJamais, lieu = 'sur les Pyrénées-Orientales') => propositionsJoursGel(r, b, lieu, false)!.observees;
+  const titres = (r: RapportJamais, b: BilanJamais, lieu = 'sur les Pyrénées-Orientales') => propositionsJours(r, b, lieu, false)!.observees;
   const t = titres(rapport(), bilan());
   assert.equal(t.titre, 'Moins de gel que la normale dans les Pyrénées-Orientales\nEn moyenne : [9,3 jours] au lieu de 14,2 jours (−4,9)');
   assert.equal(t.sous, 'Du 1er octobre au 22 décembre 2026 : 8e année avec le moins de gel à ces dates depuis 1959');
   assert.equal(titres(rapport(), bilan({ depuis: 2006 })).titre.split('\n')[0], 'Jamais aussi peu de gel depuis 2006 dans les Pyrénées-Orientales');
-  assert.equal(propositionsJoursGel(rapport(), null, 'en France', true), null);
+  assert.equal(propositionsJours(rapport(), null, 'en France', true), null);
 
   // Toutes les combinaisons : lignes courtes, contrôle complet.
   const grand = { ...m, x: Array(9892).fill(0) };
