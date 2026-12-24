@@ -4,6 +4,7 @@
  * Comme pour la température, chaque repère de la légende occupe la même largeur : les valeurs courantes sont détaillées, les extrêmes resserrés.
  */
 import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs } from './palette-affiche';
+import type { VueJamais } from './jamais-vu';
 import type { GrandeurVeille } from './obs-temperature';
 import type { VueSols } from './sols';
 
@@ -13,6 +14,8 @@ export interface PaletteAffiche {
   degrade: string;
   /** Repères de la légende : valeur et position (0 = bord gauche, 1 = bord droit). */
   reperes: { t: number; pos: number; /** Écrit à la place de la valeur. */ texte?: string }[];
+  /** Repères courts : tous tiennent, même sur une légende étroite. */
+  serres?: boolean;
   /** Table des couleurs, de `tableMin` au pas de `tablePas`. */
   tableMin: number;
   tablePas: number;
@@ -192,12 +195,36 @@ function classes(seuils: number[], couleurs: string[], [tableMin, tableMax, pas]
 /** Pluie par rapport à la normale (écart en %) : 8 couleurs franches, du brun-rouge (sec) au bleu nuit (très arrosé), sable autour de la normale. */
 export const PALETTE_RAPPORT = classes([-50, -25, -10, 10, 25, 50, 100], ['#8c2413', '#c24c28', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [-100, 300, 1]);
 
+/** Place parmi toutes les années (0 : la plus basse, 100 : la plus haute) ; record : rang 1 sur 65 années ou plus. */
+function palettePlace(couleurs: string[]): PaletteAffiche {
+  return classes([1.5, 5, 10, 20, 80, 90, 95, 98.5], couleurs, [0, 100, 0.25], ['record', '1/20', '1/10', '1/5', 'habituel', '1/5', '1/10', '1/20', 'record']);
+}
+
 /** Sécheresse des sols : l'humidité (%), l'écart à la normale (%), et la place parmi toutes les années (0 : jamais aussi sec, 100 : jamais aussi humide). */
 export const PALETTES_SOLS: Record<VueSols, PaletteAffiche> = {
   humidite: classes([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], ['#6f1d10', '#a5371b', '#dd7a3e', '#e9a15c', '#f5cf8c', '#f5edc6', '#d2e4b4', '#9acb9f', '#5fb0ab', '#2a74a8', '#1b417f'], [0, 200, 1]),
   ecart: classes([-60, -40, -20, -10, 10, 20, 40, 60], ['#6f1d10', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [-100, 300, 1]),
-  // Record : rang 1 sur 65 années ou plus.
-  rarete: classes([1.5, 5, 10, 20, 80, 90, 95, 98.5], ['#4a0f07', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [0, 100, 0.25], ['record', '1/20', '1/10', '1/5', 'habituel', '1/5', '1/10', '1/20', 'record']),
+  rarete: palettePlace(['#4a0f07', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e']),
+};
+
+/** Du jamais vu : position des années sur l'échelle de `echelleAge` (un cran à 5, 10, 20 et 30 ans, record aux deux bouts). */
+function paletteDepuis(couleurs: string[]): PaletteAffiche {
+  const n = couleurs.length;
+  const ages = [30, 20, 10, 5, 5, 10, 20, 30];
+  return {
+    ...classes([-4.999, -3.999, -2.999, -1.999, -0.999, 1, 2, 3, 4, 4.999], couleurs, [-5, 5, 0.02]),
+    // Les années se lisent à la limite de deux couleurs, le record au milieu de la sienne.
+    reperes: [{ t: 0, pos: 0.5 / n, texte: 'record' }, ...ages.map((t, i) => ({ t, pos: (i + 2) / n })), { t: 0, pos: 1 - 0.5 / n, texte: 'record' }],
+    serres: true,
+  };
+}
+/** Du jamais vu : pluie (brun : sec, bleu : arrosé) et température (bleu : froid, rouge : chaud), pour chaque vue. */
+export const PALETTES_JAMAIS: Record<'pluie' | 'temperature', Record<VueJamais, PaletteAffiche>> = {
+  pluie: { depuis: paletteDepuis(['#4a0f07', '#7f2413', '#b5431f', '#e08a50', '#f5c79c', '#f4eedd', '#c3e0ec', '#83bfe0', '#3a77ba', '#24559c', '#13264f']), place: PALETTES_SOLS.rarete },
+  temperature: {
+    depuis: paletteDepuis(['#0c1f4f', '#1f4f9a', '#3874b5', '#86bfe0', '#c8e2ee', '#f5f0e2', '#fbd5b4', '#f2a272', '#c8472d', '#971a1d', '#560912']),
+    place: palettePlace(['#0c1f4f', '#2a62ad', '#63a6d6', '#b9dcea', '#f5f0e2', '#fbd0aa', '#ef9562', '#c93f2f', '#560912']),
+  },
 };
 
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };

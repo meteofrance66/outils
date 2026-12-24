@@ -2,7 +2,8 @@
 // npx tsx --conditions=react-server scripts/selftest-sols.ts
 import assert from 'node:assert/strict';
 import { bilanSols, dateSols, ecartSols, ecrireSols, humidite, jourSols, phraseRang, place, propositionsSols, valeurSols, verifierSols, type RapportSols } from '../src/lib/carte-meteo/sols';
-import { comparer, completerBissextile } from '../src/lib/carte-meteo/sols-sim';
+import { comparer } from '../src/lib/carte-meteo/depot-sim';
+import { completerBissextile } from '../src/lib/carte-meteo/sols-sim';
 import { PALETTES_SOLS } from '../src/lib/carte-meteo/palettes-affiche';
 import { contraste } from '../src/lib/carte-meteo/affiche-controle';
 import { HABILLAGES } from '../src/lib/carte-meteo/affiche-style';
@@ -20,12 +21,13 @@ assert.deepEqual([c.annees, c.rang], [68, 67]);
 assert.deepEqual(c.mailles.valeur, [870, 230, 500]);
 // Moyenne 1991-2020 : années 32 à 61, milieu 46,5.
 assert.deepEqual(c.mailles.normale, [665, 435, 500]);
-assert.deepEqual([c.mailles.secs, c.mailles.humides], [[67, 0, 67], [0, 67, 67]]);
+assert.deepEqual([c.mailles.bas, c.mailles.hauts], [[67, 0, 67], [0, 67, 67]]);
 assert.deepEqual(c.groupes.map((g) => [g.deps, g.n, g.moyennes[0], g.moyennes[67]]), [['66', 1, 200, 870], ['66 11', 1, 900, 230], ['11', 1, 500, 500]]);
 assert.throws(() => comparer(v, n, premiere, 2027, ['66', '66 11', '11']));
 
 // Place : record sec, record humide, et rien de remarquable quand toutes les années se valent.
-const m = { x: [0, 80, 160], y: [0, 0, 0], deps: ['66', '66 11', '11'], ...c.mailles };
+const { valeur, normale, bas: secs, hauts: humides } = c.mailles;
+const m = { x: [0, 80, 160], y: [0, 0, 0], deps: ['66', '66 11', '11'], valeur, normale, secs, humides };
 const p = [0, 1, 2].map((i) => valeurSols('rarete', m, i, 68)!);
 assert.deepEqual(p.map((x) => ecrireSols('rarete', x, 68)), [['record', 'humide'], ['record', 'sec'], ['habituel', '']]);
 assert.deepEqual([[1, 66], [2, 65], [12, 55], [20, 47], [55, 12], [64, 3]].map(([s, h]) => ecrireSols('rarete', place(s, h, 68), 68).join(' ')), ['2e plus sec', '3e plus sec', '13e plus sec', 'habituel ', '13e plus humide', '4e plus humide']);

@@ -1,0 +1,115 @@
+import 'server-only';
+import { comparer, depotSim } from './depot-sim';
+import { bornesJamais, DEBUT_JAMAIS, type MesureJamais } from './jamais-vu';
+import type { ReponseTemperature } from './obs-temperature';
+import { ajouterJours } from './pluie-totale';
+
+/**
+ * Pluie ou température de chaque maille SIM de Météo-France sur une période, et les mêmes dates de toutes les années depuis 1959. Le VPS prépare
+ * chaque nuit les sommes depuis le 1er janvier (scripts/vagues-sim2/cumuls.py), un fichier par jour du calendrier : une période se lit avec le
+ * fichier de son dernier jour et celui de la veille du premier. Les derniers fichiers et les dernières cartes restent en mémoire.
+ */
+const VIDE = -2147483648;
+const PREMIERE = Number(DEBUT_JAMAIS.slice(0, 4));
+const DOSSIERS: Record<MesureJamais, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn' };
+/** Environ 1 Mo par carte, 3 Mo par fichier. */
+const MAX_CARTES = 12;
+const MAX_FICHIERS = 6;
+const cartes = new Map<string, ReponseTemperature>();
+const fichiers = new Map<string, Promise<Int32Array>>();
+const depot = depotSim(process.env.CUMULS_URL || 'https://data.alertes-meteo.com/cumuls-sim2', 'Du jamais vu', () => {
+  cartes.clear();
+  fichiers.clear();
+});
+
+/** Entiers de 32 bits rangés octet par octet (tous les octets faibles, puis les suivants…). */
+export function assembler(octets: Uint8Array): Int32Array {
+  const n = octets.length / 4;
+  const v = new Int32Array(n);
+  for (let i = 0; i < n; i++) v[i] = octets[i] | (octets[n + i] << 8) | (octets[2 * n + i] << 16) | (octets[3 * n + i] << 24);
+  return v;
+}
+
+function lireFichier(dossier: string, cle: string, n: number): Promise<Int32Array> {
+  const nom = `${dossier}/${cle}.bin.gz`;
+  let f = fichiers.get(nom);
+  // Le plus ancien demandé laisse sa place.
+  if (f) fichiers.delete(nom);
+  else {
+    f = depot.binaire(nom).then((b) => {
+      const v = assembler(new Uint8Array(b));
+      if (!v.length || v.length % n) throw new Error(`Du jamais vu : fichier ${nom} incohérent`);
+      return v;
+    });
+    f.catch(() => fichiers.delete(nom));
+  }
+  fichiers.set(nom, f);
+  while (fichiers.size > MAX_FICHIERS) fichiers.delete(fichiers.keys().next().value!);
+  return f;
+}
+
+const bissextile = (a: number) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+/** Même jour du calendrier une autre année ; le 29 février devient le 28 quand il n'existe pas. */
+const jourDe = (a: number, cle: string) => Date.UTC(a, Number(cle.slice(0, 2)) - 1, cle === '02-29' && !bissextile(a) ? 28 : Number(cle.slice(3)));
+
+/** Fichiers utiles à une période : son dernier jour, la veille du premier (vide le 1er janvier) les années bissextiles et les autres. */
+export function clesPeriode(du: string, au: string): { fin: string; veille: string; veilleOrdinaire: string; cheval: boolean } {
+  // Mois entiers finissant en février : le 29 compte les années qui l'ont.
+  const fin = au.slice(5) === '02-28' && du.endsWith('-01') ? '02-29' : au.slice(5);
+  // Calendrier d'une année bissextile : la veille du 1er mars est le 29 février (la même somme que le 28 les autres années).
+  const veille = du.slice(5) === '01-01' ? '' : ajouterJours(`2020-${du.slice(5)}`, -1).slice(5);
+  return { fin, veille, veilleOrdinaire: veille === '02-28' && du.slice(5) === '02-29' ? '02-27' : veille, cheval: du.slice(0, 4) !== au.slice(0, 4) };
+}
+
+/**
+ * Valeur de la période, chaque année où elle est complète : pluie en centièmes de mm, température moyenne en millièmes de °C. `lire` donne la somme
+ * depuis le 1er janvier, une ligne de `n` valeurs par année depuis `origine` ; la période passe au plus un 1er janvier.
+ */
+export async function valeursPeriode(mesure: MesureJamais, du: string, au: string, origine: number, n: number, lire: (cle: string) => Promise<Int32Array>): Promise<{ premiere: number; v: Float64Array }> {
+  const { fin, veille, veilleOrdinaire, cheval } = clesPeriode(du, au);
+  const [f, v, vo, an] = await Promise.all([lire(fin), veille ? lire(veille) : null, veilleOrdinaire && veilleOrdinaire !== veille ? lire(veilleOrdinaire) : null, cheval ? lire('12-31') : null]);
+  const ligne = (t: Int32Array, a: number) => {
+    const k = (a - origine) * n;
+    return k < 0 || k + n > t.length || t[k] === VIDE ? null : t.subarray(k, k + n);
+  };
+  const lignes: Float64Array[] = [];
+  let premiere = 0;
+  for (let a = PREMIERE; a - origine < f.length / n; a++) {
+    const debut = cheval ? a - 1 : a;
+    const tetes = !veille ? undefined : ligne(vo && !bissextile(debut) ? vo : v!, debut);
+    const [total, reste] = [ligne(f, a), an ? ligne(an, a - 1) : undefined];
+    if (!total || tetes === null || reste === null) {
+      if (premiere) throw new Error(`Du jamais vu : année ${a} incomplète`);
+      continue;
+    }
+    premiere ||= a;
+    const jours = Math.round((jourDe(a, fin) - jourDe(debut, du.slice(5))) / 86_400_000) + 1;
+    const unite = mesure === 'pluie' ? 10 : 100 / jours;
+    const x = new Float64Array(n);
+    for (let i = 0; i < n; i++) x[i] = (total[i] + (reste ? reste[i] : 0) - (tetes ? tetes[i] : 0)) * unite;
+    lignes.push(x);
+  }
+  const tout = new Float64Array(lignes.length * n);
+  lignes.forEach((x, k) => tout.set(x, k * n));
+  return { premiere, v: tout };
+}
+
+/** Période : « auto », « mois », « 30j », « annee » ou « AAAA-MM-JJ_AAAA-MM-JJ » (un an au plus). */
+export async function jamaisVu(mesure: MesureJamais, demande: string): Promise<ReponseTemperature> {
+  const ix = await depot.index();
+  const { du, au } = bornesJamais(demande, DEBUT_JAMAIS, ix.fin);
+  const cle = `${mesure}|${du}_${au}`;
+  let r = cartes.get(cle);
+  if (!r) {
+    const n = ix.mailles;
+    const [g, { premiere, v }] = await Promise.all([depot.grille(n), valeursPeriode(mesure, du, au, ix.premiere, n, (jour) => lireFichier(DOSSIERS[mesure], jour, n))]);
+    const { mailles, ...reste } = comparer(v, n, premiere, Number(au.slice(0, 4)), g.deps);
+    r = {
+      majA: ix.maj, mode: mesure === 'mini' ? 'mini' : 'maxi', jour: au, debut: `${du}T06:00:00Z`, jusqua: `${ajouterJours(au, 1)}T06:00:00Z`, complete: true, stations: [], ecartees: [],
+      jamais: { mesure, du, au, min: DEBUT_JAMAIS, max: ix.fin, premiere, ...reste, mailles: { ...g, ...mailles } },
+    };
+    if (cartes.size >= MAX_CARTES) cartes.delete(cartes.keys().next().value!);
+    cartes.set(cle, r);
+  }
+  return r;
+}

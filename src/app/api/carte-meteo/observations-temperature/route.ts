@@ -1,3 +1,5 @@
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { NextResponse } from 'next/server';
 import { rateLimit } from '@/lib/rate-limit';
 import { dernierReleveSix, getRecords, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
@@ -9,6 +11,8 @@ import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
 import { pluieEtNormale } from '@/lib/carte-meteo/pluie-normale-sim';
 import { humiditeDesSols } from '@/lib/carte-meteo/sols-sim';
+import { MESURES_JAMAIS } from '@/lib/carte-meteo/jamais-vu';
+import { jamaisVu } from '@/lib/carte-meteo/jamais-vu-sim';
 import { jourParis } from '@/lib/carte-meteo/obs-pictos';
 import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
 
@@ -16,6 +20,15 @@ export const dynamic = 'force-dynamic';
 
 /** Réponse partagée entre visiteurs tant que les observations n'ont pas changé (une entrée par mode et par jour). */
 const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
+
+/** Cartes sur la grille de 8 km : un demi-mégaoctet de nombres, compressés ici (l'hébergement ne compresse que les pages). */
+const compresser = promisify(gzip);
+async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
+  const headers = { 'Cache-Control': 'public, max-age=900', 'Content-Type': 'application/json', Vary: 'Accept-Encoding' };
+  const texte = JSON.stringify(reponse);
+  if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new NextResponse(texte, { headers });
+  return new NextResponse(new Uint8Array(await compresser(texte)), { headers: { ...headers, 'Content-Encoding': 'gzip' } });
+}
 
 /**
  * GET /api/carte-meteo/observations-temperature/?mode=direct|maxi|mini&jour=0|-1&journee=0-24|6-6 : température de chaque station Météo-France, du moment
@@ -25,6 +38,7 @@ const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
  * ?mode=pluie&cumul=30j|mois|annee|AAAA-MM-JJ_AAAA-MM-JJ : pluie additionnée sur la période (13 mois au plus).
  * ?mode=pluie&normale=mois|30j|… : pluie de chaque maille SIM (8 km) et sa normale 1991-2020 aux mêmes dates, mêmes périodes que « cumul ».
  * ?sols=dernier|AAAA-MM-JJ : humidité des sols de chaque maille SIM ce jour-là, sa normale et sa place parmi toutes les années depuis 1959.
+ * ?jamais=pluie|moy|maxi|mini&periode=auto|annee-auto|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
@@ -51,9 +65,11 @@ export async function GET(req: Request) {
 
   try {
     const rapport = grandeur === 'pluie' ? url.searchParams.get('normale') : null;
-    if (rapport) return NextResponse.json(await pluieEtNormale(rapport.slice(0, 21)), { headers: { 'Cache-Control': 'public, max-age=900' } });
+    if (rapport) return await envoyerGrille(req, await pluieEtNormale(rapport.slice(0, 21)));
     const sols = url.searchParams.get('sols');
-    if (sols) return NextResponse.json(await humiditeDesSols(sols.slice(0, 10)), { headers: { 'Cache-Control': 'public, max-age=900' } });
+    if (sols) return await envoyerGrille(req, await humiditeDesSols(sols.slice(0, 10)));
+    const jamais = MESURES_JAMAIS.find((m) => m.id === url.searchParams.get('jamais'))?.id;
+    if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
     const snap = await getSnapshot();
     // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;

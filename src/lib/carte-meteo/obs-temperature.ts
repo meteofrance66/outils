@@ -2,6 +2,7 @@ import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
 import type { EcartNormale } from './ecart-normale';
+import type { RapportJamais } from './jamais-vu';
 import type { CumulPluie } from './pluie-totale';
 import type { RapportPluie } from './pluie-normale';
 import type { RapportSols } from './sols';
@@ -69,6 +70,8 @@ export interface ReponseTemperature {
   rapport?: RapportPluie;
   /** Humidité des sols d'un jour, sur la même grille : même principe. */
   sols?: RapportSols;
+  /** Pluie ou température d'une période, comparée aux mêmes dates depuis 1959, sur la même grille. */
+  jamais?: RapportJamais;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

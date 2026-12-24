@@ -27,6 +27,7 @@ type Visuel =
   | { id: string; type: 'pluie-totale' }
   | { id: string; type: 'pluie-normale' }
   | { id: string; type: 'sols' }
+  | { id: string; type: 'jamais-vu' }
   | { id: string; type: 'ecart' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
@@ -87,6 +88,7 @@ const LIGNES: Ligne[] = [
     titre: 'Climatologie',
     couleur: '#7c3aed',
     visuels: [
+      { id: 'jamais-vu', type: 'jamais-vu', icone: '🏆', libelle: 'Du jamais vu depuis…' },
       { id: 'ecart', type: 'ecart', icone: '📊', libelle: 'Écart à la normale' },
       { id: 'record-maxi-mois', type: 'bilan', bilan: 'record-mois', mode: 'maxi', icone: '🔥', libelle: 'Maxi record du mois' },
       { id: 'record-mini-mois', type: 'bilan', bilan: 'record-mois', mode: 'mini', icone: '❄️', libelle: 'Mini record du mois' },
@@ -170,7 +172,7 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
                     key={v.id}
                     type="button"
                     aria-pressed={actif}
-                    aria-label={`${v.libelle} ${l.titre === 'Pluie' || l.titre === 'Mois' || l.titre === 'Climatologie' || l.titre === 'Mer' || l.titre === 'Radar' || l.titre === 'Prévisions' || l.titre === 'Vidéo' || l.titre === 'Air' || l.titre === 'Climat' ? '' : l.titre === 'Hier' ? 'd’hier' : 'd’aujourd’hui'}`.trim()}
+                    aria-label={`${v.libelle}${l.titre === 'Hier' ? ' d’hier' : l.titre === 'Aujourd’hui' ? ' d’aujourd’hui' : ''}`}
                     onClick={() => setChoix(v.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
@@ -237,6 +239,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} pluieNormale logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'sols' ? (
         <CarteObsTemperature key={visuel.id} sols logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'jamais-vu' ? (
+        <CarteObsTemperature key={visuel.id} jamais="pluie" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'ecart' ? (
         <CarteObsTemperature key={visuel.id} ecart="hier" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'bilan' ? (

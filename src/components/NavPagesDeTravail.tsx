@@ -126,7 +126,7 @@ export default function NavPagesDeTravail() {
     <nav aria-label="Pages de travail" className="mb-4 flex flex-wrap xl:hidden items-center gap-1.5 text-sm">
       <span className="font-semibold">Pages de travail</span>
       {PAGES_DE_TRAVAIL.map((x) => (
-        <Link key={x.href} href={x.href} prefetch={false} className="whitespace-nowrap rounded-md border border-border bg-surface px-3 py-1.5 hover:border-primary">
+        <Link key={x.href} href={x.href} prefetch={false} className="rounded-md sm:whitespace-nowrap border border-border bg-surface px-3 py-1.5 hover:border-primary">
           {x.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={x.logo} alt="" className="mr-1.5 inline-block h-5 w-5 align-[-4px] object-contain" />

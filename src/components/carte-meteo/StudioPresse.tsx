@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { heureParis } from '@/lib/carte-meteo/affiche-textes';
+import { bilanJamais, sujetJamais, type RapportJamais } from '@/lib/carte-meteo/jamais-vu';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { chiffresDuJour, histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type JourRecordsPresse, type Sujet } from '@/lib/carte-meteo/studio-presse';
 import CarteObsTemperature from './CarteObsTemperature';
@@ -25,6 +26,10 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'pluie-totale': { nom: 'Pluie totale en 30 jours', props: { pluieTotale: true } },
   'pluie-normale': { nom: 'Pluie par rapport à la normale', props: { pluieNormale: true } },
   sols: { nom: 'Sécheresse des sols', props: { sols: true } },
+  'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
+  'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
+  'jamais-pluie-annee': { nom: 'Pluie de l’année : du jamais vu depuis…', props: { jamais: 'pluie', periodeJamais: 'annee-auto' } },
+  'jamais-temperature-annee': { nom: 'Température de l’année : du jamais vu depuis…', props: { jamais: 'moy', periodeJamais: 'annee-auto' } },
   ecart: { nom: 'Écart à la normale, hier', props: { ecart: 'hier' } },
   'ecart-mois': { nom: 'Écart à la normale du mois', props: { ecart: 'mois' } },
   'record-maxi-jour': { nom: 'Maxi record du jour', props: { bilan: { type: 'record-jour', mode: 'maxi' } } },
@@ -137,8 +142,9 @@ function Chiffres({ titre, liste, ouvrir }: { titre: string; liste: Chiffre[]; o
 export default function StudioPresse() {
   const zone = useZone('studio-presse-zone');
   const contours = useContours(FICHIERS_CONTOURS.departements);
-  const { niveau, dansZone, lieu, nomZone } = useZoneAffiche(zone, contours);
+  const { niveau, selection, dansZone, lieu, nomZone } = useZoneAffiche(zone, contours);
   const [donnees, setDonnees] = useState<DonneesPresse | null>(null);
+  const [jamais, setJamais] = useState<RapportJamais[]>([]);
   const [erreur, setErreur] = useState('');
   const [essai, setEssai] = useState(0);
   const [logoId, setLogoId] = useState('aucun');
@@ -167,6 +173,20 @@ export default function StudioPresse() {
     };
   }, [essai]);
 
+  // Pluie et température du mois et de l'année face à toutes les années depuis 1959 : mêmes adresses que les cartes, gardées par le navigateur.
+  useEffect(() => {
+    let actif = true;
+    const lire = (mesure: 'pluie' | 'moy', periode: string) =>
+      fetch(`/api/carte-meteo/observations-temperature/?jamais=${mesure}&periode=${periode}`)
+        .then((r) => (r.ok ? (r.json() as Promise<{ jamais?: RapportJamais }>) : null))
+        .then((j) => (j?.jamais ? [j.jamais] : []))
+        .catch(() => []);
+    Promise.all([lire('pluie', 'auto'), lire('moy', 'auto'), lire('pluie', 'annee-auto'), lire('moy', 'annee-auto')]).then((l) => actif && setJamais(l.flat()));
+    return () => {
+      actif = false;
+    };
+  }, [essai]);
+
   const ouvrir = (c: IdCarte) => {
     setOuverte(c);
     // Après l'affichage de la section.
@@ -181,12 +201,12 @@ export default function StudioPresse() {
     const records = filtrer(donnees.records);
     return {
       n: stations.length,
-      sujets: sujetsPresse(donnees, stations, records, lieu, avecDep),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
     };
-  }, [donnees, dansZone, lieu, niveau]);
+  }, [donnees, jamais, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
