@@ -8,6 +8,7 @@ import { TYPES_BILAN } from '@/lib/carte-meteo/bilans-temperature';
 import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/obs-bilans';
 import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
 import { depuisDernierGel } from '@/lib/carte-meteo/dernier-gel-serveur';
+import { heuresDeFroid } from '@/lib/carte-meteo/froid-serveur';
 import { depuisDernierePluie } from '@/lib/carte-meteo/sans-pluie-serveur';
 import { soleilWeekEnd } from '@/lib/carte-meteo/soleil-week-end-serveur';
 import { verglasNuit } from '@/lib/carte-meteo/verglas-serveur';
@@ -47,6 +48,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?jamais=pluie|moy|maxi|mini|gel&periode=auto|annee-auto|mois-entier|saison-gel|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
+ * ?froid=auto|octobre|dernier|AAAA-MM-JJ_AAAA-MM-JJ : heures à moins de 7,2°C de chaque station, et celles des dix hivers d'avant aux mêmes dates.
  * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
  * ?soleil=week-end|AAAA-MM-JJ : durée de soleil prévue le week-end qui vient (ou un seul de ses jours), d'après ARPEGE, sinon le CEP.
  * ?verglas=nuit|AAAA-MM-JJ : risque de verglas de la nuit qui vient (ou de celle qui commence ce jour-là), d'après les prévisions de Météo-France.
@@ -81,6 +83,8 @@ export async function GET(req: Request) {
     const mesureDemandee = url.searchParams.get('jamais');
     const jamais = estComptee(mesureDemandee) ? mesureDemandee : MESURES_JAMAIS.find((m) => m.id === mesureDemandee)?.id;
     if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
+    const froid = url.searchParams.get('froid');
+    if (froid) return await envoyerGrille(req, await heuresDeFroid(froid.slice(0, 21)));
     const verglas = url.searchParams.get('verglas');
     if (verglas) {
       const reponse = await verglasNuit(verglas.slice(0, 10));

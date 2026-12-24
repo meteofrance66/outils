@@ -5,6 +5,7 @@
 # Puis pluie des derniers jours et normale de chaque jour, servies par https://data.alertes-meteo.com/pluie-normale-sim2/
 # Puis humidité des sols de chaque jour depuis 1959, servie par https://data.alertes-meteo.com/sols-sim2/
 # Puis pluie et températures additionnées depuis le 1er janvier, chaque année depuis 1958, servies par https://data.alertes-meteo.com/cumuls-sim2/
+# Puis heures à moins de 7,2°C de chaque station depuis 2010, servies par https://data.alertes-meteo.com/froid-horaire/
 # crontab (Europe/Paris) : 55 5 * * * /opt/vagues-sim2/lancer.sh
 # Refait l'année en cours (et la précédente en janvier et février), puis les vagues et les indicateurs de toutes les mailles. Rien n'est remplacé
 # en cas d'échec. departements.json (département de chaque maille) vient de departements.py, lancé une fois sur le PC.
@@ -19,6 +20,7 @@ PRECIPITATIONS=/var/www/donnees/precipitations-sim2
 PLUIE_NORMALE=/var/www/donnees/pluie-normale-sim2
 SOLS=/var/www/donnees/sols-sim2
 CUMULS=/var/www/donnees/cumuls-sim2
+FROID=/var/www/donnees/froid-horaire
 A=$(date +%Y)
 ANNEES="$A"
 [ "$(date +%-m)" -le 2 ] && ANNEES="$((A - 1)) $A"
@@ -72,5 +74,12 @@ ANNEES="$A"
     fi
   else
     echo "$(date -u +%FT%TZ) vagues-sim2 en échec"
+  fi
+  # Heures de froid des vergers (stations horaires) : sans lien avec SIM ; rien à refaire d'avril à septembre.
+  if timeout 1h nice -n 19 python3 froid.py froid && [ -s froid/heures.bin.gz ] && [ -s froid/index.json ] && mkdir -p $FROID \
+    && rsync -a --delay-updates froid/heures.bin.gz froid/index.json $FROID/; then
+    echo "$(date -u +%FT%TZ) froid-horaire ok"
+  else
+    echo "$(date -u +%FT%TZ) froid-horaire en échec"
   fi
 } >> maj.log 2>&1

@@ -287,6 +287,11 @@ export const PALETTES_JOURS_CHAUD: Record<VueJamais, PaletteAffiche> = {
   place: PALETTES_JAMAIS.temperature.place,
   depuis: PALETTES_JAMAIS.temperature.depuis,
 };
+/** Heures de froid des vergers : crème sans froid, puis bleus et violet ; écart rouge quand le froid manque, bleu quand il abonde. */
+export const PALETTES_FROID: Record<'nombre' | 'ecart', PaletteAffiche> = {
+  nombre: paliers([[0, '#fbf0d5'], [100, '#eef0df'], [200, '#cfe4ec'], [300, '#aed4ea'], [400, '#8cc0e4'], [600, '#5b9fd6'], [800, '#3a7fc4'], [1000, '#2560ab'], [1300, '#1d4388'], [1700, '#3c2c7c'], [2200, '#5f1a6d']], 2),
+  ecart: paliers([[-400, '#6b0a1e'], [-300, '#a81826'], [-200, '#d1402f'], [-100, '#ef8a62'], [-50, '#fbcfae'], [0, '#f8f5ee'], [50, '#c3def0'], [100, '#7fb8e2'], [200, '#3a80c6'], [300, '#1f5aa8'], [400, '#08306b']], 2),
+};
 export const paletteJamais = (mesure: MesureJamais, vue: VueJamais): PaletteAffiche =>
   mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : mesure === 'chaud' ? PALETTES_JOURS_CHAUD[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
 

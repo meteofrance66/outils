@@ -3,6 +3,7 @@ import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
 import type { SansGel } from './dernier-gel';
 import type { SansPluie } from './sans-pluie';
+import type { HeuresFroid } from './froid';
 import type { SoleilWeekEnd } from './soleil-week-end';
 import type { NuitVerglas } from './verglas';
 import type { EcartNormale } from './ecart-normale';
@@ -77,6 +78,8 @@ export interface ReponseTemperature {
   sansGel?: SansGel;
   /** Jours depuis la dernière pluie au lieu de la température : `v` est ce nombre de jours. */
   sansPluie?: SansPluie;
+  /** Heures à moins de 7,2°C au lieu de la température : `v` est ce nombre d'heures. */
+  froid?: HeuresFroid;
   /** Risque de verglas de la nuit au lieu de la température (prévision) : `v` est le niveau, de 0 à 4, `moment` les heures à risque. */
   verglas?: NuitVerglas;
   /** Soleil prévu le week-end au lieu de la température : `v` est un nombre d'heures, `moment` le détail des deux jours. */
