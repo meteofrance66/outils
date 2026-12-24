@@ -12,7 +12,8 @@ import { bilanJamais, sujetJamais, type RapportJamais } from '@/lib/carte-meteo/
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { chiffresDuJour, histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type JourRecordsPresse, type Sujet } from '@/lib/carte-meteo/studio-presse';
 import CarteObsTemperature from './CarteObsTemperature';
-import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
+import { codesDeLaZone, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
+import FicheClimatVille from './FicheClimatVille';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
 
@@ -40,6 +41,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'jours-gel': { nom: 'Jours de gel et normale', props: { jamais: 'gel', periodeJamais: 'saison-gel' } },
   'jours-chaud': { nom: 'Jours de chaleur (30°C ou plus) et normale', props: { jamais: 'chaud', periodeJamais: 'annee-chaud' } },
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
+  'fiche-climat': { nom: 'Fiche climat d’une ville', props: {} },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
   'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
   'jamais-pluie-annee': { nom: 'Pluie de l’année : du jamais vu depuis…', props: { jamais: 'pluie', periodeJamais: 'annee-auto' } },
@@ -53,6 +55,13 @@ const NB_UNE = 6;
 const boutonCarte = 'rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white';
 const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]';
 
+/** L'affiche d'une carte ; la fiche climat, seule à ne pas être une carte, montre la ville principale de la zone. */
+function Affiche({ carte, zone, logoId, miniature }: { carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
+  const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
+  if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
+  return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} logoId={logoId} nomFichier="affiche" />;
+}
+
 /** Miniature de la vraie affiche, dessinée seulement quand elle arrive à l'écran. */
 function Miniature({ carte, zone, logoId, ouvrir }: { carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; ouvrir: (c: IdCarte) => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -65,7 +74,7 @@ function Miniature({ carte, zone, logoId, ouvrir }: { carte: IdCarte; zone: Retu
   }, [vue]);
   return (
     <div ref={ref} className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border bg-bg">
-      <div aria-hidden="true">{vue && <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature logoId={logoId} nomFichier="affiche" />}</div>
+      <div aria-hidden="true">{vue && <Affiche carte={carte} zone={zone} logoId={logoId} miniature />}</div>
       <button type="button" onClick={() => ouvrir(carte)} aria-label={`Ouvrir la carte : ${CARTES[carte].nom}`} title="Ouvrir la carte" className="absolute inset-0 cursor-zoom-in rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e00020]" />
     </div>
   );
@@ -272,7 +281,7 @@ export default function StudioPresse() {
                   Fermer la carte
                 </button>
               </div>
-              <CarteObsTemperature key={ouverte} {...CARTES[ouverte].props} zoneCommune={zone} logoId={logoId} nomFichier="affiche" />
+              <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} />
             </section>
           )}
 
