@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { createGunzip } from 'node:zlib';
 import type { ReadableStream } from 'node:stream/web';
+import { nomPropre } from '@/lib/carte-meteo/noms-stations';
 import { getSnapshot } from '@/lib/obs/store';
 import type { NeigeAuSol } from './calcul';
 import MAILLES from './mailles.json';
@@ -81,7 +82,7 @@ export async function neigeAuSol(): Promise<NeigeAuSol> {
     if (s.lat < 42.25 || s.lat > 43.65 || s.lon < 0.7 || s.lon > 3.4) continue;
     const o = (releves!.obs[s.id] ?? []).findLast((x) => x.snow != null);
     if (!o || Date.now() - Date.parse(o.time) > 30 * 3600_000) continue;
-    stations.push({ nom: s.name, lat: s.lat, lon: s.lon, alt: s.alt, cm: o.snow!, heure: o.time });
+    stations.push({ nom: nomPropre(s.name.replace(/-NIVOSE$/i, '')).replace('Formigueres', 'Formiguères'), lat: s.lat, lon: s.lon, alt: s.alt, cm: o.snow!, heure: o.time });
   }
   return { ...analyse, stations: stations.sort((a, b) => b.cm - a.cm) };
 }
