@@ -150,6 +150,24 @@ const SOLEIL = paliers(
   0.02,
 );
 
+/** Écart à la normale (°C) : bleu au-dessous, blanc autour de zéro, rouge au-dessus ; symétrique. */
+export const PALETTE_ECART = paliers(
+  [
+    [-10, '#08306b'],
+    [-6, '#1f5fb0'],
+    [-4, '#4a90d0'],
+    [-2, '#93c4e6'],
+    [-1, '#cfe3f0'],
+    [0, '#f8f5ee'],
+    [1, '#fbdcc0'],
+    [2, '#f7b088'],
+    [4, '#e5694a'],
+    [6, '#c3252b'],
+    [10, '#6b0a1e'],
+  ],
+  0.05,
+);
+
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 
 /** Unité, légende et textes de chaque grandeur de la veille. */

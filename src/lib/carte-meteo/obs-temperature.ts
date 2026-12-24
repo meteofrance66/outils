@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
+import type { EcartNormale } from './ecart-normale';
 import type { CumulPluie } from './pluie-totale';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
@@ -60,6 +61,8 @@ export interface ReponseTemperature {
   bilan?: BilanTemperature;
   /** Pluie additionnée entre deux dates (grandeur « pluie »). */
   cumul?: CumulPluie;
+  /** Écart à la normale 1991-2020 (°C) au lieu de la température : `v` est cet écart. */
+  ecart?: EcartNormale;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

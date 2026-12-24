@@ -23,6 +23,8 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   rafales: { nom: 'Rafales d’hier', props: { veille: 'rafales' } },
   soleil: { nom: 'Soleil d’hier', props: { veille: 'soleil' } },
   'pluie-totale': { nom: 'Pluie totale en 30 jours', props: { pluieTotale: true } },
+  ecart: { nom: 'Écart à la normale, hier', props: { ecart: 'hier' } },
+  'ecart-mois': { nom: 'Écart à la normale du mois', props: { ecart: 'mois' } },
   'record-maxi-jour': { nom: 'Maxi record du jour', props: { bilan: { type: 'record-jour', mode: 'maxi' } } },
   'record-mini-jour': { nom: 'Mini record du jour', props: { bilan: { type: 'record-jour', mode: 'mini' } } },
 };
@@ -294,7 +296,7 @@ export default function StudioPresse() {
 
           <p className="max-w-3xl text-sm text-muted">
             {vue.n} stations Météo-France dans la zone. Les températures écartent les stations au-dessus de 1000 m, comme les cartes. Les records comptent les stations qui ont au moins 30 ans de températures ; ceux du
-            jour sont provisoires, ceux à venir sont des prévisions de nos modèles. La normale est celle du mois (1991-2020).
+            jour sont provisoires, ceux à venir sont des prévisions de nos modèles. La normale (1991-2020) est ramenée à la date.
           </p>
         </>
       )}

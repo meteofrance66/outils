@@ -4,6 +4,8 @@ import { grandesMarees } from '@/lib/marees/jours';
 import { ANNEES_SERIE_LONGUE, porteePrincipale } from '@/lib/records-temperature/logique';
 import { chargerJour, chargerMenaces } from '@/lib/records-temperature/source';
 import type { JourRecords } from '@/lib/records-temperature/types';
+import { normaleDuJour } from './ecart-normale';
+import { extremesDeLaVeille } from './obs-ecart';
 import { debutTemperatures, recordsDuJour } from './obs-bilans';
 import { jourParis } from './obs-pictos';
 import { temperaturesObservees, type ReponseTemperature } from './obs-temperature';
@@ -49,7 +51,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   const direct = temperaturesObservees(snap, six, 'direct', 0);
   if (!direct) return null;
   const pluieHier = veilleObservee(snap, six, 'pluie');
-  const maxiHier = temperaturesObservees(snap, six, 'maxi', -1, '6-6');
+  const { maxi: maxiHier, mini: miniHier } = extremesDeLaVeille(snap, six);
   const jour = direct.jour;
   const hier = maxiHier?.jour ?? pluieHier?.jour ?? jour;
   /** Une source en panne laisse sa rubrique vide, sans faire tomber la page. */
@@ -77,17 +79,16 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   poser(veilleObservee(snap, six, 'rafales', 0), 'raf', (x) => x.v);
   poser(veilleObservee(snap, six, 'pluie', 0), 'rr', (x) => x.v);
   poser(maxiHier, 'txh', (x) => x.v);
-  poser(temperaturesObservees(snap, six, 'mini', -1), 'tnh', (x) => x.v);
+  poser(miniHier, 'tnh', (x) => x.v);
   poser(veilleObservee(snap, six, 'rafales'), 'rafh', (x) => x.v);
   poser(pluieHier, 'rrh', (x) => x.v);
   poser(veilleObservee(snap, six, 'soleil'), 'solh', (x) => x.v);
   poser(cumul, 'r30', (x) => x.v);
   poser(rjx, 'rjx', (x) => [x.v, x.moment ?? '']);
   poser(rjn, 'rjn', (x) => [x.v, x.moment ?? '']);
-  const mois = String(Number(hier.slice(5, 7)));
   for (const [id, s] of stations) {
-    const n = normales?.[id]?.normals?.[mois];
-    if (n?.tx != null && n.tn != null) [s.ntx, s.ntn] = [n.tx, n.tn];
+    const [tx, tn] = (['tx', 'tn'] as const).map((c) => normaleDuJour(normales?.[id]?.normals, hier, c));
+    if (tx != null && tn != null) [s.ntx, s.ntn] = [tx, tn];
   }
   const jours = [records, recordsHier].filter((j): j is JourRecords => !!j && (j.date === jour || j.date === hier));
   const aujourdhui = jourParis(Date.now());

@@ -118,6 +118,8 @@ export interface EntreeTextes {
   /** Début de la période (ISO) : son heure peut être citée (journée de 6 h UTC à 6 h UTC). */
   debut?: string;
   saisiAMain: boolean;
+  /** Valeurs calculées que le texte peut citer en plus des relevés (écart moyen à la normale). */
+  admises?: number[];
 }
 
 const sansAccents = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -137,7 +139,7 @@ export function verifierTextes(e: EntreeTextes): Verification[] {
     coherence.bloque = 'Le titre est vide.';
   } else if (faits) {
     const valeurs = faits.base.map((s) => s.v);
-    const derivees = [Math.floor(faits.ecart), Math.round(faits.ecart), 0];
+    const derivees = [Math.floor(faits.ecart), Math.round(faits.ecart), 0, ...(e.admises ?? [])];
     const inconnues: string[] = [];
     for (const m of texte.matchAll(/([−-])?(\d+(?:,\d+)?)[\s\u00a0\u202f]*°C/g)) {
       const x = parseFloat(`${m[1] ? '-' : ''}${m[2].replace(',', '.')}`);

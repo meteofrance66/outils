@@ -28,7 +28,7 @@ export interface StationPresse {
   solh?: number;
   /** Pluie des 30 derniers jours complets (mm). */
   r30?: number;
-  /** Normales du mois (1991-2020) : maxi et mini moyennes. */
+  /** Normales de la date (1991-2020) : maxi et mini moyennes. */
   ntx?: number;
   ntn?: number;
   /** Records de ce jour du calendrier : [valeur, date en clair]. */
@@ -64,7 +64,7 @@ export interface DonneesPresse {
   marees: { pic: string; coef: number }[];
 }
 
-export type IdCarte = 'direct' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'record-maxi-jour' | 'record-mini-jour';
+export type IdCarte = 'direct' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
 export interface Sujet {
   id: string;
   /** Importance, de 0 à 100. */
@@ -106,7 +106,7 @@ function mesures(stations: StationPresse[], cle: Cle) {
   return liste.sort((a, b) => b.v - a.v);
 }
 
-/** Écart moyen à la normale du mois sur la dernière journée complète : moyenne des maxi et des mini, stations qui ont une normale. */
+/** Écart moyen à la normale de la date sur la dernière journée complète : moyenne des maxi et des mini, stations qui ont une normale. */
 export function ecartNormale(stations: StationPresse[]): { ecart: number; n: number } | null {
   const e = stations.flatMap((s) => (s.txh != null && s.tnh != null && s.ntx != null && s.ntn != null && (s.alt ?? 0) <= ALT_MAX ? [(s.txh + s.tnh - s.ntx - s.ntn) / 2] : []));
   return e.length < 3 ? null : { ecart: Math.round((e.reduce((a, b) => a + b, 0) / e.length) * 10) / 10, n: e.length };
@@ -142,7 +142,7 @@ export function chiffresDuJour(d: DonneesPresse, stations: StationPresse[], avec
       ...un('rafh', '💨', 'Plus forte rafale', 'rafh', 'rafales', vent),
       ...un('rrh', '💧', 'Plus forte pluie', 'rrh', 'pluie', eau),
       ...un('solh', '☀️', 'Le plus de soleil', 'solh', 'soleil', (v) => `${nombre(v)} h`),
-      ...(e ? [{ id: 'normale', icone: '📊', nom: 'Écart à la normale', valeur: signe(e.ecart), detail: `moyenne de ${e.n} stations` }] : []),
+      ...(e ? [{ id: 'normale', icone: '📊', nom: 'Écart à la normale', valeur: signe(e.ecart), detail: `moyenne de ${e.n} stations`, carte: 'ecart' as const }] : []),
     ],
   };
 }
@@ -222,9 +222,9 @@ export function sujetsPresse(d: DonneesPresse, stations: StationPresse[], record
   if (e && Math.abs(e.ecart) >= s0.normale) {
     const chaud = e.ecart > 0;
     sujets.push({
-      id: 'normale', note: borner(28 + Math.abs(e.ecart) * 7.5), rubrique: 'Écart à la normale', couleur: chaud ? '#c2410c' : '#1d4ed8', carte: chaud ? 'tx' : 'tn',
+      id: 'normale', note: borner(28 + Math.abs(e.ecart) * 7.5), rubrique: 'Écart à la normale', couleur: chaud ? '#c2410c' : '#1d4ed8', carte: 'ecart',
       titre: `${capitale(hier)} : ${nombre(Math.abs(e.ecart))}°C ${chaud ? 'au-dessus' : 'au-dessous'} de la normale ${lieu}`,
-      texte: `Écart moyen de ${pluriel(e.n, 'station')} (maxi et mini de la journée) par rapport à la normale 1991-2020 du mois.`,
+      texte: `Écart moyen de ${pluriel(e.n, 'station')} (maxi et mini de la journée) par rapport à la normale 1991-2020 de la date.`,
     });
   }
   // Gel, froid, chaleur.

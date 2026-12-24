@@ -4,6 +4,8 @@ import { dernierReleveSix, getRecords, getSix, getSnapshot, obsConfigured } from
 import { GRANDEURS_VEILLE, MODES_TEMPERATURE, temperaturesObservees, type JourneeTemperature, type ModeTemperature, type ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { TYPES_BILAN } from '@/lib/carte-meteo/bilans-temperature';
 import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/obs-bilans';
+import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
+import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
 import { jourParis } from '@/lib/carte-meteo/obs-pictos';
 import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
@@ -19,6 +21,7 @@ const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
  * ?mode=pluie|rafales|soleil : pluie, rafale maximale ou ensoleillement de la veille (6 h UTC → 6 h UTC), pour la même affiche ;
  * ?mode=maxi|mini&bilan=mois|record-mois|record-jour&periode=AAAA-MM|MM|MM-JJ : extrêmes du mois, ou records de climatologie du mois ou du jour.
  * ?mode=pluie&cumul=30j|mois|annee|AAAA-MM-JJ_AAAA-MM-JJ : pluie additionnée sur la période (13 mois au plus).
+ * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
 export async function GET(req: Request) {
@@ -48,6 +51,19 @@ export async function GET(req: Request) {
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
     const cumul = grandeur === 'pluie' ? url.searchParams.get('cumul') : null;
     if (cumul) return NextResponse.json(await pluieTotale(snap, cumul.slice(0, 21)), { headers: { 'Cache-Control': 'public, max-age=900' } });
+    const mesure = MESURES_ECART.find((m) => m.id === url.searchParams.get('ecart'))?.id;
+    if (mesure) {
+      const nom = `ecart|${mesure}|${periode}`;
+      const cleEcart = `${snap.updatedAt}|${jourParis(Date.now())}`;
+      let garde = caches.get(nom);
+      if (garde?.cle !== cleEcart) {
+        const reponse = await ecartsNormales(snap, getSix(), await getRecords(), mesure, periode);
+        if (!reponse) return NextResponse.json({ erreur: 'Écarts à la normale non disponibles pour cette période. Réessayez dans une minute, ou choisissez une autre période.' }, { status: 503 });
+        garde = { cle: cleEcart, reponse };
+        caches.set(nom, garde);
+      }
+      return NextResponse.json(garde.reponse, { headers: { 'Cache-Control': 'public, max-age=300' } });
+    }
     if (bilan && mode !== 'direct') {
       const nom = `${bilan}|${mode}|${periode}`;
       const cleBilan = `${snap.updatedAt}|${jourParis(Date.now())}`;
