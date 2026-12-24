@@ -45,7 +45,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?mode=pluie&cumul=30j|mois|annee|AAAA-MM-JJ_AAAA-MM-JJ : pluie additionnée sur la période (13 mois au plus).
  * ?mode=pluie&normale=mois|30j|… : pluie de chaque maille SIM (8 km) et sa normale 1991-2020 aux mêmes dates, mêmes périodes que « cumul ».
  * ?sols=dernier|AAAA-MM-JJ : humidité des sols de chaque maille SIM ce jour-là, sa normale et sa place parmi toutes les années depuis 1959.
- * ?jamais=pluie|moy|maxi|mini|gel&periode=auto|annee-auto|mois-entier|saison-gel|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
+ * ?jamais=pluie|moy|maxi|mini|gel|chaud|eau&periode=auto|annee-auto|mois-entier|saison-gel|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
  * ?froid=auto|octobre|dernier|AAAA-MM-JJ_AAAA-MM-JJ : heures à moins de 7,2°C de chaque station, et celles des dix hivers d'avant aux mêmes dates.
@@ -81,7 +81,7 @@ export async function GET(req: Request) {
     const sols = url.searchParams.get('sols');
     if (sols) return await envoyerGrille(req, await humiditeDesSols(sols.slice(0, 10)));
     const mesureDemandee = url.searchParams.get('jamais');
-    const jamais = estComptee(mesureDemandee) ? mesureDemandee : MESURES_JAMAIS.find((m) => m.id === mesureDemandee)?.id;
+    const jamais = estComptee(mesureDemandee) || mesureDemandee === 'eau' ? mesureDemandee : MESURES_JAMAIS.find((m) => m.id === mesureDemandee)?.id;
     if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
     const froid = url.searchParams.get('froid');
     if (froid) return await envoyerGrille(req, await heuresDeFroid(froid.slice(0, 21)));

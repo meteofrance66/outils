@@ -292,8 +292,15 @@ export const PALETTES_FROID: Record<'nombre' | 'ecart', PaletteAffiche> = {
   nombre: paliers([[0, '#fbf0d5'], [100, '#eef0df'], [200, '#cfe4ec'], [300, '#aed4ea'], [400, '#8cc0e4'], [600, '#5b9fd6'], [800, '#3a7fc4'], [1000, '#2560ab'], [1300, '#1d4388'], [1700, '#3c2c7c'], [2200, '#5f1a6d']], 2),
   ecart: paliers([[-400, '#6b0a1e'], [-300, '#a81826'], [-200, '#d1402f'], [-100, '#ef8a62'], [-50, '#fbcfae'], [0, '#f8f5ee'], [50, '#c3def0'], [100, '#7fb8e2'], [200, '#3a80c6'], [300, '#1f5aa8'], [400, '#08306b']], 2),
 };
+/** Pluie moins évaporation (mm) : brun quand il manque de l'eau, crème à l'équilibre, bleu quand il en reste ; resserrée vers zéro, pour un mois comme pour une année. */
+export const PALETTES_EAU: Record<VueJamais, PaletteAffiche> = {
+  nombre: paliers([[-800, '#4a0f07'], [-500, '#8c2413'], [-300, '#c24c28'], [-150, '#e59a5e'], [-50, '#f6d6ab'], [0, '#f6f1e2'], [50, '#cde5ef'], [150, '#8cc4e3'], [300, '#4a92cd'], [600, '#2560ab'], [1200, '#13264f']], 2),
+  ecart: paliers([[-600, '#4a0f07'], [-400, '#8c2413'], [-200, '#c24c28'], [-100, '#e59a5e'], [-50, '#f6d6ab'], [0, '#f6f1e2'], [50, '#cde5ef'], [100, '#8cc4e3'], [200, '#4a92cd'], [400, '#2560ab'], [600, '#13264f']], 2),
+  place: PALETTES_JAMAIS.pluie.place,
+  depuis: PALETTES_JAMAIS.pluie.depuis,
+};
 export const paletteJamais = (mesure: MesureJamais, vue: VueJamais): PaletteAffiche =>
-  mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : mesure === 'chaud' ? PALETTES_JOURS_CHAUD[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
+  mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : mesure === 'chaud' ? PALETTES_JOURS_CHAUD[vue] : mesure === 'eau' ? PALETTES_EAU[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
 
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 

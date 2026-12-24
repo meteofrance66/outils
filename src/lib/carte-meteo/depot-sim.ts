@@ -91,7 +91,7 @@ export interface Comparaison {
     age: number[];
   };
   /** Moyenne de chaque année, par groupe de mailles des mêmes départements. */
-  groupes: { deps: string; n: number; moyennes: number[] }[];
+  groupes: { deps: string; n: number; moyennes: number[]; pluie?: number }[];
 }
 
 /** Compare l'année `annee` à toutes les autres. `v` : une ligne de `n` valeurs par année depuis `premiere`. */

@@ -11,10 +11,10 @@ import { ajouterJours } from './pluie-totale';
  */
 const VIDE = -2147483648;
 const PREMIERE = Number(DEBUT_JAMAIS.slice(0, 4));
-const DOSSIERS: Record<MesureJamais, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn', gel: 'gel', chaud: 'chaud' };
+const DOSSIERS: Record<Exclude<MesureJamais, 'eau'>, string> = { pluie: 'rr', moy: 't', maxi: 'tx', mini: 'tn', gel: 'gel', chaud: 'chaud' };
 /** Environ 1 Mo par carte, 3 Mo par fichier. */
 const MAX_CARTES = 12;
-const MAX_FICHIERS = 6;
+const MAX_FICHIERS = 8;
 const cartes = new Map<string, ReponseTemperature>();
 const fichiers = new Map<string, Promise<Int32Array>>();
 const depot = depotSim(process.env.CUMULS_URL || 'https://data.alertes-meteo.com/cumuls-sim2', 'Du jamais vu', () => {
@@ -94,6 +94,13 @@ export async function valeursPeriode(mesure: MesureJamais, du: string, au: strin
   return { premiere, v: tout };
 }
 
+/** Pluie moins évaporation possible, chaque année, en centièmes de mm ; et la pluie seule. */
+export async function valeursEau(du: string, au: string, origine: number, n: number, lire: (dossier: 'rr' | 'etp', cle: string) => Promise<Int32Array>) {
+  const [pluie, etp] = await Promise.all((['rr', 'etp'] as const).map((d) => valeursPeriode('pluie', du, au, origine, n, (jour) => lire(d, jour))));
+  if (pluie.premiere !== etp.premiere || pluie.v.length !== etp.v.length) throw new Error('Pluie moins évaporation : années différentes');
+  return { premiere: pluie.premiere, v: pluie.v.map((x, i) => x - etp.v[i]), pluie: pluie.v };
+}
+
 /** Période : « auto », « mois », « 30j », « annee » ou « AAAA-MM-JJ_AAAA-MM-JJ » (un an au plus). */
 export async function jamaisVu(mesure: MesureJamais, demande: string): Promise<ReponseTemperature> {
   const ix = await depot.index();
@@ -102,8 +109,18 @@ export async function jamaisVu(mesure: MesureJamais, demande: string): Promise<R
   let r = cartes.get(cle);
   if (!r) {
     const n = ix.mailles;
-    const [g, { premiere, v }] = await Promise.all([depot.grille(n), valeursPeriode(mesure, du, au, ix.premiere, n, (jour) => lireFichier(DOSSIERS[mesure], jour, n))]);
-    const { mailles, ...reste } = comparer(v, n, premiere, Number(au.slice(0, 4)), g.deps);
+    const annee = Number(au.slice(0, 4));
+    const [g, { premiere, v, pluie }] = await Promise.all([
+      depot.grille(n),
+      mesure === 'eau' ? valeursEau(du, au, ix.premiere, n, (dossier, jour) => lireFichier(dossier, jour, n)) : valeursPeriode(mesure, du, au, ix.premiere, n, (jour) => lireFichier(DOSSIERS[mesure], jour, n)).then((x) => ({ ...x, pluie: null })),
+    ]);
+    const { mailles, ...reste } = comparer(v, n, premiere, annee, g.deps);
+    if (pluie) {
+      // La pluie seule de chaque groupe de mailles, pour l'écrire à côté du bilan.
+      const parDeps = new Map<string, number>();
+      g.deps.forEach((d, i) => parDeps.set(d, (parDeps.get(d) ?? 0) + pluie[(annee - premiere) * n + i]));
+      reste.groupes = reste.groupes.map((x) => ({ ...x, pluie: Math.round(parDeps.get(x.deps)! / x.n) }));
+    }
     r = {
       majA: ix.maj, mode: mesure === 'mini' ? 'mini' : 'maxi', jour: au, debut: `${du}T06:00:00Z`, jusqua: `${ajouterJours(au, 1)}T06:00:00Z`, complete: true, stations: [], ecartees: [],
       jamais: { mesure, du, au, min: DEBUT_JAMAIS, max: ix.fin, premiere, ...reste, mailles: { ...g, ...mailles } },

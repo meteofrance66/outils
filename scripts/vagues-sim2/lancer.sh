@@ -65,8 +65,8 @@ ANNEES="$A"
       echo "$(date -u +%FT%TZ) sols-sim2 en échec"
     fi
     if timeout 1h nice -n 19 python3 cumuls.py temp grille.json departements.json cumuls \
-      && [ "$(ls cumuls/*/*.bin.gz | wc -l)" = 2196 ] && [ -s cumuls/index.json ] && mkdir -p $CUMULS \
-      && rsync -a --delay-updates cumuls/rr cumuls/t cumuls/tn cumuls/tx cumuls/gel cumuls/chaud $CUMULS/ \
+      && [ "$(ls cumuls/*/*.bin.gz | wc -l)" = 2562 ] && [ -s cumuls/index.json ] && mkdir -p $CUMULS \
+      && rsync -a --delay-updates cumuls/rr cumuls/t cumuls/tn cumuls/tx cumuls/gel cumuls/chaud cumuls/etp $CUMULS/ \
       && rsync -a --delay-updates cumuls/grille.json cumuls/index.json $CUMULS/; then
       echo "$(date -u +%FT%TZ) cumuls-sim2 ok"
     else

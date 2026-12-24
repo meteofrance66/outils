@@ -11,6 +11,7 @@ Sorties dans SORTIE :
                            Entiers 32 bits signés, rangés octet par octet (tous les octets faibles d'abord, puis les suivants, jusqu'aux
                            octets forts) : le fichier compressé est un tiers plus petit.
   gel|chaud/MM-JJ.bin.gz   même rangement : nombre de jours de gel (minimale de 0,5°C ou moins, voir COMPTES), et de jours de chaleur (maximale de 28,4°C ou plus, voir COMPTES)
+  etp/MM-JJ.bin.gz         même rangement : évapotranspiration potentielle, en dixièmes de mm (carte « Pluie moins évaporation »)
   grille.json              pour chaque maille : [Lambert II étendu x, y (hm), latitude, longitude, [départements]]
   index.json               première année, premier et dernier jours, écrit en dernier
 
@@ -26,7 +27,7 @@ import os
 import sys
 from multiprocessing import get_context
 
-CHAMPS = ('rr', 't', 'tn', 'tx', 'gel', 'chaud')
+CHAMPS = ('rr', 't', 'tn', 'tx', 'gel', 'chaud', 'etp')
 # Jours comptés : valeur quotidienne lue, et condition (dixièmes de °C).
 # Gel : l'analyse (minimum des heures, moyenne de 8 km) est un peu plus douce que les minimales des stations. Comptées à 0°C, les gelées manquent
 # à 18 % en plaine ; à 0,5°C, à 4 % (0 % en montagne) : 258 stations de 12 départements, 2025 et 2026.
