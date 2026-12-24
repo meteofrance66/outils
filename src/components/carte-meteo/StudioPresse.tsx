@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { heureParis } from '@/lib/carte-meteo/affiche-textes';
+import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { sujetVerglas } from '@/lib/carte-meteo/verglas';
 import { bilanJamais, sujetJamais, type RapportJamais } from '@/lib/carte-meteo/jamais-vu';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
@@ -183,7 +184,7 @@ export default function StudioPresse() {
     let actif = true;
     const lire = (mesure: 'pluie' | 'moy', periode: string) =>
       fetch(`/api/carte-meteo/observations-temperature/?jamais=${mesure}&periode=${periode}`)
-        .then((r) => (r.ok ? (r.json() as Promise<{ jamais?: RapportJamais }>) : null))
+        .then((r) => (r.ok ? lireJson<{ jamais?: RapportJamais }>(r) : null))
         .then((j) => (j?.jamais ? [j.jamais] : []))
         .catch(() => []);
     Promise.all([lire('pluie', 'auto'), lire('moy', 'auto'), lire('pluie', 'annee-auto'), lire('moy', 'annee-auto')]).then((l) => actif && setJamais(l.flat()));

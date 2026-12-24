@@ -25,13 +25,14 @@ export const dynamic = 'force-dynamic';
 /** Réponse partagée entre visiteurs tant que les observations n'ont pas changé (une entrée par mode et par jour). */
 const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
 
-/** Cartes sur la grille de 8 km : un demi-mégaoctet de nombres, compressés ici (l'hébergement ne compresse que les pages). */
+/** Cartes sur la grille de 8 km : un demi-mégaoctet de nombres, compressés ici (l'hébergement ne compresse que les pages).
+ * Pas d'en-tête Content-Encoding : il se perd avec Next.js 15.5.31. La page décompresse elle-même (lire-json.ts). */
 const compresser = promisify(gzip);
 async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
   const headers = { 'Cache-Control': 'public, max-age=900', 'Content-Type': 'application/json', Vary: 'Accept-Encoding' };
   const texte = JSON.stringify(reponse);
   if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new NextResponse(texte, { headers });
-  return new NextResponse(new Uint8Array(await compresser(texte)), { headers: { ...headers, 'Content-Encoding': 'gzip' } });
+  return new NextResponse(new Uint8Array(await compresser(texte)), { headers: { ...headers, 'Content-Type': 'application/gzip' } });
 }
 
 /**

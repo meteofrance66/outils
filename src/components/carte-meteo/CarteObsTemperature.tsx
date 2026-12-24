@@ -14,6 +14,7 @@ import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage, type 
 import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { nomPropre } from '@/lib/carte-meteo/noms-stations';
+import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { distanceKm } from '@/lib/carte-meteo/radar';
 import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { calculerChamp, garderSommets, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
@@ -772,7 +773,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     setSousSaisi(null);
     fetch(urlDonnees(jour), { signal: controleur.signal })
       .then(async (r) => {
-        const json = (await r.json().catch(() => null)) as (ReponseTemperature & { erreur?: string }) | null;
+        const json = await lireJson<ReponseTemperature & { erreur?: string }>(r).catch(() => null);
         // Requête remplacée entre-temps (changement de carte) : sa réponse ne compte plus.
         if (controleur.signal.aborted) return;
         if (!r.ok || !json?.stations) throw new Error(json?.erreur ?? 'Observations momentanément indisponibles.');
@@ -791,7 +792,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     const id = setInterval(() => {
       if (document.hidden || titreSaisi != null || sousSaisi != null) return;
       fetch(urlDonnees(0))
-        .then((r) => (r.ok ? (r.json() as Promise<ReponseTemperature>) : null))
+        .then((r) => (r.ok ? lireJson<ReponseTemperature>(r) : null))
         .then((json) => json?.stations && setDonnees(json))
         .catch(() => {});
     }, 5 * 60_000);
