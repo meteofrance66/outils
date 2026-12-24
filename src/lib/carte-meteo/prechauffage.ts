@@ -1,5 +1,6 @@
 import { MODELES_MOYENNE_FRANCE, type ModeleSource } from './previsions-modeles';
 import { passageCourant, prechaufferModele } from './sources';
+import { preparerVerglas } from './verglas-serveur';
 
 /**
  * Préchauffage du cache de la carte de France (moyenne des modèles) : tant que le serveur tourne, on surveille le passage de
@@ -35,6 +36,8 @@ export function demarrerPrechauffage(): void {
         prechauffes.set(modele, passage);
         console.log(`Carte météo : cache préchauffé, ${modele} ${charges} départements en ${Math.round((Date.now() - debut) / 1000)} s (passage ${passage.split('|')[0]})`);
       }
+      // Carte « Verglas » : d'après les mêmes fichiers, déjà en mémoire.
+      await preparerVerglas();
     } catch (e) {
       console.error('Carte météo : préchauffage interrompu', e);
     } finally {

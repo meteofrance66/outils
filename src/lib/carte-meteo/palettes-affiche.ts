@@ -191,6 +191,10 @@ export const PALETTE_SEC = paletteJours([
   [180, '#5a2214', '6 mois'],
 ]);
 
+/** Risque de verglas, de 0 (aucun) à 4 (sévère) : mêmes couleurs que les cartes de risque. */
+const VERGLAS = paliers([[0, '#eef1f4'], [1, '#f5c400'], [2, '#ff8c1a'], [3, '#e5191e'], [4, '#7b2cbf']], 0.02);
+export const PALETTE_VERGLAS: PaletteAffiche = { ...VERGLAS, serres: true, reperes: VERGLAS.reperes.map((r, i) => ({ ...r, texte: ['aucun', 'faible', 'modéré', 'fort', 'sévère'][i] })) };
+
 /** Écart à la normale (°C) : bleu au-dessous, blanc autour de zéro, rouge au-dessus ; symétrique. */
 export const PALETTE_ECART = paliers(
   [

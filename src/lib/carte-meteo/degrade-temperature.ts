@@ -75,6 +75,28 @@ export interface ChampTemperature {
 }
 
 /**
+ * Carte de danger : la moyenne des voisines ne doit pas effacer un point à risque isolé. Autour de chaque point (valeur au-dessus de zéro),
+ * le champ garde au moins sa valeur jusqu'à `plein`, puis elle s'éteint en douceur jusqu'à `fin` (unités du monde).
+ */
+export function garderSommets(champ: ChampTemperature, points: PointTemperature[], plein: number, fin: number): ChampTemperature {
+  const { val, nx, ny, x0, y0, pas } = champ;
+  for (const p of points) {
+    if (p.v <= 0) continue;
+    const [k0, k1] = [Math.max(1, Math.floor((p.x - fin - x0) / pas) + 1), Math.min(nx - 2, Math.ceil((p.x + fin - x0) / pas) + 1)];
+    const [m0, m1] = [Math.max(1, Math.floor((p.y - fin - y0) / pas) + 1), Math.min(ny - 2, Math.ceil((p.y + fin - y0) / pas) + 1)];
+    for (let m = m0; m <= m1; m++)
+      for (let k = k0; k <= k1; k++) {
+        const d = Math.hypot(x0 + (k - 1) * pas - p.x, y0 + (m - 1) * pas - p.y);
+        if (d >= fin) continue;
+        const v = d <= plein ? p.v : p.v * 0.5 * (1 + Math.cos((Math.PI * (d - plein)) / (fin - plein)));
+        if (v > val[m * nx + k]) val[m * nx + k] = v;
+        if (v > champ.max) champ.max = v;
+      }
+  }
+  return champ;
+}
+
+/**
  * Champ de températures sur la zone `[x0, x1] × [y0, y1]` (monde), nœuds espacés de `pas` : moyenne des stations voisines pondérée par
  * une gaussienne dont la largeur suit la densité des stations (resserrée là où elles sont nombreuses), puis quelques lissages.
  * `finesse` : part de la distance aux stations voisines qui fait la largeur ; plus petite, le champ colle davantage à chaque station.

@@ -3,6 +3,7 @@ import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
 import type { SansGel } from './dernier-gel';
 import type { SansPluie } from './sans-pluie';
+import type { NuitVerglas } from './verglas';
 import type { EcartNormale } from './ecart-normale';
 import type { RapportJamais } from './jamais-vu';
 import type { CumulPluie } from './pluie-totale';
@@ -75,6 +76,8 @@ export interface ReponseTemperature {
   sansGel?: SansGel;
   /** Jours depuis la dernière pluie au lieu de la température : `v` est ce nombre de jours. */
   sansPluie?: SansPluie;
+  /** Risque de verglas de la nuit au lieu de la température (prévision) : `v` est le niveau, de 0 à 4, `moment` les heures à risque. */
+  verglas?: NuitVerglas;
   /** Pluie par rapport à la normale, sur la grille SIM : les villes et leurs valeurs (%) sont calculées par l'affiche. */
   rapport?: RapportPluie;
   /** Humidité des sols d'un jour, sur la même grille : même principe. */

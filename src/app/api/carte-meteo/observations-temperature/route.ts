@@ -9,6 +9,7 @@ import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/
 import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
 import { depuisDernierGel } from '@/lib/carte-meteo/dernier-gel-serveur';
 import { depuisDernierePluie } from '@/lib/carte-meteo/sans-pluie-serveur';
+import { verglasNuit } from '@/lib/carte-meteo/verglas-serveur';
 import { variation24h } from '@/lib/carte-meteo/obs-variation';
 import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
@@ -45,6 +46,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
  * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
+ * ?verglas=nuit|AAAA-MM-JJ : risque de verglas de la nuit qui vient (ou de celle qui commence ce jour-là), d'après les prévisions de Météo-France.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
 export async function GET(req: Request) {
@@ -75,6 +77,11 @@ export async function GET(req: Request) {
     if (sols) return await envoyerGrille(req, await humiditeDesSols(sols.slice(0, 10)));
     const jamais = MESURES_JAMAIS.find((m) => m.id === url.searchParams.get('jamais'))?.id;
     if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
+    const verglas = url.searchParams.get('verglas');
+    if (verglas) {
+      const reponse = await verglasNuit(verglas.slice(0, 10));
+      return reponse ? await envoyerGrille(req, reponse) : NextResponse.json({ erreur: 'Prévisions de Météo-France momentanément indisponibles. Réessayez dans quelques minutes.' }, { status: 503 });
+    }
     const snap = await getSnapshot();
     // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
