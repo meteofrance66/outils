@@ -27,6 +27,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'pluie-totale': { nom: 'Pluie totale en 30 jours', props: { pluieTotale: true } },
   'pluie-normale': { nom: 'Pluie par rapport à la normale', props: { pluieNormale: true } },
   sols: { nom: 'Sécheresse des sols', props: { sols: true } },
+  'sans-gel': { nom: 'Depuis quand il n’a pas gelé', props: { sansGel: true } },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
   'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
   'jamais-pluie-annee': { nom: 'Pluie de l’année : du jamais vu depuis…', props: { jamais: 'pluie', periodeJamais: 'annee-auto' } },

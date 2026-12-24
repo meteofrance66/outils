@@ -40,9 +40,22 @@ export async function csv(url: string) {
   return { lignes: lignes.slice(1), col: (nom: string) => colonnes.indexOf(nom) };
 }
 
+/**
+ * Relevés quotidiens d'un département (année en cours et précédente). Les premiers jours de janvier, Météo-France n'a pas encore renommé ses
+ * fichiers : ceux de l'année d'avant sont lus. `premiere` : première année du fichier.
+ */
+export async function csvQuotidien(fichier: string, annee: number) {
+  const lire = async (a: number) => ({ ...(await csv(`${BASE}/QUOT/Q_${fichier}_latest-${a - 1}-${a}_RR-T-Vent.csv.gz`)), premiere: a - 1 });
+  const janvier = new Date().getUTCMonth() === 0;
+  return lire(annee).catch((e) => {
+    if (!janvier) throw e;
+    return lire(annee - 1);
+  });
+}
+
 const nomPropre = (n: string) => n.trim().replace(/_sapc$/i, '').toLowerCase().replace(/(^|[\s\-_'(])(\p{L})/gu, (_, s, l) => s + l.toUpperCase());
 
-type Quotidien = Record<string, { rr?: number | null; n?: number }>;
+type Quotidien = Record<string, { rr?: number | null; tn?: number | null; n?: number }>;
 const journees = new Map<string, { a: number; v: Promise<Quotidien | null> }>();
 
 /** Relevés d'un jour de l'archive (toute la France) : gardés 30 minutes, une région les demande pour chacun de ses départements. */
@@ -65,7 +78,7 @@ async function calculer(dep: string): Promise<PluieDepartement> {
   const annee = new Date(aujourdhui).getUTCFullYear();
   // Corse : Météo-France réunit les deux départements dans les fichiers « 20 ».
   const fichier = dep === '2A' || dep === '2B' ? '20' : dep;
-  const [quot, mens] = await Promise.all([csv(`${BASE}/QUOT/Q_${fichier}_latest-${annee - 1}-${annee}_RR-T-Vent.csv.gz`), csv(`${BASE}/MENS/MENSQ_${fichier}_previous-1950-${annee - 2}.csv.gz`)]);
+  const [quot, mens] = await Promise.all([csvQuotidien(fichier, annee), csv(`${BASE}/MENS/MENSQ_${fichier}_previous-1950-${annee - 2}.csv.gz`).catch(() => csv(`${BASE}/MENS/MENSQ_${fichier}_previous-1950-${annee - 3}.csv.gz`))]);
 
   const stations = new Map<string, StationPluie>();
   const [iP, iN, iLat, iLon, iAlt, iD, iRR] = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJ', 'RR'].map(quot.col);

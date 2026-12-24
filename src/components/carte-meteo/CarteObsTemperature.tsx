@@ -19,13 +19,14 @@ import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { calculerChamp, type ChampTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { texteSurRvb } from '@/lib/carte-meteo/palette-affiche';
 import { ajouterJours, bornesPluie, DUREES_PLUIE, seuilsPluie, formatMm, joursEntre, nbJours, periodePluie, propositionsPluie, type CumulPluie } from '@/lib/carte-meteo/pluie-totale';
-import { INFOS_VEILLE, PALETTE_ECART, PALETTE_RAPPORT, PALETTES_JAMAIS, PALETTES_SOLS, PALETTES_VEILLE, paletteCumul, PALETTE_TEMPERATURE, type PaletteAffiche } from '@/lib/carte-meteo/palettes-affiche';
+import { INFOS_VEILLE, PALETTE_ECART, PALETTE_GEL, PALETTE_RAPPORT, PALETTES_JAMAIS, PALETTES_SOLS, PALETTES_VEILLE, paletteCumul, PALETTE_TEMPERATURE, type PaletteAffiche } from '@/lib/carte-meteo/palettes-affiche';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { aLieu, compterMots, heureDe, heureParis, longueurTitreCorrecte, nombre, propositionsTitres, STYLES_TITRE, typographieFr, type Propositions, type StyleTitre } from '@/lib/carte-meteo/affiche-textes';
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
 import type { GrandeurVeille, JourneeTemperature, ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { MOIS_FR, legendeBilan, moisObserves, pastilleBilan, periodeEnLettres, propositionsBilan, type TypeBilan } from '@/lib/carte-meteo/bilans-temperature';
 import { ecartMoyen as moyenneDesEcarts, ecartSigne, MESURES_ECART, pastilleEcart, periodeEcart, propositionsEcart, type MesureEcart } from '@/lib/carte-meteo/ecart-normale';
+import { ecrireGel, jourLong, pastilleGel, propositionsGel } from '@/lib/carte-meteo/dernier-gel';
 import { pastilleVariation, periodeVariation, propositionsVariation } from '@/lib/carte-meteo/variation-24h';
 import { bilanPluie, coinsMaille, ecartPluie, lieuxMailles, pourcentSigne, propositionsRapport, verifierRapport } from '@/lib/carte-meteo/pluie-normale';
 import { bilanSols, dateSols, ecrireSols, humidite, jourSols, phraseRang, propositionsSols, valeurSols, verifierSols, VUES_SOLS, type RapportSols, type VueSols } from '@/lib/carte-meteo/sols';
@@ -567,6 +568,8 @@ interface Props {
   ecart?: 'hier' | 'mois';
   /** Variation de la température sur 24 heures (Actu) : la dernière heure relevée comparée à la même heure la veille. */
   variation?: boolean;
+  /** Nombre de jours depuis le dernier gel (Actu), station par station. */
+  sansGel?: boolean;
   /** Pluie par rapport à la normale 1991-2020, sur la grille SIM de 8 km (Actu) : la période se choisit au-dessus de l'affiche. */
   pluieNormale?: boolean;
   /** Humidité des sols, sur la même grille (Actu) : le jour et la vue (humidité, écart, rareté) se choisissent au-dessus de l'affiche. */
@@ -587,13 +590,13 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, ecart, variation, pluieNormale, sols, jamais, periodeJamais = 'auto', zoneCommune, miniature }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, ecart, variation, sansGel, pluieNormale, sols, jamais, periodeJamais = 'auto', zoneCommune, miniature }: Props) {
   /** Pluie, rafales ou soleil de la veille, ou pluie et rafales du jour ; nul pour la température. */
   const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : pluieTotale ? 'pluie' : (grandeurDuJour ?? null);
   /** Carte imposée par le menu d'Actu : ni boutons de carte ni de jour. */
-  const imposee = !!(veille || carteDuJour || grandeurDuJour || bilan || pluieTotale || ecart || variation || pluieNormale || sols || jamais);
+  const imposee = !!(veille || carteDuJour || grandeurDuJour || bilan || pluieTotale || ecart || variation || sansGel || pluieNormale || sols || jamais);
   /** Écart à une référence, humidité des sols, comparaison aux autres années : ni flocon, ni réglage propre aux températures. */
-  const relatif = !!(ecart || variation || pluieNormale || sols || jamais);
+  const relatif = !!(ecart || variation || sansGel || pluieNormale || sols || jamais);
   /** Carte sur la grille SIM (carrés de 8 km), sans stations. */
   const surGrille = !!(pluieNormale || sols || jamais);
   const [vueSols, setVueSols] = useState<VueSols>('humidite');
@@ -605,11 +608,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const [periode, setPeriode] = useState(jamais ? periodeJamais : pluieTotale ? '30j' : pluieNormale ? (new Date().getDate() > 9 ? 'mois' : '30j') : ecart === 'mois' ? moisObserves(Date.now() - 86_400_000)[0].id : '');
   const [mesureEcart, setMesureEcart] = useState<MesureEcart>('moy');
   const infoVeille = grandeur ? INFOS_VEILLE[grandeur] : null;
-  const unite = jamais ? (mesureJamais === 'pluie' ? 'mm' : '°C') : surGrille ? '%' : (infoVeille?.unite ?? '°C');
+  const unite = jamais ? (mesureJamais === 'pluie' ? 'mm' : '°C') : surGrille ? '%' : sansGel ? 'jours' : (infoVeille?.unite ?? '°C');
   /** Valeur affichée : une décimale (température, pluie, soleil), entière pour les rafales. */
   const fmt = (v: number) => (pluieTotale ? formatMm(v) : pluieNormale ? pourcentSigne(v) : ecart || variation ? ecartSigne(v) : infoVeille?.decimales === 0 ? String(Math.round(v)) : nombre(v));
   /** Valeur d'une bulle ou d'une ville, ce qui la suit (l'unité, ou « plus sec » après un rang) et ce qui la précède (« depuis » 2015). */
-  const ecrire = (v: number): [string, string, string?] => (sols ? ecrireSols(vueSols, v, releves?.sols?.annees ?? 1) : releves?.jamais ? ecrireJamais(vueJamais, v, releves.jamais) : [fmt(v), unite]);
+  const ecrire = (v: number): [string, string, string?] => (releves?.sansGel ? ecrireGel(v) : sols ? ecrireSols(vueSols, v, releves?.sols?.annees ?? 1) : releves?.jamais ? ecrireJamais(vueJamais, v, releves.jamais) : [fmt(v), unite]);
   const zonePropre = useZone(veille ? 'obs-affiche-veille-zone' : 'obs-affiche-zone');
   const zoneEtat = zoneCommune ?? zonePropre;
   // Villes importantes choisies pour la zone (vide : Paris et Lyon en bulle, noms automatiques).
@@ -617,13 +620,13 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const choisiesZone = choixVilles.villes;
   const [formatId, setFormatId] = useState<IdFormat>('4x5');
   const [largeurCm, setLargeurCm] = useState(15);
-  const [mode, setMode] = useState<ModeTemperature>(bilan ? bilan.mode : veille === 'tn' ? 'mini' : veille || grandeurDuJour || pluieTotale || (relatif && !variation) ? 'maxi' : carteDuJour ?? 'direct');
-  const [jour, setJour] = useState<0 | -1>(veille || pluieTotale || (relatif && !variation) ? -1 : 0);
+  const [mode, setMode] = useState<ModeTemperature>(bilan ? bilan.mode : veille === 'tn' ? 'mini' : veille || grandeurDuJour || pluieTotale || (relatif && !variation && !sansGel) ? 'maxi' : carteDuJour ?? 'direct');
+  const [jour, setJour] = useState<0 | -1>(veille || pluieTotale || (relatif && !variation && !sansGel) ? -1 : 0);
   /** Maximales : journée de 6 h UTC à 6 h UTC (journée climatologique de Météo-France, par défaut) ou de 0 h à 24 h. */
   const [journee, setJournee] = useState<JourneeTemperature>('6-6');
   const parametreJournee = !grandeur && !bilan && !relatif && mode === 'maxi' && journee === '6-6' ? '&journee=6-6' : '';
   const urlDonnees = (j: 0 | -1) =>
-    jamais ? `/api/carte-meteo/observations-temperature/?jamais=${mesureJamais}&periode=${periode}` : sols ? `/api/carte-meteo/observations-temperature/?sols=${periode || 'dernier'}` : pluieNormale ? `/api/carte-meteo/observations-temperature/?mode=pluie&normale=${periode}` : variation ? '/api/carte-meteo/observations-temperature/?variation=24h' : ecart ? `/api/carte-meteo/observations-temperature/?ecart=${mesureEcart}&periode=${periode}` : pluieTotale ? `/api/carte-meteo/observations-temperature/?mode=pluie&cumul=${periode}` : bilan ? `/api/carte-meteo/observations-temperature/?mode=${bilan.mode}&bilan=${bilan.type}${periode ? `&periode=${periode}` : ''}` : grandeur ? `/api/carte-meteo/observations-temperature/?mode=${grandeur}&jour=${j}` : `/api/carte-meteo/observations-temperature/?mode=${mode}&jour=${j}${parametreJournee}`;
+    jamais ? `/api/carte-meteo/observations-temperature/?jamais=${mesureJamais}&periode=${periode}` : sols ? `/api/carte-meteo/observations-temperature/?sols=${periode || 'dernier'}` : pluieNormale ? `/api/carte-meteo/observations-temperature/?mode=pluie&normale=${periode}` : sansGel ? '/api/carte-meteo/observations-temperature/?depuis=gel' : variation ? '/api/carte-meteo/observations-temperature/?variation=24h' : ecart ? `/api/carte-meteo/observations-temperature/?ecart=${mesureEcart}&periode=${periode}` : pluieTotale ? `/api/carte-meteo/observations-temperature/?mode=pluie&cumul=${periode}` : bilan ? `/api/carte-meteo/observations-temperature/?mode=${bilan.mode}&bilan=${bilan.type}${periode ? `&periode=${periode}` : ''}` : grandeur ? `/api/carte-meteo/observations-temperature/?mode=${grandeur}&jour=${j}` : `/api/carte-meteo/observations-temperature/?mode=${mode}&jour=${j}${parametreJournee}`;
   const [releves, setDonnees] = useState<ReponseTemperature | null>(null);
   const [sansSecondaires, setSansSecondaires] = useState(false);
   // Choix gardé d'un onglet à l'autre (chaque carte d'Actu a sa propre affiche) et d'une visite à l'autre.
@@ -811,8 +814,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Valeur de toute la zone sur la période, et la dernière année comparable. */
   const bilanJamaisZone = useMemo(() => (donnees?.jamais ? bilanJamais(donnees.jamais, niveau === 'france' ? null : selection) : null), [donnees, niveau, selection]);
   const pal = useMemo(
-    () => (jamais ? PALETTES_JAMAIS[mesureJamais === 'pluie' ? 'pluie' : 'temperature'][vueJamais] : sols ? PALETTES_SOLS[vueSols] : pluieTotale ? paletteCumul(seuilsPluie(stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => s.v))) : pluieNormale ? PALETTE_RAPPORT : grandeur ? PALETTES_VEILLE[grandeur] : ecart || variation ? PALETTE_ECART : PALETTE_TEMPERATURE),
-    [jamais, mesureJamais, vueJamais, sols, vueSols, pluieTotale, pluieNormale, stationsZone, altMax, grandeur, ecart, variation],
+    () => (jamais ? PALETTES_JAMAIS[mesureJamais === 'pluie' ? 'pluie' : 'temperature'][vueJamais] : sols ? PALETTES_SOLS[vueSols] : pluieTotale ? paletteCumul(seuilsPluie(stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => s.v))) : pluieNormale ? PALETTE_RAPPORT : grandeur ? PALETTES_VEILLE[grandeur] : sansGel ? PALETTE_GEL : ecart || variation ? PALETTE_ECART : PALETTE_TEMPERATURE),
+    [jamais, mesureJamais, vueJamais, sols, vueSols, pluieTotale, pluieNormale, stationsZone, altMax, grandeur, ecart, variation, sansGel],
   );
 
   /** Image du champ de températures : les relevés de toutes les stations, interpolés, colorés pixel par pixel. */
@@ -834,12 +837,12 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           const [lon, lat] = coinsMaille(x, mailles.y[i], 0)[0];
           return v == null ? [] : [{ ...versMonde(lat, lon), v }];
         })
-      : donnees.stations.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ ...versMonde(s.lat, s.lon), v: s.v }));
-    const grille = calculerChamp(points, zone, 3 / vue.echelle, mailles ? 0.3 : pluieTotale ? (niveau === 'france' ? 0.4 : 0.28) : variation ? (niveau === 'france' ? 0.4 : 0.25) : undefined, mailles ? 6 : pluieTotale || variation ? 14 : undefined);
+      : donnees.stations.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ ...versMonde(s.lat, s.lon), v: pal.convertir?.(s.v) ?? s.v }));
+    const grille = calculerChamp(points, zone, 3 / vue.echelle, mailles ? 0.3 : pluieTotale ? (niveau === 'france' ? 0.4 : 0.28) : variation || sansGel ? (niveau === 'france' ? 0.4 : 0.25) : undefined, mailles ? 6 : pluieTotale || variation || sansGel ? 14 : undefined);
     if (!grille) return null;
     const url = rasteriser(grille, vue, rect, pluieTotale || mailles ? 2.5 : 1.25, pal.table(), pal.tableMin, pal.tablePas);
     return url ? { url, rect, grille } : null;
-  }, [donnees, grilleSim, vue, altMax, boite, pal, pluieTotale, variation, niveau, fondu]);
+  }, [donnees, grilleSim, vue, altMax, boite, pal, pluieTotale, variation, sansGel, niveau, fondu]);
 
   const stationsEcran = useMemo(() => stationsZone.map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })), [stationsZone, vue]);
 
@@ -857,7 +860,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const abrege = !!ville && `${normaliser(ville)} `.startsWith(`${normaliser(station)} `);
       const autreNom = !!ville && !abrege && !normaliser(station).includes(normaliser(ville));
       const nom = ville && (abrege || autreNom) ? typographieFr(ville) : station;
-      const heure = donnees.mode === 'direct' ? '' : momentExtreme(c.s);
+      const heure = donnees.mode === 'direct' ? (c.s.moment ?? '') : momentExtreme(c.s);
       const moment = autreNom ? [`station : ${station}`, heure].filter(Boolean).join(' · ') : heure;
       const texteNom = moment ? `${nom} · ${moment}` : nom;
       const deuxLignes = autreNom || (!!moment && texteNom.length > 28);
@@ -871,6 +874,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         if (n >= combien) break;
         if (grandeur && c.s.v <= 0) break;
         if (choisies.some((b) => b.id === c.s.id) || !loin(c, 70)) continue;
+        // France : la bulle de Perpignan prend déjà la place du littoral voisin (sinon un long trait traverse la carte).
+        if (sansGel && niveau === 'france' && distanceKm(PERPIGNAN.lat, PERPIGNAN.lon, c.s.lat, c.s.lon) < 60) continue;
         ajouter(c, role);
         n++;
       }
@@ -882,7 +887,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       ajouter(tries[0], 'chaud');
       if (tries[0].s.v >= 1) ajouter(tries[tries.length - 1], 'froid');
       extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus * 2 - 2);
-    } else if (grandeur) extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus * 2);
+    } else if (grandeur || sansGel) extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus * 2);
     else {
       // Les deux extrêmes du titre d'abord : une station voisine du plus froid ne doit pas faire disparaître le plus chaud.
       if (extremesRetenus) {
@@ -917,7 +922,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     if (imposee) choisies.sort((a, b) => Number(normaliser(b.nom) === 'perpignan') - Number(normaliser(a.nom) === 'perpignan'));
     return choisies;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection, imposee]);
+  }, [donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection, imposee, sansGel]);
 
   const placees = useMemo(() => {
     const centre = versEcran({ x: (boite.minX + boite.maxX) / 2, y: (boite.minY + boite.maxY) / 2 }, vue);
@@ -1051,6 +1056,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           ? propositionsSols(donnees.sols, vueSols, bilanSolsZone, stationsZone, lieu ?? 'en France', niveau !== 'departement')
         : donnees.rapport
           ? propositionsRapport(donnees.rapport, bilanZone, stationsZone, lieu ?? 'en France', niveau !== 'departement')
+        : donnees.sansGel
+          ? propositionsGel(donnees.sansGel, stationsZone, altMax, lieu ?? 'en France', niveau !== 'departement')
         : donnees.variation
           ? propositionsVariation(donnees.variation, stationsZone, altMax, lieu ?? 'en France', niveau !== 'departement')
         : donnees.ecart
@@ -1071,11 +1078,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const infoMode = MODES.find((m) => m.id === mode)!;
   /** Pluie totale : 15 repères, sur toute la largeur du pied. */
   const largeurLegende = pluieTotale ? mise.pied.w : mise.pied.legende;
-  const legendeTitre = donnees?.jamais ? legendeJamais(donnees.jamais, vueJamais)[0] : sols ? VUES_SOLS.find((v) => v.id === vueSols)!.legende : pluieNormale ? 'PLUIE : ÉCART À LA NORMALE' : variation ? 'VARIATION EN 24 HEURES' : ecart ? MESURES_ECART.find((m) => m.id === mesureEcart)!.legende : (infoVeille?.legende ?? infoMode.legende);
+  const legendeTitre = donnees?.jamais ? legendeJamais(donnees.jamais, vueJamais)[0] : sols ? VUES_SOLS.find((v) => v.id === vueSols)!.legende : pluieNormale ? 'PLUIE : ÉCART À LA NORMALE' : sansGel ? 'JOURS SANS GEL' : variation ? 'VARIATION EN 24 HEURES' : ecart ? MESURES_ECART.find((m) => m.id === mesureEcart)!.legende : (infoVeille?.legende ?? infoMode.legende);
   const jusqua = donnees?.jusqua ?? '';
   const jourEntier = !!donnees && donnees.mode !== 'direct' && donnees.complete;
   const enCours = !!donnees && donnees.mode !== 'direct' && !donnees.complete && jour === 0;
-  const pastille = !donnees ? ['', ''] : donnees.cumul ? ['PLUIE TOTALE', `${nbJours(donnees.cumul)} JOUR${nbJours(donnees.cumul) > 1 ? 'S' : ''}`] : donnees.jamais ? pastilleJamais(donnees.jamais) : donnees.sols ? ['SOLS', dateSols(donnees.sols.jour)] : donnees.rapport ? ['PLUIE ET NORMALE', `${nbJours(donnees.rapport)} JOUR${nbJours(donnees.rapport) > 1 ? 'S' : ''}`] : donnees.variation ? pastilleVariation(donnees.variation) : donnees.ecart ? pastilleEcart(donnees.ecart) : donnees.bilan ? pastilleBilan(donnees.bilan) : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
+  const pastille = !donnees ? ['', ''] : donnees.cumul ? ['PLUIE TOTALE', `${nbJours(donnees.cumul)} JOUR${nbJours(donnees.cumul) > 1 ? 'S' : ''}`] : donnees.jamais ? pastilleJamais(donnees.jamais) : donnees.sols ? ['SOLS', dateSols(donnees.sols.jour)] : donnees.rapport ? ['PLUIE ET NORMALE', `${nbJours(donnees.rapport)} JOUR${nbJours(donnees.rapport) > 1 ? 'S' : ''}`] : donnees.sansGel ? pastilleGel(donnees.sansGel) : donnees.variation ? pastilleVariation(donnees.variation) : donnees.ecart ? pastilleEcart(donnees.ecart) : donnees.bilan ? pastilleBilan(donnees.bilan) : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
   // Journée de 6 h UTC à 6 h UTC : on écrit les heures de Paris réelles (7 h en hiver, 8 h en été).
   const sixASix = !!donnees && donnees.journee === '6-6';
   const heureDebut = sixASix ? heureParis(donnees!.debut) : '0h00';
@@ -1094,6 +1101,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         : '1/10 : 1 an sur 10'
     : donnees.rapport
     ? '%, normale 1991-2020'
+    : donnees.sansGel
+    ? 'depuis la dernière minimale de 0°C ou moins'
     : donnees.variation
     ? '°C, par rapport à la veille'
     : donnees.ecart
@@ -1219,19 +1228,19 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     const ecarts: number[] = [];
     if (champ?.grille && !surGrille) {
       // Pluie, rafales, soleil : toutes les stations de la zone (les bulles sont des maxima isolés, que le fond lissé n'atteint pas).
-      const controlees = grandeur ? stationsZone.filter((x) => (x.alt ?? 0) <= altMax) : placees.map((b) => b.releve);
+      const controlees = grandeur || sansGel ? stationsZone.filter((x) => (x.alt ?? 0) <= altMax) : placees.map((b) => b.releve);
       for (const r of controlees) {
         const w = versMonde(r.lat, r.lon);
         const x = valeurChamp(champ.grille, w.x, w.y);
-        if (x != null) ecarts.push(Math.abs(x - r.v));
+        if (x != null) ecarts.push(Math.abs(x - (pal.convertir?.(r.v) ?? r.v)));
       }
     }
     const ecartMoyen = ecarts.length ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : 0;
     const ecartMax = ecarts.length ? Math.max(...ecarts) : 0;
     const virgule = (x: number) => x.toFixed(1).replace('.', ',');
     // Pluie, rafales, soleil : écart rapporté à la valeur la plus forte (2,5 % de celle-ci compte comme 1°C pour la température).
-    const echelleEcart = grandeur ? Math.max(1, ...placees.map((b) => b.releve.v)) / 40 : 1;
-    v.push({ categorie: 'carto', libelle: 'Couleurs cohérentes avec les valeurs', points: 4, obtenus: ecartMoyen / echelleEcart <= 2.5 ? 4 : ecartMoyen / echelleEcart <= 4 ? 2 : 0, detail: surGrille ? 'chaque carré a la couleur de sa valeur' : `écart moyen de ${virgule(ecartMoyen)} ${unite} (maximal ${virgule(ecartMax)} ${unite}) entre le fond coloré, lissé, et ${grandeur ? 'les stations' : 'les stations en bulle'}` });
+    const echelleEcart = sansGel ? 0.25 : grandeur ? Math.max(1, ...placees.map((b) => b.releve.v)) / 40 : 1;
+    v.push({ categorie: 'carto', libelle: 'Couleurs cohérentes avec les valeurs', points: 4, obtenus: ecartMoyen / echelleEcart <= 2.5 ? 4 : ecartMoyen / echelleEcart <= 4 ? 2 : 0, detail: surGrille ? 'chaque carré a la couleur de sa valeur' : sansGel ? 'fond lissé comparé à toutes les stations' : `écart moyen de ${virgule(ecartMoyen)} ${unite} (maximal ${virgule(ecartMax)} ${unite}) entre le fond coloré, lissé, et ${grandeur ? 'les stations' : 'les stations en bulle'}` });
     // Villes choisies : celles en bulle comptent aussi.
     const villesAttendues = choisiesZone.length ? 0 : Math.min(niveau === 'france' ? 5 : niveau === 'region' ? 3 : 1, villesDeLaZone.length);
     v.push({ categorie: 'carto', libelle: 'Villes de référence', points: 3, obtenus: !avecVilles || villesAttendues === 0 ? 3 : etiquettes.length >= villesAttendues ? 3 : etiquettes.length >= Math.ceil(villesAttendues / 2) ? 1.5 : 0, detail: avecVilles ? `${etiquettes.length} ville(s) étiquetée(s)` : 'noms des villes désactivés' });
@@ -1271,7 +1280,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal, choisiesZone, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
-  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${jamais ? `jamais-vu-${mesureJamais}-${vueJamais}` : sols ? `sols-${vueSols}` : pluieNormale ? 'pluie-normale' : variation ? `variation-24h-${(donnees?.jusqua ?? '').slice(0, 13)}` : ecart ? `ecart-normale-${mesureEcart}` : (grandeur ?? mode)}${parametreJournee ? '-6h-6h' : ''}${donnees?.cumul ? `-totale-${donnees.cumul.du}-au-${donnees.cumul.au}` : donnees?.sols ? `-${donnees.sols.jour}` : donnees?.jamais ?? donnees?.rapport ? `-${(donnees.jamais ?? donnees.rapport)!.du}-au-${(donnees.jamais ?? donnees.rapport)!.au}` : donnees?.ecart ? `-${donnees.ecart.type === 'mois' ? donnees.ecart.du.slice(0, 7) : donnees.ecart.au}` : mode === 'direct' ? '' : jour === 0 ? (bilan ? `-${donnees?.bilan ? `${donnees.bilan.type}-${donnees.bilan.periode}` : bilan.type}` : grandeur ? '-du-jour' : '') : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
+  const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${jamais ? `jamais-vu-${mesureJamais}-${vueJamais}` : sols ? `sols-${vueSols}` : pluieNormale ? 'pluie-normale' : sansGel ? `sans-gel-${donnees?.jour ?? ''}` : variation ? `variation-24h-${(donnees?.jusqua ?? '').slice(0, 13)}` : ecart ? `ecart-normale-${mesureEcart}` : (grandeur ?? mode)}${parametreJournee ? '-6h-6h' : ''}${donnees?.cumul ? `-totale-${donnees.cumul.du}-au-${donnees.cumul.au}` : donnees?.sols ? `-${donnees.sols.jour}` : donnees?.jamais ?? donnees?.rapport ? `-${(donnees.jamais ?? donnees.rapport)!.du}-au-${(donnees.jamais ?? donnees.rapport)!.au}` : donnees?.ecart ? `-${donnees.ecart.type === 'mois' ? donnees.ecart.du.slice(0, 7) : donnees.ecart.au}` : mode === 'direct' ? '' : jour === 0 ? (bilan ? `-${donnees?.bilan ? `${donnees.bilan.type}-${donnees.bilan.periode}` : bilan.type}` : grandeur ? '-du-jour' : '') : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
 
   async function exporterUn(m: Mise) {
     if (!carteRef.current) return;
@@ -1365,16 +1374,16 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       lieux.splice(0, lieux.length, ...lieuxMailles(mailles, stationsZone.map((s) => ({ nom: s.nom, lat: s.lat, lon: s.lon, alt: s.alt, dep: s.dep })), valeur).map((s) => ({ lieu: nomPropre(s.nom), departement: s.dep, valeur: s.v })));
     if (donnees.sols && vueSols === 'rarete') relire(donnees.sols.mailles, (i) => humidite(donnees.sols!.mailles.valeur[i]));
     if (donnees.jamais) relire(donnees.jamais.mailles, (i) => Math.round(donnees.jamais!.mailles.valeur[i] / (mesureJamais === 'pluie' ? 10 : 100)) / 10);
-    const nom = jamais ? { pluie: 'Pluie tombée', moy: 'Température moyenne', maxi: 'Maxi moyenne', mini: 'Mini moyenne' }[mesureJamais] : sols ? (vueSols === 'ecart' ? 'Humidité des sols : écart à la normale 1991-2020' : 'Humidité des sols') : pluieNormale ? 'Pluie : écart à la normale 1991-2020' : variation ? 'Variation de la température en 24 heures' : ecart ? 'Écarts à la normale 1991-2020' : infoVeille?.nom ?? (mode === 'direct' ? 'Températures relevées' : mode === 'maxi' ? 'Températures maximales relevées' : 'Températures minimales relevées');
+    const nom = jamais ? { pluie: 'Pluie tombée', moy: 'Température moyenne', maxi: 'Maxi moyenne', mini: 'Mini moyenne' }[mesureJamais] : sols ? (vueSols === 'ecart' ? 'Humidité des sols : écart à la normale 1991-2020' : 'Humidité des sols') : pluieNormale ? 'Pluie : écart à la normale 1991-2020' : sansGel ? 'Jours depuis le dernier gel' : variation ? 'Variation de la température en 24 heures' : ecart ? 'Écarts à la normale 1991-2020' : infoVeille?.nom ?? (mode === 'direct' ? 'Températures relevées' : mode === 'maxi' ? 'Températures maximales relevées' : 'Températures minimales relevées');
     const rubrique = (sens: RubriqueTexte['sens']): RubriqueTexte => ({
       nom: `${nom} (${sens === 'plus hautes' ? 'les plus élevées' : 'les plus basses'})`,
       unite,
       sens,
       ...(signe ? { ecart: true } : {}),
-      ...(surGrille && !jamais ? { decimales: 0 } : {}),
+      ...((surGrille && !jamais) || sansGel ? { decimales: 0 } : {}),
       classement: [...lieux].sort((a, b) => (sens === 'plus hautes' ? b.valeur - a.valeur : a.valeur - b.valeur)).slice(0, 8),
       // Grille SIM : la moyenne qui compte est celle de toute la zone (dans le titre), pas celle des villes.
-      stats: surGrille ? undefined : statsDe(lieux.map((l) => l.valeur)),
+      stats: surGrille || sansGel ? undefined : statsDe(lieux.map((l) => l.valeur)),
     });
     return {
       type: donnees.jamais && bilanJamaisZone ? `Comparaison aux mêmes dates depuis ${donnees.jamais.premiere} ; toute la zone : ${resumeJamais(bilanJamaisZone, donnees.jamais)}` : donnees.sols && bilanSolsZone ? `Humidité des sols (0 % : sol sec, 100 % : réserve en eau pleine) ; toute la zone : ${bilanSolsZone.valeur} %, normale ${bilanSolsZone.normale} %${phraseRang(bilanSolsZone, donnees.sols) ? ` ; ${phraseRang(bilanSolsZone, donnees.sols)}` : ''}` : donnees.rapport && bilanZone ? `Pluie par rapport à la normale 1991-2020 des mêmes dates ; toute la zone : ${pourcentSigne(bilanZone.ecart ?? 0)} % (${formatMm(bilanZone.pluie)} mm tombés, ${formatMm(bilanZone.normale)} mm normalement)` : records ? `Records de climatologie des stations Météo-France : ${legendeTitre.toLowerCase()}` : `Observations des stations Météo-France : ${legendeTitre.toLowerCase()}`,
@@ -1388,6 +1397,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         ? jourSols(donnees.sols.jour)
         : donnees.rapport
         ? `${periodePluie(donnees.rapport)} (${nbJours(donnees.rapport)} jours)`
+        : donnees.sansGel
+        ? `au ${jourLong(donnees.sansGel.jour)}`
         : donnees.variation
         ? periodeVariation(donnees.variation)
         : donnees.ecart
@@ -1441,7 +1452,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     borderRadius: 8,
     fontWeight: 800,
     whiteSpace: 'nowrap',
-    background: hab.surlignage[surlignage === 'auto' && pluieNormale ? (/^\[[−-]/.test(texte) ? 'jaune' : 'bleu') : surlignage === 'auto' && variation ? (/^\[?[−-]/.test(texte) ? 'bleu' : 'jaune') : surlignage === 'auto' && !grandeur && !relatif && lignesDetail.length === 2 ? (i === 0 ? 'bleu' : 'jaune') : couleurSurlignage],
+    background: hab.surlignage[surlignage === 'auto' && pluieNormale ? (/^\[[−-]/.test(texte) ? 'jaune' : 'bleu') : surlignage === 'auto' && variation ? (/^\[?[−-]/.test(texte) ? 'bleu' : 'jaune') : surlignage === 'auto' && sansGel ? (i === 0 ? 'jaune' : 'bleu') : surlignage === 'auto' && !grandeur && !relatif && lignesDetail.length === 2 ? (i === 0 ? 'bleu' : 'jaune') : couleurSurlignage],
     color: hab.surlignage.texte,
   });
 
@@ -1621,7 +1632,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             {choisiesZone.length > 0 && <option value={0}>Aucun : seulement mes villes</option>}
             {[1, 2, 3].map((n) => (
               <option key={n} value={n}>
-                {releves?.jamais ? `${n} plus ${motsJamais(releves.jamais).bas[0]} + ${n} plus ${motsJamais(releves.jamais).haut[0]}` : sols ? `${n} plus sec${n > 1 ? 's' : ''} + ${n} plus humide${n > 1 ? 's' : ''}` : pluieNormale ? `${n} plus sec${n > 1 ? 's' : ''} + ${n} plus arrosé${n > 1 ? 's' : ''}` : pluieTotale ? `${n * 2} extrêmes, dont le moins arrosé` : grandeur ? `${n * 2} valeurs les plus fortes` : variation ? `${n} plus forte${n > 1 ? 's' : ''} baisse${n > 1 ? 's' : ''} + ${n} plus forte${n > 1 ? 's' : ''} hausse${n > 1 ? 's' : ''}` : `${n} plus froid${n > 1 ? 's' : ''} + ${n} plus chaud${n > 1 ? 's' : ''}`}
+                {releves?.jamais ? `${n} plus ${motsJamais(releves.jamais).bas[0]} + ${n} plus ${motsJamais(releves.jamais).haut[0]}` : sols ? `${n} plus sec${n > 1 ? 's' : ''} + ${n} plus humide${n > 1 ? 's' : ''}` : pluieNormale ? `${n} plus sec${n > 1 ? 's' : ''} + ${n} plus arrosé${n > 1 ? 's' : ''}` : pluieTotale ? `${n * 2} extrêmes, dont le moins arrosé` : grandeur ? `${n * 2} valeurs les plus fortes` : sansGel ? `${n * 2} plus longues durées sans gel` : variation ? `${n} plus forte${n > 1 ? 's' : ''} baisse${n > 1 ? 's' : ''} + ${n} plus forte${n > 1 ? 's' : ''} hausse${n > 1 ? 's' : ''}` : `${n} plus froid${n > 1 ? 's' : ''} + ${n} plus chaud${n > 1 ? 's' : ''}`}
               </option>
             ))}
           </select>
@@ -1959,7 +1970,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                 <div style={{ marginTop: 7, height: pluieTotale ? 16 : 13, borderRadius: pluieTotale ? 8 : 7, background: pal.degrade, boxShadow: `0 0 0 1px ${hab.contourLegende}` }} />
                 <div style={{ position: 'relative', height: 21, marginTop: 5 }}>
                   {pal.reperes.filter((r, i) => pal.serres || i % 2 === 0 || largeurLegende >= (r.texte ? 500 : pluieTotale && r.t >= 1000 ? 601 : 0)).map((r) => (
-                    <div key={r.pos} style={{ position: 'absolute', left: r.pos * largeurLegende - 30, top: 0, width: 60, textAlign: 'center', fontSize: pluieTotale ? (largeurLegende < 500 ? 11 : 13.5) : 15.5, fontWeight: 800, color: hab.reperes, lineHeight: '21px' }}>
+                    <div key={r.pos} style={{ position: 'absolute', left: r.pos * largeurLegende - 30, top: 0, width: 60, textAlign: 'center', fontSize: pluieTotale ? (largeurLegende < 500 ? 11 : 13.5) : sansGel ? 13.5 : 15.5, fontWeight: 800, color: hab.reperes, lineHeight: '21px' }}>
                       {r.texte ?? (r.t < 0 ? `−${-r.t}` : signe && r.t > 0 ? `+${r.t}` : r.t)}
                     </div>
                   ))}
@@ -2040,9 +2051,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             </>
           ) : (<>
           Les couleurs viennent des relevés des stations
-          Météo-France{sansSecondaires ? ' (principales seulement)' : ''} interpolés ; les bulles marquent {pluieTotale ? 'les stations les plus arrosées et la moins arrosée' : grandeur ? 'les valeurs les plus fortes' : variation ? 'les plus fortes baisses et les plus fortes hausses' : ecart ? 'les plus forts écarts, en moins et en plus' : 'les stations les plus froides et les plus chaudes'}
+          Météo-France{sansSecondaires ? ' (principales seulement)' : ''} interpolés ; les bulles marquent {pluieTotale ? 'les stations les plus arrosées et la moins arrosée' : grandeur ? 'les valeurs les plus fortes' : sansGel ? 'les plus longues durées sans gel' : variation ? 'les plus fortes baisses et les plus fortes hausses' : ecart ? 'les plus forts écarts, en moins et en plus' : 'les stations les plus froides et les plus chaudes'}
           {sansMontagne ? ' (stations de plus de 1000 m écartées, aussi du fond de couleurs)' : ''}.{' '}
           </>)}
+          {sansGel && 'Il a gelé quand la température minimale mesurée sous abri est descendue à 0°C ou moins ; au sol, une gelée blanche a pu se former plus récemment. Relevés quotidiens contrôlés de Météo-France, complétés par ceux des dernières heures. Les stations où il manque plus de trois jours froids sont écartées. '}
           {variation && 'Chaque station est comparée à elle-même : sa température à la dernière heure pleine reçue, moins celle de 24 heures plus tôt. '}
           {ecart && 'La normale est celle de Météo-France pour chaque station (1991-2020) : celle du mois pour un mois entier, ramenée à la date pour une journée ou un mois en cours. '}
           {mode !== 'direct' && !grandeur && !bilan && !relatif && 'Pour les extrêmes, l’heure est celle de l’heure complète qui contient l’extrême, ou l’heure exacte si elle est récente. '}

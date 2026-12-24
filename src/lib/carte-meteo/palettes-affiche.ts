@@ -16,6 +16,8 @@ export interface PaletteAffiche {
   reperes: { t: number; pos: number; /** Écrit à la place de la valeur. */ texte?: string }[];
   /** Repères courts : tous tiennent, même sur une légende étroite. */
   serres?: boolean;
+  /** Grandeur étalée de 1 à plusieurs centaines (des jours) : le fond est interpolé et coloré après cette conversion ; `rvb` et `reperes` restent en valeurs. */
+  convertir?: (v: number) => number;
   /** Table des couleurs, de `tableMin` au pas de `tablePas`. */
   tableMin: number;
   tablePas: number;
@@ -153,6 +155,26 @@ const SOLEIL = paliers(
   ],
   0.02,
 );
+
+/** Jours sans gel : bleu quand le gel est récent, crème vers un mois, orange vers un an, puis rouge. */
+export const PALETTE_GEL: PaletteAffiche = (() => {
+  const arrets: [number, string, string][] = [
+    [0, '#1d4f9c', 'gel'],
+    [3, '#3f86cf', '3 j'],
+    [7, '#86bfe6', '7 j'],
+    [15, '#c3e0ef', '15 j'],
+    [30, '#f6f1df', '1 mois'],
+    [90, '#fbdf96', '3 mois'],
+    [180, '#f8b758', '6 mois'],
+    [365, '#ea7a36', '1 an'],
+    [730, '#cc4430', '2 ans'],
+    [1825, '#a01d31', '5 ans'],
+    [3650, '#5f0f2e', '10 ans'],
+  ];
+  const convertir = (v: number) => Math.log1p(Math.max(0, v));
+  const p = paliers(arrets.map(([v, c]) => [convertir(v), c]), 0.02);
+  return { ...p, rvb: (v) => p.rvb(convertir(v)), convertir, reperes: p.reperes.map((r, i) => ({ t: arrets[i][0], pos: r.pos, texte: arrets[i][2] })) };
+})();
 
 /** Écart à la normale (°C) : bleu au-dessous, blanc autour de zéro, rouge au-dessus ; symétrique. */
 export const PALETTE_ECART = paliers(

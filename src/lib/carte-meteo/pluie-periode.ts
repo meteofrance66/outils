@@ -2,7 +2,7 @@ import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ObsSnapshot } from '@/lib/obs/types';
-import { BASE, csv, journee } from './pluie-cumuls';
+import { csvQuotidien, journee } from './pluie-cumuls';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { ajouterJours, bornesPluie, joursEntre } from './pluie-totale';
 import { distanceKm } from './radar';
@@ -26,7 +26,7 @@ let base: Base | null = null;
 let calcul: Promise<Base> | null = null;
 
 async function lireDepartement(fichier: string, debut: string, annee: number): Promise<Station[]> {
-  const { lignes, col } = await csv(`${BASE}/QUOT/Q_${fichier}_latest-${annee - 1}-${annee}_RR-T-Vent.csv.gz`);
+  const { lignes, col } = await csvQuotidien(fichier, annee);
   const [iP, iN, iLat, iLon, iAlt, iD, iRR] = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJ', 'RR'].map(col);
   const stations = new Map<string, Station>();
   for (const ligne of lignes) {

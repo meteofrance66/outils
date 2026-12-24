@@ -30,6 +30,7 @@ type Visuel =
   | { id: string; type: 'jamais-vu' }
   | { id: string; type: 'ecart' }
   | { id: string; type: 'variation' }
+  | { id: string; type: 'sans-gel' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'marees' }
@@ -91,6 +92,7 @@ const LIGNES: Ligne[] = [
     couleur: '#7c3aed',
     visuels: [
       { id: 'jamais-vu', type: 'jamais-vu', icone: '🏆', libelle: 'Du jamais vu depuis…' },
+      { id: 'sans-gel', type: 'sans-gel', icone: '🧊', libelle: 'Depuis quand il n’a pas gelé' },
       { id: 'ecart', type: 'ecart', icone: '📊', libelle: 'Écart à la normale' },
       { id: 'record-maxi-mois', type: 'bilan', bilan: 'record-mois', mode: 'maxi', icone: '🔥', libelle: 'Maxi record du mois' },
       { id: 'record-mini-mois', type: 'bilan', bilan: 'record-mois', mode: 'mini', icone: '❄️', libelle: 'Mini record du mois' },
@@ -243,6 +245,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} sols logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jamais-vu' ? (
         <CarteObsTemperature key={visuel.id} jamais="pluie" logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'sans-gel' ? (
+        <CarteObsTemperature key={visuel.id} sansGel logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'variation' ? (
         <CarteObsTemperature key={visuel.id} variation logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'ecart' ? (
