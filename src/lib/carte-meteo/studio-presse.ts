@@ -3,6 +3,7 @@ import { aLieu, heureDe, nombre, typographieFr } from './affiche-textes';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { nomPropre } from './noms-stations';
 import { formatMm } from './pluie-totale';
+import { periodeVariation, queLaVeille, type Variation24h } from './variation-24h';
 
 /**
  * Studio Presse : chiffres du jour, sujets à la une et sujets à venir d'une zone, d'après les relevés, les records et les prévisions
@@ -16,6 +17,8 @@ export interface StationPresse {
   alt: number | null;
   /** Aujourd'hui : température du moment, maxi, mini, rafale (km/h), pluie (mm). */
   t?: number;
+  /** Variation de la température en 24 heures. */
+  dt?: number;
   tx?: number;
   tn?: number;
   raf?: number;
@@ -51,6 +54,8 @@ export interface JourRecordsPresse { date: string; records: RecordPresse[] }
 export interface DonneesPresse {
   /** Dernier relevé (ISO). */
   jusqua: string;
+  /** Les deux instants comparés par `dt`. */
+  variation?: Variation24h;
   /** Jour en cours, et jour des valeurs complètes (AAAA-MM-JJ). */
   jour: string;
   hier: string;
@@ -64,7 +69,7 @@ export interface DonneesPresse {
   marees: { pic: string; coef: number }[];
 }
 
-export type IdCarte = 'direct' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
+export type IdCarte = 'direct' | 'variation' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
 export interface Sujet {
   id: string;
   /** Importance, de 0 à 100. */
@@ -87,8 +92,8 @@ export interface Chiffre {
 
 /** Comme sur les affiches de température : les stations de montagne sont écartées. */
 export const ALT_MAX = 1000;
-type Cle = 't' | 'tx' | 'tn' | 'raf' | 'rr' | 'txh' | 'tnh' | 'rafh' | 'rrh' | 'solh' | 'r30';
-const TEMPERATURES = new Set<string>(['t', 'tx', 'tn', 'txh', 'tnh']);
+type Cle = 't' | 'dt' | 'tx' | 'tn' | 'raf' | 'rr' | 'txh' | 'tnh' | 'rafh' | 'rrh' | 'solh' | 'r30';
+const TEMPERATURES = new Set<string>(['t', 'dt', 'tx', 'tn', 'txh', 'tnh']);
 
 const dateUtc = (iso: string) => new Date(`${iso}T12:00:00Z`);
 /** « mercredi 23 décembre ». */
@@ -191,7 +196,7 @@ export function sujetsPresse(d: DonneesPresse, stations: StationPresse[], record
   const sujets: Sujet[] = records.flatMap((j) => sujetsRecords(j, avecDep, false, j.date === d.jour));
   const hier = jourEnClair(d.hier);
   /** Un département a des écarts plus petits que la France : ses seuils sont plus bas. */
-  const s0 = avecDep ? { vent: 80, pluie: 20, normale: 2.5, contraste: 12 } : { vent: 60, pluie: 10, normale: 1.5, contraste: 8 };
+  const s0 = avecDep ? { vent: 80, pluie: 20, normale: 2.5, variation: 2.5, contraste: 12 } : { vent: 60, pluie: 10, normale: 1.5, variation: 2.5, contraste: 8 };
   const suite = (m: { s: StationPresse; v: number }[], format: (v: number) => string) => m.slice(1, 4).map((x) => `${format(x.v)} ${ou(x.s, avecDep)}`).join(', ');
   const eau = (v: number) => `${formatMm(v)} mm`;
   const vent = (v: number) => `${Math.round(v)} km/h`;
@@ -225,6 +230,18 @@ export function sujetsPresse(d: DonneesPresse, stations: StationPresse[], record
       id: 'normale', note: borner(28 + Math.abs(e.ecart) * 7.5), rubrique: 'Écart à la normale', couleur: chaud ? '#c2410c' : '#1d4ed8', carte: 'ecart',
       titre: `${capitale(hier)} : ${nombre(Math.abs(e.ecart))}°C ${chaud ? 'au-dessus' : 'au-dessous'} de la normale ${lieu}`,
       texte: `Écart moyen de ${pluriel(e.n, 'station')} (maxi et mini de la journée) par rapport à la normale 1991-2020 de la date.`,
+    });
+  }
+  // Net changement par rapport à la même heure la veille.
+  const dt = mesures(stations, 'dt');
+  const change = Math.round((dt.reduce((a, x) => a + x.v, 0) / (dt.length || 1)) * 10) / 10;
+  if (d.variation && dt.length >= 3 && Math.abs(change) >= s0.variation) {
+    const hausse = change > 0;
+    const forts = hausse ? dt : [...dt].reverse();
+    sujets.push({
+      id: 'variation', note: borner(26 + Math.abs(change) * 7.5), rubrique: 'Variation en 24 h', couleur: hausse ? '#c2410c' : '#1d4ed8', carte: 'variation',
+      titre: `${nombre(Math.abs(change))}°C de ${hausse ? 'plus' : 'moins'} que ${queLaVeille(d.variation)} ${lieu}`,
+      texte: `Moyenne de ${pluriel(dt.length, 'station')}, ${periodeVariation(d.variation)}. ${hausse ? 'Les plus fortes hausses' : 'Les plus fortes baisses'} : ${forts.slice(0, 3).map((x) => `${signe(x.v)} ${ou(x.s, avecDep)}`).join(', ')}.`,
     });
   }
   // Gel, froid, chaleur.

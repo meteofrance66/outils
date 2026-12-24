@@ -9,6 +9,7 @@ import { extremesDeLaVeille } from './obs-ecart';
 import { debutTemperatures, recordsDuJour } from './obs-bilans';
 import { jourParis } from './obs-pictos';
 import { temperaturesObservees, type ReponseTemperature } from './obs-temperature';
+import { variation24h } from './obs-variation';
 import { veilleObservee } from './obs-veille';
 import { pluieTotale } from './pluie-periode';
 import type { DonneesPresse, JourRecordsPresse, StationPresse } from './studio-presse';
@@ -74,6 +75,8 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
     }
   };
   poser(direct, 't', (x) => x.v);
+  const variation = variation24h(snap, six);
+  poser(variation, 'dt', (x) => x.v);
   poser(temperaturesObservees(snap, six, 'maxi', 0, '6-6'), 'tx', (x) => x.v);
   poser(temperaturesObservees(snap, six, 'mini', 0), 'tn', (x) => x.v);
   poser(veilleObservee(snap, six, 'rafales', 0), 'raf', (x) => x.v);
@@ -96,6 +99,7 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   const [battus, prevus] = await Promise.all([lister([...new Map(jours.map((j) => [j.date, j])).values()]), lister((menaces?.jours ?? []).filter((j) => j.date > jour))]);
   return {
     jusqua: direct.jusqua,
+    variation: variation?.variation,
     jour,
     hier,
     finPluie: cumul?.cumul?.au ?? hier,

@@ -16,6 +16,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   direct: { nom: 'Températures en direct', props: { carteDuJour: 'direct' } },
   maxi: { nom: 'Maxi du jour', props: { carteDuJour: 'maxi' } },
   mini: { nom: 'Mini du jour', props: { carteDuJour: 'mini' } },
+  variation: { nom: 'Variation en 24 heures', props: { variation: true } },
   'pluie-jour': { nom: 'Pluie depuis minuit', props: { grandeurDuJour: 'pluie' } },
   'rafales-jour': { nom: 'Rafales depuis minuit', props: { grandeurDuJour: 'rafales' } },
   tx: { nom: 'Maxi d’hier', props: { veille: 'tx' } },

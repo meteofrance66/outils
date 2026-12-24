@@ -6,6 +6,7 @@ import type { RapportJamais } from './jamais-vu';
 import type { CumulPluie } from './pluie-totale';
 import type { RapportPluie } from './pluie-normale';
 import type { RapportSols } from './sols';
+import type { Variation24h } from './variation-24h';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
 import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
@@ -66,6 +67,8 @@ export interface ReponseTemperature {
   cumul?: CumulPluie;
   /** Écart à la normale 1991-2020 (°C) au lieu de la température : `v` est cet écart. */
   ecart?: EcartNormale;
+  /** Variation sur 24 heures (°C) au lieu de la température : `v` est cette variation. */
+  variation?: Variation24h;
   /** Pluie par rapport à la normale, sur la grille SIM : les villes et leurs valeurs (%) sont calculées par l'affiche. */
   rapport?: RapportPluie;
   /** Humidité des sols d'un jour, sur la même grille : même principe. */

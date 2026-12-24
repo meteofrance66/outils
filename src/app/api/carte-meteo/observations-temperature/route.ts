@@ -7,6 +7,7 @@ import { GRANDEURS_VEILLE, MODES_TEMPERATURE, temperaturesObservees, type Journe
 import { TYPES_BILAN } from '@/lib/carte-meteo/bilans-temperature';
 import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/obs-bilans';
 import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
+import { variation24h } from '@/lib/carte-meteo/obs-variation';
 import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
 import { pluieEtNormale } from '@/lib/carte-meteo/pluie-normale-sim';
@@ -40,6 +41,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?sols=dernier|AAAA-MM-JJ : humidité des sols de chaque maille SIM ce jour-là, sa normale et sa place parmi toutes les années depuis 1959.
  * ?jamais=pluie|moy|maxi|mini&periode=auto|annee-auto|mois|30j|…|AAAA-MM-JJ_AAAA-MM-JJ : la période (un an au plus) comparée aux mêmes dates depuis 1959, maille par maille.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
+ * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
 export async function GET(req: Request) {
@@ -102,10 +104,11 @@ export async function GET(req: Request) {
       }
       return NextResponse.json(garde.reponse, { headers: { 'Cache-Control': 'public, max-age=300' } });
     }
-    const nom = grandeur ? `${grandeur}|${jourGrandeur}` : `${mode}|${jour}|${journee}`;
+    const variation = url.searchParams.get('variation') === '24h';
+    const nom = variation ? 'variation' : grandeur ? `${grandeur}|${jourGrandeur}` : `${mode}|${jour}|${journee}`;
     let cache = caches.get(nom);
     if (cache?.cle !== cle) {
-      const reponse = grandeur ? veilleObservee(snap, getSix(), grandeur, jourGrandeur) : temperaturesObservees(snap, getSix(), mode, jour, journee);
+      const reponse = variation ? variation24h(snap, getSix()) : grandeur ? veilleObservee(snap, getSix(), grandeur, jourGrandeur) : temperaturesObservees(snap, getSix(), mode, jour, journee);
       if (!reponse) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
       cache = { cle, reponse };
       caches.set(nom, cache);
