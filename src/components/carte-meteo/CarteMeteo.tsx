@@ -1511,9 +1511,26 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     setAnnotations((liste) => [...liste, { id, zone, x: Math.round(x), y: Math.round(y), type: modeAnnotation, contenu: modeAnnotation === 'trait' ? '' : modeAnnotation === 'texte' ? texteNouveau : iconeNouvelle, ...reglages }]);
     setAnnotationChoisie(id);
   }
+  /** Bouton « Ajouter un trait pointillé », au-dessus de la carte : le trait apparaît au milieu, sélectionné, prêt à être étiré et courbé. */
+  function poserTrait() {
+    choisirModeAnnotation(null);
+    setModeAjout(false);
+    setModeAjoutRafale(false);
+    setPaletteOuvertePour(null);
+    const id = Date.now();
+    // Chaque nouveau trait est un peu plus bas : il ne se pose pas exactement sur le précédent.
+    const decalage = (annotations.filter((a) => a.zone === zone && a.type === 'trait').length % 5) * 36;
+    setAnnotations((liste) => [...liste, { id, zone, x: Math.round(largeurCarte / 2), y: Math.round(HAUTEUR_CARTE / 2) + decalage, type: 'trait', contenu: '', ...reglagesTexte, ...reglagesTrait, dx: 150, dy: 0, cx: 0, cy: 0 }]);
+    setAnnotationChoisie(id);
+  }
   const annotationSelectionnee = annotations.find((a) => a.id === annotationChoisie && a.zone === zone) ?? null;
   const modifierAnnotation = (champs: Partial<Annotation>) =>
     annotationSelectionnee && setAnnotations((liste) => liste.map((a) => (a.id === annotationSelectionnee.id ? { ...a, ...champs } : a)));
+  /** Épaisseur ou couleur du trait sélectionné, gardées pour les suivants. */
+  const reglerTrait = (r: { couleur?: string; taille?: number }) => {
+    setReglagesTrait((x) => ({ ...x, ...r }));
+    modifierAnnotation(r);
+  };
   /** Choisit le mode d'ajout (pictos, rafales, textes et icônes) : un seul à la fois. */
   function choisirModeAnnotation(mode: TypeAnnotation | null) {
     setModeAnnotation(mode);
@@ -1795,6 +1812,27 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
           Taille d&apos;origine
         </button>
       )}
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-2">
+        <button type="button" onClick={poserTrait} className="flex items-center gap-2 rounded-md border border-border bg-bg px-3 py-1.5 hover:border-primary">
+          <svg width={44} height={8} aria-hidden="true">
+            <path d="M3 4H41" stroke={reglagesTrait.couleur === '#ffffff' ? 'currentColor' : reglagesTrait.couleur} strokeWidth={4} strokeLinecap="round" strokeDasharray="8 8" />
+          </svg>
+          Ajouter un trait pointillé
+        </button>
+        {annotationSelectionnee?.type === 'trait' && (
+          <>
+            <label className="flex items-center gap-2 font-medium">
+              Épaisseur
+              <input type="range" min={2} max={20} value={annotationSelectionnee.taille} onChange={(e) => reglerTrait({ taille: Number(e.target.value) })} className="w-28" />
+            </label>
+            <label className="flex items-center gap-2 font-medium">
+              Couleur
+              <input type="color" value={annotationSelectionnee.couleur} onChange={(e) => reglerTrait({ couleur: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-border bg-surface p-0" />
+            </label>
+            <span className="text-xs font-normal text-muted">Tire les ronds orange pour l’allonger ou le tourner, le rond blanc pour le courber ; la croix rouge le retire.</span>
+          </>
+        )}
+      </div>
     </div>
   );
 
@@ -2121,7 +2159,8 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
                 if (r.taille != null) setTailleIcone(r.taille);
                 if (r.angle != null) setAngleFlecheBlanche(r.angle);
               } else if (type === 'trait') {
-                setReglagesTrait((x) => ({ couleur: r.couleur ?? x.couleur, taille: r.taille ?? x.taille }));
+                reglerTrait({ ...(r.couleur != null ? { couleur: r.couleur } : {}), ...(r.taille != null ? { taille: r.taille } : {}) });
+                return;
               } else setReglagesTexte((x) => ({ ...x, ...r }));
               modifierAnnotation(r);
             }}

@@ -3,6 +3,7 @@ import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import type { BilanTemperature } from './bilans-temperature';
 import type { EcartNormale } from './ecart-normale';
 import type { CumulPluie } from './pluie-totale';
+import type { RapportPluie } from './pluie-normale';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
 import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
@@ -63,6 +64,8 @@ export interface ReponseTemperature {
   cumul?: CumulPluie;
   /** Écart à la normale 1991-2020 (°C) au lieu de la température : `v` est cet écart. */
   ecart?: EcartNormale;
+  /** Pluie par rapport à la normale, sur la grille SIM : les villes et leurs valeurs (%) sont calculées par l'affiche. */
+  rapport?: RapportPluie;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

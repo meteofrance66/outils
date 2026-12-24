@@ -168,6 +168,28 @@ export const PALETTE_ECART = paliers(
   0.05,
 );
 
+/** Pluie par rapport à la normale (écart en %) : 8 couleurs franches, du brun-rouge (sec) au bleu nuit (très arrosé), sable autour de la normale. */
+const SEUILS_RAPPORT = [-50, -25, -10, 10, 25, 50, 100];
+const COULEURS_RAPPORT = ['#8c2413', '#c24c28', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'];
+export const PALETTE_RAPPORT: PaletteAffiche = (() => {
+  const couleurs = COULEURS_RAPPORT.map(hex);
+  const n = couleurs.length;
+  const rvb = (v: number) => couleurs[SEUILS_RAPPORT.filter((s) => v >= s).length];
+  const [tableMin, taille] = [-100, 401];
+  return {
+    rvb,
+    degrade: `linear-gradient(90deg, ${COULEURS_RAPPORT.map((c, i) => `${c} ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`,
+    reperes: SEUILS_RAPPORT.map((t, i) => ({ t, pos: (i + 1) / n })),
+    tableMin,
+    tablePas: 1,
+    table: () => {
+      const table = new Uint8Array(taille * 3);
+      for (let i = 0; i < taille; i++) table.set(rvb(tableMin + i), i * 3);
+      return table;
+    },
+  };
+})();
+
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 
 /** Unité, légende et textes de chaque grandeur de la veille. */
