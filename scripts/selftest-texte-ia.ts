@@ -41,4 +41,7 @@ assert.deepEqual(chiffresAbsents('De 8,0 jours à 2,7 jours : 5,3 jours de moins
 // Sur une carte, « N jours » est une durée : pas vérifié ; températures de prévision arrondies à l'entier admises.
 const carte: CarteTexte = { type: 'Prévisions météo', titre: 'Maximales', periode: 'lundi 21 décembre', zone: 'Var', source: '', rubriques: [{ nom: 'Maximales', unite: '°C', sens: 'plus hautes', classement: [{ lieu: 'Toulon', valeur: 20.5 }, { lieu: 'Hyères', valeur: 17.2 }] }] };
 assert.deepEqual(chiffresAbsents('Sur 7 jours, de 17 à 21°C, jusqu’à 25°C.', carte), ['25°C']);
+// Le signe d'un chiffre écrit dans le titre compte ; le tiret d'une période (« 1991-2020 ») n'en est pas un.
+const ecartPluie: CarteTexte = { ...carte, titre: 'Moins de pluie que la normale 1991-2020. En moyenne : −31 %, 60 mm au lieu de 87 mm' };
+assert.deepEqual(chiffresAbsents('Un écart de −31 %, soit 31 % de pluie en moins : 60 mm au lieu de 87 mm, et −25 % ailleurs.', ecartPluie), ['−25 %']);
 console.log('texte IA : OK');

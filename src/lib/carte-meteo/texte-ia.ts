@@ -98,6 +98,8 @@ export function chiffresAbsents(texte: string, carte: CarteTexte, { jours = fals
       return [...v, ...v.flatMap((x, i) => v.slice(i + 1).map((y) => Math.abs(x - y))), ...(r.stats ? [r.stats.min, r.stats.max, r.stats.moyenne] : [])];
     }),
     ...[...libelles.matchAll(/\d+(?:[,.]\d+)?/g)].map((m) => Number(m[0].replace(',', '.'))),
+    // Avec leur signe (« −31 % » dans un titre), sauf un tiret entre deux nombres ou deux mots.
+    ...[...libelles.matchAll(/(?<![\p{L}\d])[−-](\d+(?:[,.]\d+)?)/gu)].map((m) => -Number(m[1].replace(',', '.'))),
   ];
   const unites = jours ? '°C|mm|cm|%|km/h|jours?' : '°C|mm|cm|%|km/h';
   const motif = new RegExp(`(?<![\\d,.])([+\\-−]?)(\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+|\\d+)(?:,(\\d+))?\\s?(?:${unites})(?![\\p{L}\\d])`, 'gu');

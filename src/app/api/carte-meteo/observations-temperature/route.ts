@@ -8,6 +8,7 @@ import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
 import { MESURES_ECART } from '@/lib/carte-meteo/ecart-normale';
 import { pluieTotale } from '@/lib/carte-meteo/pluie-periode';
 import { pluieEtNormale } from '@/lib/carte-meteo/pluie-normale-sim';
+import { humiditeDesSols } from '@/lib/carte-meteo/sols-sim';
 import { jourParis } from '@/lib/carte-meteo/obs-pictos';
 import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
 
@@ -23,6 +24,7 @@ const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
  * ?mode=maxi|mini&bilan=mois|record-mois|record-jour&periode=AAAA-MM|MM|MM-JJ : extrêmes du mois, ou records de climatologie du mois ou du jour.
  * ?mode=pluie&cumul=30j|mois|annee|AAAA-MM-JJ_AAAA-MM-JJ : pluie additionnée sur la période (13 mois au plus).
  * ?mode=pluie&normale=mois|30j|… : pluie de chaque maille SIM (8 km) et sa normale 1991-2020 aux mêmes dates, mêmes périodes que « cumul ».
+ * ?sols=dernier|AAAA-MM-JJ : humidité des sols de chaque maille SIM ce jour-là, sa normale et sa place parmi toutes les années depuis 1959.
  * ?ecart=moy|maxi|mini&periode=hier|AAAA-MM : écart à la normale 1991-2020 de la dernière journée complète ou du mois.
  * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
  */
@@ -50,6 +52,8 @@ export async function GET(req: Request) {
   try {
     const rapport = grandeur === 'pluie' ? url.searchParams.get('normale') : null;
     if (rapport) return NextResponse.json(await pluieEtNormale(rapport.slice(0, 21)), { headers: { 'Cache-Control': 'public, max-age=900' } });
+    const sols = url.searchParams.get('sols');
+    if (sols) return NextResponse.json(await humiditeDesSols(sols.slice(0, 10)), { headers: { 'Cache-Control': 'public, max-age=900' } });
     const snap = await getSnapshot();
     // Les relevés 6 minutes arrivent plus souvent que les relevés horaires : ils font changer la réponse du jour même.
     const cle = `${snap.updatedAt}|${dernierReleveSix()}`;

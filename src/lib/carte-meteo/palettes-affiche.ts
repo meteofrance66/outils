@@ -5,13 +5,14 @@
  */
 import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs } from './palette-affiche';
 import type { GrandeurVeille } from './obs-temperature';
+import type { VueSols } from './sols';
 
 export interface PaletteAffiche {
   rvb: (v: number) => [number, number, number];
   /** Dégradé CSS de la barre de légende. */
   degrade: string;
   /** Repères de la légende : valeur et position (0 = bord gauche, 1 = bord droit). */
-  reperes: { t: number; pos: number }[];
+  reperes: { t: number; pos: number; /** Écrit à la place de la valeur. */ texte?: string }[];
   /** Table des couleurs, de `tableMin` au pas de `tablePas`. */
   tableMin: number;
   tablePas: number;
@@ -168,27 +169,36 @@ export const PALETTE_ECART = paliers(
   0.05,
 );
 
-/** Pluie par rapport à la normale (écart en %) : 8 couleurs franches, du brun-rouge (sec) au bleu nuit (très arrosé), sable autour de la normale. */
-const SEUILS_RAPPORT = [-50, -25, -10, 10, 25, 50, 100];
-const COULEURS_RAPPORT = ['#8c2413', '#c24c28', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'];
-export const PALETTE_RAPPORT: PaletteAffiche = (() => {
-  const couleurs = COULEURS_RAPPORT.map(hex);
-  const n = couleurs.length;
-  const rvb = (v: number) => couleurs[SEUILS_RAPPORT.filter((s) => v >= s).length];
-  const [tableMin, taille] = [-100, 401];
+/** Classes franches : une couleur entre deux seuils (inclus dans la classe au-dessus), un repère à chaque seuil, ou un texte par classe. */
+function classes(seuils: number[], couleurs: string[], [tableMin, tableMax, pas]: [number, number, number], textes?: string[]): PaletteAffiche {
+  const teintes = couleurs.map(hex);
+  const n = teintes.length;
+  const rvb = (v: number) => teintes[seuils.filter((s) => v >= s).length];
   return {
     rvb,
-    degrade: `linear-gradient(90deg, ${COULEURS_RAPPORT.map((c, i) => `${c} ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`,
-    reperes: SEUILS_RAPPORT.map((t, i) => ({ t, pos: (i + 1) / n })),
+    degrade: `linear-gradient(90deg, ${couleurs.map((c, i) => `${c} ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`,
+    reperes: textes ? textes.map((texte, i) => ({ t: i, pos: (i + 0.5) / n, texte })) : seuils.map((t, i) => ({ t, pos: (i + 1) / n })),
     tableMin,
-    tablePas: 1,
+    tablePas: pas,
     table: () => {
+      const taille = Math.round((tableMax - tableMin) / pas) + 1;
       const table = new Uint8Array(taille * 3);
-      for (let i = 0; i < taille; i++) table.set(rvb(tableMin + i), i * 3);
+      for (let i = 0; i < taille; i++) table.set(rvb(tableMin + i * pas), i * 3);
       return table;
     },
   };
-})();
+}
+
+/** Pluie par rapport à la normale (écart en %) : 8 couleurs franches, du brun-rouge (sec) au bleu nuit (très arrosé), sable autour de la normale. */
+export const PALETTE_RAPPORT = classes([-50, -25, -10, 10, 25, 50, 100], ['#8c2413', '#c24c28', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [-100, 300, 1]);
+
+/** Sécheresse des sols : l'humidité (%), l'écart à la normale (%), et la place parmi toutes les années (0 : jamais aussi sec, 100 : jamais aussi humide). */
+export const PALETTES_SOLS: Record<VueSols, PaletteAffiche> = {
+  humidite: classes([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], ['#6f1d10', '#a5371b', '#dd7a3e', '#e9a15c', '#f5cf8c', '#f5edc6', '#d2e4b4', '#9acb9f', '#5fb0ab', '#2a74a8', '#1b417f'], [0, 200, 1]),
+  ecart: classes([-60, -40, -20, -10, 10, 20, 40, 60], ['#6f1d10', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [-100, 300, 1]),
+  // Record : rang 1 sur 65 années ou plus.
+  rarete: classes([1.5, 5, 10, 20, 80, 90, 95, 98.5], ['#4a0f07', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [0, 100, 0.25], ['record', '1/20', '1/10', '1/5', 'habituel', '1/5', '1/10', '1/20', 'record']),
+};
 
 export const PALETTES_VEILLE: Record<GrandeurVeille, PaletteAffiche> = { pluie: PLUIE, rafales: RAFALES, soleil: SOLEIL };
 

@@ -4,6 +4,7 @@ import type { BilanTemperature } from './bilans-temperature';
 import type { EcartNormale } from './ecart-normale';
 import type { CumulPluie } from './pluie-totale';
 import type { RapportPluie } from './pluie-normale';
+import type { RapportSols } from './sols';
 import { depStation } from './stations-bilan';
 import { instantParis, jourParis, temperatureDuMoment } from './obs-pictos';
 import { retirerAberrantes, type MesureEcartee } from './valeurs-aberrantes';
@@ -66,6 +67,8 @@ export interface ReponseTemperature {
   ecart?: EcartNormale;
   /** Pluie par rapport à la normale, sur la grille SIM : les villes et leurs valeurs (%) sont calculées par l'affiche. */
   rapport?: RapportPluie;
+  /** Humidité des sols d'un jour, sur la même grille : même principe. */
+  sols?: RapportSols;
   stations: ReleveTemperature[];
   /** Stations dont la mesure, très éloignée de celle des voisines (capteur défaillant), a été exclue. */
   ecartees: MesureEcartee[];

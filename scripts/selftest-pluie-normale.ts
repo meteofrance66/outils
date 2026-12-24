@@ -2,7 +2,7 @@
 // npx tsx --conditions=react-server scripts/selftest-pluie-normale.ts
 import assert from 'node:assert/strict';
 import { versLambert2e } from '../src/lib/neige-france/donnees';
-import { bilanPluie, chercheurDeMaille, coinsMaille, ecartPluie, lieuxPluie, pourcentSigne, propositionsRapport, verifierRapport, type RapportPluie } from '../src/lib/carte-meteo/pluie-normale';
+import { bilanPluie, chercheurDeMaille, coinsMaille, ecartPluie, lieuxMailles, pourcentSigne, propositionsRapport, verifierRapport, type RapportPluie } from '../src/lib/carte-meteo/pluie-normale';
 import { sommes } from '../src/lib/carte-meteo/pluie-normale-sim';
 import { PALETTE_RAPPORT } from '../src/lib/carte-meteo/palettes-affiche';
 import { contraste } from '../src/lib/carte-meteo/affiche-controle';
@@ -40,13 +40,13 @@ assert.equal(bilanPluie(mailles, new Set(['75'])), null);
 
 const perpignan = { nom: 'Perpignan', lat: 42.699, lon: 2.895, alt: 30, dep: '66' };
 const [lonN, latN] = coinsMaille(x0, y0 + 80, 0)[0];
-const lieux = lieuxPluie(mailles, [perpignan, perpignan, { nom: 'Leucate', lat: latN, lon: lonN, alt: 5, dep: '11' }, { nom: 'Paris', lat: 48.85, lon: 2.35, alt: 40, dep: '75' }]);
+const lieux = lieuxMailles(mailles, [perpignan, perpignan, { nom: 'Leucate', lat: latN, lon: lonN, alt: 5, dep: '11' }, { nom: 'Paris', lat: 48.85, lon: 2.35, alt: 40, dep: '75' }], (i) => ecartPluie(mailles.pluie[i], mailles.normale[i]));
 assert.deepEqual(lieux.map((l) => [l.nom, l.v]), [['Perpignan', -60], ['Leucate', 80]]);
 
 const rapport: RapportPluie = { du: '2026-12-01', au: '2026-12-22', min: '2025-11-18', max: '2026-12-22', mailles };
 const bilan = bilanPluie(mailles, null)!;
 const p = propositionsRapport(rapport, bilan, lieux, 'en France', true)!.observees;
-assert.equal(p.titre, 'Moins de pluie que la normale\nEn moyenne : [−15 %], 37,0 mm au lieu de 43,8 mm\nDe [−60 %] à Perpignan (Pyrénées-Orientales) à [+80 %] à Leucate (Aude)');
+assert.equal(p.titre, 'Moins de pluie que la normale\nEn moyenne : [−15 %], 37,0 mm au lieu de 43,8 mm\nDe [−60 %] à Perpignan à [+80 %] à Leucate');
 assert.equal(p.sous, 'Du 1er au 22 décembre 2026, par rapport aux mêmes dates de 1991 à 2020');
 assert.match(propositionsRapport(rapport, { ...bilan, ecart: 4 }, lieux, 'en Occitanie', false)!.observees.titre, /^Pluie proche de la normale en Occitanie\n/);
 assert.match(propositionsRapport(rapport, { ...bilan, ecart: 40 }, lieux.slice(0, 1), 'en France', false)!.observees.titre, /^Plus de pluie que la normale\nEn moyenne : \[\+40 %\][^\n]*$/);

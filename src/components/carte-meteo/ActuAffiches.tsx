@@ -26,6 +26,7 @@ type Visuel =
   | { id: string; type: 'bilan'; bilan: TypeBilan; mode: 'maxi' | 'mini' }
   | { id: string; type: 'pluie-totale' }
   | { id: string; type: 'pluie-normale' }
+  | { id: string; type: 'sols' }
   | { id: string; type: 'ecart' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
@@ -66,11 +67,12 @@ const LIGNES: Ligne[] = [
     ],
   },
   {
-    titre: 'Pluie',
+    titre: 'Pluie et sols',
     couleur: '#1d4ed8',
     visuels: [
       { id: 'pluie-totale', type: 'pluie-totale', icone: '🌧️', libelle: 'Pluie totale sur une période' },
       { id: 'pluie-normale', type: 'pluie-normale', icone: '⚖️', libelle: 'Pluie par rapport à la normale' },
+      { id: 'sols', type: 'sols', icone: '🌱', libelle: 'Sécheresse des sols' },
     ],
   },
   {
@@ -233,6 +235,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} pluieTotale logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'pluie-normale' ? (
         <CarteObsTemperature key={visuel.id} pluieNormale logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'sols' ? (
+        <CarteObsTemperature key={visuel.id} sols logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'ecart' ? (
         <CarteObsTemperature key={visuel.id} ecart="hier" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'bilan' ? (

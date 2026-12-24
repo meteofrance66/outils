@@ -47,7 +47,7 @@ export function bilanPluie(m: MaillesPluie, departements: Set<string> | null): {
 
 const cle = (x: number, y: number) => x * 100_000 + y;
 /** Recherche de la maille d'un lieu : celle qui le contient ; sur la côte, la plus proche à moins de 12 km. */
-export function chercheurDeMaille(m: MaillesPluie): (lat: number, lon: number) => number | null {
+export function chercheurDeMaille(m: Pick<MaillesPluie, 'x' | 'y'>): (lat: number, lon: number) => number | null {
   const index = new Map(m.x.map((x, i) => [cle(x, m.y[i]), i]));
   const [x0, y0] = [m.x[0], m.y[0]];
   return (lat, lon) => {
@@ -77,18 +77,33 @@ export interface LieuPluie {
   alt: number | null;
   dep: string;
 }
-/** Lieux de l'affiche (sans doublon) avec l'écart de leur maille, sous la forme des relevés que l'affiche sait placer. */
-export function lieuxPluie(m: MaillesPluie, lieux: LieuPluie[]): ReleveTemperature[] {
+/** Lieux de l'affiche (sans doublon) avec la valeur de leur maille, sous la forme des relevés que l'affiche sait placer. */
+export function lieuxMailles(m: Pick<MaillesPluie, 'x' | 'y'>, lieux: LieuPluie[], valeur: (maille: number) => number | null): ReleveTemperature[] {
   const maille = chercheurDeMaille(m);
   const vus = new Set<string>();
   return lieux.flatMap((l): ReleveTemperature[] => {
     const id = `${l.dep}-${l.nom}`;
     const i = vus.has(id) ? null : maille(l.lat, l.lon);
-    const v = i == null ? null : ecartPluie(m.pluie[i], m.normale[i]);
+    const v = i == null ? null : valeur(i);
     if (v == null) return [];
     vus.add(id);
     return [{ id, nom: l.nom, dep: l.dep, lat: l.lat, lon: l.lon, alt: l.alt, v, h: null, exacte: false }];
   });
+}
+
+/** Longueur d'une ligne du titre, crochets compris : au-delà, elle passe à la ligne en 9:16 et pousse l'en-tête sur la carte. */
+const LIGNE_MAX = 58;
+/** « De [−67 %] à Perpignan (Pyrénées-Orientales) à [+36 %] à Rodez (Aveyron) » : sans les départements si la ligne est trop longue. */
+export function ligneExtremes(a: ReleveTemperature, b: ReleveTemperature, valeur: (v: number) => string, avecDep: boolean): string {
+  const ligne = (departement: boolean) => {
+    const cite = (s: ReleveTemperature) => {
+      const dep = DEPARTEMENTS_FR[s.dep];
+      return `[${valeur(s.v)}] ${aLieu(`${nomPropre(s.nom)}${departement && dep && dep !== s.nom ? ` (${dep})` : ''}`)}`;
+    };
+    return `De ${cite(a)} à ${cite(b)}`;
+  };
+  const longue = ligne(avecDep);
+  return longue.length <= LIGNE_MAX ? longue : ligne(false);
 }
 
 /** Titre : au-dessus, au-dessous ou proche de la normale, l'écart de toute la zone, puis la ville la plus sèche et la plus arrosée. */
@@ -96,17 +111,13 @@ export function propositionsRapport(c: RapportPluie, bilan: ReturnType<typeof bi
   if (!bilan || bilan.ecart == null || !lieux.length) return null;
   const tri = [...lieux].sort((a, b) => a.v - b.v);
   const [sec, arrose] = [tri[0], tri[tri.length - 1]];
-  const ou = (s: ReleveTemperature) => {
-    const dep = DEPARTEMENTS_FR[s.dep];
-    return `[${pourcentSigne(s.v)} %] ${aLieu(`${nomPropre(s.nom)}${avecDep && dep && dep !== s.nom ? ` (${dep})` : ''}`)}`;
-  };
   const quoi = bilan.ecart <= -10 ? 'Moins de pluie que la normale' : bilan.ecart >= 10 ? 'Plus de pluie que la normale' : 'Pluie proche de la normale';
   const periode = periodePluie(c);
   const p = {
     titre: [
       `${quoi}${lieu === 'en France' ? '' : ` ${lieu}`}`,
       `En moyenne : [${pourcentSigne(bilan.ecart)} %], ${formatMm(bilan.pluie)} mm au lieu de ${formatMm(bilan.normale)} mm`,
-      ...(arrose.v > sec.v ? [`De ${ou(sec)} à ${ou(arrose)}`] : []),
+      ...(arrose.v > sec.v ? [ligneExtremes(sec, arrose, (v) => `${pourcentSigne(v)} %`, avecDep)] : []),
     ].join('\n'),
     sous: `${periode.charAt(0).toUpperCase()}${periode.slice(1)}, par rapport aux mêmes dates de 1991 à 2020`,
   };

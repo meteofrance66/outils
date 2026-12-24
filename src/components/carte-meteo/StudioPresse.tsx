@@ -24,6 +24,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   soleil: { nom: 'Soleil d’hier', props: { veille: 'soleil' } },
   'pluie-totale': { nom: 'Pluie totale en 30 jours', props: { pluieTotale: true } },
   'pluie-normale': { nom: 'Pluie par rapport à la normale', props: { pluieNormale: true } },
+  sols: { nom: 'Sécheresse des sols', props: { sols: true } },
   ecart: { nom: 'Écart à la normale, hier', props: { ecart: 'hier' } },
   'ecart-mois': { nom: 'Écart à la normale du mois', props: { ecart: 'mois' } },
   'record-maxi-jour': { nom: 'Maxi record du jour', props: { bilan: { type: 'record-jour', mode: 'maxi' } } },
