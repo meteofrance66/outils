@@ -23,7 +23,7 @@ const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
  */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
-  if (!rateLimit(`observations-temperature:${ip}`, 30, 60_000)) {
+  if (!rateLimit(`observations-temperature:${ip}`, 90, 60_000)) {
     return NextResponse.json({ erreur: 'Trop de requêtes. Réessayez dans une minute.' }, { status: 429, headers: { 'Retry-After': '60' } });
   }
   if (!obsConfigured()) return NextResponse.json({ erreur: 'Observations non disponibles.' }, { status: 503 });

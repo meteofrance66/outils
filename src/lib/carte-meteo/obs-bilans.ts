@@ -93,6 +93,12 @@ function lireFichier(mm: string): Promise<FichierJour> {
   return p;
 }
 
+/** Première année de température de chaque station (celle de l'ouverture du poste est souvent bien plus ancienne : pluie seule). */
+export async function debutTemperatures(mm: string): Promise<Map<string, number>> {
+  const { stations } = await lireFichier(mm);
+  return new Map(Object.entries(stations).map(([id, s]) => [id, s.depuis]));
+}
+
 /** Record de chaque station pour un jour du calendrier (MM-JJ), sur les stations qui ont au moins 20 ans de mesures ce jour-là. */
 export async function recordsDuJour(snap: ObsSnapshot, mode: ModeExtreme, periode: string): Promise<ReponseTemperature | null> {
   // 2024, bissextile : le 29 février est accepté, le 31 avril non.

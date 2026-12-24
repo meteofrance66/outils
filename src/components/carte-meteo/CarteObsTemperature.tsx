@@ -51,7 +51,7 @@ const VILLES: [string, number, number][] = [
 const PERPIGNAN = { nom: 'Perpignan', lat: 42.699, lon: 2.895, alt: 30, dep: '66' };
 const VILLES_BULLE: [string, RegExp][] = [['Paris', /montsouris/i], ['Lyon', /bron/i]];
 
-/** Nombres de villes proposés sur la carte de pluie totale. */
+/** Nombres de villes proposés sur les affiches d'Actu. */
 const NB_VILLES = [10, 15, 20, 30];
 /** Ville affichée avec la valeur de sa station. */
 interface VilleChiffree {
@@ -428,6 +428,10 @@ interface Props {
   bilan?: { type: TypeBilan; mode: 'maxi' | 'mini' };
   /** Pluie additionnée entre deux dates (Actu) : la période se choisit au-dessus de l'affiche. */
   pluieTotale?: boolean;
+  /** Zone choisie ailleurs sur la page (Studio Presse) ; sinon l'affiche garde la sienne. */
+  zoneCommune?: ReturnType<typeof useZone>;
+  /** Affiche seule, sans réglages ni contrôle qualité : miniature de la vraie carte (Studio Presse). */
+  miniature?: boolean;
 }
 
 /**
@@ -436,7 +440,7 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, zoneCommune, miniature }: Props) {
   /** Pluie, rafales ou soleil de la veille, ou pluie et rafales du jour ; nul pour la température. */
   const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : pluieTotale ? 'pluie' : (grandeurDuJour ?? null);
   /** Carte imposée par le menu d'Actu : ni boutons de carte ni de jour. */
@@ -447,7 +451,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const unite = infoVeille?.unite ?? '°C';
   /** Valeur affichée : une décimale (température, pluie, soleil), entière pour les rafales. */
   const fmt = (v: number) => (pluieTotale ? formatMm(v) : infoVeille?.decimales === 0 ? String(Math.round(v)) : nombre(v));
-  const zoneEtat = useZone(veille ? 'obs-affiche-veille-zone' : 'obs-affiche-zone');
+  const zonePropre = useZone(veille ? 'obs-affiche-veille-zone' : 'obs-affiche-zone');
+  const zoneEtat = zoneCommune ?? zonePropre;
   // Villes importantes choisies pour la zone (vide : Paris et Lyon en bulle, noms automatiques).
   const choixVilles = useVillesChoisies(useMemo(() => codesDeLaZone(zoneEtat.zone), [zoneEtat.zone]));
   const choisiesZone = choixVilles.villes;
@@ -486,15 +491,15 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** « Aucun extrême » n'a de sens qu'avec des villes choisies. */
   const extremesRetenus = nbExtremes || choisiesZone.length ? nbExtremes : 2;
   const [avecVilles, setAvecVilles] = useState(true);
-  /** Pluie totale : nombre de villes affichées avec leur pluie (0 : automatique, les noms seulement). Choix gardé d'une visite à l'autre. */
+  /** Affiches d'Actu : nombre de villes affichées avec leur valeur (0 : automatique, les noms seulement). Choix commun à ces affiches, gardé d'une visite à l'autre. */
   const [nbVilles, setNbVilles] = useState(0);
   useEffect(() => {
-    if (!pluieTotale) return;
+    if (!imposee || miniature) return;
     try {
       const n = Number(localStorage.getItem('pluie-totale-villes'));
       if (NB_VILLES.includes(n)) setNbVilles(n);
     } catch {}
-  }, [pluieTotale]);
+  }, [imposee, miniature]);
   const choisirNbVilles = (n: number) => {
     setNbVilles(n);
     try {
@@ -681,9 +686,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       extremes((a, b) => b.s.v - a.s.v, 'chaud', extremesRetenus - 1);
     }
     // Villes choisies : le relevé de la station la plus proche (12 km et 300 m de dénivelé au plus), celle qui porte son nom d'abord.
-    // Pluie totale : Perpignan toujours en bulle quand il est dans la zone ; avec un nombre de villes, les villes choisies passent en étiquettes.
-    const perpignan = pluieTotale && (niveau === 'france' || selection.has('66')) ? [PERPIGNAN] : [];
-    for (const v of pluieTotale ? [...perpignan, ...(nbVilles ? [] : choisiesZone.filter((x) => normaliser(x.nom) !== 'perpignan'))] : choisiesZone) {
+    // Affiches d'Actu : Perpignan toujours en bulle quand il est dans la zone ; avec un nombre de villes, les villes choisies passent en étiquettes.
+    const perpignan = imposee && (niveau === 'france' || selection.has('66')) ? [PERPIGNAN] : [];
+    for (const v of imposee ? [...perpignan, ...(nbVilles ? [] : choisiesZone.filter((x) => normaliser(x.nom) !== 'perpignan'))] : choisiesZone) {
       const n = normaliser(v.nom);
       const voisines = base
         .map((c) => ({ c, km: distanceKm(v.lat, v.lon, c.s.lat, c.s.lon) }))
@@ -700,11 +705,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const proche = voisines.find((c) => motif.test(c.s.nom)) ?? voisines.sort((a, b) => Math.hypot(a.x - ville.x, a.y - ville.y) - Math.hypot(b.x - ville.x, b.y - ville.y))[0];
       if (proche && !choisies.some((b) => b.id === proche.s.id) && loin(proche, 60)) ajouter(proche, 'ville');
     }
-    // Pluie totale : Perpignan se place en premier, au plus près de la ville.
-    if (pluieTotale) choisies.sort((a, b) => Number(normaliser(b.nom) === 'perpignan') - Number(normaliser(a.nom) === 'perpignan'));
+    // Perpignan se place en premier, au plus près de la ville.
+    if (imposee) choisies.sort((a, b) => Number(normaliser(b.nom) === 'perpignan') - Number(normaliser(a.nom) === 'perpignan'));
     return choisies;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection]);
+  }, [donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection, imposee]);
 
   const placees = useMemo(() => {
     const centre = versEcran({ x: (boite.minX + boite.maxX) / 2, y: (boite.minY + boite.maxY) / 2 }, vue);
@@ -726,7 +731,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     };
   }, [nbVilles, niveau, communes]);
 
-  /** Villes possibles avec leur pluie, par ordre d'importance : les villes choisies, les grandes villes, puis (région, département) les
+  /** Villes possibles avec leur valeur, par ordre d'importance : les villes choisies, les grandes villes, puis (région, département) les
    * communes qui ont leur propre station et les autres stations sous leur nom. Une station ne sert qu'une fois. */
   const villesChiffrees = useMemo((): VilleChiffree[] => {
     if (!nbVilles) return [];
@@ -1144,6 +1149,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
 
   return (
     <div className="min-w-0" ref={colonneRef}>
+      {!miniature && (
       <div className="mb-3 flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
         <ChoixFormatExport className="w-full" format={formatId} onFormat={(id) => setFormatId(id as IdFormat)} largeurCm={largeurCm} onLargeurCm={setLargeurCm} note={false} />
         <ChoixZone etat={zoneEtat} />
@@ -1275,9 +1281,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
             <input type="checkbox" checked={avecVilles} onChange={(e) => setAvecVilles(e.target.checked)} />
             Noms des villes
           </label>
-          {pluieTotale && (
-            <label className="flex items-center gap-1.5 text-sm font-medium" title="Chaque ville avec sa pluie mesurée ; Perpignan est toujours affiché quand il est dans la zone">
-              Villes avec leur pluie
+          {imposee && (
+            <label className="flex items-center gap-1.5 text-sm font-medium" title="Chaque ville avec sa valeur mesurée ; Perpignan est toujours affiché quand il est dans la zone">
+              Villes avec leur valeur
               <select value={nbVilles} disabled={!avecVilles} onChange={(e) => choisirNbVilles(Number(e.target.value))} className={selectBarre}>
                 <option value={0}>Automatique</option>
                 {NB_VILLES.map((n) => (
@@ -1340,6 +1346,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           )}
         </div>
       </div>
+      )}
       {erreurExport && (
         <p role="alert" className="mb-2 text-sm text-danger">
           {erreurExport}
@@ -1558,7 +1565,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         </div>
       )}
 
-      {donnees && controle && (
+      {donnees && controle && !miniature && (
         <section className="mt-3 rounded-xl border border-border bg-surface p-3 text-sm" aria-label="Contrôle qualité">
           <div className="flex flex-wrap items-center gap-3">
             <strong>Contrôle qualité</strong>
@@ -1602,7 +1609,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           </details>
         </section>
       )}
-      {donnees && (
+      {donnees && !miniature && (
         <p className="mt-2 text-xs text-muted">
           Format {mise.id === 'print' ? `presse imprimée (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à ${DPI_IMPRESSION} dpi, ${largeurCm} cm de large)` : `${mise.ratio} (${tailleChoisie.largeur} × ${tailleChoisie.hauteur} px à l’export)`}. Les couleurs viennent des relevés des stations
           Météo-France{sansSecondaires ? ' (principales seulement)' : ''} interpolés ; les bulles marquent {pluieTotale ? 'les stations les plus arrosées et la moins arrosée' : grandeur ? 'les valeurs les plus fortes' : 'les stations les plus froides et les plus chaudes'}

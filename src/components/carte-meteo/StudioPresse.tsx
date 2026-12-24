@@ -1,0 +1,303 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { heureParis } from '@/lib/carte-meteo/affiche-textes';
+import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
+import { chiffresDuJour, histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type JourRecordsPresse, type Sujet } from '@/lib/carte-meteo/studio-presse';
+import CarteObsTemperature from './CarteObsTemperature';
+import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
+import ChoixZone, { useZone } from './ChoixZone';
+import { useZoneAffiche } from './useZoneAffiche';
+
+/** Les affiches d'Actu, avec les mêmes réglages. */
+const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeof CarteObsTemperature>> }> = {
+  direct: { nom: 'Températures en direct', props: { carteDuJour: 'direct' } },
+  maxi: { nom: 'Maxi du jour', props: { carteDuJour: 'maxi' } },
+  mini: { nom: 'Mini du jour', props: { carteDuJour: 'mini' } },
+  'pluie-jour': { nom: 'Pluie depuis minuit', props: { grandeurDuJour: 'pluie' } },
+  'rafales-jour': { nom: 'Rafales depuis minuit', props: { grandeurDuJour: 'rafales' } },
+  tx: { nom: 'Maxi d’hier', props: { veille: 'tx' } },
+  tn: { nom: 'Mini d’hier', props: { veille: 'tn' } },
+  pluie: { nom: 'Pluie d’hier', props: { veille: 'pluie' } },
+  rafales: { nom: 'Rafales d’hier', props: { veille: 'rafales' } },
+  soleil: { nom: 'Soleil d’hier', props: { veille: 'soleil' } },
+  'pluie-totale': { nom: 'Pluie totale en 30 jours', props: { pluieTotale: true } },
+  'record-maxi-jour': { nom: 'Maxi record du jour', props: { bilan: { type: 'record-jour', mode: 'maxi' } } },
+  'record-mini-jour': { nom: 'Mini record du jour', props: { bilan: { type: 'record-jour', mode: 'mini' } } },
+};
+const NB_UNE = 6;
+const boutonCarte = 'rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white';
+const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]';
+
+/** Miniature de la vraie affiche, dessinée seulement quand elle arrive à l'écran. */
+function Miniature({ carte, zone, logoId, ouvrir }: { carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; ouvrir: (c: IdCarte) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [vue, setVue] = useState(false);
+  useEffect(() => {
+    if (!ref.current || vue) return;
+    const o = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setVue(true), { rootMargin: '200px' });
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, [vue]);
+  return (
+    <div ref={ref} className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border bg-bg">
+      <div aria-hidden="true">{vue && <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature logoId={logoId} nomFichier="affiche" />}</div>
+      <button type="button" onClick={() => ouvrir(carte)} aria-label={`Ouvrir la carte : ${CARTES[carte].nom}`} title="Ouvrir la carte" className="absolute inset-0 cursor-zoom-in rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e00020]" />
+    </div>
+  );
+}
+
+function CopierTexte({ sujet }: { sujet: Sujet }) {
+  const [etat, setEtat] = useState('');
+  return (
+    <button
+      type="button"
+      className={boutonSimple}
+      onClick={() => {
+        navigator.clipboard
+          .writeText(`${sujet.titre}\n${sujet.texte}`)
+          .then(() => setEtat('Copié ✓'), () => setEtat('Copie impossible'))
+          .then(() => setTimeout(() => setEtat(''), 2000));
+      }}
+    >
+      <span aria-live="polite">{etat || 'Copier le texte'}</span>
+    </button>
+  );
+}
+
+function CarteSujet({ sujet, rang, children, ouvrir }: { sujet: Sujet; rang?: number; children?: React.ReactNode; ouvrir: (c: IdCarte) => void }) {
+  return (
+    <li className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-3">
+      {children}
+      <div className="flex flex-1 flex-col gap-1.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide">
+          {rang && <span className="grid h-6 w-6 place-items-center rounded-full text-white" style={{ background: sujet.couleur }}>{rang}</span>}
+          <span className="rounded px-1.5 py-0.5 text-white" style={{ background: sujet.couleur }}>{sujet.rubrique}</span>
+        </div>
+        <h3 className="text-lg font-bold leading-snug">{sujet.titre}</h3>
+        <p className="text-sm text-muted">{sujet.texte}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {sujet.carte && (
+          <button type="button" onClick={() => ouvrir(sujet.carte!)} className={boutonCarte}>
+            Ouvrir la carte
+          </button>
+        )}
+        <CopierTexte sujet={sujet} />
+        {sujet.lien && (
+          <Link href={sujet.lien.href} className={boutonSimple}>
+            {sujet.lien.nom}
+          </Link>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Chiffres({ titre, liste, ouvrir }: { titre: string; liste: Chiffre[]; ouvrir: (c: IdCarte) => void }) {
+  if (!liste.length) return null;
+  return (
+    <div>
+      <h3 className="mb-2 font-bold">{titre}</h3>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {liste.map((c) => {
+          const contenu = (
+            <>
+              <span className="block text-xs font-semibold text-muted"><span aria-hidden="true">{c.icone}</span> {c.nom}</span>
+              <span className="mt-1 block whitespace-nowrap text-2xl font-extrabold tabular-nums">{c.valeur}</span>
+              <span className="block text-xs text-muted">{c.detail}</span>
+            </>
+          );
+          return (
+            <li key={c.id}>
+              {c.carte ? (
+                <button type="button" title="Ouvrir la carte" onClick={() => ouvrir(c.carte!)} className="h-full w-full rounded-xl border border-border bg-surface p-3 text-left hover:border-[#e00020]">
+                  {contenu}
+                </button>
+              ) : (
+                <div className="h-full rounded-xl border border-border bg-surface p-3">{contenu}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Studio Presse : tableau de bord des sujets météo du jour pour la zone choisie. Sujets détectés et classés, chiffres d'aujourd'hui et de
+ * la veille, ce jour dans l'histoire, sujets à venir, miniatures des vraies affiches d'Actu ; un clic ouvre l'affiche complète sur place.
+ */
+export default function StudioPresse() {
+  const zone = useZone('studio-presse-zone');
+  const contours = useContours(FICHIERS_CONTOURS.departements);
+  const { niveau, dansZone, lieu, nomZone } = useZoneAffiche(zone, contours);
+  const [donnees, setDonnees] = useState<DonneesPresse | null>(null);
+  const [erreur, setErreur] = useState('');
+  const [essai, setEssai] = useState(0);
+  const [logoId, setLogoId] = useState('aucun');
+  const [ouverte, setOuverte] = useState<IdCarte | null>(null);
+  const [tous, setTous] = useState(false);
+  const refCarte = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    let actif = true;
+    const lire = () =>
+      fetch('/api/studio-presse/')
+        .then(async (r) => {
+          const j = (await r.json().catch(() => null)) as (DonneesPresse & { erreur?: string }) | null;
+          if (!r.ok || !j?.stations) throw new Error(j?.erreur ?? 'Données momentanément indisponibles.');
+          if (actif) {
+            setDonnees(j);
+            setErreur('');
+          }
+        })
+        .catch((e: Error) => actif && setErreur(e.message));
+    lire();
+    const id = setInterval(() => !document.hidden && lire(), 10 * 60_000);
+    return () => {
+      actif = false;
+      clearInterval(id);
+    };
+  }, [essai]);
+
+  const ouvrir = (c: IdCarte) => {
+    setOuverte(c);
+    // Après l'affichage de la section.
+    setTimeout(() => refCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  const vue = useMemo(() => {
+    if (!donnees || !dansZone) return null;
+    const avecDep = niveau !== 'departement';
+    const stations = donnees.stations.filter((s) => dansZone(s.lat, s.lon));
+    const filtrer = (j: JourRecordsPresse[]) => j.map((x) => ({ ...x, records: x.records.filter((r) => dansZone(r.lat, r.lon)) }));
+    const records = filtrer(donnees.records);
+    return {
+      n: stations.length,
+      sujets: sujetsPresse(donnees, stations, records, lieu, avecDep),
+      chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
+      histoire: histoireDuJour(stations, avecDep),
+      aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
+    };
+  }, [donnees, dansZone, lieu, niveau]);
+  /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
+  const dejaMontrees = new Set<IdCarte>();
+  const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
+  const autres = (Object.keys(CARTES) as IdCarte[]).filter((c) => !visibles.some((s) => s.carte === c));
+
+  return (
+    <div className="grid gap-8">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-3">
+        <ChoixZone etat={zone} />
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">Logo des cartes</span>
+          <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className="rounded-lg border border-border bg-surface p-1.5 text-sm">
+            {LOGOS_PRESETS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.nom}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" onClick={() => setEssai((n) => n + 1)} className={boutonSimple}>
+          Actualiser
+        </button>
+        {donnees && <p className="pb-1.5 text-sm text-muted">Relevés de {heureParis(donnees.jusqua)}, {jourEnClair(donnees.jour)}. Mise à jour automatique toutes les 10 minutes.</p>}
+      </div>
+
+      {erreur && <p role="alert" className="rounded-lg border border-border bg-surface p-4 text-danger">{erreur}</p>}
+      {!vue ? (
+        !erreur && <p className="text-muted">Recherche des sujets du jour…</p>
+      ) : (
+        <>
+          {ouverte && (
+            <section ref={refCarte} aria-label="Carte ouverte" className="scroll-mt-28">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-2xl font-bold">{CARTES[ouverte].nom}</h2>
+                <button type="button" onClick={() => setOuverte(null)} className={boutonSimple}>
+                  Fermer la carte
+                </button>
+              </div>
+              <CarteObsTemperature key={ouverte} {...CARTES[ouverte].props} zoneCommune={zone} logoId={logoId} nomFichier="affiche" />
+            </section>
+          )}
+
+          <section aria-label="À la une">
+            <h2 className="mb-3 text-2xl font-bold">À la une : {nomZone}</h2>
+            {visibles.length === 0 && <p className="text-muted">Aucun sujet marquant dans cette zone pour l’instant.</p>}
+            <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {visibles.map((s, i) => {
+                const montrer = s.carte && !dejaMontrees.has(s.carte);
+                if (s.carte) dejaMontrees.add(s.carte);
+                return (
+                  <CarteSujet key={s.id} sujet={s} rang={i + 1} ouvrir={ouvrir}>
+                    {montrer && <Miniature carte={s.carte!} zone={zone} logoId={logoId} ouvrir={ouvrir} />}
+                  </CarteSujet>
+                );
+              })}
+            </ol>
+            {vue.sujets.length > NB_UNE && (
+              <button type="button" onClick={() => setTous((v) => !v)} className={`mt-4 ${boutonSimple}`}>
+                {tous ? 'Voir moins de sujets' : `Voir les ${vue.sujets.length} sujets`}
+              </button>
+            )}
+          </section>
+
+          <section aria-label="Chiffres du jour" className="grid gap-4">
+            <h2 className="text-2xl font-bold">Les chiffres du jour</h2>
+            <Chiffres titre="Aujourd’hui (provisoire)" liste={vue.chiffres.aujourdhui} ouvrir={ouvrir} />
+            <Chiffres titre={`Dernière journée complète : ${jourEnClair(donnees!.hier)}`} liste={vue.chiffres.hier} ouvrir={ouvrir} />
+          </section>
+
+          {vue.histoire && (
+            <section aria-label="Ce jour dans l’histoire" className="rounded-xl border border-border bg-surface p-4">
+              <h2 className="text-2xl font-bold">Ce jour dans l’histoire</h2>
+              <p className="mt-2">Un {jourEnClair(donnees!.jour).split(' ').slice(1).join(' ')}, les records de la zone :</p>
+              <ul className="mt-1 list-disc pl-5">
+                <li><strong>Le plus chaud :</strong> {vue.histoire.haut}</li>
+                <li><strong>Le plus froid :</strong> {vue.histoire.bas}</li>
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => ouvrir('record-maxi-jour')} className={boutonSimple}>Carte des maxi records</button>
+                <button type="button" onClick={() => ouvrir('record-mini-jour')} className={boutonSimple}>Carte des mini records</button>
+              </div>
+            </section>
+          )}
+
+          <section aria-label="Prochains sujets">
+            <h2 className="mb-3 text-2xl font-bold">Prochains sujets à anticiper</h2>
+            {vue.aVenir.length ? (
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {vue.aVenir.map((s) => (
+                  <CarteSujet key={s.id} sujet={s} ouvrir={ouvrir} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">Aucun record prévu ni grande marée dans les prochaines semaines.</p>
+            )}
+          </section>
+
+          <section aria-label="Autres cartes">
+            <h2 className="mb-3 text-2xl font-bold">Les autres cartes</h2>
+            <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+              {autres.map((c) => (
+                <li key={c}>
+                  <Miniature carte={c} zone={zone} logoId={logoId} ouvrir={ouvrir} />
+                  <p className="mt-1.5 text-center text-sm font-semibold">{CARTES[c].nom}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <p className="max-w-3xl text-sm text-muted">
+            {vue.n} stations Météo-France dans la zone. Les températures écartent les stations au-dessus de 1000 m, comme les cartes. Les records comptent les stations qui ont au moins 30 ans de températures ; ceux du
+            jour sont provisoires, ceux à venir sont des prévisions de nos modèles. La normale est celle du mois (1991-2020).
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

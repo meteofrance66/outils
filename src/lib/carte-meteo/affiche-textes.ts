@@ -9,7 +9,7 @@ export const NNBSP = '\u202f';
 /** Valeur à la française, avec le vrai signe moins. */
 export const nombre = (v: number) => (Math.abs(v) < 0.05 ? '0,0' : v.toFixed(1).replace('.', ',').replace('-', '−'));
 /** « Les Arcs » → « aux Arcs », « Le Luc » → « au Luc », sinon « à … ». */
-export const aLieu = (nom: string) => (/^les /i.test(nom) ? `aux ${nom.slice(4)}` : /^le /i.test(nom) ? `au ${nom.slice(3)}` : `à ${nom}`);
+export const aLieu = (nom: string) => (/^les /i.test(nom) ? `aux ${nom.slice(4)}` : /^le /i.test(nom) ? `au ${nom.slice(3)}` : /^(mont|pic|col|cap) |^cap-/i.test(nom) ? `au ${nom}` : /^pointe /i.test(nom) ? `à la ${nom}` : /^aiguille /i.test(nom) ? `à l’${nom}` : `à ${nom}`);
 
 const partiesParis = (iso: string) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));

@@ -1,0 +1,106 @@
+import 'server-only';
+import { dernierReleveSix, getRecords, getSix, getSnapshot } from '@/lib/obs/store';
+import { grandesMarees } from '@/lib/marees/jours';
+import { ANNEES_SERIE_LONGUE, porteePrincipale } from '@/lib/records-temperature/logique';
+import { chargerJour, chargerMenaces } from '@/lib/records-temperature/source';
+import type { JourRecords } from '@/lib/records-temperature/types';
+import { debutTemperatures, recordsDuJour } from './obs-bilans';
+import { jourParis } from './obs-pictos';
+import { temperaturesObservees, type ReponseTemperature } from './obs-temperature';
+import { veilleObservee } from './obs-veille';
+import { pluieTotale } from './pluie-periode';
+import type { DonneesPresse, JourRecordsPresse, StationPresse } from './studio-presse';
+
+/**
+ * Records battus (ou probables) d'un jour, sur les stations qui ont au moins 30 ans de températures. L'année d'ouverture du poste ne suffit
+ * pas : beaucoup n'ont mesuré que la pluie pendant des décennies, et leur « record » de température n'a que quelques années.
+ * Un record seulement égalé n'est pas compté.
+ */
+async function alleger(j: JourRecords): Promise<JourRecordsPresse> {
+  const debut = await debutTemperatures(j.date.slice(5, 7));
+  const annee = Number(j.date.slice(0, 4));
+  return {
+    date: j.date,
+    records: j.evenements.flatMap((e) => {
+      const portee = porteePrincipale(e);
+      const ref = portee && e.records[portee];
+      if (!portee || !ref || annee - (debut.get(e.id) ?? annee) < ANNEES_SERIE_LONGUE) return [];
+      if (e.famille === 'cold' ? e.valeur >= ref.value : e.valeur <= ref.value) return [];
+      return [{ nom: e.nom, dep: e.dep, lat: e.lat, lon: e.lon, famille: e.famille, portee, valeur: e.valeur, avant: ref.value, le: ref.date }];
+    }),
+  };
+}
+
+let garde: { cle: string; donnees: Promise<DonneesPresse | null> } | null = null;
+
+/** Toutes les valeurs du tableau de bord, pour la France entière ; refait quand les relevés changent, au plus toutes les 5 minutes. */
+export async function donneesPresse(): Promise<DonneesPresse | null> {
+  const snap = await getSnapshot();
+  const cle = `${snap.updatedAt}|${dernierReleveSix()}|${Math.floor(Date.now() / 300_000)}`;
+  if (garde?.cle === cle) return garde.donnees;
+  const donnees = calculer(snap);
+  garde = { cle, donnees };
+  donnees.then((d) => d ?? (garde = null)).catch(() => (garde = null));
+  return donnees;
+}
+
+async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<DonneesPresse | null> {
+  const six = getSix();
+  const direct = temperaturesObservees(snap, six, 'direct', 0);
+  if (!direct) return null;
+  const pluieHier = veilleObservee(snap, six, 'pluie');
+  const maxiHier = temperaturesObservees(snap, six, 'maxi', -1, '6-6');
+  const jour = direct.jour;
+  const hier = maxiHier?.jour ?? pluieHier?.jour ?? jour;
+  /** Une source en panne laisse sa rubrique vide, sans faire tomber la page. */
+  const tenter = <T,>(nom: string, p: Promise<T>) => p.catch((e: Error) => (console.error('[studio-presse]', nom, e.message), null));
+  const [cumul, normales, records, recordsHier, menaces, rjx, rjn] = await Promise.all([
+    tenter('pluie', pluieTotale(snap, '30j')),
+    tenter('normales', getRecords()),
+    tenter('records', chargerJour()),
+    tenter('records de la veille', chargerJour(hier)),
+    tenter('records menacés', chargerMenaces()),
+    tenter('records du jour', recordsDuJour(snap, 'maxi', jour.slice(5))),
+    tenter('records du jour', recordsDuJour(snap, 'mini', jour.slice(5))),
+  ]);
+  const stations = new Map<string, StationPresse>();
+  const poser = <C extends keyof StationPresse>(r: ReponseTemperature | null, champ: C, valeur: (x: ReponseTemperature['stations'][number]) => StationPresse[C]) => {
+    for (const x of r?.stations ?? []) {
+      let s = stations.get(x.id);
+      if (!s) stations.set(x.id, (s = { nom: x.nom, dep: x.dep, lat: x.lat, lon: x.lon, alt: x.alt }));
+      s[champ] = valeur(x);
+    }
+  };
+  poser(direct, 't', (x) => x.v);
+  poser(temperaturesObservees(snap, six, 'maxi', 0, '6-6'), 'tx', (x) => x.v);
+  poser(temperaturesObservees(snap, six, 'mini', 0), 'tn', (x) => x.v);
+  poser(veilleObservee(snap, six, 'rafales', 0), 'raf', (x) => x.v);
+  poser(veilleObservee(snap, six, 'pluie', 0), 'rr', (x) => x.v);
+  poser(maxiHier, 'txh', (x) => x.v);
+  poser(temperaturesObservees(snap, six, 'mini', -1), 'tnh', (x) => x.v);
+  poser(veilleObservee(snap, six, 'rafales'), 'rafh', (x) => x.v);
+  poser(pluieHier, 'rrh', (x) => x.v);
+  poser(veilleObservee(snap, six, 'soleil'), 'solh', (x) => x.v);
+  poser(cumul, 'r30', (x) => x.v);
+  poser(rjx, 'rjx', (x) => [x.v, x.moment ?? '']);
+  poser(rjn, 'rjn', (x) => [x.v, x.moment ?? '']);
+  const mois = String(Number(hier.slice(5, 7)));
+  for (const [id, s] of stations) {
+    const n = normales?.[id]?.normals?.[mois];
+    if (n?.tx != null && n.tn != null) [s.ntx, s.ntn] = [n.tx, n.tn];
+  }
+  const jours = [records, recordsHier].filter((j): j is JourRecords => !!j && (j.date === jour || j.date === hier));
+  const aujourdhui = jourParis(Date.now());
+  const lister = (l: JourRecords[]) => tenter('séries longues', Promise.all(l.map(alleger))).then((x) => x ?? []);
+  const [battus, prevus] = await Promise.all([lister([...new Map(jours.map((j) => [j.date, j])).values()]), lister((menaces?.jours ?? []).filter((j) => j.date > jour))]);
+  return {
+    jusqua: direct.jusqua,
+    jour,
+    hier,
+    finPluie: cumul?.cumul?.au ?? hier,
+    stations: [...stations.values()],
+    records: battus,
+    menaces: prevus,
+    marees: grandesMarees(aujourdhui, 60).slice(0, 2).map(({ pic, coef }) => ({ pic, coef })),
+  };
+}
