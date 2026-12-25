@@ -1378,7 +1378,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const etendue = Math.hypot((boite.maxX - boite.minX) * vue.echelle, (boite.maxY - boite.minY) * vue.echelle);
       // Beaucoup de records : les plus marquants avec leur nom, sans cacher les autres stations, puis la valeur seule pour les suivants.
       const beaucoup = !!recordsMontres && nbLieux > 10;
-      for (const serrage of beaucoup ? [0, -1] : recordsMontres ? [0] : [1, 0.7, 0.45, 0.2, 0]) {
+      for (const serrage of recordsMontres ? [0, -1] : [1, 0.7, 0.45, 0.2, 0]) {
         const seule = serrage < 0;
         const ecart = Math.max(seule ? 5 : recordsMontres ? 3 : 14, (serrage * etendue) / (1.5 * Math.sqrt(nbLieux)));
         for (const v of villesChiffrees) {
@@ -1404,7 +1404,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           if (recordsMontres) for (const rayon of seule ? [24, 32, 42, 54, 68, 84, 102, 122, 145] : [45, 60, 78, 98, 120, 145]) for (let i = 0; i < 24; i++) places.push({ x: pos.x + rayon * 1.25 * Math.cos((i * Math.PI) / 12) - w / 2, y: pos.y + rayon * Math.sin((i * Math.PI) / 12) - h / 2 });
           for (const [i, place] of places.entries()) {
             const rect = { ...place, w, h };
-            if (beaucoup && !seule && villesChiffrees.some((p) => p !== v && seTouchent(rect, { x: p.pos.x - 5, y: p.pos.y - 5, w: 10, h: 10 }, 1))) continue;
+            if (recordsMontres && !seule && villesChiffrees.slice(0, beaucoup ? undefined : nbLieux).some((p) => p !== v && seTouchent(rect, { x: p.pos.x - 5, y: p.pos.y - 5, w: 10, h: 10 }, 1))) continue;
             const trait = i < proches ? undefined : { x: Math.max(rect.x + 6, Math.min(rect.x + w - 6, pos.x)), y: pos.y > rect.y + h ? rect.y + h : pos.y < rect.y ? rect.y : rect.y + h / 2 };
             if (trait && (obstacles.some((o) => segmentTouche(o, trait, pos)) || posees.some((p) => segmentTouche(p.rect, trait, pos)) || traits.some(([a, b]) => traitsGenes(trait, pos, a, b, 2)) || [...points, ...posees.map((p) => p.pos)].some((p) => distanceAuTrait(p, trait, pos) < 3))) continue;
             if (rect.x < mise.cadre.gauche + 6 || rect.x + w > mise.cadre.droite - 6 || rect.y < mise.cadre.haut || rect.y + h > mise.cadre.bas) continue;
