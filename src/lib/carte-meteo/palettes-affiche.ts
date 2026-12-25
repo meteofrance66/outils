@@ -299,6 +299,15 @@ export const PALETTES_EAU: Record<VueJamais, PaletteAffiche> = {
   place: PALETTES_JAMAIS.pluie.place,
   depuis: PALETTES_JAMAIS.pluie.depuis,
 };
+/** Niveau des nappes : place parmi les autres années (0 : la plus basse, 100 : la plus haute), et évolution en un mois (cm), resserrée vers zéro. */
+const NIVEAU_NAPPES = paliers([[0, '#4a0f07'], [10, '#a83a1f'], [25, '#e8a263'], [50, '#f6f1e2'], [75, '#8cc4e3'], [90, '#2f72bd'], [100, '#13264f']], 0.5);
+const convertirMois = (v: number) => Math.sign(v) * Math.log1p(Math.abs(v) / 10);
+const MOIS_NAPPES: [number, string, string][] = [[-500, '#4a0f07', '−5 m'], [-100, '#a83a1f', '−1 m'], [-50, '#d9743f', '−50 cm'], [-20, '#f2c48e', '−20 cm'], [0, '#f6f1e2', '0'], [20, '#b5daea', '+20 cm'], [50, '#6fb0da', '+50 cm'], [100, '#2f72bd', '+1 m'], [500, '#13264f', '+5 m']];
+const EVOLUTION_NAPPES = paliers(MOIS_NAPPES.map(([v, c]) => [convertirMois(v), c]), 0.02);
+export const PALETTES_NAPPES: Record<'niveau' | 'mois', PaletteAffiche> = {
+  niveau: { ...NIVEAU_NAPPES, serres: true, reperes: NIVEAU_NAPPES.reperes.map((r, i) => ({ ...r, texte: ['record', 'très bas', 'bas', 'normal', 'haut', 'très haut', 'record'][i] })) },
+  mois: { ...EVOLUTION_NAPPES, serres: true, rvb: (v) => EVOLUTION_NAPPES.rvb(convertirMois(v)), convertir: convertirMois, reperes: EVOLUTION_NAPPES.reperes.map((r, i) => ({ t: MOIS_NAPPES[i][0], pos: r.pos, texte: MOIS_NAPPES[i][2] })) },
+};
 export const paletteJamais = (mesure: MesureJamais, vue: VueJamais): PaletteAffiche =>
   mesure === 'gel' ? PALETTES_JOURS_GEL[vue] : mesure === 'chaud' ? PALETTES_JOURS_CHAUD[vue] : mesure === 'eau' ? PALETTES_EAU[vue] : PALETTES_JAMAIS[mesure === 'pluie' ? 'pluie' : 'temperature'][vue === 'nombre' ? 'ecart' : vue];
 

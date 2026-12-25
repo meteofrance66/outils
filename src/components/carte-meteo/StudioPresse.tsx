@@ -6,6 +6,7 @@ import { heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { sujetSoleil } from '@/lib/carte-meteo/soleil-week-end';
 import { sujetFroid } from '@/lib/carte-meteo/froid';
+import { sujetNappes } from '@/lib/carte-meteo/nappes';
 import type { ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { sujetVerglas } from '@/lib/carte-meteo/verglas';
 import { bilanJamais, sujetJamais, type RapportJamais } from '@/lib/carte-meteo/jamais-vu';
@@ -41,6 +42,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'jours-gel': { nom: 'Jours de gel et normale', props: { jamais: 'gel', periodeJamais: 'saison-gel' } },
   'jours-chaud': { nom: 'Jours de chaleur (30°C ou plus) et normale', props: { jamais: 'chaud', periodeJamais: 'annee-chaud' } },
   eau: { nom: 'Pluie moins évaporation', props: { jamais: 'eau', periodeJamais: 'annee-auto' } },
+  nappes: { nom: 'Niveau des nappes', props: { nappes: true } },
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
   'fiche-climat': { nom: 'Fiche climat d’une ville', props: {} },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
@@ -224,6 +226,19 @@ export default function StudioPresse() {
     };
   }, [essai]);
 
+  // Niveau des nappes.
+  const [nappes, setNappes] = useState<ReponseTemperature | null>(null);
+  useEffect(() => {
+    let actif = true;
+    fetch('/api/carte-meteo/observations-temperature/?nappes=auto')
+      .then((r) => (r.ok ? lireJson<ReponseTemperature>(r) : null))
+      .then((j) => actif && setNappes(j))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [essai]);
+
   const ouvrir = (c: IdCarte) => {
     setOuverte(c);
     // Après l'affichage de la section.
@@ -238,12 +253,12 @@ export default function StudioPresse() {
     const records = filtrer(donnees.records);
     return {
       n: stations.length,
-      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
     };
-  }, [donnees, jamais, froid, dansZone, selection, lieu, niveau]);
+  }, [donnees, jamais, froid, nappes, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
