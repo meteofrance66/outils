@@ -13,6 +13,17 @@ export async function register() {
       const verifier = () => void getSnapshot().catch((e) => console.error('[obs] vérification périodique', e));
       setTimeout(verifier, 20_000);
       setInterval(verifier, 10 * 60_000);
+      // Tableau de bord du Studio Presse, gardé 20 minutes : refait toutes les 10 minutes, sinon le premier visiteur attendait tout le calcul.
+      // Par une requête locale : les routes n'ont pas les mêmes caches en mémoire que ce fichier.
+      const preparerStudio = () =>
+        void fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/studio-presse/`, { cache: 'no-store', signal: AbortSignal.timeout(120_000) })
+          .then(async (r) => {
+            await r.arrayBuffer();
+            if (!r.ok) console.warn(`[studio-presse] préparation : HTTP ${r.status}`);
+          })
+          .catch((e) => console.error('[studio-presse] préparation', e instanceof Error ? e.message : e));
+      setTimeout(preparerStudio, 60_000);
+      setInterval(preparerStudio, 10 * 60_000);
     }
   }
   if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;

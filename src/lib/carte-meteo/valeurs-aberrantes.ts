@@ -22,7 +22,7 @@ const mediane = (x: number[]) => {
 };
 
 /** Indices des mesures aberrantes, avec l'écart constaté à la médiane de leurs voisines. Une station isolée (peu de voisines) n'est jamais écartée. */
-export function mesuresAberrantes(points: PointMesure[]): Map<number, number> {
+export function mesuresAberrantes(points: PointMesure[], ecartMax = ECART_MAX): Map<number, number> {
   const rayonLat = RAYON_KM / 111.2;
   const sortie = new Map<number, number>();
   // Les stations triées par latitude : on ne compare qu'avec celles de la bande de latitude voisine.
@@ -42,7 +42,7 @@ export function mesuresAberrantes(points: PointMesure[]): Map<number, number> {
     if (voisines.length < VOISINES_MIN) return;
     const ramenees = voisines.map((j) => points[j].v + (p.alt != null && points[j].alt != null ? GRADIENT * ((points[j].alt as number) - p.alt) : 0));
     const ecart = p.v - mediane(ramenees);
-    if (Math.abs(ecart) > ECART_MAX) sortie.set(i, ecart);
+    if (Math.abs(ecart) > ecartMax) sortie.set(i, ecart);
   });
   return sortie;
 }
@@ -56,8 +56,8 @@ export interface MesureEcartee {
 }
 
 /** Sépare les stations gardées de celles dont la mesure est aberrante. */
-export function retirerAberrantes<T extends PointMesure & { nom: string; dep: string }>(stations: T[]): { gardees: T[]; ecartees: MesureEcartee[] } {
-  const a = mesuresAberrantes(stations);
+export function retirerAberrantes<T extends PointMesure & { nom: string; dep: string }>(stations: T[], ecartMax = ECART_MAX): { gardees: T[]; ecartees: MesureEcartee[] } {
+  const a = mesuresAberrantes(stations, ecartMax);
   return {
     gardees: stations.filter((_, i) => !a.has(i)),
     ecartees: [...a].map(([i, ecart]) => ({ nom: stations[i].nom, dep: stations[i].dep, v: stations[i].v, ecart: Math.round(ecart * 10) / 10 })),

@@ -40,6 +40,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'soleil-week-end': { nom: 'Soleil du week-end', props: { soleilPrevu: true } },
   'sans-pluie': { nom: 'Depuis combien de jours il n’a pas plu', props: { sansPluie: true } },
   'sans-gel': { nom: 'Depuis quand il n’a pas gelé', props: { sansGel: true } },
+  'jour-passe': { nom: 'Carte d’un jour passé', props: { jourPasse: true } },
   'bilan-passe': { nom: 'Bilan d’un mois ou d’une année depuis 1959', props: { jamais: 'moy', bilanPasse: true, periodeJamais: 'mois-entier' } },
   'jours-gel': { nom: 'Jours de gel et normale', props: { jamais: 'gel', periodeJamais: 'saison-gel' } },
   'jours-chaud': { nom: 'Jours de chaleur (30°C ou plus) et normale', props: { jamais: 'chaud', periodeJamais: 'annee-chaud' } },
@@ -372,6 +373,7 @@ export default function StudioPresse() {
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => ouvrir('record-maxi-jour')} className={boutonSimple}>Carte des maxi records</button>
                 <button type="button" onClick={() => ouvrir('record-mini-jour')} className={boutonSimple}>Carte des mini records</button>
+                <button type="button" onClick={() => ouvrir('jour-passe')} className={boutonSimple}>Ce jour-là, il y a 10 ans</button>
               </div>
             </section>
           )}

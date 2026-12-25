@@ -4,6 +4,7 @@ import type { BilanTemperature } from './bilans-temperature';
 import type { SansGel } from './dernier-gel';
 import type { SansPluie } from './sans-pluie';
 import type { HeuresFroid } from './froid';
+import type { JourPasse } from './jour-passe';
 import type { EtatNappes } from './nappes';
 import type { RapportCroise } from './croise';
 import type { SoleilWeekEnd } from './soleil-week-end';
@@ -84,6 +85,8 @@ export interface ReponseTemperature {
   froid?: HeuresFroid;
   /** Niveau des nappes au lieu de la température : `v` est la place parmi les autres années (−1 à 101). */
   nappes?: EtatNappes;
+  /** Relevés quotidiens d'un jour passé (maximales, minimales, pluie ou soleil). */
+  passe?: JourPasse;
   /** Deux mesures croisées, sur la grille SIM : même principe que `rapport`. */
   croise?: RapportCroise;
   /** Risque de verglas de la nuit au lieu de la température (prévision) : `v` est le niveau, de 0 à 4, `moment` les heures à risque. */

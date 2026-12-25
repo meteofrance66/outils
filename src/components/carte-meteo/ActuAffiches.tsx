@@ -35,6 +35,7 @@ type Visuel =
   | { id: string; type: 'bilan-departement' }
   | { id: string; type: 'eau' }
   | { id: string; type: 'nappes' }
+  | { id: string; type: 'jour-passe' }
   | { id: string; type: 'croise'; croise: 'temps' | 'sols' }
   | { id: string; type: 'jours-gel' }
   | { id: string; type: 'jours-chaud' }
@@ -105,6 +106,7 @@ const LIGNES: Ligne[] = [
     titre: 'Climatologie',
     couleur: '#7c3aed',
     visuels: [
+      { id: 'jour-passe', type: 'jour-passe', icone: '🕰️', libelle: 'Carte d’un jour passé' },
       { id: 'bilan-passe', type: 'bilan-passe', icone: '📅', libelle: 'Bilan d’un mois ou d’une année depuis 1959' },
       { id: 'bilan-departement', type: 'bilan-departement', icone: '📋', libelle: 'Bilan d’un département depuis 1959' },
       { id: 'fiche-climat', type: 'fiche-climat', icone: '🏙️', libelle: 'Fiche climat d’une ville' },
@@ -288,6 +290,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} jamais="eau" periodeJamais="annee-auto" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'croise' ? (
         <CarteObsTemperature key={visuel.id} croise={visuel.croise} logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'jour-passe' ? (
+        <CarteObsTemperature key={visuel.id} jourPasse logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'nappes' ? (
         <CarteObsTemperature key={visuel.id} nappes logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jamais-vu' ? (
