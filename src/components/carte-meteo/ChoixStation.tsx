@@ -21,9 +21,10 @@ const lireCatalogue = () =>
 
 /**
  * Choix d'une ville et de sa station (fiche climat, manque de pluie) : grandes villes d'un clic, recherche, département, station.
+ * `seulement` : les stations proposées, quand toutes n'ont pas la mesure.
  * `departements` : la zone choisie au-dessus (Studio Presse) ; nul : la France, avec Perpignan d'abord.
  */
-export function useStationVille(departements: ReadonlySet<string> | null): { id: string | undefined; erreur: string; reglages: ReactNode } {
+export function useStationVille(departements: ReadonlySet<string> | null, seulement?: ReadonlySet<string>): { id: string | undefined; erreur: string; reglages: ReactNode } {
   const [stations, setStations] = useState<StationClimat[]>([]);
   const [choisie, setChoisie] = useState<string | null>(null);
   const [recherche, setRecherche] = useState('');
@@ -32,11 +33,11 @@ export function useStationVille(departements: ReadonlySet<string> | null): { id:
 
   useEffect(() => {
     let actif = true;
-    lireCatalogue().then((l) => actif && setStations(l), (e: Error) => actif && setErreur(e.message));
+    lireCatalogue().then((l) => actif && setStations(seulement ? l.filter((s) => seulement.has(s[0])) : l), (e: Error) => actif && setErreur(e.message));
     return () => {
       actif = false;
     };
-  }, []);
+  }, [seulement]);
   // Autre zone choisie au-dessus : sa ville principale.
   useEffect(() => setChoisie(null), [zone]);
 
@@ -58,7 +59,7 @@ export function useStationVille(departements: ReadonlySet<string> | null): { id:
 
   return {
     id,
-    erreur,
+    erreur: erreur || (stations.length && !id ? 'Aucune station de cette zone ne fait cette mesure. Choisissez une zone plus grande.' : ''),
     reglages: (
       <>
         <div role="group" aria-label="Villes" className="flex w-full flex-wrap gap-1.5">

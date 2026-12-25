@@ -16,6 +16,7 @@ import NuitsVille from './NuitsVille';
 import BullesAnnees from './BullesAnnees';
 import HistoireStation from './HistoireStation';
 import ChauffageVille from './ChauffageVille';
+import EnergieSolaire from './EnergieSolaire';
 import EvolutionSaisonsFiche from './EvolutionSaisonsFiche';
 import NeigeFrance from '@/components/neige-france/NeigeFrance';
 import NoelBlanc from '@/components/neige-france/NoelBlanc';
@@ -43,6 +44,7 @@ type Visuel =
   | { id: string; type: 'bulles-annees' }
   | { id: string; type: 'histoire-station' }
   | { id: string; type: 'chauffage' }
+  | { id: string; type: 'energie-solaire' }
   | { id: string; type: 'evolution-saisons' }
   | { id: string; type: 'bilan-departement' }
   | { id: string; type: 'eau' }
@@ -122,6 +124,7 @@ const LIGNES: Ligne[] = [
       { id: 'bilan-passe', type: 'bilan-passe', icone: '📅', libelle: 'Bilan d’un mois ou d’une année depuis 1959' },
       { id: 'bilan-departement', type: 'bilan-departement', icone: '📋', libelle: 'Bilan d’un département depuis 1959' },
       { id: 'evolution-saisons', type: 'evolution-saisons', icone: '🍂', libelle: 'Évolution du climat par saison' },
+      { id: 'energie-solaire', type: 'energie-solaire', icone: '🔆', libelle: 'Énergie solaire reçue dans une ville' },
       { id: 'chauffage', type: 'chauffage', icone: '🔥', libelle: 'Chauffage et climatisation d’une ville' },
       { id: 'histoire-station', type: 'histoire-station', icone: '📜', libelle: 'Histoire d’une station météo' },
       { id: 'bulles-annees', type: 'bulles-annees', icone: '🫧', libelle: 'Une bulle par année : température et pluie' },
@@ -296,6 +299,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} jamais="moy" bilanPasse periodeJamais="mois-entier" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'evolution-saisons' ? (
         <EvolutionSaisonsFiche key={visuel.id} logoId={logoId} />
+      ) : visuel.type === 'energie-solaire' ? (
+        <EnergieSolaire key={visuel.id} logoId={logoId} />
       ) : visuel.type === 'chauffage' ? (
         <ChauffageVille key={visuel.id} logoId={logoId} />
       ) : visuel.type === 'histoire-station' ? (

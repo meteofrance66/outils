@@ -106,6 +106,7 @@ export function calculerManque(
   pluie: PluieStation,
   periode: PeriodePluie,
   anneeDemandee: number | null,
+  referenceMin = REFERENCE_MIN,
 ): ManquePluie | null {
   const annees = [...pluie.keys()].sort((a, b) => a - b);
   let fin = '';
@@ -146,7 +147,7 @@ export function calculerManque(
     if (complet(p.trous)) autres.push(p);
   }
   const refs = [...autres, ...(complet(ici.trous) ? [ici] : [])].filter((p) => an - p.k >= REFERENCE[0] && an - p.k + (anFin - an) <= REFERENCE[1]);
-  if (refs.length < REFERENCE_MIN) return null;
+  if (refs.length < referenceMin) return null;
   const [normale, bas, haut]: number[][] = [[], [], []];
   for (let i = 0; i < n; i++) {
     const v = refs.map((p) => p.courbe[i]).sort((x, y) => x - y);
