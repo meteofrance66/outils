@@ -14,6 +14,7 @@ import FicheClimatVille from './FicheClimatVille';
 import ManquePluieVille from './ManquePluieVille';
 import NuitsVille from './NuitsVille';
 import BullesAnnees from './BullesAnnees';
+import HistoireStation from './HistoireStation';
 import EvolutionSaisonsFiche from './EvolutionSaisonsFiche';
 import NeigeFrance from '@/components/neige-france/NeigeFrance';
 import NoelBlanc from '@/components/neige-france/NoelBlanc';
@@ -39,6 +40,7 @@ type Visuel =
   | { id: string; type: 'pluie-manque' }
   | { id: string; type: 'nuits-ville' }
   | { id: string; type: 'bulles-annees' }
+  | { id: string; type: 'histoire-station' }
   | { id: string; type: 'evolution-saisons' }
   | { id: string; type: 'bilan-departement' }
   | { id: string; type: 'eau' }
@@ -118,6 +120,7 @@ const LIGNES: Ligne[] = [
       { id: 'bilan-passe', type: 'bilan-passe', icone: '📅', libelle: 'Bilan d’un mois ou d’une année depuis 1959' },
       { id: 'bilan-departement', type: 'bilan-departement', icone: '📋', libelle: 'Bilan d’un département depuis 1959' },
       { id: 'evolution-saisons', type: 'evolution-saisons', icone: '🍂', libelle: 'Évolution du climat par saison' },
+      { id: 'histoire-station', type: 'histoire-station', icone: '📜', libelle: 'Histoire d’une station météo' },
       { id: 'bulles-annees', type: 'bulles-annees', icone: '🫧', libelle: 'Une bulle par année : température et pluie' },
       { id: 'nuits-ville', type: 'nuits-ville', icone: '🌙', libelle: 'Nuits tropicales d’une ville' },
       { id: 'pluie-manque', type: 'pluie-manque', icone: '📉', libelle: 'Manque de pluie : la courbe d’une ville' },
@@ -290,6 +293,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} jamais="moy" bilanPasse periodeJamais="mois-entier" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'evolution-saisons' ? (
         <EvolutionSaisonsFiche key={visuel.id} logoId={logoId} />
+      ) : visuel.type === 'histoire-station' ? (
+        <HistoireStation key={visuel.id} logoId={logoId} />
       ) : visuel.type === 'bulles-annees' ? (
         <BullesAnnees key={visuel.id} logoId={logoId} />
       ) : visuel.type === 'nuits-ville' ? (
