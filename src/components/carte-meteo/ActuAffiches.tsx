@@ -9,6 +9,7 @@ import QualiteAir from '@/components/pollution/QualiteAir';
 import VideoMontagne from './VideoMontagne';
 import type { GrandeurVideo } from '@/lib/carte-meteo/video-neige';
 import CarteRadar from './CarteRadar';
+import BilanDepartementFiche from './BilanDepartementFiche';
 import FicheClimatVille from './FicheClimatVille';
 import NeigeFrance from '@/components/neige-france/NeigeFrance';
 import NoelBlanc from '@/components/neige-france/NoelBlanc';
@@ -31,6 +32,7 @@ type Visuel =
   | { id: string; type: 'jamais-vu' }
   | { id: string; type: 'bilan-passe' }
   | { id: string; type: 'fiche-climat' }
+  | { id: string; type: 'bilan-departement' }
   | { id: string; type: 'eau' }
   | { id: string; type: 'nappes' }
   | { id: string; type: 'croise'; croise: 'temps' | 'sols' }
@@ -104,6 +106,7 @@ const LIGNES: Ligne[] = [
     couleur: '#7c3aed',
     visuels: [
       { id: 'bilan-passe', type: 'bilan-passe', icone: '📅', libelle: 'Bilan d’un mois ou d’une année depuis 1959' },
+      { id: 'bilan-departement', type: 'bilan-departement', icone: '📋', libelle: 'Bilan d’un département depuis 1959' },
       { id: 'fiche-climat', type: 'fiche-climat', icone: '🏙️', libelle: 'Fiche climat d’une ville' },
       { id: 'jours-gel', type: 'jours-gel', icone: '🥶', libelle: 'Jours de gel et normale' },
       { id: 'jours-chaud', type: 'jours-chaud', icone: '🥵', libelle: 'Jours de chaleur (30°C ou plus)' },
@@ -273,6 +276,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} jamais="moy" bilanPasse periodeJamais="mois-entier" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'fiche-climat' ? (
         <FicheClimatVille logoId={logoId} />
+      ) : visuel.type === 'bilan-departement' ? (
+        <BilanDepartementFiche logoId={logoId} />
       ) : visuel.type === 'jours-gel' ? (
         <CarteObsTemperature key={visuel.id} jamais="gel" periodeJamais="saison-gel" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'froid' ? (

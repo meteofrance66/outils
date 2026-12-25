@@ -5,12 +5,13 @@
 # Puis pluie des derniers jours et normale de chaque jour, servies par https://data.alertes-meteo.com/pluie-normale-sim2/
 # Puis humidité des sols de chaque jour depuis 1959, servie par https://data.alertes-meteo.com/sols-sim2/
 # Puis pluie et températures additionnées depuis le 1er janvier, chaque année depuis 1958, servies par https://data.alertes-meteo.com/cumuls-sim2/
+# Puis moyennes de chaque département, mois par mois depuis 1959 : https://data.alertes-meteo.com/cumuls-sim2/departements-mois.json
 # Puis heures à moins de 7,2°C de chaque station depuis 2010, servies par https://data.alertes-meteo.com/froid-horaire/
 # crontab (Europe/Paris) : 55 5 * * * /opt/vagues-sim2/lancer.sh
 # Refait l'année en cours (et la précédente en janvier et février), puis les vagues et les indicateurs de toutes les mailles. Rien n'est remplacé
-# en cas d'échec. departements.json (département de chaque maille) vient de departements.py, lancé une fois sur le PC.
+# en cas d'échec. departements.json (département de chaque maille) vient de departements.py, lancé une fois sur le PC ; mailles-hors-france.json, du site (src/lib/carte-meteo).
 # maj.log donne une ligne de résultat par partie : « vagues-sim2 ok » (ou « en échec »), puis, après des vagues réussies seulement,
-# « temperatures-sim2 ok », « precipitations-sim2 ok », « pluie-normale-sim2 ok », « sols-sim2 ok » et « cumuls-sim2 ok » (ou « en échec »). Mona (GSNOTES, tools/mona-agent/donnees-nuit.mjs)
+# « temperatures-sim2 ok », « precipitations-sim2 ok », « pluie-normale-sim2 ok », « sols-sim2 ok », « cumuls-sim2 ok » et « departements-mois ok » (ou « en échec »). Mona (GSNOTES, tools/mona-agent/donnees-nuit.mjs)
 # surveille ces lignes.
 cd /opt/vagues-sim2 || exit 1
 exec 9>/tmp/vagues-sim2.lock; flock -n 9 || exit 0
@@ -71,6 +72,13 @@ ANNEES="$A"
       echo "$(date -u +%FT%TZ) cumuls-sim2 ok"
     else
       echo "$(date -u +%FT%TZ) cumuls-sim2 en échec"
+    fi
+    # Moyennes des départements, mois par mois ; s'arrête si les sols et les sommes ne finissent pas le même jour.
+    if timeout 10m nice -n 19 python3 departements-mois.py cumuls sols mailles-hors-france.json departements-mois.json \
+      && rsync -a --delay-updates departements-mois.json $CUMULS/; then
+      echo "$(date -u +%FT%TZ) departements-mois ok"
+    else
+      echo "$(date -u +%FT%TZ) departements-mois en échec"
     fi
   else
     echo "$(date -u +%FT%TZ) vagues-sim2 en échec"

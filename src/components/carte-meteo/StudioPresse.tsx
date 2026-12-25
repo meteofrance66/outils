@@ -15,6 +15,7 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { chiffresDuJour, histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type JourRecordsPresse, type Sujet } from '@/lib/carte-meteo/studio-presse';
 import CarteObsTemperature from './CarteObsTemperature';
 import { codesDeLaZone, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
+import BilanDepartementFiche from './BilanDepartementFiche';
 import FicheClimatVille from './FicheClimatVille';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
@@ -47,6 +48,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'croise-temps': { nom: 'Température et pluie croisées', props: { croise: 'temps' } },
   'croise-sols': { nom: 'Sols et pluie à venir', props: { croise: 'sols' } },
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
+  'bilan-departement': { nom: 'Bilan d’un département depuis 1959', props: {} },
   'fiche-climat': { nom: 'Fiche climat d’une ville', props: {} },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
   'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
@@ -64,6 +66,7 @@ const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm 
 /** L'affiche d'une carte ; la fiche climat, seule à ne pas être une carte, montre la ville principale de la zone. */
 function Affiche({ carte, zone, logoId, miniature }: { carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
+  if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
   return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} logoId={logoId} nomFichier="affiche" />;
 }

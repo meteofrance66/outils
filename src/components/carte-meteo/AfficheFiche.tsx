@@ -1,0 +1,200 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import BoutonGif from './BoutonGif';
+import ChoixMusique, { useMusique } from './ChoixMusique';
+import { DUREE_FICHE, POLICES_FICHE, type TextesFiche } from '@/lib/carte-meteo/affiche-fiche';
+import { HABILLAGES, MISES, tailleSortie, type Habillage, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
+import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
+import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
+import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
+import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
+
+export const boutonFiche = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-surface hover:border-[#e00020]'}`;
+export const champFiche = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
+const boutonRouge = 'rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60';
+const RATIO_APERCU = 1.35;
+const LARGEUR_CM = 15;
+
+export type Dessin = (ctx: CanvasRenderingContext2D, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t?: number) => void;
+
+interface Props {
+  /** Dessine l'affiche ; nul tant que les données ne sont pas là. À garder d'un rendu à l'autre (useCallback). */
+  dessiner: Dessin | null;
+  /** L'affiche montrée est bien celle des réglages : l'export est permis. */
+  aJour: boolean;
+  titre: string;
+  sous: string;
+  source: string;
+  /** Début du nom des fichiers. */
+  nom: string;
+  logoId: string;
+  miniature?: boolean;
+  erreur: string;
+  /** Texte prêt à publier. */
+  texte: string;
+  /** Choix propres à l'affiche, au-dessus du format. */
+  reglages: ReactNode;
+  /** Tableau et notes, sous l'affiche. */
+  children?: ReactNode;
+}
+
+/** Affiche « fiche » : réglages, aperçu animé, exports JPG, MP4 et GIF, texte à publier. */
+export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: sousAuto, source, nom, logoId, miniature, erreur, texte, reglages, children }: Props) {
+  const [format, setFormat] = useState<IdFormat>('4x5');
+  const [habillage, setHabillage] = useState<IdHabillage>('journal');
+  const [titreLibre, setTitreLibre] = useState<string | null>(null);
+  const [sousLibre, setSousLibre] = useState<string | null>(null);
+  const [logo, setLogo] = useState<HTMLImageElement | null>(null);
+  const [polices, setPolices] = useState(false);
+  const [lecture, setLecture] = useState(false);
+  const [etat, setEtat] = useState('');
+  const [erreurExport, setErreurExport] = useState('');
+  const [copie, setCopie] = useState('');
+  const toile = useRef<HTMLCanvasElement>(null);
+  const musique = useMusique();
+  const mise = MISES.find((m) => m.id === format)!;
+  const hab = HABILLAGES[habillage];
+
+  useEffect(() => {
+    let actif = true;
+    Promise.all(POLICES_FICHE.map((p) => document.fonts.load(p).catch(() => []))).then(() => actif && setPolices(true));
+    return () => {
+      actif = false;
+    };
+  }, []);
+  useEffect(() => {
+    const l = LOGOS_PRESETS.find((x) => x.id === logoId);
+    setLogo(null);
+    if (!l?.fichier) return;
+    const im = new Image();
+    im.onload = () => setLogo(im);
+    im.src = l.fichier;
+    return () => {
+      im.onload = null;
+    };
+  }, [logoId]);
+  // Autre sujet : les textes écrits à la main ne valent plus.
+  useEffect(() => {
+    setTitreLibre(null);
+    setSousLibre(null);
+    setLecture(false);
+  }, [titreAuto, sousAuto]);
+
+  const titre = titreLibre ?? titreAuto;
+  const sous = sousLibre ?? sousAuto;
+  const textes = useMemo(() => ({ titre, sous, source, logo }), [titre, sous, source, logo]);
+  const occupe = etat !== '';
+  const pret = !!dessiner && aJour && polices && !occupe;
+
+  useEffect(() => {
+    const ctx = toile.current?.getContext('2d');
+    if (!ctx || !dessiner || !polices || occupe) return;
+    let image = 0;
+    const t0 = performance.now();
+    const boucle = () => {
+      const t = lecture ? (performance.now() - t0) / 1000 : Infinity;
+      dessiner(ctx, mise, hab, textes, RATIO_APERCU, t);
+      if (!lecture) return;
+      if (t >= DUREE_FICHE) setLecture(false);
+      else image = requestAnimationFrame(boucle);
+    };
+    image = requestAnimationFrame(boucle);
+    return () => cancelAnimationFrame(image);
+  }, [dessiner, mise, hab, textes, lecture, occupe, polices]);
+
+  const apercu = (
+    <canvas
+      ref={toile}
+      width={mise.L * RATIO_APERCU}
+      height={mise.H * RATIO_APERCU}
+      role="img"
+      aria-label={dessiner ? `${titre.replace(/\n/g, ' ')}. Le texte et le tableau sous l’affiche donnent les mêmes chiffres.` : 'Affiche en préparation'}
+      className="mx-auto block h-auto w-full rounded-xl"
+      style={{ background: hab.mer, maxWidth: miniature ? undefined : `min(100%, calc(86vh * ${mise.L / mise.H}))` }}
+    />
+  );
+  if (miniature) return apercu;
+
+  const exporter = async (type: 'jpg' | SortieVideo) => {
+    if (!dessiner || !pret) return;
+    setLecture(false);
+    setErreurExport('');
+    setEtat(type === 'jpg' ? 'Création de l’image…' : 'Préparation…');
+    // La vidéo n'a pas de format imprimé : même mise en page, à la taille des réseaux.
+    const m = type !== 'jpg' && mise.id === 'print' ? MISES[0] : mise;
+    const fichier = `${nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${m.id === 'print' ? 'imprime' : m.id}`;
+    try {
+      const t = tailleSortie(m, LARGEUR_CM);
+      if (type === 'jpg') {
+        const c = document.createElement('canvas');
+        c.width = t.largeur;
+        c.height = t.hauteur;
+        dessiner(c.getContext('2d')!, m, hab, textes, t.ratio);
+        await exporterCanevas(c, fichier, 'jpg', t.dpi);
+      } else {
+        const son = type === 'mp4' ? await musique.prete() : null;
+        const blob = await encoderAnime(type, DUREE_FICHE, t.largeur, t.hauteur, (ctx, s) => dessiner(ctx, m, hab, textes, t.ratio, s), { musique: son, progres: (p) => setEtat(avancementVideo(type, p)) });
+        telechargerBlob(blob, `${fichier}.${type}`);
+      }
+    } catch (e) {
+      console.error('Export de l’affiche', e);
+      setErreurExport(e instanceof Error ? e.message : 'L’export a échoué.');
+    } finally {
+      setEtat('');
+    }
+  };
+
+  return (
+    <div className="grid min-w-0 gap-4">
+      <div className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
+        {reglages}
+        <div role="group" aria-label="Format" className="flex flex-wrap gap-1.5">
+          {MISES.map((m) => (
+            <button key={m.id} type="button" title={m.reseau} className={boutonFiche(format === m.id)} aria-pressed={format === m.id} onClick={() => setFormat(m.id)}>{m.libelle}</button>
+          ))}
+        </div>
+        <div role="group" aria-label="Habillage" className="flex flex-wrap gap-1.5">
+          {Object.values(HABILLAGES).map((h) => (
+            <button key={h.id} type="button" className={boutonFiche(habillage === h.id)} aria-pressed={habillage === h.id} onClick={() => setHabillage(h.id)}>{h.libelle}</button>
+          ))}
+        </div>
+        <label className="w-full text-sm font-medium">
+          <span className="mb-1 block">Titre</span>
+          <textarea rows={2} className={`${champFiche} w-full`} value={titre} onChange={(e) => setTitreLibre(e.target.value)} />
+        </label>
+        <label className="w-full text-sm font-medium">
+          <span className="mb-1 block">Sous-titre</span>
+          <input className={`${champFiche} w-full`} value={sous} onChange={(e) => setSousLibre(e.target.value)} />
+        </label>
+      </div>
+
+      {erreur && <p role="alert" className="text-danger">{erreur}</p>}
+      {apercu}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={boutonFiche(lecture)} disabled={!pret} onClick={() => setLecture((l) => !l)}>{lecture ? '⏸ Arrêter' : '▶ Voir l’animation'}</button>
+        <button type="button" disabled={!pret} onClick={() => exporter('jpg')} className={boutonRouge}>Exporter en JPG</button>
+        <button type="button" disabled={!pret} onClick={() => exporter('mp4')} className={boutonRouge}>🎬 Vidéo MP4</button>
+        <BoutonGif onClick={() => exporter('gif')} disabled={!pret} />
+        {etat && <span role="status" className="text-sm font-medium">{etat}</span>}
+        {erreurExport && <span role="alert" className="text-sm text-danger">{erreurExport}</span>}
+      </div>
+      <ChoixMusique etat={musique} />
+
+      {texte && (
+        <div className="rounded-xl border border-border bg-surface p-4">
+          <h3 className="mb-2 text-lg font-bold">Texte à publier</h3>
+          <p className="whitespace-pre-line text-sm">{texte}</p>
+          <button
+            type="button"
+            className="mt-3 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]"
+            onClick={() => navigator.clipboard.writeText(texte).then(() => setCopie('Copié ✓'), () => setCopie('Copie impossible')).then(() => setTimeout(() => setCopie(''), 2000))}
+          >
+            <span aria-live="polite">{copie || 'Copier le texte'}</span>
+          </button>
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}

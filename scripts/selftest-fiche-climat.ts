@@ -2,7 +2,8 @@
 // npx tsx --conditions=react-server scripts/selftest-fiche-climat.ts
 import assert from 'node:assert/strict';
 import { casesClimat, dateRecord, deLieu, jours, lireFiche, milliers, nomStation, sourceFiche, sousTitreFiche, stationDeZone, texteFiche, titreFiche, trierStations, villeDe, type StationClimat } from '../src/lib/carte-meteo/fiche-climat';
-import { couleurTon, encreSur } from '../src/lib/carte-meteo/fiche-climat-dessin';
+import { encreSur } from '../src/lib/carte-meteo/affiche-fiche';
+import { couleurTon } from '../src/lib/carte-meteo/fiche-climat-dessin';
 import { contraste } from '../src/lib/carte-meteo/affiche-controle';
 
 const sp = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
