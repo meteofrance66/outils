@@ -19,6 +19,7 @@ import BilanDepartementFiche from './BilanDepartementFiche';
 import FicheClimatVille from './FicheClimatVille';
 import ManquePluieVille from './ManquePluieVille';
 import NuitsVille from './NuitsVille';
+import BullesAnnees from './BullesAnnees';
 import EvolutionSaisonsFiche from './EvolutionSaisonsFiche';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
@@ -54,6 +55,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
   'bilan-departement': { nom: 'Bilan d’un département depuis 1959', props: {} },
   'evolution-saisons': { nom: 'Évolution du climat par saison', props: {} },
+  'bulles-annees': { nom: 'Une bulle par année : température et pluie', props: {} },
   'nuits-ville': { nom: 'Nuits tropicales d’une ville', props: {} },
   'pluie-manque': { nom: 'Manque de pluie : la courbe d’une ville', props: {} },
   'fiche-climat': { nom: 'Fiche climat d’une ville', props: {} },
@@ -75,6 +77,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'evolution-saisons') return <EvolutionSaisonsFiche departements={departements} logoId={logoId} miniature={miniature} />;
+  if (carte === 'bulles-annees') return <BullesAnnees departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'nuits-ville') return <NuitsVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'pluie-manque') return <ManquePluieVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;

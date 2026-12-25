@@ -93,7 +93,8 @@ export function calculerNuits(station: NuitsStation, tn: Map<number, (number | n
   const jour = (x?: { c: number }) => (x ? jourDeCase(annee * 366 + x.c) : null);
   return {
     ...station, annee, debut, barres, enCours, nuits,
-    annees: barres.flatMap((n, i) => (n == null ? [] : [debut + i])).reverse(),
+    // L'année en cours reste proposée, même trop courte pour se comparer à des années entières.
+    annees: barres.flatMap((n, i) => (n == null && !(finCase < 365 && debut + i === derniereAnnee) ? [] : [debut + i])).reverse(),
     au: jourDeCase(annee * 366 + limite),
     normale: moyenne((a) => barres[a - debut]!),
     rang: 1 + autres.filter((x) => x.nuits > nuits).length,

@@ -3,20 +3,20 @@ import { gunzipSync } from 'node:zlib';
 import { anneesStation, telecharger } from './fiche-climat-serveur';
 import { caseDuJour } from './pluie-manque';
 
-/** Pluie et température la plus basse de chaque jour d'une station, toutes ses années (manque de pluie, nuits tropicales) : un petit fichier par an sur data.alertes-meteo.com. Seules les deux dernières années sont relues. */
+/** Pluie, températures la plus basse et la plus haute de chaque jour d'une station, toutes ses années (manque de pluie, nuits tropicales, une bulle par année) : un petit fichier par an sur data.alertes-meteo.com. Seules les deux dernières années sont relues. */
 /** Une valeur par case de l'année (366, voir caseDuJour), en dixièmes ; null : pas de mesure. */
 export type AnneeReleves = (number | null)[];
 export type SerieStation = Map<number, AnneeReleves>;
-export interface RelevesStation { rr: SerieStation; tn: SerieStation }
-interface Jour { date: string; rr?: number | null; tn?: number | null }
-const LIMITES = { rr: [0, 1000], tn: [-60, 50] } as const;
+export interface RelevesStation { rr: SerieStation; tn: SerieStation; tx: SerieStation }
+interface Jour { date: string; rr?: number | null; tn?: number | null; tx?: number | null }
+const LIMITES = { rr: [0, 1000], tn: [-60, 50], tx: [-60, 60] } as const;
 const VALIDITE = 3 * 3_600_000;
-const MAX_STATIONS = 80;
+const MAX_STATIONS = 60;
 const LECTURES = 12;
 type Garde = { a: number; p: Promise<RelevesStation> };
 const stations = new Map<string, Garde>();
 
-export function lireAnnee(jours: Jour[], annee: number, champ: 'rr' | 'tn' = 'rr'): AnneeReleves {
+export function lireAnnee(jours: Jour[], annee: number, champ: keyof typeof LIMITES = 'rr'): AnneeReleves {
   const l: AnneeReleves = new Array(366).fill(null);
   const [min, max] = LIMITES[champ];
   for (const j of jours) {
@@ -30,8 +30,8 @@ async function charger(id: string, avant?: RelevesStation): Promise<RelevesStati
   const annees = await anneesStation(id);
   const recentes = new Date().getUTCFullYear() - 1;
   const garder = (s?: SerieStation): SerieStation => new Map([...(s ?? [])].filter(([a]) => a < recentes));
-  const releves: RelevesStation = { rr: garder(avant?.rr), tn: garder(avant?.tn) };
-  const aLire = annees.filter((a) => !releves.rr.has(a) && !releves.tn.has(a));
+  const releves: RelevesStation = { rr: garder(avant?.rr), tn: garder(avant?.tn), tx: garder(avant?.tx) };
+  const aLire = annees.filter((a) => !releves.rr.has(a) && !releves.tn.has(a) && !releves.tx.has(a));
   let suivant = 0;
   await Promise.all(
     Array.from({ length: LECTURES }, async () => {
@@ -39,7 +39,7 @@ async function charger(id: string, avant?: RelevesStation): Promise<RelevesStati
         const a = aLire[suivant++];
         const lire = async () => JSON.parse(gunzipSync(await telecharger(`stations/${id}/${a}.json.gz`)).toString('utf8')) as { days: Jour[] };
         const f = await lire().catch(lire);
-        for (const champ of ['rr', 'tn'] as const) {
+        for (const champ of ['rr', 'tn', 'tx'] as const) {
           const l = lireAnnee(f.days, a, champ);
           if (l.some((v) => v != null)) releves[champ].set(a, l);
         }
