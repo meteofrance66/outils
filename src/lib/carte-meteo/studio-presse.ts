@@ -54,6 +54,8 @@ export interface RecordPresse {
   dep: string;
   lat: number;
   lon: number;
+  /** Station du réseau secondaire de Météo-France. */
+  secondaire?: boolean;
   famille: Famille;
   portee: Portee;
   valeur: number;
@@ -168,10 +170,10 @@ export function chiffresDuJour(d: DonneesPresse, stations: StationPresse[], avec
   };
 }
 
-const RANG: Portee[] = ['absolute', 'monthly', 'fortnight', 'daily'];
+export const RANG: Portee[] = ['absolute', 'monthly', 'fortnight', 'daily'];
 const NOTE: Record<Portee, number> = { absolute: 92, monthly: 78, fortnight: 58, daily: 38 };
-const NATURE = (f: Famille, mois: number) => (f === 'cold' ? 'froid' : f === 'tropical' ? 'nuit chaude' : mois >= 11 || mois <= 3 ? 'douceur' : 'chaleur');
-const PORTEE = (p: Portee, date: string) => {
+export const NATURE = (f: Famille, mois: number) => (f === 'cold' ? 'froid' : f === 'tropical' ? 'nuit chaude' : mois >= 11 || mois <= 3 ? 'douceur' : 'chaleur');
+export const PORTEE = (p: Portee, date: string) => {
   const mois = dateUtc(date).toLocaleDateString('fr-FR', { month: 'long', timeZone: 'UTC' });
   return p === 'absolute' ? 'absolu' : p === 'monthly' ? `pour un mois ${/^[ao]/.test(mois) ? 'd’' : 'de '}${mois}` : p === 'fortnight' ? 'pour cette quinzaine' : `pour un ${jourMois(date)}`;
 };

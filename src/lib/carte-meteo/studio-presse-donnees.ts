@@ -3,7 +3,7 @@ import { dernierReleveSix, getRecords, getSix, getSnapshot } from '@/lib/obs/sto
 import { grandesMarees } from '@/lib/marees/jours';
 import { ANNEES_SERIE_LONGUE, porteePrincipale } from '@/lib/records-temperature/logique';
 import { chargerJour, chargerMenaces } from '@/lib/records-temperature/source';
-import type { JourRecords } from '@/lib/records-temperature/types';
+import type { Evenement, JourRecords } from '@/lib/records-temperature/types';
 import { normaleDuJour } from './ecart-normale';
 import { extremesDeLaVeille } from './obs-ecart';
 import { debutTemperatures, recordsDuJour } from './obs-bilans';
@@ -13,17 +13,28 @@ import { depuisDernierGel } from './dernier-gel-serveur';
 import { depuisDernierePluie } from './sans-pluie-serveur';
 import { soleilPresse } from './soleil-week-end-serveur';
 import { verglasPresse } from './verglas-serveur';
+import { mesuresAberrantes } from './valeurs-aberrantes';
 import { variation24h } from './obs-variation';
 import { veilleObservee } from './obs-veille';
 import { pluieTotale } from './pluie-periode';
 import type { DonneesPresse, JourRecordsPresse, StationPresse } from './studio-presse';
 
+/** Écart (°C) aux stations voisines au-delà duquel un record est tenu pour faux : les vrais s'en écartent de 7°C au plus. */
+const ECART_RECORD = 10;
+
 /**
  * Records battus (ou probables) d'un jour, sur les stations qui ont au moins 30 ans de températures. L'année d'ouverture du poste ne suffit
  * pas : beaucoup n'ont mesuré que la pluie pendant des décennies, et leur « record » de température n'a que quelques années.
- * Un record seulement égalé n'est pas compté.
+ * Un record seulement égalé n'est pas compté, ni la valeur d'un capteur en panne, très loin de celles des stations voisines (`mesures`).
  */
-async function alleger(j: JourRecords): Promise<JourRecordsPresse> {
+async function alleger(j: JourRecords, mesures?: { maxi: ReponseTemperature | null; mini: ReponseTemperature | null }): Promise<JourRecordsPresse> {
+  const fausses = new Set<Evenement>();
+  for (const chaud of [true, false]) {
+    const l = j.evenements.filter((e) => (e.famille === 'heat') === chaud);
+    const ids = new Set(l.map((e) => e.id));
+    const voisines = (mesures?.[chaud ? 'maxi' : 'mini']?.stations ?? []).filter((s) => !ids.has(s.id));
+    if (voisines.length) for (const i of mesuresAberrantes([...l.map((e) => ({ lat: e.lat, lon: e.lon, alt: e.alt, v: e.valeur })), ...voisines], ECART_RECORD).keys()) if (i < l.length) fausses.add(l[i]);
+  }
   const debut = await debutTemperatures(j.date.slice(5, 7));
   const annee = Number(j.date.slice(0, 4));
   return {
@@ -31,9 +42,10 @@ async function alleger(j: JourRecords): Promise<JourRecordsPresse> {
     records: j.evenements.flatMap((e) => {
       const portee = porteePrincipale(e);
       const ref = portee && e.records[portee];
+      if (fausses.has(e)) return [];
       if (!portee || !ref || annee - (debut.get(e.id) ?? annee) < ANNEES_SERIE_LONGUE) return [];
       if (e.famille === 'cold' ? e.valeur >= ref.value : e.valeur <= ref.value) return [];
-      return [{ nom: e.nom, dep: e.dep, lat: e.lat, lon: e.lon, famille: e.famille, portee, valeur: e.valeur, avant: ref.value, le: ref.date }];
+      return [{ nom: e.nom, dep: e.dep, lat: e.lat, lon: e.lon, ...(e.principal ? {} : { secondaire: true }), famille: e.famille, portee, valeur: e.valeur, avant: ref.value, le: ref.date }];
     }),
   };
 }
@@ -126,8 +138,10 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   poser(direct, 't', (x) => x.v);
   const variation = variation24h(snap, six);
   poser(variation, 'dt', (x) => x.v);
-  poser(temperaturesObservees(snap, six, 'maxi', 0, '6-6'), 'tx', (x) => x.v);
-  poser(temperaturesObservees(snap, six, 'mini', 0), 'tn', (x) => x.v);
+  const maxiJour = temperaturesObservees(snap, six, 'maxi', 0, '6-6');
+  const miniJour = temperaturesObservees(snap, six, 'mini', 0);
+  poser(maxiJour, 'tx', (x) => x.v);
+  poser(miniJour, 'tn', (x) => x.v);
   poser(veilleObservee(snap, six, 'rafales', 0), 'raf', (x) => x.v);
   poser(veilleObservee(snap, six, 'pluie', 0), 'rr', (x) => x.v);
   poser(maxiHier, 'txh', (x) => x.v);
@@ -148,7 +162,9 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   }
   const jours = [records, recordsHier].filter((j): j is JourRecords => !!j && (j.date === jour || j.date === hier));
   const aujourdhui = jourParis(Date.now());
-  const lister = (l: JourRecords[]) => tenter('séries longues', Promise.all(l.map(alleger))).then((x) => x ?? []);
+  /** Mesures du même jour, pour écarter les capteurs en panne ; les jours prévus n'en ont pas. */
+  const mesuresDu = (date: string) => (date === hier ? { maxi: maxiHier, mini: miniHier } : date === jour ? { maxi: maxiJour, mini: miniJour } : undefined);
+  const lister = (l: JourRecords[]) => tenter('séries longues', Promise.all(l.map((j) => alleger(j, mesuresDu(j.date))))).then((x) => x ?? []);
   const [battus, prevus] = await Promise.all([lister([...new Map(jours.map((j) => [j.date, j])).values()]), lister((menaces?.jours ?? []).filter((j) => j.date > jour))]);
   return {
     jusqua: direct.jusqua,

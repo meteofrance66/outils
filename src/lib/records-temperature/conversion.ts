@@ -106,6 +106,26 @@ export function jourDepuis(day: unknown, enveloppe: Json = {}): JourRecords | nu
   };
 }
 
+/** Un record absolu battu de plus de 8°C, par une station qui a au moins 10 ans : capteur en panne (−36,9°C contre −13,4°C). Les vrais records tombent de quelques degrés au plus. */
+const MARGE_IMPOSSIBLE = 8;
+const ANNEES_MIN = 10;
+
+/** Stations dont le capteur a donné une valeur impossible un de ces jours. */
+export function stationsEnPanne(jours: (JourRecords | null)[]): Set<string> {
+  const ids = new Set<string>();
+  for (const j of jours) {
+    for (const e of j?.evenements ?? []) {
+      const ref = e.records.absolute;
+      if (!ref || !e.battus.includes('absolute') || e.ouverture === null || Number(j!.date.slice(0, 4)) - e.ouverture < ANNEES_MIN) continue;
+      if (Math.abs(e.valeur - ref.value) > MARGE_IMPOSSIBLE) ids.add(e.id);
+    }
+  }
+  return ids;
+}
+
+/** Le jour sans aucun record de ces stations : quand un capteur est en panne, ses autres valeurs, même plausibles, ne comptent pas non plus. */
+export const sansStations = (j: JourRecords, ids: Set<string>): JourRecords => (ids.size ? { ...j, evenements: j.evenements.filter((e) => !ids.has(e.id)) } : j);
+
 export const estDate = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return false;

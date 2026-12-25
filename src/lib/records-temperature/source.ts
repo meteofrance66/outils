@@ -1,6 +1,6 @@
 import 'server-only';
 import type { DisponibiliteJours, JourRecords, MenacesRecords } from './types';
-import { estDate, estObjet, jourDepuis, menacesDepuis, nombre, texte, type Json } from './conversion';
+import { estDate, estObjet, jourDepuis, menacesDepuis, nombre, sansStations, stationsEnPanne, texte, type Json } from './conversion';
 
 /**
  * Lecture des fichiers publiés par le pipeline alertesmeteo-hub/harmonie-knmi (branche « observations », dossier records_temperature) :
@@ -122,8 +122,27 @@ export async function disponibilites(): Promise<DisponibiliteJours | null> {
   };
 }
 
-/** Records d'un jour (par défaut le jour en cours) ; null si le jour n'est pas disponible. */
+/** Jours récents, pas encore contrôlés par Météo-France, lus pour repérer les capteurs en panne. */
+const JOURS_SURVEILLES = 8;
+
+/**
+ * Records d'un jour (par défaut le jour en cours) ; null si le jour n'est pas disponible. Une station dont le capteur a donné une valeur
+ * impossible ces derniers jours est écartée de tous les jours récents ; dans les archives (données contrôlées), du jour concerné seulement.
+ */
 export async function chargerJour(date?: string): Promise<JourRecords | null> {
+  const jour = await lireJour(date);
+  if (!jour) return null;
+  const [live, index] = await Promise.all([lirePetit('live.json'), lirePetit('index.json')]);
+  const provisoires = (Array.isArray(index?.provisional_days) ? (index.provisional_days as unknown[]) : []).filter((x): x is string => typeof x === 'string' && estDate(x)).sort().slice(-JOURS_SURVEILLES);
+  const direct = live ? jourDepuis(live.day, live) : null;
+  const recents = jour.date === direct?.date || provisoires.includes(jour.date) ? [direct, ...(await Promise.all(provisoires.map(async (d) => {
+    const f = await lirePetit(`provisional/${d}.json`, BASE, 10 * 60_000);
+    return f ? jourDepuis(f.day, f) : null;
+  })))] : [];
+  return sansStations(jour, stationsEnPanne([jour, ...recents]));
+}
+
+async function lireJour(date?: string): Promise<JourRecords | null> {
   const [live, index] = await Promise.all([lirePetit('live.json'), lirePetit('index.json')]);
   const dateLive = texte(estObjet(live?.day) ? live.day.date : null);
   const cible = date ?? dateLive;
