@@ -97,4 +97,5 @@ if __name__ == "__main__":
     index["maj"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     ecrire(f"{SORTIE}/stations.json.gz", {s["num_poste"]: [s.get("nom"), s["num_poste"][:2], round(s["lat"], 4), round(s["lon"], 4), s.get("alti", s.get("alt"))] for s in catalogue})
     ecrire(f"{SORTIE}/index.json", index, gz=False)
-    print(index["maj"], "jours-passes ok, jusqu'au", index["fin"], flush=True)
+    # Ligne lue par la surveillance de Mona : ne rien y ajouter.
+    print(index["maj"], "jours-passes ok", flush=True)
