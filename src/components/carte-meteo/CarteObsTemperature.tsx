@@ -945,8 +945,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     [releves, sansSecondaires, postes.ajouts, lieuxSim],
   );
   const [erreur, setErreur] = useState<string | null>(null);
-  /** Maximales du jour ou de la veille : option « Seulement les records ». */
-  const recordsPossibles = mode === 'maxi' && !grandeur && !bilan && !relatif && !jourPasse && !miniature;
+  /** Maximales ou minimales du jour ou de la veille : option « Seulement les records », de chaleur ou de froid. */
+  const familleRecords = mode === 'mini' ? 'cold' : 'heat';
+  const recordsPossibles = (mode === 'maxi' || mode === 'mini') && !grandeur && !bilan && !relatif && !jourPasse && !miniature;
   const [seulsRecords, setSeulsRecords] = useState(false);
   const [choixRecords, setChoixRecords] = useState<ChoixRecords>('tous');
   const [nbRecords, setNbRecords] = useState(10);
@@ -1190,8 +1191,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Records de la zone le jour de la carte ; nul si l'option n'est pas cochée, ou si les records de ce jour ne sont pas connus. */
   const recordsZone = useMemo((): RecordPresse[] | null => {
     const j = recordsDemandes && donnees && dansZone ? joursRecords?.find((x) => x.date === donnees.jour) : null;
-    return j ? trierRecords(j.records.filter((r) => dansZone!(r.lat, r.lon) && !(sansSecondaires && r.secondaire)), choixRecords) : null;
-  }, [recordsDemandes, donnees, dansZone, joursRecords, choixRecords, sansSecondaires]);
+    return j ? trierRecords(j.records.filter((r) => dansZone!(r.lat, r.lon) && !(sansSecondaires && r.secondaire)), choixRecords, familleRecords) : null;
+  }, [recordsDemandes, donnees, dansZone, joursRecords, choixRecords, familleRecords, sansSecondaires]);
   const recordsMontres = useMemo(
     () => recordsZone && recordsAMontrer(recordsZone).map((r) => ({ r, releve: { id: `record-${r.nom}-${r.lat}`, nom: r.nom, dep: r.dep, lat: r.lat, lon: r.lon, alt: null, v: r.valeur, h: null, exacte: false, moment: ancienRecord(r) } as ReleveTemperature, ...versEcran(versMonde(r.lat, r.lon), vue) })),
     [recordsZone, vue],
@@ -1224,7 +1225,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     if (recordsMontres) {
       // Beaucoup de records : moins de grandes bulles, pour laisser la place aux autres.
       const enBulle = nbRecords && nbRecords <= 10 ? RECORDS_EN_BULLE : 1;
-      for (const c of recordsMontres) if (choisies.length < enBulle && loin(c, 90)) ajouter({ s: c.releve, x: c.x, y: c.y }, 'chaud');
+      for (const c of recordsMontres) if (choisies.length < enBulle && loin(c, 90)) ajouter({ s: c.releve, x: c.x, y: c.y }, c.r.famille === 'cold' ? 'froid' : 'chaud');
       return choisies;
     }
     // Heures de froid : les extrêmes des vergers, pas ceux des sommets.
@@ -1450,7 +1451,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       !donnees
         ? null
         : recordsZone
-          ? propositionsRecords(recordsZone, donnees.jour, lieuxAffiches, lieu ?? 'en France', niveau !== 'departement', !donnees.complete)
+          ? propositionsRecords(recordsZone, donnees.jour, lieuxAffiches, lieu ?? 'en France', niveau !== 'departement', !donnees.complete, familleRecords)
         : donnees.croise
           ? propositionsCroise(donnees.croise, bilanCroiseZone, lieu ?? 'en France', niveau !== 'departement')
         : donnees.cumul
@@ -1491,7 +1492,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           ? propositionsVeille(grandeur, stationsZone, altMax, lieu ?? 'en France', donnees.debut, donnees.jusqua, jour === 0, niveau !== 'departement', fmt)
           : propositionsTitres({ mode: donnees.mode, jour, stations: stationsZone, altMax, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, journee: donnees.journee, lieu, sansDepartement: niveau === 'departement' }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recordsZone, lieuxAffiches, donnees, jour, altMax, stationsZone, lieu, niveau, grandeur, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, vueJamais, autreBilan, froidZone, nappesZone, vueNappes, bilanCroiseZone]
+    [recordsZone, familleRecords, lieuxAffiches, donnees, jour, altMax, stationsZone, lieu, niveau, grandeur, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, vueJamais, autreBilan, froidZone, nappesZone, vueNappes, bilanCroiseZone]
   );
   const styleEffectif: StyleTitre = style === 'auto' ? (propositions?.choix ?? 'presse') : style;
   const proposition = propositions?.[styleEffectif] ?? { titre: '', sous: '' };
@@ -1560,7 +1561,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Postes ajoutés visibles sur cette carte : la source les nomme. */
   const ajoutsZone = stationsZone.filter((s) => s.id.startsWith('mc-') && (s.alt ?? 0) <= altMax);
   const mentionAjouts = !ajoutsZone.length ? '' : `, station${ajoutsZone.length > 1 ? 's' : ''} amateur${ajoutsZone.length > 1 ? 's' : ''}${ajoutsZone.length <= 3 ? ` (${ajoutsZone.map((x) => typographieFr(nomPropre(x.nom))).join(', ')})` : ''}`;
-  const piedAuto = croise === 'temps' ? 'Source : Météo-France, température et pluie analysées par carrés de 8 km (SIM), depuis 1959. Une couleur pour les deux écarts à la normale.' : croise ? `Source : Météo-France, humidité des sols${donnees?.croise?.type === 'sols' ? ` du ${jourCourt(`${donnees.croise.sols.jour}T12:00:00Z`)}` : ''} ; pluie prévue par ${donnees?.croise?.type === 'sols' ? `${donnees.croise.pluie.modele.replace(' 0,1°', '')}, ${jourCourt(donnees.croise.pluie.passage)}, ${heureParis(donnees.croise.pluie.passage)}` : 'ARPEGE'}. Indicatif : ce n’est pas la vigilance officielle.` : nappes ? `Source : ADES (BRGM et partenaires), via Hub’Eau : niveau mesuré dans ${recus?.nappes ? milliers(nappesZone.length) : '…'} puits${vueNappes === 'niveau' ? ', chacun comparé à lui-même aux mêmes dates des autres années' : ', chacun comparé à lui-même un mois plus tôt'}. Couleurs interpolées.` : froid ? `Source : Météo-France, températures mesurées heure par heure sous abri par ses stations. Moyenne des hivers précédents aux mêmes dates. Couleurs interpolées entre les stations${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.` : verglas ? `Source : prévisions de Météo-France (${donnees?.verglas?.modele ?? 'AROME'}), ${donnees?.verglas ? `${jourCourt(donnees.verglas.passage)}, ${heureParis(donnees.verglas.passage)}` : ''}. Couleurs interpolées${sansMontagne ? ', sous 1000 m d’altitude' : ''}. Indicatif : ce n’est pas la vigilance officielle.` : soleilPrevu ? `Source : ${donnees?.soleil?.source === 'Centre européen' ? 'prévisions du Centre européen (CEP)' : `prévisions de Météo-France (${donnees?.soleil?.modele ?? 'ARPEGE'})`}, ${donnees?.soleil ? `${jourCourt(donnees.soleil.passage)}, ${heureParis(donnees.soleil.passage)}` : ''}. Durée de soleil estimée d’après les nuages prévus. Couleurs interpolées${sansMontagne ? ', sous 1000 m d’altitude' : ''}.` : jamais ? `Source : Météo-France, ${chaleur ? 'jours de chaleur analysés' : joursComptes ? 'jours de gel analysés' : eau ? 'pluie, neige et évapotranspiration possible (ETP) analysées' : mesureJamais === 'pluie' ? 'pluie et neige analysées' : 'température analysée'} par carrés de 8 km (SIM), aux mêmes dates de chaque année depuis ${donnees?.jamais?.premiere ?? 1959}. Normale : moyenne 1991-2020. Villes : valeur de leur carré.` : sols ? `Source : Météo-France, indice d’humidité des sols (SWI) par carrés de 8 km (SIM). ${vueSols === 'rarete' ? `Comparaison à la même date de chaque année depuis ${donnees?.sols?.premiere ?? 1959}` : 'Normale : moyenne 1991-2020 de la même date'}. Villes : valeur de leur carré.` : pluieNormale ? 'Source : Météo-France, pluie et neige analysées par carrés de 8 km (SIM). Normale : moyenne 1991-2020 des mêmes dates du calendrier. Villes : valeur de leur carré.' : `Source : Météo-France${mentionAjouts || (jourPasse ? ', relevés quotidiens' : ', stations d’observation')}. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}${recordsZone ? '. Records : stations avec au moins 30 ans de mesures' : nbVilles && avecVilles ? '. Villes : station la plus proche (12 km au plus)' : ''}.`;
+  const piedAuto = croise === 'temps' ? 'Source : Météo-France, température et pluie analysées par carrés de 8 km (SIM), depuis 1959. Une couleur pour les deux écarts à la normale.' : croise ? `Source : Météo-France, humidité des sols${donnees?.croise?.type === 'sols' ? ` du ${jourCourt(`${donnees.croise.sols.jour}T12:00:00Z`)}` : ''} ; pluie prévue par ${donnees?.croise?.type === 'sols' ? `${donnees.croise.pluie.modele.replace(' 0,1°', '')}, ${jourCourt(donnees.croise.pluie.passage)}, ${heureParis(donnees.croise.pluie.passage)}` : 'ARPEGE'}. Indicatif : ce n’est pas la vigilance officielle.` : nappes ? `Source : ADES (BRGM et partenaires), via Hub’Eau : niveau mesuré dans ${recus?.nappes ? milliers(nappesZone.length) : '…'} puits${vueNappes === 'niveau' ? ', chacun comparé à lui-même aux mêmes dates des autres années' : ', chacun comparé à lui-même un mois plus tôt'}. Couleurs interpolées.` : froid ? `Source : Météo-France, températures mesurées heure par heure sous abri par ses stations. Moyenne des hivers précédents aux mêmes dates. Couleurs interpolées entre les stations${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}.` : verglas ? `Source : prévisions de Météo-France (${donnees?.verglas?.modele ?? 'AROME'}), ${donnees?.verglas ? `${jourCourt(donnees.verglas.passage)}, ${heureParis(donnees.verglas.passage)}` : ''}. Couleurs interpolées${sansMontagne ? ', sous 1000 m d’altitude' : ''}. Indicatif : ce n’est pas la vigilance officielle.` : soleilPrevu ? `Source : ${donnees?.soleil?.source === 'Centre européen' ? 'prévisions du Centre européen (CEP)' : `prévisions de Météo-France (${donnees?.soleil?.modele ?? 'ARPEGE'})`}, ${donnees?.soleil ? `${jourCourt(donnees.soleil.passage)}, ${heureParis(donnees.soleil.passage)}` : ''}. Durée de soleil estimée d’après les nuages prévus. Couleurs interpolées${sansMontagne ? ', sous 1000 m d’altitude' : ''}.` : jamais ? `Source : Météo-France, ${chaleur ? 'jours de chaleur analysés' : joursComptes ? 'jours de gel analysés' : eau ? 'pluie, neige et évapotranspiration possible (ETP) analysées' : mesureJamais === 'pluie' ? 'pluie et neige analysées' : 'température analysée'} par carrés de 8 km (SIM), aux mêmes dates de chaque année depuis ${donnees?.jamais?.premiere ?? 1959}. Normale : moyenne 1991-2020. Villes : valeur de leur carré.` : sols ? `Source : Météo-France, indice d’humidité des sols (SWI) par carrés de 8 km (SIM). ${vueSols === 'rarete' ? `Comparaison à la même date de chaque année depuis ${donnees?.sols?.premiere ?? 1959}` : 'Normale : moyenne 1991-2020 de la même date'}. Villes : valeur de leur carré.` : pluieNormale ? 'Source : Météo-France, pluie et neige analysées par carrés de 8 km (SIM). Normale : moyenne 1991-2020 des mêmes dates du calendrier. Villes : valeur de leur carré.' : `Source : Météo-France${mentionAjouts || (jourPasse ? ', relevés quotidiens' : ', stations d’observation')}. Valeurs mesurées dans les bulles ; couleurs interpolées entre les stations${sansSecondaires ? ' principales' : ''}${sansMontagne ? ' (stations de plus de 1000 m écartées)' : ''}${recordsZone ? `. Records : stations ${familleRecords === 'cold' ? 'de 30 ans ou plus, de 18h à 18h UTC' : 'avec au moins 30 ans de mesures'}` : nbVilles && avecVilles ? '. Villes : station la plus proche (12 km au plus)' : ''}.`;
   const pied = piedSaisi ?? piedAuto;
 
   // Textes affichés : typographie française corrigée automatiquement (apostrophes, espaces insécables, signe moins), première lettre en capitale.
@@ -2194,7 +2195,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   setSousSaisi(null);
                 }}
               />
-              🏆 Seulement les records de la journée
+              🏆 Seulement les records {familleRecords === 'cold' ? 'de froid ' : ''}de la journée
             </label>
             {seulsRecords && (
               <>
@@ -2215,7 +2216,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                 <span role="status" className="text-xs font-normal text-muted">
                   {recordsZone
                     ? recordsZone.length === 0
-                      ? 'Aucun record battu dans cette zone.'
+                      ? `Aucun record ${familleRecords === 'cold' ? 'de froid ' : ''}battu dans cette zone.`
                       : `${lieuxAffiches} affiché${lieuxAffiches > 1 ? 's' : ''} sur ${recordsZone.length} battu${recordsZone.length > 1 ? 's' : ''}${lieuxAffiches < Math.min(nbRecords || Infinity, recordsZone.length) ? ' (plus de place pour les autres)' : ''}`
                     : erreurRecords || (joursRecords && donnees)
                       ? 'Records de ce jour indisponibles pour l’instant.'
@@ -2721,6 +2722,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           </>)}
           {jourPasse && 'Relevés quotidiens contrôlés de Météo-France, mis à jour chaque nuit avec un à deux jours de retard. La maximale et la pluie vont de 6 h à 6 h le lendemain, la minimale de 18 h la veille à 18 h (heure universelle) : une pluie tombée la nuit peut porter la date de la veille. Plus on remonte dans le temps, moins il y a de stations : les couleurs sont alors plus approximatives. Les mesures très anciennes ont été faites avec d’autres abris et d’autres thermomètres. '}
           {recordsZone && 'Records battus (et non égalés) dans la journée par des stations qui ont au moins 30 ans de mesures, montagne comprise : pour la date, la quinzaine, le mois, ou depuis l’ouverture de la station. « Avant » : l’ancien record. Les records du jour sont provisoires, et les capteurs en panne sont écartés. '}
+          {recordsZone && familleRecords === 'cold' && 'La minimale d’un record compte de 18h UTC la veille à 18h UTC : elle peut être plus basse que celle de la carte, mesurée depuis minuit. '}
           {sansPluie && 'Un jour de pluie compte à partir de 1 mm, comme chez Météo-France : quelques gouttes ne remettent pas le compteur à zéro. La journée de pluie va de 6 h à 6 h le lendemain (heure universelle, 7 h en hiver) : une pluie tombée avant porte la date de la veille. Relevés quotidiens contrôlés de Météo-France, complétés par ceux des dernières heures. Les pluviomètres bouchés ou en panne sont écartés. '}
           {sansGel && 'Il a gelé quand la température minimale mesurée sous abri est descendue à 0°C ou moins ; au sol, une gelée blanche a pu se former plus récemment. Relevés quotidiens contrôlés de Météo-France, complétés par ceux des dernières heures. Les stations où il manque plus de trois jours froids sont écartées. '}
           {variation && 'Chaque station est comparée à elle-même : sa température à la dernière heure pleine reçue, moins celle de 24 heures plus tôt. '}
