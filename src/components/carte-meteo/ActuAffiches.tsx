@@ -33,6 +33,7 @@ type Visuel =
   | { id: string; type: 'fiche-climat' }
   | { id: string; type: 'eau' }
   | { id: string; type: 'nappes' }
+  | { id: string; type: 'croise'; croise: 'temps' | 'sols' }
   | { id: string; type: 'jours-gel' }
   | { id: string; type: 'jours-chaud' }
   | { id: string; type: 'froid' }
@@ -109,6 +110,8 @@ const LIGNES: Ligne[] = [
       { id: 'froid', type: 'froid', icone: '🍑', libelle: 'Heures de froid des vergers' },
       { id: 'eau', type: 'eau', icone: '💧', libelle: 'Pluie moins évaporation' },
       { id: 'nappes', type: 'nappes', icone: '⛲', libelle: 'Niveau des nappes' },
+      { id: 'croise-temps', type: 'croise', croise: 'temps', icone: '🔀', libelle: 'Température et pluie croisées' },
+      { id: 'croise-sols', type: 'croise', croise: 'sols', icone: '🌊', libelle: 'Sols et pluie à venir' },
       { id: 'jamais-vu', type: 'jamais-vu', icone: '🏆', libelle: 'Du jamais vu depuis…' },
       { id: 'sans-pluie', type: 'sans-pluie', icone: '☂️', libelle: 'Depuis combien de jours il n’a pas plu' },
       { id: 'sans-gel', type: 'sans-gel', icone: '🧊', libelle: 'Depuis quand il n’a pas gelé' },
@@ -278,6 +281,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} jamais="chaud" periodeJamais="annee-chaud" logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'eau' ? (
         <CarteObsTemperature key={visuel.id} jamais="eau" periodeJamais="annee-auto" logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'croise' ? (
+        <CarteObsTemperature key={visuel.id} croise={visuel.croise} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'nappes' ? (
         <CarteObsTemperature key={visuel.id} nappes logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jamais-vu' ? (

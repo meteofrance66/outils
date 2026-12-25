@@ -6,6 +6,7 @@ import { heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { sujetSoleil } from '@/lib/carte-meteo/soleil-week-end';
 import { sujetFroid } from '@/lib/carte-meteo/froid';
+import { bilanCroise, sujetCroise, type RapportCroise } from '@/lib/carte-meteo/croise';
 import { sujetNappes } from '@/lib/carte-meteo/nappes';
 import type { ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { sujetVerglas } from '@/lib/carte-meteo/verglas';
@@ -43,6 +44,8 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'jours-chaud': { nom: 'Jours de chaleur (30°C ou plus) et normale', props: { jamais: 'chaud', periodeJamais: 'annee-chaud' } },
   eau: { nom: 'Pluie moins évaporation', props: { jamais: 'eau', periodeJamais: 'annee-auto' } },
   nappes: { nom: 'Niveau des nappes', props: { nappes: true } },
+  'croise-temps': { nom: 'Température et pluie croisées', props: { croise: 'temps' } },
+  'croise-sols': { nom: 'Sols et pluie à venir', props: { croise: 'sols' } },
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
   'fiche-climat': { nom: 'Fiche climat d’une ville', props: {} },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
@@ -226,6 +229,19 @@ export default function StudioPresse() {
     };
   }, [essai]);
 
+  // Pluie prévue sur l'état des sols.
+  const [solsPluie, setSolsPluie] = useState<ReponseTemperature | null>(null);
+  useEffect(() => {
+    let actif = true;
+    fetch('/api/carte-meteo/observations-temperature/?croise=sols&periode=3')
+      .then((r) => (r.ok ? lireJson<ReponseTemperature>(r) : null))
+      .then((j) => actif && setSolsPluie(j))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [essai]);
+
   // Niveau des nappes.
   const [nappes, setNappes] = useState<ReponseTemperature | null>(null);
   useEffect(() => {
@@ -251,14 +267,21 @@ export default function StudioPresse() {
     const stations = donnees.stations.filter((s) => dansZone(s.lat, s.lon));
     const filtrer = (j: JourRecordsPresse[]) => j.map((x) => ({ ...x, records: x.records.filter((r) => dansZone(r.lat, r.lon)) }));
     const records = filtrer(donnees.records);
+    // Température et pluie du mois, déjà lues pour « Du jamais vu » : mêmes dates seulement.
+    const mois = (m: string) => jamais.find((r) => r.mesure === m);
+    const [tMois, pMois] = [mois('moy'), mois('pluie')];
+    const croises: RapportCroise[] = [
+      ...(tMois && pMois && tMois.du === pMois.du && tMois.au === pMois.au ? [{ type: 'temps' as const, t: tMois, p: pMois }] : []),
+      ...(solsPluie?.croise ? [solsPluie.croise] : []),
+    ];
     return {
       n: stations.length,
-      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
     };
-  }, [donnees, jamais, froid, nappes, dansZone, selection, lieu, niveau]);
+  }, [donnees, jamais, froid, nappes, solsPluie, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];

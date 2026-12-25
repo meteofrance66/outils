@@ -1,5 +1,6 @@
 import 'server-only';
 import { gunzipSync } from 'node:zlib';
+import { departementsMaille } from './mailles-hors-france';
 import type { ReponseTemperature } from './obs-temperature';
 import type { MaillesPluie } from './pluie-normale';
 import { ajouterJours, bornesPluie, joursEntre } from './pluie-totale';
@@ -44,7 +45,7 @@ async function charger(): Promise<Base> {
   const [jours, normales, grille] = await Promise.all([
     binaire('jours.bin.gz').then((b) => new Int16Array(b)),
     base ? base.normales : binaire('normales.bin.gz').then((b) => new Uint16Array(b)),
-    base ? base.grille : lire('grille.json').then((r) => r.json() as Promise<{ points: [number, number, number, number, string[] | null][] }>).then(({ points }) => ({ x: points.map((p) => p[0]), y: points.map((p) => p[1]), deps: points.map((p) => (p[4] ?? []).join(' ')) })),
+    base ? base.grille : lire('grille.json').then((r) => r.json() as Promise<{ points: [number, number, number, number, string[] | null][] }>).then(({ points }) => ({ x: points.map((p) => p[0]), y: points.map((p) => p[1]), deps: points.map(departementsMaille) })),
   ]);
   const n = index.mailles;
   // Fichiers en cours de remplacement sur le serveur : mieux vaut garder les précédents.

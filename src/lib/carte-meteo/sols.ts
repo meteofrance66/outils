@@ -95,7 +95,7 @@ export interface BilanSols {
 }
 /** Bilan de la zone : toutes les mailles qui touchent ses départements (tous : France). */
 export function bilanSols(r: RapportSols, departements: Set<string> | null): BilanSols | null {
-  const dedans = (deps: string) => !departements || deps.split(' ').some((d) => departements.has(d));
+  const dedans = (deps: string) => !!deps && (!departements || deps.split(' ').some((d) => departements.has(d)));
   const moyennes = new Array<number>(r.annees).fill(0);
   let n = 0;
   for (const g of r.groupes) {

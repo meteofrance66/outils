@@ -37,7 +37,7 @@ export const pourcentSigne = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}
 export function bilanPluie(m: MaillesPluie, departements: Set<string> | null): { pluie: number; normale: number; ecart: number | null } | null {
   let [pluie, normale, n] = [0, 0, 0];
   for (let i = 0; i < m.x.length; i++) {
-    if (departements && !m.deps[i].split(' ').some((d) => departements.has(d))) continue;
+    if (!m.deps[i] || (departements && !m.deps[i].split(' ').some((d) => departements.has(d)))) continue;
     pluie += m.pluie[i];
     normale += m.normale[i];
     n++;

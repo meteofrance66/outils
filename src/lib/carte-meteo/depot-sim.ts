@@ -1,5 +1,6 @@
 import 'server-only';
 import { gunzipSync } from 'node:zlib';
+import { departementsMaille } from './mailles-hors-france';
 import { JAMAIS } from './jamais-vu';
 
 /**
@@ -61,7 +62,7 @@ export function depotSim(adresse: string, nom: string, auChangement: () => void)
       if (!grille) {
         const { points } = (await (await lire('grille.json')).json()) as { points: [number, number, number, number, string[] | null][] };
         if (points.length !== n) throw new Error(`${nom} : grille incohérente`);
-        grille = { x: points.map((p) => p[0]), y: points.map((p) => p[1]), deps: points.map((p) => (p[4] ?? []).join(' ')) };
+        grille = { x: points.map((p) => p[0]), y: points.map((p) => p[1]), deps: points.map(departementsMaille) };
       }
       return grille;
     },

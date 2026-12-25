@@ -9,6 +9,7 @@ import { extremesDuMois, recordsDuJour, recordsDuMois } from '@/lib/carte-meteo/
 import { ecartsNormales } from '@/lib/carte-meteo/obs-ecart';
 import { depuisDernierGel } from '@/lib/carte-meteo/dernier-gel-serveur';
 import { heuresDeFroid } from '@/lib/carte-meteo/froid-serveur';
+import { deuxMesures } from '@/lib/carte-meteo/croise-serveur';
 import { niveauNappes } from '@/lib/carte-meteo/nappes-serveur';
 import { depuisDernierePluie } from '@/lib/carte-meteo/sans-pluie-serveur';
 import { soleilWeekEnd } from '@/lib/carte-meteo/soleil-week-end-serveur';
@@ -51,6 +52,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
  * ?froid=auto|octobre|dernier|AAAA-MM-JJ_AAAA-MM-JJ : heures à moins de 7,2°C de chaque station, et celles des dix hivers d'avant aux mêmes dates.
  * ?nappes=auto|mois|an|AAAA-MM-JJ : niveau de l'eau sous terre dans chaque puits, sur une dizaine de jours, et sa place parmi les autres années.
+ * ?croise=temps&periode=(comme « jamais ») : écarts de température et de pluie à la normale ; ?croise=sols&periode=3|7 : humidité des sols et pluie prévue.
  * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
  * ?soleil=week-end|AAAA-MM-JJ : durée de soleil prévue le week-end qui vient (ou un seul de ses jours), d'après ARPEGE, sinon le CEP.
  * ?verglas=nuit|AAAA-MM-JJ : risque de verglas de la nuit qui vient (ou de celle qui commence ce jour-là), d'après les prévisions de Météo-France.
@@ -85,6 +87,11 @@ export async function GET(req: Request) {
     const mesureDemandee = url.searchParams.get('jamais');
     const jamais = estComptee(mesureDemandee) || mesureDemandee === 'eau' ? mesureDemandee : MESURES_JAMAIS.find((m) => m.id === mesureDemandee)?.id;
     if (jamais) return await envoyerGrille(req, await jamaisVu(jamais, demandee.slice(0, 21) || 'auto'));
+    const croise = url.searchParams.get('croise');
+    if (croise) {
+      const reponse = await deuxMesures(croise === 'sols' ? 'sols' : 'temps', demandee.slice(0, 21) || 'auto');
+      return reponse ? await envoyerGrille(req, reponse) : NextResponse.json({ erreur: 'Prévisions momentanément indisponibles. Réessayez dans quelques minutes.' }, { status: 503 });
+    }
     const froid = url.searchParams.get('froid');
     if (froid) return await envoyerGrille(req, await heuresDeFroid(froid.slice(0, 21)));
     const nappes = url.searchParams.get('nappes');
