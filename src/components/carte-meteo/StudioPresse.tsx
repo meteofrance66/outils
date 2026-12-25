@@ -21,6 +21,7 @@ import ManquePluieVille from './ManquePluieVille';
 import NuitsVille from './NuitsVille';
 import BullesAnnees from './BullesAnnees';
 import HistoireStation from './HistoireStation';
+import ChauffageVille from './ChauffageVille';
 import EvolutionSaisonsFiche from './EvolutionSaisonsFiche';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
@@ -56,6 +57,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
   'bilan-departement': { nom: 'Bilan d’un département depuis 1959', props: {} },
   'evolution-saisons': { nom: 'Évolution du climat par saison', props: {} },
+  chauffage: { nom: 'Chauffage et climatisation d’une ville', props: {} },
   'histoire-station': { nom: 'Histoire d’une station météo', props: {} },
   'bulles-annees': { nom: 'Une bulle par année : température et pluie', props: {} },
   'nuits-ville': { nom: 'Nuits tropicales d’une ville', props: {} },
@@ -79,6 +81,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'evolution-saisons') return <EvolutionSaisonsFiche departements={departements} logoId={logoId} miniature={miniature} />;
+  if (carte === 'chauffage') return <ChauffageVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'histoire-station') return <HistoireStation departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'bulles-annees') return <BullesAnnees departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'nuits-ville') return <NuitsVille departements={departements} logoId={logoId} miniature={miniature} />;

@@ -67,6 +67,8 @@ export interface ManquePluie {
   mois: MoisPluie[];
   /** Les dix années les plus sèches aux mêmes dates. */
   classement: CumulAnnee[];
+  /** Les dix plus arrosées. */
+  hauts: CumulAnnee[];
 }
 
 const rond = (v: number) => Math.round(v * 10) / 10;
@@ -190,6 +192,7 @@ export function calculerManque(
     dernierePluie, forte,
     mois: mois.map((m) => ({ mois: m.mois, mm: rond(m.mm), normale: rond(m.normale) })),
     classement: tous.slice(0, 10).map((p) => ({ nom: nommer(p.k), mm: rond(p.total / 10) })),
+    hauts: tous.slice(-10).reverse().map((p) => ({ nom: nommer(p.k), mm: rond(p.total / 10) })),
   };
 }
 
