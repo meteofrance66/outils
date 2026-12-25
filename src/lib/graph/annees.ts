@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { REGION_PAR_DEPARTEMENT } from '../carte-meteo/regions-fr';
-import type { AnneeGraph, ZoneAnnees } from './types';
+import type { AnneeGraph, MoisZone, ZoneAnnees } from './types';
 
 /**
  * Séries annuelles du module Graph (« les 10 années les plus chaudes, froides, pluvieuses, sèches »), d'après les fichiers MENSUELS de
@@ -32,6 +32,8 @@ const MIN_MOIS_RACCORD = 60;
 const MIN_VALEURS_RACCORD_MOIS = 4;
 const MIN_DEPS_FRANCE = 15;
 const DEBUT = 1900;
+/** Première année gardée mois par mois : décembre 1958 ouvre l'hiver 1959. */
+const DEBUT_MOIS = 1958;
 /** Année en cours : classée seulement si au moins ce nombre de mois sont connus. */
 const MIN_MOIS_ANNEE_EN_COURS = 9;
 const CONCURRENCE = 4;
@@ -69,6 +71,9 @@ interface Resultat {
 }
 
 let memoire: { a: number; v: Resultat } | null = null;
+/** Mois par mois, pour la carte « Évolution du climat par saison ». */
+type ParMois = { genere: string; zones: Record<string, MoisZone> };
+let memoireMois: ParMois | null = null;
 let enCours: Promise<void> | null = null;
 let avancement = 'démarrage';
 let derniereErreur: string | null = null;
@@ -275,16 +280,10 @@ async function construireRecent(ancien: Ancien): Promise<Recent> {
   return { genere: new Date().toISOString(), deps };
 }
 
-/**
- * Séries annuelles d'une zone (liste de départements) : écart mensuel = moyenne des écarts des départements présents (au moins
- * `minimum`), valeur annuelle = normale + écarts. L'année en cours est estimée (mois manquants à la normale).
- */
-function zoneDe(deps: string[], ancien: Ancien, recent: Recent, minimum: number): ZoneAnnees | null {
-  const presents = deps.filter((d) => ancien.deps[d]);
-  if (!presents.length) return null;
-  const maintenant = new Date();
-  const anneeEnCours = maintenant.getUTCFullYear();
-  const res: Record<Grandeur, { niveau: (number | null)[]; parAn: Map<number, Map<number, number>> }> = { t: { niveau: [], parAn: new Map() }, r: { niveau: [], parAn: new Map() } };
+type EcartsZone = Record<Grandeur, { niveau: (number | null)[]; parAn: Map<number, Map<number, number>> }>;
+/** Écarts mensuels d'une zone (liste de départements) : moyenne des écarts des départements présents (au moins `minimum`). */
+function ecartsZone(presents: string[], ancien: Ancien, recent: Recent, minimum: number): EcartsZone {
+  const res: EcartsZone = { t: { niveau: [], parAn: new Map() }, r: { niveau: [], parAn: new Map() } };
   for (const g of ['t', 'r'] as Grandeur[]) {
     const parMois = new Map<string, number[]>();
     for (const dep of presents) {
@@ -307,6 +306,29 @@ function zoneDe(deps: string[], ancien: Ancien, recent: Recent, minimum: number)
     }
     res[g].niveau = Array.from({ length: 12 }, (_, m) => moyenne(presents.map((dep) => ancien.deps[dep].niveau[g][m]).filter((v): v is number => v != null)));
   }
+  return res;
+}
+
+/** Valeurs mensuelles d'une zone : normale + écart ; `decalage` cale les températures de la France sur l'ITN. */
+function moisDe(res: EcartsZone, decalage = 0): MoisZone {
+  const fin = new Date().getUTCFullYear();
+  const serie = (g: Grandeur, plus: number, d: number) =>
+    Array.from({ length: fin - DEBUT_MOIS + 1 }, (_, i) =>
+      Array.from({ length: 12 }, (_, m) => {
+        const [n, e] = [res[g].niveau[m], res[g].parAn.get(DEBUT_MOIS + i)?.get(m + 1)];
+        return n == null || e == null ? null : arrondi(g === 'r' ? Math.max(0, n + e) : n + e + plus, d);
+      }),
+    );
+  return { debut: DEBUT_MOIS, t: serie('t', decalage, 2), r: serie('r', 0, 1) };
+}
+
+/** Séries annuelles d'une zone : valeur annuelle = normale + écarts. L'année en cours est estimée (mois manquants à la normale). */
+function zoneDe(deps: string[], ancien: Ancien, recent: Recent, minimum: number): { annees: ZoneAnnees; ecarts: EcartsZone } | null {
+  const presents = deps.filter((d) => ancien.deps[d]);
+  if (!presents.length) return null;
+  const maintenant = new Date();
+  const anneeEnCours = maintenant.getUTCFullYear();
+  const res = ecartsZone(presents, ancien, recent, minimum);
   const normaleT = res.t.niveau.every((v) => v != null) ? (res.t.niveau as number[]).reduce((a, b) => a + b, 0) / 12 : null;
   const normaleR = res.r.niveau.every((v) => v != null) ? (res.r.niveau as number[]).reduce((a, b) => a + b, 0) : null;
 
@@ -344,12 +366,13 @@ function zoneDe(deps: string[], ancien: Ancien, recent: Recent, minimum: number)
     annees.push({ a, tm: arrondi(tm, 2), rr: arrondi(rr == null ? null : Math.max(0, rr), 0) });
   }
   if (!annees.length) return null;
-  return {
+  const zone: ZoneAnnees = {
     annees,
     normales: { tm: arrondi(normaleT, 2), rr: arrondi(normaleR, 0) },
     ...(estimee && annees.some((x) => x.a === estimee.a) ? { estimee } : {}),
     stations: { tm: presents.reduce((s, d) => s + ancien.deps[d].stations.t, 0), rr: presents.reduce((s, d) => s + ancien.deps[d].stations.r, 0) },
   };
+  return { annees: zone, ecarts: res };
 }
 
 /**
@@ -368,11 +391,15 @@ function calerSurItn(z: ZoneAnnees): ZoneAnnees {
   };
 }
 
-function assembler(ancien: Ancien, recent: Recent): Resultat {
+function assembler(ancien: Ancien, recent: Recent): { resultat: Resultat; mois: ParMois } {
   const zones: Record<string, ZoneAnnees> = {};
+  const mois: Record<string, MoisZone> = {};
   const toutes = Object.keys(ancien.deps);
   const fr = zoneDe(toutes, ancien, recent, MIN_DEPS_FRANCE);
-  if (fr) zones.FR = calerSurItn(fr);
+  if (fr) {
+    zones.FR = calerSurItn(fr.annees);
+    mois.FR = moisDe(fr.ecarts, NORMALE_ITN - (fr.annees.normales.tm ?? NORMALE_ITN));
+  }
   const regions = new Map<string, string[]>();
   for (const dep of toutes) {
     const r = regionDe(dep);
@@ -380,13 +407,14 @@ function assembler(ancien: Ancien, recent: Recent): Resultat {
   }
   for (const [r, deps] of regions) {
     const z = zoneDe(deps, ancien, recent, Math.max(1, Math.ceil(deps.length / 3)));
-    if (z) zones[`reg:${r}`] = z;
+    if (z) [zones[`reg:${r}`], mois[`reg:${r}`]] = [z.annees, moisDe(z.ecarts)];
   }
   for (const dep of toutes) {
     const z = zoneDe([dep], ancien, recent, 1);
-    if (z) zones[`dep:${dep}`] = z;
+    if (z) [zones[`dep:${dep}`], mois[`dep:${dep}`]] = [z.annees, moisDe(z.ecarts)];
   }
-  return { genere: new Date().toISOString(), zones };
+  const genere = new Date().toISOString();
+  return { resultat: { genere, zones }, mois: { genere, zones: mois } };
 }
 
 async function calculer() {
@@ -402,7 +430,9 @@ async function calculer() {
     }
   }
   const recent = await construireRecent(ancien);
-  const resultat = assembler(ancien, recent);
+  const { resultat, mois } = assembler(ancien, recent);
+  await ecrireJson('mois.json', mois);
+  memoireMois = mois;
   await ecrireJson('annees.json', resultat);
   memoire = { a: Date.now(), v: resultat };
   derniereErreur = null;
@@ -430,4 +460,12 @@ export async function chargerAnnees(): Promise<{ resultat: Resultat } | { avance
   if (!memoire || Date.now() - memoire.a > TTL_RECENT_MS) lancer();
   if (memoire) return { resultat: memoire.v };
   return { avancement, erreur: derniereErreur };
+}
+
+/** Valeurs mensuelles d'une zone depuis 1958 ; même calcul, refait au plus une fois par jour, que les séries annuelles. */
+export async function chargerMois(zone: string): Promise<{ mois: MoisZone | null } | { avancement: string }> {
+  memoireMois ??= await lireJson<ParMois>('mois.json');
+  if (!memoireMois || Date.now() - Date.parse(memoireMois.genere) > TTL_RECENT_MS) lancer();
+  if (!memoireMois) return { avancement };
+  return { mois: Object.hasOwn(memoireMois.zones, zone) ? memoireMois.zones[zone] : null };
 }

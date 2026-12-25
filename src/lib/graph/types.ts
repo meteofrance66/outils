@@ -61,3 +61,10 @@ export type ReponseGraph =
   | { etat: 'pret'; genere: string; derniereDate: string; zones: string[]; stationsFR: number | null }
   | { etat: 'calcul'; avancement: string };
 export type ReponseZone = { etat: 'pret'; zone: ZoneGraph } | { etat: 'absente' };
+
+/** Valeurs mensuelles d'une zone : une ligne de 12 mois par année depuis `debut`, température moyenne (°C) et pluie (mm). */
+export interface MoisZone {
+  debut: number;
+  t: (number | null)[][];
+  r: (number | null)[][];
+}
