@@ -1,7 +1,7 @@
 // Manque de pluie d'une ville (Actu, Studio Presse) : dates, normale, rang, textes. npx tsx --conditions=react-server scripts/selftest-pluie-manque.ts
 import assert from 'node:assert/strict';
 import { bornesPeriode, calculerManque, casesManque, caseDuJour, ecartPluie, jourDeCase, pastilleManque, rangTexte, sourceManque, sousTitreManque, texteManque, titreManque, total, totalNormal, type AnneePluie, type PluieStation } from '../src/lib/carte-meteo/pluie-manque';
-import { lireAnnee } from '../src/lib/carte-meteo/pluie-manque-serveur';
+import { lireAnnee } from '../src/lib/carte-meteo/releves-jour-serveur';
 import { pasRond } from '../src/lib/carte-meteo/pluie-manque-dessin';
 
 const sp = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
@@ -65,5 +65,6 @@ for (const x of [m, e, an]) {
 }
 const l = lireAnnee([{ date: '2024-02-29', rr: 1.2 }, { date: '2024-03-01', rr: null }, { date: '2024-03-02', rr: 0 }], 2024);
 assert.deepEqual([l[59], l[60], l[61], l.length], [12, null, 0, 366]);
+assert.deepEqual(lireAnnee([{ date: '2024-01-02', rr: 5, tn: -3.4 }, { date: '2024-01-03', tn: 99 }], 2024, 'tn').slice(0, 3), [null, -34, null]);
 assert.deepEqual([pasRond(400), pasRond(90), pasRond(1500), pasRond(5)], [100, 25, 500, 2]);
 console.log('Manque de pluie : tout est bon');
