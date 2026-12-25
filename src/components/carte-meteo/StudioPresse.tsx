@@ -186,7 +186,9 @@ export default function StudioPresse() {
 
   useEffect(() => {
     let actif = true;
-    const lire = () =>
+    let reprise: ReturnType<typeof setTimeout> | undefined;
+    /** Un échec passager est rejoué deux fois, après 4 puis 12 secondes, avant d'afficher l'erreur. */
+    const lire = (echecs = 0): Promise<void> =>
       fetch('/api/studio-presse/')
         .then(async (r) => {
           const j = (await r.json().catch(() => null)) as (DonneesPresse & { erreur?: string }) | null;
@@ -196,11 +198,16 @@ export default function StudioPresse() {
             setErreur('');
           }
         })
-        .catch((e: Error) => actif && setErreur(e.message));
-    lire();
+        .catch((e: Error) => {
+          if (!actif) return;
+          if (echecs < 2) reprise = setTimeout(() => void lire(echecs + 1), echecs ? 12_000 : 4_000);
+          else setErreur(e.message);
+        });
+    void lire();
     const id = setInterval(() => !document.hidden && lire(), 10 * 60_000);
     return () => {
       actif = false;
+      clearTimeout(reprise);
       clearInterval(id);
     };
   }, [essai]);

@@ -39,16 +39,44 @@ async function alleger(j: JourRecords): Promise<JourRecordsPresse> {
 }
 
 let garde: { cle: string; donnees: Promise<DonneesPresse | null> } | null = null;
+/** Dernier tableau de bord réussi, et l'heure (ms) de son calcul. */
+let dernier: { donnees: DonneesPresse; le: number } | null = null;
+/** Assez récent pour être servi tout de suite, pendant que le suivant se calcule. */
+const RECENT = 20 * 60_000;
+/** Servi seulement si le nouveau calcul échoue. */
+const SECOURS = 3 * 3_600_000;
+/** Une source plus lente que cela laisse sa rubrique vide, sans faire attendre toute la page. */
+const ATTENTE_SOURCE = 20_000;
 
-/** Toutes les valeurs du tableau de bord, pour la France entière ; refait quand les relevés changent, au plus toutes les 5 minutes. */
+const dernierSi = (ageMax: number) => (dernier && Date.now() - dernier.le < ageMax ? dernier.donnees : null);
+
+/**
+ * Toutes les valeurs du tableau de bord, pour la France entière ; refait quand les relevés changent, au plus toutes les 5 minutes.
+ * Le calcul prend plusieurs secondes : le tableau de bord précédent, s'il est récent, est servi sans attendre.
+ */
 export async function donneesPresse(): Promise<DonneesPresse | null> {
   const snap = await getSnapshot();
   const cle = `${snap.updatedAt}|${dernierReleveSix()}|${Math.floor(Date.now() / 300_000)}`;
-  if (garde?.cle === cle) return garde.donnees;
-  const donnees = calculer(snap);
-  garde = { cle, donnees };
-  donnees.then((d) => d ?? (garde = null)).catch(() => (garde = null));
-  return donnees;
+  if (garde?.cle !== cle) {
+    const debut = Date.now();
+    const nouvelle: NonNullable<typeof garde> = {
+      cle,
+      donnees: calculer(snap).catch((e: Error) => {
+        console.error('[studio-presse] calcul', e);
+        return null;
+      }),
+    };
+    garde = nouvelle;
+    void nouvelle.donnees.then((d) => {
+      const duree = Date.now() - debut;
+      if (duree > 10_000) console.warn(`[studio-presse] calcul lent : ${Math.round(duree / 1000)} s`);
+      if (d) {
+        if (!dernier || debut >= dernier.le) dernier = { donnees: d, le: debut };
+      } else if (garde === nouvelle) garde = null;
+    });
+  }
+  const enCours = garde!.donnees;
+  return dernierSi(RECENT) ?? (await enCours) ?? dernierSi(SECOURS);
 }
 
 async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<DonneesPresse | null> {
@@ -60,7 +88,20 @@ async function calculer(snap: Awaited<ReturnType<typeof getSnapshot>>): Promise<
   const jour = direct.jour;
   const hier = maxiHier?.jour ?? pluieHier?.jour ?? jour;
   /** Une source en panne laisse sa rubrique vide, sans faire tomber la page. */
-  const tenter = <T,>(nom: string, p: Promise<T>) => p.catch((e: Error) => (console.error('[studio-presse]', nom, e.message), null));
+  const tenter = async <T,>(nom: string, p: Promise<T>): Promise<T | null> => {
+    let minuteur: ReturnType<typeof setTimeout> | undefined;
+    const limite = new Promise<never>((_, refuser) => {
+      minuteur = setTimeout(() => refuser(new Error(`plus de ${ATTENTE_SOURCE / 1000} s`)), ATTENTE_SOURCE);
+    });
+    try {
+      return await Promise.race([p, limite]);
+    } catch (e) {
+      console.error('[studio-presse]', nom, e instanceof Error ? e.message : e);
+      return null;
+    } finally {
+      clearTimeout(minuteur);
+    }
+  };
   const [cumul, normales, records, recordsHier, menaces, rjx, rjn, gel, sec, verglas, soleil] = await Promise.all([
     tenter('pluie', pluieTotale(snap, '30j')),
     tenter('normales', getRecords()),
