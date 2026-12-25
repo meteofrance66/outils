@@ -71,14 +71,14 @@ const boutonCarte = 'rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold tex
 const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]';
 
 /** L'affiche d'une carte ; la fiche climat, seule à ne pas être une carte, montre la ville principale de la zone. */
-function Affiche({ carte, zone, logoId, miniature, sousSujet }: { sousSujet?: string; carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
+function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: { sousSujet?: string; recordsCoches?: boolean; carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'evolution-saisons') return <EvolutionSaisonsFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'nuits-ville') return <NuitsVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'pluie-manque') return <ManquePluieVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
-  return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} sousSujet={sousSujet} logoId={logoId} nomFichier="affiche" />;
+  return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} sousSujet={sousSujet} recordsCoches={recordsCoches} logoId={logoId} nomFichier="affiche" />;
 }
 
 /** Miniature de la vraie affiche, dessinée seulement quand elle arrive à l'écran. */
@@ -363,7 +363,7 @@ export default function StudioPresse() {
                   ))}
                 </ul>
               )}
-              <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} sousSujet={sujetsOuverts.find((s) => s.id === surAffiche)?.titre} />
+              <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} sousSujet={sujetsOuverts.find((s) => s.id === surAffiche)?.titre} recordsCoches={sujetsOuverts.some((s) => s.id.startsWith('records-battus'))} />
             </section>
           )}
 

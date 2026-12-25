@@ -328,9 +328,9 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
       ) : visuel.type === 'jour-obs' ? (
         <CarteObsTemperature key={visuel.id} grandeurDuJour={visuel.grandeur} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'hier' ? (
-        <CarteObsTemperature key={visuel.id} veille={visuel.carte} logoId={logoId} nomFichier="affiche" />
+        <CarteObsTemperature key={visuel.id} veille={visuel.carte} recordsCoches logoId={logoId} nomFichier="affiche" />
       ) : (
-        <CarteObsTemperature key={visuel.id} carteDuJour={visuel.mode} logoId={logoId} nomFichier="affiche-temperatures" />
+        <CarteObsTemperature key={visuel.id} carteDuJour={visuel.mode} recordsCoches logoId={logoId} nomFichier="affiche-temperatures" />
       )}
     </div>
   );
