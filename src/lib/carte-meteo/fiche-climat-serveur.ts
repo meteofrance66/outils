@@ -9,9 +9,11 @@ const JOUR = 24 * 3600_000;
 const MAX_FICHES = 300;
 type Garde<T> = { a: number; p: Promise<T> };
 let catalogue: Garde<StationClimat[]> | null = null;
+/** Années de mesures de chaque station du catalogue. */
+let annees = new Map<string, number[]>();
 const fiches = new Map<string, Garde<FicheClimat | null>>();
 
-async function telecharger(chemin: string): Promise<Buffer> {
+export async function telecharger(chemin: string): Promise<Buffer> {
   const r = await fetch(`${URL_CLIMATO}/${chemin}`, { cache: 'no-store', signal: AbortSignal.timeout(30_000) });
   if (!r.ok) throw new Error(`climato ${chemin} : ${r.status}`);
   return Buffer.from(await r.arrayBuffer());
@@ -23,7 +25,8 @@ export function stationsClimat(): Promise<StationClimat[]> {
   const garde: Garde<StationClimat[]> = {
     a: Date.now(),
     p: telecharger('stations.json.gz').then((b) => {
-      const j = JSON.parse(gunzipSync(b).toString('utf8')) as { stations: { num_poste: string; nom: string; departement: string; lat: number; alti: number | null; first_date?: string; has_normales?: boolean; active?: boolean }[] };
+      const j = JSON.parse(gunzipSync(b).toString('utf8')) as { stations: { num_poste: string; nom: string; departement: string; lat: number; alti: number | null; first_date?: string; years?: number[]; has_normales?: boolean; active?: boolean }[] };
+      annees = new Map(j.stations.filter((s) => s.has_normales).map((s) => [s.num_poste, s.years ?? []]));
       return j.stations
         .filter((s) => s.has_normales)
         .map((s): StationClimat => [s.num_poste, nomStation(s.nom), depStation(s.departement, s.lat), Math.round(s.alti ?? 0), Number(s.first_date?.slice(0, 4) ?? 0), s.active ? 1 : 0])
@@ -38,6 +41,8 @@ export function stationsClimat(): Promise<StationClimat[]> {
     throw e;
   });
 }
+
+export const anneesStation = async (id: string): Promise<number[]> => (await stationsClimat(), annees.get(id) ?? []);
 
 /** Fiche d'une station ; nulle si elle n'existe pas ou n'est pas complète. */
 export async function ficheClimat(id: string): Promise<FicheClimat | null> {

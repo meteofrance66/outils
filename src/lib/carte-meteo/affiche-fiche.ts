@@ -37,6 +37,9 @@ const PLANS: Record<Exclude<IdFormat, 'print'>, Plan> = {
   },
 };
 
+/** Place du graphique quand la rangée « jours » est vide : celle-ci en plus, si elle est dans la même colonne. */
+const grapheAgrandi = (p: Plan): Bloc => (p.jours.x === p.graphe.x ? { ...p.graphe, h: p.jours.y + p.jours.h - p.graphe.y } : p.graphe);
+
 export interface TextesFiche { titre: string; sous: string; source: string; logo: HTMLImageElement | null }
 
 export const hex = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
@@ -53,6 +56,8 @@ export interface Contenu {
   pastille: string;
   /** Titre sur deux lignes : plus petit en hauteur, pour garder la place du sous-titre. */
   deuxLignes?: boolean;
+  /** Pas de seconde rangée de cases : le graphique prend sa place. */
+  sansJours?: boolean;
   /** Couleur des cases de température. */
   temperature: readonly number[];
   /** Dessine le graphique dans son bloc. */
@@ -122,7 +127,10 @@ export function dessinerCadre(ctx: CanvasRenderingContext2D, contenu: Contenu, m
   const { cases, pastille } = contenu;
   const tp = mise.id === '16x9' ? 13 : 15;
   ctx.font = `800 ${tp}px ${POLICE}`;
-  const lp = ctx.measureText(pastille).width + 2 * tp;
+  const voulue = ctx.measureText(pastille).width + 2 * tp;
+  ctx.font = `900 25px ${POLICE}`;
+  // En 16:9, la colonne est étroite : la pastille se resserre plutôt que de toucher la marque.
+  const lp = textes.logo ? voulue : Math.min(voulue, W - ctx.measureText('Alertes-meteo.com').width - 14);
   if (mise.id !== '16x9' || !textes.logo) {
     boite({ x: X + W - lp, y: Y + 3, w: lp, h: 34 }, hab.date.fond, hab.date.trait, 17);
     ecrire(pastille, X + W - lp / 2, Y + 20 + tp * 0.36, tp, 800, hab.date.texte, lp - 16, 'center');
@@ -184,11 +192,12 @@ export function dessinerCadre(ctx: CanvasRenderingContext2D, contenu: Contenu, m
       ctx.globalAlpha = 1;
     });
   };
-  rangee(cases.annee, plan.annee, plan.annee.col, 0.2, false);
+  // Sans la seconde rangée, en 16:9, la première prend toute la colonne.
+  rangee(cases.annee, contenu.sansJours && plan.jours.x === plan.annee.x && plan.jours.x !== plan.graphe.x ? { ...plan.annee, h: plan.jours.y + plan.jours.h - plan.annee.y } : plan.annee, plan.annee.col, 0.2, false);
   rangee(cases.jours, plan.jours, plan.jours.col, 3.6, false);
   rangee(cases.records, plan.records, mise.id === '9x16' && cases.records.length === 4 ? 2 : cases.records.length, 4.5, true);
 
-  contenu.graphe({ ctx, t, hab, sombre, carte, bord, ecrire, boite }, plan.graphe);
+  contenu.graphe({ ctx, t, hab, sombre, carte, bord, ecrire, boite }, contenu.sansJours ? grapheAgrandi(plan) : plan.graphe);
 
   ctx.font = `500 13.5px ${POLICE}`;
   const pied = lignes(textes.source, plan.pied.w);

@@ -17,6 +17,7 @@ import CarteObsTemperature from './CarteObsTemperature';
 import { codesDeLaZone, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import BilanDepartementFiche from './BilanDepartementFiche';
 import FicheClimatVille from './FicheClimatVille';
+import ManquePluieVille from './ManquePluieVille';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
 
@@ -50,6 +51,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'croise-sols': { nom: 'Sols et pluie à venir', props: { croise: 'sols' } },
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
   'bilan-departement': { nom: 'Bilan d’un département depuis 1959', props: {} },
+  'pluie-manque': { nom: 'Manque de pluie : la courbe d’une ville', props: {} },
   'fiche-climat': { nom: 'Fiche climat d’une ville', props: {} },
   'jamais-pluie': { nom: 'Pluie du mois : du jamais vu depuis…', props: { jamais: 'pluie' } },
   'jamais-temperature': { nom: 'Température du mois : du jamais vu depuis…', props: { jamais: 'moy' } },
@@ -68,6 +70,7 @@ const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm 
 function Affiche({ carte, zone, logoId, miniature }: { carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
+  if (carte === 'pluie-manque') return <ManquePluieVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
   return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} logoId={logoId} nomFichier="affiche" />;
 }
