@@ -820,6 +820,8 @@ interface Props {
   bilanPasse?: boolean;
   /** Zone choisie ailleurs sur la page (Studio Presse) ; sinon l'affiche garde la sienne. */
   zoneCommune?: ReturnType<typeof useZone>;
+  /** Sous-titre donné par la page : la phrase d'un sujet du Studio Presse (records comptés par la page, donc vérifiés). */
+  sousSujet?: string;
   /** Affiche seule, sans réglages ni contrôle qualité : miniature de la vraie carte (Studio Presse). */
   miniature?: boolean;
 }
@@ -830,7 +832,7 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, ecart, variation, sansGel, sansPluie, froid, nappes, jourPasse, croise, verglas, soleilPrevu, pluieNormale, sols, jamais, periodeJamais = 'auto', bilanPasse, zoneCommune, miniature }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, ecart, variation, sansGel, sansPluie, froid, nappes, jourPasse, croise, verglas, soleilPrevu, pluieNormale, sols, jamais, periodeJamais = 'auto', bilanPasse, sousSujet, zoneCommune, miniature }: Props) {
   const [mesurePasse, setMesurePasse] = useState<MesurePasse>('tx');
   /** Pluie, rafales ou soleil de la veille, ou pluie et rafales du jour ; nul pour la température. */
   const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : pluieTotale || (jourPasse && mesurePasse === 'rr') ? 'pluie' : jourPasse && mesurePasse === 'sol' ? 'soleil' : (grandeurDuJour ?? null);
@@ -1434,7 +1436,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const styleEffectif: StyleTitre = style === 'auto' ? (propositions?.choix ?? 'presse') : style;
   const proposition = propositions?.[styleEffectif] ?? { titre: '', sous: '' };
   const titreBrut = titreSaisi ?? proposition.titre;
-  const sousBrut = sousSaisi ?? proposition.sous;
+  const sousBrut = sousSaisi ?? sousSujet ?? proposition.sous;
 
   const infoMode = MODES.find((m) => m.id === mode)!;
   /** Pluie totale : 15 repères, sur toute la largeur du pied. */
@@ -1598,8 +1600,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       // Mois ou records : la période annoncée vient du serveur, seule la fraîcheur du mois en cours reste à contrôler.
       ...verifierDonnees({ mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.bilan || donnees.ecart ? donnees.jusqua : donnees.debut, nStations: donnees.stations.length, maintenant, ecartees: donnees.ecartees, nbJours: donnees.soleil?.jours.length }),
       ...verifierTextes({ titre: titreBrut, sous: sousBrut, pied, legende: sousLegende, stations: stationsZone, altMax, mode: donnees.mode, jour, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, saisiAMain: saisi, admises: donnees.ecart || donnees.variation ? [moyenneDesEcarts(stationsZone, altMax) ?? 0] : undefined })
-        // Carte de records : le mot est juste, les valeurs viennent des séries de Météo-France.
-        .map((x) => (records && x.libelle.startsWith('Pas d’exagération') ? { ...x, obtenus: x.points, detail: undefined, bloque: undefined } : x)),
+        // Carte ou sujet de records : le mot est juste, les valeurs viennent des séries de Météo-France.
+        .map((x) => ((records || (sousSujet && sousBrut === sousSujet && !/\brecords?\b/i.test(titreBrut))) && x.libelle.startsWith('Pas d’exagération') ? { ...x, obtenus: x.points, detail: undefined, bloque: undefined } : x)),
     ];
     // Cartographie.
     v.push(proportion('carto', 'Toutes les bulles prévues sont placées', 6, placees.length, bulles.length, placees.length < bulles.length ? `${bulles.length - placees.length} bulle(s) sans place libre` : undefined));
@@ -1659,7 +1661,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (lignes courtes)', points: 4, obtenus: lisible3s, detail: `${mots} mots, ${lignes} ligne(s)` });
     return noter(v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [donnees, jour, maintenant, titreBrut, sousBrut, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal, choisiesZone, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, froidZone, nappesZone, vueNappes, bilanCroiseZone]);
+  }, [donnees, jour, maintenant, titreBrut, sousBrut, sousSujet, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal, choisiesZone, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, froidZone, nappesZone, vueNappes, bilanCroiseZone]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
   const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${croise ? (donnees?.croise?.type === 'sols' ? `sols-et-pluie-${donnees.croise.pluie.jours.length}-jours-${donnees.croise.pluie.jours[0]}` : `temperature-et-pluie-${rapportPeriode?.du ?? ''}-au-${rapportPeriode?.au ?? ''}`) : nappes ? `nappes-${vueNappes}-${donnees?.nappes?.du ?? ''}-au-${donnees?.nappes?.au ?? ''}` : froid ? `heures-de-froid-${vueFroid}-${donnees?.froid?.du ?? ''}-au-${donnees?.froid?.au ?? ''}` : jamais ? joursComptes ? `jours-de-${chaleur ? 'chaleur' : 'gel'}-${vueJamais}` : eau ? `pluie-moins-evaporation-${vueJamais}` : `${bilanPasse ? 'bilan' : 'jamais-vu'}-${mesureJamais}-${vueJamais}` : sols ? `sols-${vueSols}` : pluieNormale ? 'pluie-normale' : verglas ? `verglas-nuit-${donnees?.jour ?? ''}` : soleilPrevu ? `soleil-${donnees?.soleil?.jours.join('-et-') ?? ''}` : sansPluie ? `sans-pluie-${donnees?.jour ?? ''}` : sansGel ? `sans-gel-${donnees?.jour ?? ''}` : variation ? `variation-24h-${(donnees?.jusqua ?? '').slice(0, 13)}` : ecart ? `ecart-normale-${mesureEcart}` : (grandeur ?? mode)}${parametreJournee ? '-6h-6h' : ''}${donnees?.passe ? `-${donnees.passe.jour}` : donnees?.cumul ? `-totale-${donnees.cumul.du}-au-${donnees.cumul.au}` : donnees?.sols ? `-${donnees.sols.jour}` : donnees?.jamais ?? donnees?.rapport ? `-${(donnees.jamais ?? donnees.rapport)!.du}-au-${(donnees.jamais ?? donnees.rapport)!.au}` : donnees?.ecart ? `-${donnees.ecart.type === 'mois' ? donnees.ecart.du.slice(0, 7) : donnees.ecart.au}` : mode === 'direct' || verglas || soleilPrevu || croise || nappes || froid ? '' : jour === 0 ? (bilan ? `-${donnees?.bilan ? `${donnees.bilan.type}-${donnees.bilan.periode}` : bilan.type}` : grandeur ? '-du-jour' : '') : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
@@ -2231,7 +2233,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           <div className="grid gap-3">
             <label className="text-sm font-medium">
               <span className="mb-1 block">Sous-titre</span>
-              <input lang="fr" spellCheck value={sousSaisi ?? proposition.sous} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
+              <input lang="fr" spellCheck value={sousSaisi ?? sousSujet ?? proposition.sous} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
             </label>
             <label className="text-sm font-medium">
               <span className="mb-1 block">Source et mentions techniques</span>

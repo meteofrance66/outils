@@ -71,14 +71,14 @@ const boutonCarte = 'rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold tex
 const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]';
 
 /** L'affiche d'une carte ; la fiche climat, seule à ne pas être une carte, montre la ville principale de la zone. */
-function Affiche({ carte, zone, logoId, miniature }: { carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
+function Affiche({ carte, zone, logoId, miniature, sousSujet }: { sousSujet?: string; carte: IdCarte; zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'evolution-saisons') return <EvolutionSaisonsFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'nuits-ville') return <NuitsVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'pluie-manque') return <ManquePluieVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
-  return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} logoId={logoId} nomFichier="affiche" />;
+  return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} sousSujet={sousSujet} logoId={logoId} nomFichier="affiche" />;
 }
 
 /** Miniature de la vraie affiche, dessinée seulement quand elle arrive à l'écran. */
@@ -192,6 +192,8 @@ export default function StudioPresse() {
   const [logoId, setLogoId] = useState('aucun');
   const [ouverte, setOuverte] = useState<IdCarte | null>(null);
   const [tous, setTous] = useState(false);
+  /** Sujet de records dont la phrase est écrite sur l'affiche ouverte. */
+  const [surAffiche, setSurAffiche] = useState<string | null>(null);
   const refCarte = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -277,6 +279,7 @@ export default function StudioPresse() {
 
   const ouvrir = (c: IdCarte) => {
     setOuverte(c);
+    setSurAffiche(null);
     // Après l'affichage de la section.
     setTimeout(() => refCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
@@ -305,6 +308,8 @@ export default function StudioPresse() {
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
+  /** Les sujets que raconte la carte ouverte : leur texte est montré avec elle. */
+  const sujetsOuverts = vue && ouverte ? vue.sujets.filter((s) => s.carte === ouverte) : [];
   const autres = (Object.keys(CARTES) as IdCarte[]).filter((c) => !visibles.some((s) => s.carte === c));
 
   return (
@@ -340,7 +345,25 @@ export default function StudioPresse() {
                   Fermer la carte
                 </button>
               </div>
-              <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} />
+              {sujetsOuverts.length > 0 && (
+                <ul className="mb-3 grid gap-3">
+                  {sujetsOuverts.map((s) => (
+                    <li key={s.id} className="rounded-xl border border-border border-l-4 bg-surface p-3" style={{ borderLeftColor: s.couleur }}>
+                      <h3 className="text-lg font-bold leading-snug">{s.titre}</h3>
+                      <p className="mt-1 text-sm text-muted">{s.texte}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {s.id.startsWith('records-battus') && (
+                          <button type="button" aria-pressed={surAffiche === s.id} onClick={() => setSurAffiche((v) => (v === s.id ? null : s.id))} className={surAffiche === s.id ? boutonSimple : boutonCarte}>
+                            {surAffiche === s.id ? 'Retirer de l’affiche' : 'Écrire cette phrase sur l’affiche'}
+                          </button>
+                        )}
+                        <CopierTexte sujet={s} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} sousSujet={sujetsOuverts.find((s) => s.id === surAffiche)?.titre} />
             </section>
           )}
 
