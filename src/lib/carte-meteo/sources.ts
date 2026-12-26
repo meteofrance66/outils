@@ -195,7 +195,7 @@ const etatIndex = ((globalThis as { __etatIndexMeteo?: unknown }).__etatIndexMet
 }) as { enCours: Map<string, Promise<Copie | null>>; echecs: Map<string, number> };
 const dossierCache = join(tmpdir(), 'outils-carte-meteo');
 /** Version du format des extraits : à changer quand « extraire » évolue (les fichiers des versions précédentes sont purgés). */
-const VERSION_CACHE = 'v27'; // v27 : rafales dans les 7 km autour des villes (Météo de la semaine) ; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
+const VERSION_CACHE = 'v28'; // v28 : rafales entre celle de la ville et la plus forte à 7 km ; // v27 : rafales dans les 7 km autour des villes (Météo de la semaine) ; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
 let purgeFaite = false;
 
 /** Supprime les extraits d'anciennes versions restés sur le disque (une seule fois par démarrage). */
@@ -521,8 +521,8 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
     const bas = serieDuPoint(fichier, c, proche.pointId);
     return { ...serie, rafale: bas.rafale, vent: bas.vent, direction: bas.direction };
   };
-  // Météo de la semaine : la rafale la plus forte des points du modèle dans les 7 km autour de la ville. Le point du centre est souvent
-  // abrité (Perpignan : 60 km/h annoncés, 69 mesurés à la station de l'aéroport). Les points bien plus hauts que la ville sont écartés.
+  // Météo de la semaine : la moyenne entre la rafale du centre et la plus forte des points du modèle dans les 7 km. Le point du centre est souvent
+  // abrité (Perpignan : 60 km/h annoncés, 69 mesurés à la station de l'aéroport), le plus venté exagère (100 au lieu de 80 à 90). Les points bien plus hauts que la ville sont écartés.
   const ventProche = (v: (typeof communes)[number]): VentProche => {
     const deVallee = altitude(v.pointId) > ALTITUDE_MAX_FRANCE && pointsBas.length ? pointsBas.reduce((a, b) => (distance(v, b) < distance(v, a) ? b : a)) : null;
     const depart = deVallee && distance(v, deVallee) <= 0.4 ? deVallee : v;
@@ -537,7 +537,9 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
       }
       const d = k < 0 ? null : valeurs[k][c.wind_direction_deg];
       vent.t.push(t);
-      vent.rafale.push(k < 0 ? null : (valeurs[k][c.wind_gust_kmh] as number));
+      const centre = valeurs[depart.pointId]?.[c.wind_gust_kmh];
+      const forte = k < 0 ? null : (valeurs[k][c.wind_gust_kmh] as number);
+      vent.rafale.push(forte == null || typeof centre !== 'number' ? forte : (forte + centre) / 2);
       vent.direction.push(typeof d === 'number' ? d : null);
     }
     return vent;

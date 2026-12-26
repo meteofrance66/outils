@@ -337,10 +337,10 @@ eq('Paris 21 déc. : lever 08 h 4x / coucher 16 h 5x', /^08 h 4/.test(s2.metrics
   }
 }
 {
-  // Météo de la semaine : rafales de 8 h à 20 h, heure de Paris (UTC+1 en hiver) ; la nuit et les valeurs absurdes sont écartées.
-  const vent = { t: ['2026-12-23T06:00:00Z', '2026-12-23T07:00:00Z', '2026-12-23T12:00:00Z', '2026-12-23T15:00:00Z', '2026-12-23T19:00:00Z', '2026-12-23T20:00:00Z', '2026-12-24T12:00:00Z'], rafale: [110, 50, 400, null, 72, 95, 130], direction: [1, 2, 3, 4, 310, 6, 7] };
+  // Météo de la semaine : rafales de 8 h à 18 h, heure de Paris (UTC+1 en hiver) ; la nuit et les valeurs absurdes sont écartées.
+  const vent = { t: ['2026-12-23T06:00:00Z', '2026-12-23T07:00:00Z', '2026-12-23T12:00:00Z', '2026-12-23T15:00:00Z', '2026-12-23T17:00:00Z', '2026-12-23T18:00:00Z', '2026-12-24T12:00:00Z'], rafale: [110, 50, 400, null, 72, 95, 130], direction: [1, 2, 3, 4, 310, 6, 7] };
   const r = rafaleDeJour(vent, '2026-12-23');
-  eq('rafales de la semaine : 8 h à 20 h seulement', r.rafale === 72 && r.direction === 310, JSON.stringify(r));
+  eq('rafales de la semaine : 8 h à 18 h seulement', r.rafale === 72 && r.direction === 310, JSON.stringify(r));
   eq('rafales de la semaine : jour sans donnée', rafaleDeJour(vent, '2026-12-26').rafale === null);
 }
 process.exit(fail ? 1 : 0);

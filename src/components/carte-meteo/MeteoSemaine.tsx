@@ -205,7 +205,7 @@ const nomVent = (deg: number, dep: string) => {
 };
 
 /** Mise en page d'un format : zone du titre, zone des sept jours, tailles de police. */
-function miseEnPage(L: number, H: number, avecLogo = false, tiktok = false) {
+function miseEnPage(L: number, H: number, avecLogo = false, tiktok = false, sapins = false) {
   const vertical = H > L * 1.2;
   if (tiktok) {
     // Tout l'essentiel dans la zone que TikTok ne recouvre pas : sous la barre du haut, au-dessus de la description, à gauche des boutons.
@@ -223,7 +223,8 @@ function miseEnPage(L: number, H: number, avecLogo = false, tiktok = false) {
   const pad = Math.round((vertical ? 56 : H < 700 ? 34 : 56) * (vertical ? 1 : Math.max(0.7, s)));
   const hTitre = vertical ? Math.round(300 * Math.max(0.75, kv)) : H < 700 ? 118 : Math.round(200 * s);
   // Pied plus haut quand le logo y est posé (en bas à droite), pour qu'il reste lisible.
-  const hPied = (vertical ? Math.round(230 * kv) : H < 700 ? 52 : Math.round(110 * s)) + (avecLogo && !vertical ? Math.round(34 * Math.max(0.7, s)) : 0);
+  // Avec des sapins (thème Noël), le bas est plus haut : rien ne peut dépasser sur les jours, leur cime serait coupée.
+  const hPied = Math.max(sapins && !vertical ? Math.round(150 * s) : 0, vertical ? Math.round(230 * kv) : H < 700 ? 52 : Math.round(110 * s)) + (avecLogo && !vertical ? Math.round(34 * Math.max(0.7, s)) : 0);
   const jours = { x: pad, y: pad + hTitre, w: L - 2 * pad, h: H - pad - hTitre - hPied };
   // En hauteur, le titre laisse une bande libre à droite pour les décorations (boules de Noël…).
   return { vertical, kv, s, pad, hTitre, hPied, jours, titre: { x: 0, y: Math.round(pad * 0.7), w: vertical ? L - 130 : pad + L * 0.62, h: Math.round(pad * 0.3) + hTitre - 10 } };
@@ -407,7 +408,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const { L, H } = format;
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
   const logoUrl = voir.logo ? logo?.fichier ?? null : null;
-  const m = miseEnPage(L, H, !!logoUrl, tiktok);
+  const m = miseEnPage(L, H, !!logoUrl, tiktok, theme.id === 'noel' && voir.deco && !calquesCoupes.has('noel:sapins'));
   const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre, club, catalan: dep === '66', vent: ventMax };
   // Hauteur du logo : tient dans le pied de l'affiche.
   const hLogo = tiktok ? 84 : m.vertical ? 110 * m.kv : Math.min((H < 700 ? 62 : 96) * Math.max(0.75, m.s), m.hPied - 12);
@@ -944,7 +945,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               <table className="text-sm">
                 <thead>
                   <tr className="text-left text-muted">
-                    <th className="pr-3">Jour</th><th className="pr-3">Mini</th><th className="pr-3">Maxi</th><th className="pr-3">Rafale (8 h à 20 h)</th><th className="pr-3">Pluie</th><th>Modèles</th>
+                    <th className="pr-3">Jour</th><th className="pr-3">Mini</th><th className="pr-3">Maxi</th><th className="pr-3">Rafale (8 h à 18 h)</th><th className="pr-3">Pluie</th><th>Modèles</th>
                   </tr>
                 </thead>
                 <tbody>

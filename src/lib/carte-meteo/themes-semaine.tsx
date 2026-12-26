@@ -1196,7 +1196,9 @@ export const THEMES_SEMAINE: ThemeSemaine[] = [
         dessin: (z) => {
           const s = echelle(z);
           const bas = z.H - 6 * s;
-          return [<g key="collines">{collines(z.catalan && estVertical(z) ? { ...z, jours: { ...z.jours, h: z.jours.h + (z.H - z.jours.y - z.jours.h) * 0.62 } } : z, ['#dfeefa', '#ffffff'])}</g>, sapin(70 * s, bas, 150 * s, 's1', plieVent(z, 0)), sapin(150 * s, bas, 105 * s, 's2', plieVent(z, 0.18)), sapin(z.L - 80 * s, bas, 140 * s, 's3', plieVent(z, 0.55))];
+          // Cime et étoile sous la zone des jours, où toute décoration est effacée.
+          const k = Math.min(1, (bas - (z.jours.y + z.jours.h + 8) - 3 * s) / (1.06 * 150 * s));
+          return [<g key="collines">{collines(z.catalan && estVertical(z) ? { ...z, jours: { ...z.jours, h: z.jours.h + (z.H - z.jours.y - z.jours.h) * 0.62 } } : z, ['#dfeefa', '#ffffff'])}</g>, k < 0.2 ? null : sapin(70 * s, bas, 150 * s * k, 's1', plieVent(z, 0)), k < 0.2 ? null : sapin(150 * s, bas, 105 * s * k, 's2', plieVent(z, 0.18)), k < 0.2 ? null : sapin(z.L - 80 * s, bas, 140 * s * k, 's3', plieVent(z, 0.55))];
         },
       },
     ],

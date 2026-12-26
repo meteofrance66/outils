@@ -24,7 +24,7 @@ export interface JourSemaine {
   maxi: number | null;
   /** Cumul de la journée (mm). */
   pluie: number | null;
-  /** Rafale la plus forte (km/h) de 8 h à 20 h dans les 7 km autour de la ville, et direction d'où vient le vent à ce moment (degrés). */
+  /** Rafale la plus forte (km/h) de 8 h à 18 h (entre celle de la ville et la plus forte à 7 km, moyenne des modèles), et direction d'où vient le vent à ce moment (degrés). */
   rafale: number | null;
   direction: number | null;
   /** Picto (jeu Alertes Météo). */
@@ -87,7 +87,7 @@ const codeMajoritaire = (v: (number | null | undefined)[]) => {
   return [...n.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
 };
 
-function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointCarte }[], choix: ChoixSemaine): JourSemaine {
+function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointCarte }[], pourVent: { p: PointCarte }[] = []): JourSemaine {
   const pp = points.map((x) => x.p);
   const mini = moyenne(pp.map((p) => p.mini));
   const maxi = moyenne(pp.map((p) => p.maxi));
@@ -95,14 +95,10 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
   const nuages = moyenne(pp.map((p) => p.nuagesJournee));
   const code = codeMajoritaire(pp.map((p) => p.codeJournee));
   const voile = pp.filter((p) => p.voileJournee).length * 2 > pp.length;
-  // Rafale : la plus forte des modèles, avec la direction donnée par ce modèle (une moyenne de directions n'a pas de sens).
-  // Moyenne de tous les modèles : la rafale du modèle le plus proche de la moyenne (la plus forte d'une dizaine de modèles exagérerait).
-  const rafales = pp.filter((p) => p.rafaleProche != null);
+  // Rafale : moyenne des modèles du jour (garder la plus forte exagérait), direction du modèle le plus proche de cette moyenne (une moyenne de directions n'a pas de sens).
+  const rafales = [...pp, ...pourVent.map((x) => x.p)].filter((p) => p.rafaleProche != null);
   const rafaleMoyenne = moyenne(rafales.map((p) => p.rafaleProche));
-  const avecRafale =
-    choix === 'tous' && rafaleMoyenne != null
-      ? rafales.sort((a, b) => Math.abs(a.rafaleProche! - rafaleMoyenne) - Math.abs(b.rafaleProche! - rafaleMoyenne))[0]
-      : rafales.sort((a, b) => b.rafaleProche! - a.rafaleProche!)[0];
+  const avecRafale = rafales.sort((a, b) => Math.abs(a.rafaleProche! - rafaleMoyenne!) - Math.abs(b.rafaleProche! - rafaleMoyenne!))[0];
   const picto = pp.length ? (pictoDepuisPrevision({ code, nuages, pluie, temperature: maxi, voile }, 'alertes') as string) : null;
   return {
     date,
@@ -110,7 +106,7 @@ function jourDepuisPoints(date: string, points: { modele: ModeleMeteo; p: PointC
     maxi: maxi == null ? null : Math.round(maxi * 10) / 10,
     pluie: pluie == null ? null : Math.round(Math.max(0, pluie) * 10) / 10,
     // Rafales annoncées de 5 en 5 km/h, comme sur les autres cartes.
-    rafale: (choix === 'tous' ? rafaleMoyenne : avecRafale?.rafaleProche) != null ? Math.round((choix === 'tous' ? rafaleMoyenne! : avecRafale!.rafaleProche!) / 5) * 5 : null,
+    rafale: rafaleMoyenne == null ? null : Math.round(rafaleMoyenne / 5) * 5,
     direction: avecRafale?.directionRafaleProche ?? null,
     picto,
     modeles: [...new Set(points.map((x) => NOMS[x.modele] ?? x.modele))],
@@ -128,11 +124,14 @@ export async function previsionsSemaine(dep: string, choix: ChoixSemaine): Promi
       let points = res.flat();
       // Aucun modèle choisi n'a ce jour-là : le CEP, pour ne laisser aucun jour vide (cité dans les modèles du jour).
       if (!points.length && choix !== 'cep') points = await villesDuPremier(['cep'], date, dep);
-      return points;
+      // Rafales du mélange : ARPEGE et le CEP comptent aussi les premiers jours, les modèles fins seuls annonçaient trop fort (tramontane).
+      const autres = choix === 'melange' ? (['arpege', 'cep'] as ModeleMeteo[]).filter((m) => modeleDisponible(m, dep) && ECHEANCE_MAX[m] >= n && !modeles.some((g) => g.includes(m))) : [];
+      const pourVent = n <= 2 ? (await Promise.all(autres.map((m) => villesDuPremier([m], date, dep)))).flat() : [];
+      return { points, pourVent };
     })
   );
   // Villes : celles du modèle de longue échéance (présentes les 7 jours), sinon celles du premier jour.
-  const reference = parJour[parJour.length - 1].length ? parJour[parJour.length - 1] : parJour[0];
+  const reference = parJour[parJour.length - 1].points.length ? parJour[parJour.length - 1].points : parJour[0].points;
   const villes = new Map<string, Omit<VilleSemaine, 'jours'>>();
   for (const { p } of reference) if (!villes.has(p.code)) villes.set(p.code, { code: p.code, nom: p.nom, lat: p.lat ?? 0, lon: p.lon ?? 0, ...(p.prioritaire ? { prioritaire: true } : {}) });
   if (!villes.size) throw new Error(`Aucune prévision disponible pour le département ${dep}.`);
@@ -140,7 +139,7 @@ export async function previsionsSemaine(dep: string, choix: ChoixSemaine): Promi
     debut,
     villes: [...villes.values()].map((v) => ({
       ...v,
-      jours: dates.map((date, n) => jourDepuisPoints(date, parJour[n].filter((x) => x.p.code === v.code), choix)),
+      jours: dates.map((date, n) => jourDepuisPoints(date, parJour[n].points.filter((x) => x.p.code === v.code), parJour[n].pourVent.filter((x) => x.p.code === v.code))),
     })),
   };
 }
