@@ -21,6 +21,8 @@ export interface CarteAnnees {
   fete?: 'noel' | 'nouvel-an';
   /** Couleurs en aplat, sans contour de points : écart entre deux points (degrés de latitude). */
   aplat?: number;
+  /** Bords des aplats adoucis. */
+  lisse?: boolean;
   /** Routes en couleur (tracé dans le repère de la carte), sous les étiquettes. */
   lignes?: { d: string; couleur: string }[];
   fond: FondCiel;
@@ -85,8 +87,18 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
         g.fillStyle = p.c;
         g.fill();
       }
-    aplats.set(cle, image);
-    return image;
+    let rendu = image;
+    if (c.lisse) {
+      rendu = document.createElement('canvas');
+      [rendu.width, rendu.height] = [image.width, image.height];
+      const doux = rendu.getContext('2d')!;
+      // Le fond net reste dessous : le flou ne rend pas les bords du cadre transparents.
+      doux.drawImage(image, 0, 0);
+      doux.filter = `blur(${2.6 * NET}px)`;
+      doux.drawImage(image, 0, 0);
+    }
+    aplats.set(cle, rendu);
+    return rendu;
   };
 
   return (ctx, mise, hab, textes, ratio, instant = Infinity) => {

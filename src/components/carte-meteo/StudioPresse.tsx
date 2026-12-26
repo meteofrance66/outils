@@ -47,6 +47,8 @@ import VentRoutes, { chargerVentRoutes, ventDeZone } from './VentRoutes';
 import { sujetVentRoutes } from '@/lib/carte-meteo/vent-routes';
 import Tempetes, { chargerTempetes, tempetesDeZone } from './Tempetes';
 import { sujetTempetes } from '@/lib/carte-meteo/tempetes';
+import RisqueTempete, { chargerRisque } from './RisqueTempete';
+import { risqueDeZone, sujetRisque } from '@/lib/carte-meteo/risque-tempete';
 import Premier40, { charger40, zone40 } from './Premier40';
 import { sujet40 } from '@/lib/carte-meteo/premier-40';
 import NoelBlanc, { chargerNoel, noelDeZone } from './NoelBlanc';
@@ -71,6 +73,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'gelee-blanche': { nom: 'Gelée blanche : faut-il gratter ?', props: {} },
   'pluie-neige': { nom: 'Limite pluie-neige', props: {} },
   'vent-routes': { nom: 'Vent de travers sur les autoroutes', props: {} },
+  'risque-tempete': { nom: 'Risque de tempête sur 3, 5, 7 et 10 jours', props: {} },
   tempetes: { nom: 'Les tempêtes depuis 1950', props: {} },
   'premier-40': { nom: 'Le premier 40°C', props: {} },
   'noel-blanc': { nom: 'Le dernier Noël blanc', props: {} },
@@ -140,6 +143,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'gelee-blanche') return <GeleeBlanche zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'pluie-neige') return <PluieNeige zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'vent-routes') return <VentRoutes zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'risque-tempete') return <RisqueTempete zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'tempetes') return <Tempetes zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'premier-40') return <Premier40 zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'noel-blanc') return <NoelBlanc zone={zone} logoId={logoId} miniature={miniature} />;
@@ -345,6 +349,7 @@ export default function StudioPresse() {
   const [limite, setLimite] = useState<Awaited<ReturnType<typeof chargerLimite>> | null>(null);
   const [ventRoutes, setVentRoutes] = useState<Awaited<ReturnType<typeof chargerVentRoutes>> | null>(null);
   const [tempetes, setTempetes] = useState<Awaited<ReturnType<typeof chargerTempetes>> | null>(null);
+  const [risque, setRisque] = useState<Awaited<ReturnType<typeof chargerRisque>> | null>(null);
   const [quarante, setQuarante] = useState<Awaited<ReturnType<typeof charger40>> | null>(null);
   const [noel, setNoel] = useState<Awaited<ReturnType<typeof chargerNoel>> | null>(null);
   useEffect(() => {
@@ -360,6 +365,7 @@ export default function StudioPresse() {
     chargerLimite('').then((f) => actif && setLimite(f)).catch(() => {});
     chargerVentRoutes('').then((f) => actif && setVentRoutes(f)).catch(() => {});
     chargerTempetes().then((f) => actif && setTempetes(f)).catch(() => {});
+    chargerRisque().then((f) => actif && setRisque(f)).catch(() => {});
     charger40().then((f) => actif && setQuarante(f)).catch(() => {});
     return () => {
       actif = false;
@@ -437,12 +443,12 @@ export default function StudioPresse() {
     const pointsCiel = ciel?.ciel.points.filter((p) => niveau === 'france' || selection.has(p.dep));
     return {
       n: stations.length,
-      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(solaire?.solaire ? sujetSolaire(solaire.solaire, (solaire.stations as StationSolaire[]).filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...(pointsCiel && ciel ? sujetCiel(ciel.ciel.jour, bilanCiel(pointsCiel, pressionMoyenne(ciel.grille, pointsCiel)), lieu) : []), ...(gelees ? sujetGelees(geleesDeZone(gelees, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(neige ? sujetNeige(donnees.jour, neigeDeZone(neige, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(duree ? sujetDuree(donnees.jour, dureeDeZone(duree, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...sujetMois(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), douze?.deps === depsMois ? douze.f : null, lieu), ...(annee ? sujetAnnee(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), anneeDeZone(annee, niveau === 'france' ? null : selection).bilan, lieu) : []), ...(eau ? sujetEau(eau.prevue.jour, eauDeZone(eau, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(soiree ? sujetSoir(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), soiree.prevue, reveillonDeZone(soiree, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(givre ? sujetGivre(givre.prevue.jour, givreDeZone(givre, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(limite ? sujetLimite(limite.prevue.jour, limiteDeZone(limite, (d) => niveau === 'france' || selection.has(d), niveau === 'france', lieu).bilan, lieu) : []), ...(ventRoutes ? sujetVentRoutes(ventRoutes.vent.jour, ventDeZone(ventRoutes, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(tempetes ? sujetTempetes(donnees.jour, tempetesDeZone(tempetes, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(quarante ? sujet40(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), zone40(quarante, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(noel ? sujetNoel(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), noelDeZone(noel, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(solaire?.solaire ? sujetSolaire(solaire.solaire, (solaire.stations as StationSolaire[]).filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...(pointsCiel && ciel ? sujetCiel(ciel.ciel.jour, bilanCiel(pointsCiel, pressionMoyenne(ciel.grille, pointsCiel)), lieu) : []), ...(gelees ? sujetGelees(geleesDeZone(gelees, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(neige ? sujetNeige(donnees.jour, neigeDeZone(neige, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(duree ? sujetDuree(donnees.jour, dureeDeZone(duree, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...sujetMois(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), douze?.deps === depsMois ? douze.f : null, lieu), ...(annee ? sujetAnnee(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), anneeDeZone(annee, niveau === 'france' ? null : selection).bilan, lieu) : []), ...(eau ? sujetEau(eau.prevue.jour, eauDeZone(eau, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(soiree ? sujetSoir(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), soiree.prevue, reveillonDeZone(soiree, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(givre ? sujetGivre(givre.prevue.jour, givreDeZone(givre, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(limite ? sujetLimite(limite.prevue.jour, limiteDeZone(limite, (d) => niveau === 'france' || selection.has(d), niveau === 'france', lieu).bilan, lieu) : []), ...(ventRoutes ? sujetVentRoutes(ventRoutes.vent.jour, ventDeZone(ventRoutes, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(risque ? sujetRisque(risqueDeZone(risque.fichier, risque.gps, 5, 100, niveau === 'france' ? null : selection, dansZone)?.bilan ?? null, lieu) : []), ...(tempetes ? sujetTempetes(donnees.jour, tempetesDeZone(tempetes, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(quarante ? sujet40(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), zone40(quarante, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(noel ? sujetNoel(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), noelDeZone(noel, (d) => niveau === 'france' || selection.has(d)).bilan, lieu) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
     };
-  }, [donnees, jamais, froid, solaire, ciel, noel, quarante, gelees, neige, duree, tempetes, ventRoutes, limite, givre, soiree, eau, annee, douze, depsMois, nappes, solsPluie, dansZone, selection, lieu, niveau]);
+  }, [donnees, jamais, froid, solaire, ciel, noel, quarante, gelees, neige, duree, tempetes, risque, ventRoutes, limite, givre, soiree, eau, annee, douze, depsMois, nappes, solsPluie, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
