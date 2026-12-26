@@ -6,6 +6,7 @@ import type { SansPluie } from './sans-pluie';
 import type { HeuresFroid } from './froid';
 import type { JourPasse } from './jour-passe';
 import type { EtatNappes } from './nappes';
+import type { SolaireFrance } from './solaire-france';
 import type { RapportCroise } from './croise';
 import type { SoleilWeekEnd } from './soleil-week-end';
 import type { NuitVerglas } from './verglas';
@@ -85,6 +86,8 @@ export interface ReponseTemperature {
   froid?: HeuresFroid;
   /** Niveau des nappes au lieu de la température : `v` est la place parmi les autres années (−1 à 101). */
   nappes?: EtatNappes;
+  /** Énergie solaire reçue au lieu de la température : `v` est l'écart à la moyenne (%). */
+  solaire?: SolaireFrance;
   /** Relevés quotidiens d'un jour passé (maximales, minimales, pluie ou soleil). */
   passe?: JourPasse;
   /** Deux mesures croisées, sur la grille SIM : même principe que `rapport`. */

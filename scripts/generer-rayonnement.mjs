@@ -91,10 +91,10 @@ for (const [id, s] of [...series].sort()) {
   const pleines = Object.entries(s).filter(([a, l]) => a >= 1991 && a <= 2020 && l.filter((v) => v != null).length >= 329).length;
   // Il faut une moyenne, et que la station mesure encore.
   if (pleines < ANNEES_MIN || !Object.entries(s).some(([a, l]) => a >= derniere - 1 && mesures(l) >= 300)) continue;
-  index[id] = [ids.get(id).lat, Math.round(ids.get(id).alti ?? 0)];
+  index[id] = [ids.get(id).lat, Math.round(ids.get(id).alti ?? 0), ids.get(id).lon];
   writeFileSync(new URL(`${id}.json.gz`, SORTIE), gzipSync(JSON.stringify(s), { level: 9 }));
 }
 if (Object.keys(index).length < 50) throw new Error('trop peu de stations');
-// Latitude et altitude de chaque station, pour la limite physique d'une journée.
+// Latitude, altitude (limite physique d'une journée) et longitude (carte de France) de chaque station.
 writeFileSync(new URL('../src/lib/carte-meteo/rayonnement-stations.json', import.meta.url), `${JSON.stringify(index)}\n`);
 console.log(`${Object.keys(index).length} stations, ${fausses} années écartées, archives jusqu’en ${derniere}`);

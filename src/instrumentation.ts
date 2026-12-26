@@ -22,6 +22,16 @@ export async function register() {
             if (!r.ok) console.warn(`[studio-presse] préparation : HTTP ${r.status}`);
           })
           .catch((e) => console.error('[studio-presse] préparation', e instanceof Error ? e.message : e));
+      // Énergie solaire en France : 66 fichiers à lire, gardés trois heures.
+      const preparerSolaire = () =>
+        void fetch(`http://127.0.0.1:${process.env.PORT || 3000}/api/carte-meteo/observations-temperature/?solaire=janv`, { cache: 'no-store', signal: AbortSignal.timeout(180_000) })
+          .then(async (r) => {
+            await r.arrayBuffer();
+            if (!r.ok) console.warn(`[énergie solaire] préparation : HTTP ${r.status}`);
+          })
+          .catch((e) => console.error('[énergie solaire] préparation', e instanceof Error ? e.message : e));
+      setTimeout(preparerSolaire, 90_000);
+      setInterval(preparerSolaire, 60 * 60_000);
       setTimeout(preparerStudio, 60_000);
       setInterval(preparerStudio, 10 * 60_000);
     }

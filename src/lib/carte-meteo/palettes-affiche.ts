@@ -292,6 +292,17 @@ export const PALETTES_FROID: Record<'nombre' | 'ecart', PaletteAffiche> = {
   nombre: paliers([[0, '#fbf0d5'], [100, '#eef0df'], [200, '#cfe4ec'], [300, '#aed4ea'], [400, '#8cc0e4'], [600, '#5b9fd6'], [800, '#3a7fc4'], [1000, '#2560ab'], [1300, '#1d4388'], [1700, '#3c2c7c'], [2200, '#5f1a6d']], 2),
   ecart: paliers([[-400, '#6b0a1e'], [-300, '#a81826'], [-200, '#d1402f'], [-100, '#ef8a62'], [-50, '#fbcfae'], [0, '#f8f5ee'], [50, '#c3def0'], [100, '#7fb8e2'], [200, '#3a80c6'], [300, '#1f5aa8'], [400, '#08306b']], 2),
 };
+/** Énergie solaire : écart à la moyenne (%), gris-bleu quand il y en a moins, crème à la moyenne, du jaune au rouge quand il y en a plus ; énergie (kWh par m²), selon les valeurs de la carte. */
+const SOLAIRE_ECART = paliers([[-20, '#2f3e63'], [-15, '#5a6d95'], [-10, '#93a3c2'], [-5, '#cdd5e3'], [0, '#f8f5ee'], [5, '#fde08a'], [10, '#fbb52f'], [15, '#ef7d1a'], [20, '#c23b0e']], 0.25);
+export function paletteSolaire(vue: 'ecart' | 'kwh', valeurs: number[]): PaletteAffiche {
+  if (vue === 'ecart' || !valeurs.length) return SOLAIRE_ECART;
+  const couleurs = ['#5a6d95', '#93a3c2', '#d9dde3', '#fdf3c8', '#fde08a', '#fbb52f', '#ef7d1a', '#c23b0e'];
+  const [min, max] = [Math.min(...valeurs), Math.max(...valeurs)];
+  const pas = [5, 10, 20, 25, 50, 100, 200, 250].find((p) => Math.ceil(max / p) - Math.floor(min / p) < couleurs.length) ?? 500;
+  const debut = Math.floor(min / pas) * pas;
+  const n = Math.max(3, Math.ceil(max / pas) - Math.floor(min / pas) + 1);
+  return paliers(Array.from({ length: n }, (_, i) => [debut + i * pas, couleurs[Math.round((i * (couleurs.length - 1)) / (n - 1))]]), pas / 40);
+}
 /** Pluie moins évaporation (mm) : brun quand il manque de l'eau, crème à l'équilibre, bleu quand il en reste ; resserrée vers zéro, pour un mois comme pour une année. */
 export const PALETTES_EAU: Record<VueJamais, PaletteAffiche> = {
   nombre: paliers([[-800, '#4a0f07'], [-500, '#8c2413'], [-300, '#c24c28'], [-150, '#e59a5e'], [-50, '#f6d6ab'], [0, '#f6f1e2'], [50, '#cde5ef'], [150, '#8cc4e3'], [300, '#4a92cd'], [600, '#2560ab'], [1200, '#13264f']], 2),

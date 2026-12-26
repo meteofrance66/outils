@@ -45,6 +45,7 @@ type Visuel =
   | { id: string; type: 'histoire-station' }
   | { id: string; type: 'chauffage' }
   | { id: string; type: 'energie-solaire' }
+  | { id: string; type: 'solaire-france' }
   | { id: string; type: 'evolution-saisons' }
   | { id: string; type: 'bilan-departement' }
   | { id: string; type: 'eau' }
@@ -124,6 +125,7 @@ const LIGNES: Ligne[] = [
       { id: 'bilan-passe', type: 'bilan-passe', icone: '📅', libelle: 'Bilan d’un mois ou d’une année depuis 1959' },
       { id: 'bilan-departement', type: 'bilan-departement', icone: '📋', libelle: 'Bilan d’un département depuis 1959' },
       { id: 'evolution-saisons', type: 'evolution-saisons', icone: '🍂', libelle: 'Évolution du climat par saison' },
+      { id: 'solaire-france', type: 'solaire-france', icone: '🌞', libelle: 'Énergie solaire en France et records' },
       { id: 'energie-solaire', type: 'energie-solaire', icone: '🔆', libelle: 'Énergie solaire reçue dans une ville' },
       { id: 'chauffage', type: 'chauffage', icone: '🔥', libelle: 'Chauffage et climatisation d’une ville' },
       { id: 'histoire-station', type: 'histoire-station', icone: '📜', libelle: 'Histoire d’une station météo' },
@@ -327,6 +329,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         <CarteObsTemperature key={visuel.id} croise={visuel.croise} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jour-passe' ? (
         <CarteObsTemperature key={visuel.id} jourPasse logoId={logoId} nomFichier="affiche" />
+      ) : visuel.type === 'solaire-france' ? (
+        <CarteObsTemperature key={visuel.id} solaire logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'nappes' ? (
         <CarteObsTemperature key={visuel.id} nappes logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jamais-vu' ? (

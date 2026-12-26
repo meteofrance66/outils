@@ -12,6 +12,7 @@ import { heuresDeFroid } from '@/lib/carte-meteo/froid-serveur';
 import { deuxMesures } from '@/lib/carte-meteo/croise-serveur';
 import { jourPasse } from '@/lib/carte-meteo/jour-passe-serveur';
 import { niveauNappes } from '@/lib/carte-meteo/nappes-serveur';
+import { solaireFrance } from '@/lib/carte-meteo/solaire-france-serveur';
 import { depuisDernierePluie } from '@/lib/carte-meteo/sans-pluie-serveur';
 import { soleilWeekEnd } from '@/lib/carte-meteo/soleil-week-end-serveur';
 import { verglasNuit } from '@/lib/carte-meteo/verglas-serveur';
@@ -53,6 +54,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?variation=24h : température de la dernière heure pleine moins celle de la même heure la veille.
  * ?froid=auto|octobre|dernier|AAAA-MM-JJ_AAAA-MM-JJ : heures à moins de 7,2°C de chaque station, et celles des dix hivers d'avant aux mêmes dates.
  * ?nappes=auto|mois|an|AAAA-MM-JJ : niveau de l'eau sous terre dans chaque puits, sur une dizaine de jours, et sa place parmi les autres années.
+ * ?solaire=janv|12m|3m|AAAA : énergie solaire reçue par chaque station équipée, son écart à la moyenne et ses records.
  * ?passe=auto|AAAA-MM-JJ&mesure=tx|tn|rr|sol : maximales, minimales, pluie ou soleil d'un jour passé (« auto » : il y a dix ans, jour pour jour).
  * ?croise=temps&periode=(comme « jamais ») : écarts de température et de pluie à la normale ; ?croise=sols&periode=3|7 : humidité des sols et pluie prévue.
  * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
@@ -98,6 +100,11 @@ export async function GET(req: Request) {
     if (froid) return await envoyerGrille(req, await heuresDeFroid(froid.slice(0, 21)));
     const nappes = url.searchParams.get('nappes');
     if (nappes) return await envoyerGrille(req, await niveauNappes(nappes.slice(0, 10)));
+    const solaire = url.searchParams.get('solaire');
+    if (solaire) {
+      const reponse = await solaireFrance(solaire.slice(0, 4));
+      return reponse ? await envoyerGrille(req, reponse) : NextResponse.json({ erreur: 'Trop peu de stations ont mesuré le soleil sur cette période pour dessiner une carte. Choisissez-en une autre.' }, { status: 404 });
+    }
     const passe = url.searchParams.get('passe');
     if (passe) {
       const reponse = await jourPasse(passe.slice(0, 10), url.searchParams.get('mesure'));

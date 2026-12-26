@@ -6,6 +6,7 @@ import { heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { sujetSoleil } from '@/lib/carte-meteo/soleil-week-end';
 import { sujetFroid } from '@/lib/carte-meteo/froid';
+import { sujetSolaire, type StationSolaire } from '@/lib/carte-meteo/solaire-france';
 import { bilanCroise, sujetCroise, type RapportCroise } from '@/lib/carte-meteo/croise';
 import { sujetNappes } from '@/lib/carte-meteo/nappes';
 import type { ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
@@ -58,6 +59,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   froid: { nom: 'Heures de froid des vergers', props: { froid: true } },
   'bilan-departement': { nom: 'Bilan d’un département depuis 1959', props: {} },
   'evolution-saisons': { nom: 'Évolution du climat par saison', props: {} },
+  'solaire-france': { nom: 'Énergie solaire en France et records', props: { solaire: true } },
   'energie-solaire': { nom: 'Énergie solaire reçue dans une ville', props: {} },
   chauffage: { nom: 'Chauffage et climatisation d’une ville', props: {} },
   'histoire-station': { nom: 'Histoire d’une station météo', props: {} },
@@ -263,6 +265,19 @@ export default function StudioPresse() {
     };
   }, [essai]);
 
+  // Énergie solaire reçue depuis le 1er janvier.
+  const [solaire, setSolaire] = useState<ReponseTemperature | null>(null);
+  useEffect(() => {
+    let actif = true;
+    fetch('/api/carte-meteo/observations-temperature/?solaire=janv')
+      .then((r) => (r.ok ? lireJson<ReponseTemperature>(r) : null))
+      .then((j) => actif && setSolaire(j))
+      .catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [essai]);
+
   // Pluie prévue sur l'état des sols.
   const [solsPluie, setSolsPluie] = useState<ReponseTemperature | null>(null);
   useEffect(() => {
@@ -311,12 +326,12 @@ export default function StudioPresse() {
     ];
     return {
       n: stations.length,
-      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(solaire?.solaire ? sujetSolaire(solaire.solaire, (solaire.stations as StationSolaire[]).filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
     };
-  }, [donnees, jamais, froid, nappes, solsPluie, dansZone, selection, lieu, niveau]);
+  }, [donnees, jamais, froid, solaire, nappes, solsPluie, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
