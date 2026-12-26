@@ -17,7 +17,8 @@ export interface FondCiel {
 }
 export interface CarteCiel { /** Les trois étapes de l'inversion, sous la carte. */ explication?: boolean; lieu: string; points: PointCiel[]; villes: PointCiel[]; nbVilles: number; bilan: BilanCiel; pression: Pression | null; fond: FondCiel }
 
-const CARTES: Record<'4x5' | '16x9' | '9x16', Bloc> = {
+/** Place de la carte dans chaque format. */
+export const CARTES_CIEL: Record<'4x5' | '16x9' | '9x16', Bloc> = {
   '4x5': { x: 48, y: 304, w: 704, h: 634 },
   '16x9': { x: 504, y: 36, w: 736, h: 622 },
   '9x16': { x: 40, y: 476, w: 640, h: 640 },
@@ -99,8 +100,8 @@ const HAUTEUR_VILLE = 50;
 /** Dessinateur d'une carte : les calculs longs (couleurs, places des villes) ne sont faits qu'une fois par format, pas à chaque image de la vidéo. */
 export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t?: number) => void {
   const prets = new Map<string, Prepare>();
-  const place = (format: keyof typeof CARTES): Bloc => (c.explication ? { ...CARTES[format], h: CARTES[format].h - BANDE - 10 } : CARTES[format]);
-  const preparer = (ctx: Ctx, format: keyof typeof CARTES): Prepare => {
+  const place = (format: keyof typeof CARTES_CIEL): Bloc => (c.explication ? { ...CARTES_CIEL[format], h: CARTES_CIEL[format].h - BANDE - 10 } : CARTES_CIEL[format]);
+  const preparer = (ctx: Ctx, format: keyof typeof CARTES_CIEL): Prepare => {
     const connu = prets.get(format);
     if (connu) return connu;
     const b = place(format);
