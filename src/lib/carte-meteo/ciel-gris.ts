@@ -109,21 +109,22 @@ export function sujetCiel(jour: string, b: BilanCiel | null, lieu: string): Suje
 /** Au-delà de cet écart (m) entre la commune et le point de calcul, la température prévue ne vaut pas pour la commune : seul le ciel est écrit, s'il reste de la place. */
 const ECART_ALT = 300;
 /** Villes écrites sur la carte, dans l'ordre : Perpignan, puis les repères, quelques lieux de montagne, puis les communes les plus peuplées. */
-export function villesCiel(points: PointCiel[], reperes: readonly (readonly [string, number, number, string])[], altitudes: ReadonlyMap<string, number>): PointCiel[] {
-  const connus = points.flatMap((p): PointCiel[] => {
+export function villesCiel<T extends Pick<PointCiel, 'nom' | 'dep' | 'lat' | 'lon' | 'alt' | 'hab'>>(tous: T[], reperes: readonly (readonly [string, number, number, string])[], altitudes: ReadonlyMap<string, number>): (T & Pick<PointCiel, 'altVille' | 'cielSeul'>)[] {
+  type P = T & Pick<PointCiel, 'altVille' | 'cielSeul'>;
+  const connus = tous.flatMap((p): P[] => {
     const altVille = altitudes.get(`${p.dep}|${p.nom}`);
     return altVille == null ? [] : [{ ...p, altVille, cielSeul: Math.abs(altVille - p.alt) > ECART_ALT }];
   });
-  points = connus.filter((p) => !p.cielSeul);
-  const parDep = new Map<string, PointCiel[]>();
+  const points = connus.filter((p) => !p.cielSeul);
+  const parDep = new Map<string, P[]>();
   for (const p of points) (parDep.get(p.dep) ?? parDep.set(p.dep, []).get(p.dep)!).push(p);
-  const d2 = (p: PointCiel, lat: number, lon: number) => (p.lat - lat) ** 2 + ((p.lon - lon) * 0.7) ** 2;
+  const d2 = (p: Pick<PointCiel, 'lat' | 'lon'>, lat: number, lon: number) => (p.lat - lat) ** 2 + ((p.lon - lon) * 0.7) ** 2;
   const villes = [...reperes].sort((a, b) => Number(b[0] === 'Perpignan') - Number(a[0] === 'Perpignan')).flatMap(([nom, lat, lon, dep]) => {
-    const p = (parDep.get(dep) ?? []).reduce<PointCiel | null>((m, x) => (!m || d2(x, lat, lon) < d2(m, lat, lon) ? x : m), null);
+    const p = (parDep.get(dep) ?? []).reduce<P | null>((m, x) => (!m || d2(x, lat, lon) < d2(m, lat, lon) ? x : m), null);
     return p && d2(p, lat, lon) < 0.012 ? [{ ...p, nom, lat, lon }] : [];
   });
   const peuples = [...points].sort((a, b) => b.hab - a.hab);
-  const monts: PointCiel[] = [];
+  const monts: P[] = [];
   for (const p of peuples) if (p.altVille! >= 900 && p.nom.length <= 16 && monts.length < 4 && monts.every((m) => d2(m, p.lat, p.lon) > 0.8)) monts.push(p);
   // La Corse n'a pas de repère dont le relief suive celui du modèle : sa commune la plus peuplée parmi les autres.
   const corse = peuples.filter((p) => p.dep === '2A' || p.dep === '2B').slice(0, 1);
