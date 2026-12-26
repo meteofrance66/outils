@@ -107,7 +107,7 @@ export const nomStation = (n: string) => NOMS[n.toLowerCase()] ?? ACCENTS.reduce
 const NOMS: Record<string, string> = { marignane: 'Marseille-Marignane', 'clermont-fd': 'Clermont-Ferrand', besancon: 'Besançon', megeve: 'Megève', 'l ile d yeu': 'Île d’Yeu', 'ile rousse': 'L’Île-Rousse' };
 /** Accents que Météo-France n'écrit pas dans ses noms de stations. */
 const ACCENTS: [RegExp, string][] = [
-  [/^Formigueres/, 'Formiguères'], [/^Amelie/, 'Amélie'], [/Merignac/, 'Mérignac'], [/^Epinal/, 'Épinal'], [/^Alencon/, 'Alençon'], [/^Montlucon/, 'Montluçon'], [/^Chateauroux/, 'Châteauroux'],
+  [/^L (?=[A-ZÉÎ])/, 'L’'], [/^Formigueres/, 'Formiguères'], [/^Amelie/, 'Amélie'], [/Merignac/, 'Mérignac'], [/^Epinal/, 'Épinal'], [/^Alencon/, 'Alençon'], [/^Montlucon/, 'Montluçon'], [/^Chateauroux/, 'Châteauroux'],
   [/^Chambery/, 'Chambéry'], [/Pyrenees/, 'Pyrénées'], [/Ile de Re$/i, 'Île de Ré'], [/^Beziers/, 'Béziers'], [/^Chateau/, 'Château'],
 ];
 

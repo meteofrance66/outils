@@ -74,21 +74,24 @@ export function bilan40(stations: Station40[], villes: Station40[], fin: number)
   };
 }
 
-/** Une ville par repère : la station la plus longtemps suivie à moins de 25 km, sans perdre en altitude ; puis les autres stations. */
-export function villes40(stations: Station40[], reperes: readonly (readonly [string, number, number, string])[]): Station40[] {
-  const prises = new Set<Station40>();
+type Reperes = readonly (readonly [string, number, number, string])[];
+/** Une ville par repère (Perpignan d'abord) : la station la plus longtemps suivie à moins de 25 km, à basse altitude ; puis les autres stations, dans l'ordre voulu. */
+export function villesDesReperes<T extends { nom: string; dep: string; lat: number; lon: number; alt: number; etes: number }>(stations: T[], reperes: Reperes, autres: (a: T, b: T) => number): T[] {
+  const prises = new Set<T>();
   const ordre = [...reperes].sort((a, b) => Number(b[0] === 'Perpignan') - Number(a[0] === 'Perpignan'));
   const villes = ordre.flatMap(([nom, lat, lon, dep]) => {
-    const proches = stations.filter((s) => s.dep === dep && !prises.has(s) && Math.hypot((s.lat - lat) * 111, (s.lon - lon) * 77) < 25);
+    const km = (s: T) => Math.hypot((s.lat - lat) * 111, (s.lon - lon) * 77);
+    const proches = stations.filter((s) => s.dep === dep && !prises.has(s) && km(s) < 25);
     const bas = Math.min(...proches.map((s) => s.alt));
-    const s = proches.filter((x) => x.alt < bas + 200 && x.alt < 700).sort((a, b) => b.etes - a.etes)[0];
+    const s = proches.filter((x) => x.alt < bas + 200 && x.alt < 700).sort((a, b) => b.etes - a.etes || km(a) - km(b))[0];
     if (!s) return [];
     prises.add(s);
     return [{ ...s, nom }];
   });
-  // Ensuite, les stations de plaine qui ont connu 40°C, les plus longues séries d'abord.
-  return [...villes, ...stations.filter((s) => !prises.has(s)).sort((a, b) => Number(!!b.annee) - Number(!!a.annee) || b.etes - a.etes)];
+  return [...villes, ...stations.filter((s) => !prises.has(s)).sort(autres)];
 }
+/** Après les villes, les stations qui ont connu 40°C, les plus longues séries d'abord. */
+export const villes40 = (stations: Station40[], reperes: Reperes) => villesDesReperes(stations, reperes, (a, b) => Number(!!b.annee) - Number(!!a.annee) || b.etes - a.etes);
 
 const ou = (lieu: string) => lieu.replace(/^sur (?=l)/, 'dans ');
 export const enClair40 = (s: Station40) => (s.annee ? `${jourLong(s.premier)} (${nbJours(s.jours)} à 40°C en tout)` : `jamais depuis ${s.debut}`);

@@ -2,7 +2,10 @@ import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
+import { nomStation } from './fiche-climat';
 import anciens from './gels-anciens.json';
+import { gelDouteux, saisonGelees, type ReponseGelees, type StationGelee } from './premieres-gelees';
+import habitudes from './premieres-gelees.json';
 import { momentGel, type SansGel } from './dernier-gel';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { jourParis } from './obs-pictos';
@@ -19,7 +22,7 @@ import { retirerAberrantes } from './valeurs-aberrantes';
 const H = 3_600_000;
 const VALIDITE = 6 * H;
 const CONCURRENCE = 6;
-const VERSION = 1;
+const VERSION = 2;
 /** Jours d'octobre à mai sans minimale, au plus, depuis le dernier gel connu : au-delà, un gel a pu passer inaperçu. */
 const TROUS_MAX = 3;
 
@@ -36,6 +39,9 @@ export interface StationGel {
   trous: number;
   /** Dernier jour mesuré. */
   fin: string;
+  /** Premier gel de la saison (depuis le 1er août), et jours froids sans mesure avant lui. */
+  premier?: string | null;
+  trousAvant?: number;
 }
 interface Base { version: number; a: number; debut: string; stations: StationGel[] }
 
@@ -60,7 +66,7 @@ export const gelAncien = (id: string, debut: string, a: Anciens = anciens): { ge
 };
 
 /** Dernier gel de chaque station d'un fichier quotidien (lignes rangées par station puis par date). */
-export function gelsDuFichier(lignes: string[], col: (nom: string) => number, dep: string, debut: string): StationGel[] {
+export function gelsDuFichier(lignes: string[], col: (nom: string) => number, dep: string, debut: string, saison = '9999'): StationGel[] {
   const [iP, iN, iLat, iLon, iAlt, iD, iT] = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJ', 'TN'].map(col);
   const stations = new Map<string, StationGel>();
   for (const ligne of lignes) {
@@ -74,6 +80,11 @@ export function gelsDuFichier(lignes: string[], col: (nom: string) => number, de
     if (!s) stations.set(id, (s = { id, nom: c[iN].trim(), dep: depStation(dep, Number(c[iLat])), lat: Number(c[iLat]), lon: Number(c[iLon]), alt: Number(c[iAlt]), gel: null, trous: 0, fin: ajouterJours(debut, -1) }));
     if (d <= s.fin) continue;
     s.trous += joursFroidsEntre(s.fin, d);
+    if (d >= saison && !s.premier) {
+      const veille = ajouterJours(saison, -1);
+      s.trousAvant = (s.trousAvant ?? 0) + joursFroidsEntre(s.fin > veille ? s.fin : veille, d);
+      if (tn <= 0) s.premier = d;
+    }
     if (tn <= 0) [s.gel, s.trous] = [d, 0];
     s.fin = d;
   }
@@ -91,7 +102,7 @@ async function calculer(): Promise<Base> {
     const { lignes, col, premiere } = await csvQuotidien(code, annee);
     // Au changement d'année, les fichiers sont renommés l'un après l'autre : le début le plus récent vaut pour tous.
     if (`${premiere}-01-01` > debut) debut = `${premiere}-01-01`;
-    return gelsDuFichier(lignes, col, code, `${premiere}-01-01`);
+    return gelsDuFichier(lignes, col, code, `${premiere}-01-01`, saisonGelees(jourParis(Date.now())));
   };
   await Promise.all(
     Array.from({ length: CONCURRENCE }, async () => {
@@ -138,7 +149,7 @@ export async function joursSansGel(
   six: Record<string, SixObs[]>,
   maintenant: number,
   archive: (date: string) => Promise<Record<string, { tn?: number | null; n?: number }> | null>,
-): Promise<{ gel: SansGel; stations: ReleveTemperature[]; ecartees: ReponseTemperature['ecartees']; dernier: number }> {
+): Promise<{ gel: SansGel; stations: ReleveTemperature[]; ecartees: ReponseTemperature['ecartees']; dernier: number; premiers: Map<string, string> }> {
   const jour = jourParis(maintenant);
   const principales = new Set(snap.stations.filter((s) => s.kind === 'principale').map((s) => s.id));
   let dernier = 0;
@@ -147,6 +158,7 @@ export async function joursSansGel(
     const depuis = Date.parse(`${s.fin}T18:00:00Z`);
     let v = Infinity;
     let gel = 0;
+    let gelPremier = Infinity;
     const heures = new Set<number>();
     for (const o of snap.obs[s.id] ?? []) {
       const t = Date.parse(o.time);
@@ -154,23 +166,25 @@ export async function joursSansGel(
       if (t <= depuis || !plausible(tn)) continue;
       heures.add(t);
       v = Math.min(v, tn);
-      if (tn <= 0) gel = Math.max(gel, t);
+      if (tn <= 0) [gel, gelPremier] = [Math.max(gel, t), Math.min(gelPremier, t)];
     }
     for (const o of six[s.id] ?? []) {
       const t = Date.parse(o.time);
       if (t <= depuis || !plausible(o.t)) continue;
       v = Math.min(v, o.t);
-      if (o.t <= 0) gel = Math.max(gel, t);
+      if (o.t <= 0) [gel, gelPremier] = [Math.max(gel, t), Math.min(gelPremier, t)];
       dernier = Math.max(dernier, t);
     }
     for (const t of heures) dernier = Math.max(dernier, t);
-    return { ...s, v, gelRecent: gel, heures };
+    return { ...s, v, gelRecent: gel, gelPremier, heures };
   });
   const { gardees, ecartees } = retirerAberrantes(recents.filter((s) => Number.isFinite(s.v)));
   const fiables = new Set(gardees.map((s) => s.id));
   const premierReleve = Date.parse(Object.values(snap.obs).reduce((m, l) => (l[0] && l[0].time < m ? l[0].time : m), '9999-12-31T00:00:00Z'));
   const jours = new Map<string, Awaited<ReturnType<typeof archive>>>();
   const stations: ReleveTemperature[] = [];
+  /** Premier gel arrivé depuis la fin du fichier. */
+  const premiers = new Map<string, string>();
   for (const s of recents) {
     if (Number.isFinite(s.v) && !fiables.has(s.id)) continue;
     let { gel, trous } = s;
@@ -184,13 +198,18 @@ export async function joursSansGel(
         if (!jours.has(d)) jours.set(d, await archive(d));
         const x = jours.get(d)?.[s.id];
         if (plausible(x?.tn) && (x.n ?? 0) >= 18) {
-          if (x.tn <= 0) [gel, trous] = [d, 0];
+          if (x.tn <= 0) {
+            [gel, trous] = [d, 0];
+            if (!premiers.has(s.id)) premiers.set(s.id, d);
+          }
           continue;
         }
       }
       if (jourFroid(d)) trous++;
     }
     if (s.gelRecent) {
+      const p = jourParis(s.gelPremier);
+      if (!premiers.has(s.id) || p < premiers.get(s.id)!) premiers.set(s.id, p);
       const d = jourParis(s.gelRecent);
       // Les jours sans mesure d'avant ce gel ne comptent plus ; ceux d'après sont rares (relevés des dernières heures).
       if (!gel || d >= gel) [gel, trous] = [d, 0];
@@ -200,7 +219,32 @@ export async function joursSansGel(
     const v = Math.max(0, joursEntre(vieux.gel ?? vieux.debut, jour));
     stations.push({ id: s.id, nom: s.nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: s.alt, v, h: null, exacte: false, moment: momentGel(vieux.gel, vieux.debut, jour), secondaire: !principales.has(s.id) });
   }
-  return { gel: { jour }, stations, ecartees, dernier };
+  return { gel: { jour }, stations, ecartees, dernier, premiers };
+}
+
+/** Rangs (jours depuis le 1er août) : habituel, le plus précoce, hivers mesurés, hivers sans gel. */
+type Habitudes = Record<string, (number | null)[]>;
+/** Première gelée de la saison de chaque station suivie depuis assez longtemps : le fichier, puis les relevés arrivés depuis. */
+export async function geleesDeSaison(b: Pick<Base, 'debut' | 'stations'>, snap: ObsSnapshot, six: Record<string, SixObs[]>, maintenant: number, archive: Parameters<typeof joursSansGel>[4], h: Habitudes = habitudes): Promise<ReponseGelees> {
+  const { gel, stations, premiers } = await joursSansGel(b, snap, six, maintenant, archive);
+  const saison = saisonGelees(gel.jour);
+  const suivies = new Set(stations.map((s) => s.id));
+  const jourDe = (r: number | null) => (r == null ? null : ajouterJours(saison, r));
+  const lues = b.stations.flatMap((s) => {
+    const n = h[s.id.padStart(8, '0')];
+    // Le premier gel du fichier vaut s'il est de cette saison ; sans gel dans le fichier, la station doit être suivie jusqu'à maintenant.
+    const duFichier = s.premier && s.premier >= saison ? s.premier : null;
+    if (!n || (duFichier || premiers.has(s.id) ? (s.trousAvant ?? 0) > TROUS_MAX : !suivies.has(s.id))) return [];
+    const nom = nomStation(s.nom.replace(/-NIVOSE$/i, ''));
+    const station: StationGelee = { id: s.id, nom, station: nom, dep: s.dep, lat: s.lat, lon: s.lon, alt: Math.round(s.alt), premier: duFichier ?? premiers.get(s.id) ?? null, habituel: jourDe(n[0]), etes: n[2] ?? 0 };
+    return [{ station, plusTot: jourDe(n[1]) }];
+  });
+  const toutes = lues.map((x) => x.station);
+  return { jour: gel.jour, saison, stations: lues.filter((x) => !gelDouteux(x.station, x.plusTot, toutes)).map((x) => x.station) };
+}
+export async function premieresGelees(snap: ObsSnapshot, six: Record<string, SixObs[]>): Promise<ReponseGelees | null> {
+  const r = await geleesDeSaison(await lireBase(), snap, six, Date.now(), journee);
+  return r.stations.length < 200 ? null : r;
 }
 
 /** Réponse de l'affiche « Depuis quand il n'a pas gelé ». */
