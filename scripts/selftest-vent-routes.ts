@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { bilanVent, carteVent, casesVent, lieuxVent, nomDirection, pointsRoutes, sousVent, sujetVentRoutes, texteVent, titreVent, ventDeTravers, type Troncon, type VentRoutesPrevu } from '../src/lib/carte-meteo/vent-routes';
+
+const net = (s: string) => s.replace(/\s/g, ' ');
+const troncons = JSON.parse(readFileSync('public/autoroutes.json', 'utf8')) as Troncon[];
+assert.ok(troncons.length > 3500);
+assert.ok(troncons.every((t) => t[2] >= 0 && t[2] < 181 && t[5] && t[6].length >= 4));
+assert.equal(Math.round(ventDeTravers(100, 0, 0)), 0);
+assert.equal(Math.round(ventDeTravers(100, 180, 0)), 0);
+assert.equal(Math.round(ventDeTravers(100, 270, 0)), 100);
+assert.equal(Math.round(ventDeTravers(100, 315, 0)), 71);
+assert.equal(nomDirection(320), 'nord-ouest');
+assert.equal(nomDirection(350), 'nord');
+// Tramontane de 100 km/h partout : l'A9 est exposée, un tronçon parallèle au vent ne l'est pas.
+const v: VentRoutesPrevu = { jour: '2026-12-27', jours: ['2026-12-27'], de: 6, a: 22, passage: '2026-12-26T21:00:00Z', modele: 'AROME 0,01°', troncons: troncons.map((t) => [Math.round(ventDeTravers(100, 315, t[2])), 100, 315, 14]) };
+const points = pointsRoutes(troncons, v);
+const a9 = points.filter((p) => p.route === 'A9');
+assert.ok(Math.abs(a9.reduce((s, p) => s + p.km, 0) - 280) < 15);
+assert.ok(points.some((p) => p.travers < 5) && points.some((p) => p.travers > 95));
+const po = points.filter((p) => p.dep === '66');
+const b = bilanVent(po)!;
+assert.ok(b.pire.travers > 90 && b.ville);
+const lieux = lieuxVent(points, 0.5);
+assert.ok(lieux.length >= 30 && lieux[1].lieu === 'Perpignan');
+assert.equal(new Set(lieux.map((l) => l.lieu)).size, lieux.length);
+assert.match(net(titreVent(b)), /^Vent de travers sur les autoroutes A9, .+ : \d+ km\/h$/);
+assert.doesNotMatch([titreVent(b), sousVent(v, 'en France'), texteVent(v, b, 'en France', lieux), JSON.stringify(casesVent(b))].join(), /undefined|NaN|null|demain/);
+assert.equal(sujetVentRoutes(v.jour, b, 'en France').length, 1);
+assert.equal(sujetVentRoutes(v.jour, bilanVent(po.map((p) => ({ ...p, travers: 40 }))), 'en France').length, 0);
+assert.equal(bilanVent([]), null);
+assert.equal(carteVent(points, lieux, b).lignes!.length, points.length);
+console.log(net(texteVent(v, b, 'en France', lieux.slice(0, 8))), net(sujetVentRoutes(v.jour, b, 'en France')[0].titre));

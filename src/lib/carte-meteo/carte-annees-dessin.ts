@@ -15,11 +15,13 @@ export interface CarteAnnees {
   legende: { nom: string; couleur: string }[];
   pastille: string;
   flocons?: boolean;
+  /** Routes en couleur (tracé dans le repère de la carte), sous les étiquettes. */
+  lignes?: { d: string; couleur: string }[];
   fond: FondCiel;
 }
 type Ctx = CanvasRenderingContext2D;
 interface Place { s: PointAnnee; x: number; y: number; w: number; px: number; py: number }
-interface Prepare { vue: Vue; places: Place[]; points: { x: number; y: number; c: string }[]; zone: Path2D; france: Path2D; terres: Path2D; frontieres: Path2D }
+interface Prepare { vue: Vue; places: Place[]; points: { x: number; y: number; c: string }[]; lignes: { p: Path2D; couleur: string }[]; zone: Path2D; france: Path2D; terres: Path2D; frontieres: Path2D }
 const HV = 40;
 const POLICE = "'Inter Meteo', Inter, sans-serif";
 /** Pied de la carte : la légende sur deux rangs. */
@@ -52,7 +54,7 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
     }
     const chemin = (l: string[]) => new Path2D(l.join(''));
     const points = c.points.map((s) => ({ ...versEcran(versMonde(s.lat, s.lon), vue), c: s.couleur }));
-    const pret = { vue, places, points, zone: chemin(c.fond.france.filter((d) => c.fond.selection.has(d.code)).map((d) => d.d)), france: chemin(c.fond.france.map((d) => d.d)), terres: chemin(c.fond.terres), frontieres: chemin(c.fond.frontieres) };
+    const pret = { vue, places, points, lignes: (c.lignes ?? []).map((l) => ({ p: new Path2D(l.d), couleur: l.couleur })), zone: chemin(c.fond.france.filter((d) => c.fond.selection.has(d.code)).map((d) => d.d)), france: chemin(c.fond.france.map((d) => d.d)), terres: chemin(c.fond.terres), frontieres: chemin(c.fond.frontieres) };
     prets.set(format, pret);
     return pret;
   };
@@ -67,7 +69,7 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
       deuxLignes: true,
       graphe({ t, sombre, bord, ecrire, boite }) {
         const b = CARTES_CIEL[format];
-        const { vue, places, points, zone, france, terres, frontieres } = preparer(ctx, format);
+        const { vue, places, points, lignes, zone, france, terres, frontieres } = preparer(ctx, format);
         ctx.save();
         ctx.beginPath();
         ctx.roundRect(b.x, b.y, b.w, b.h, 12);
@@ -104,6 +106,17 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
           ctx.fill();
         }
 
+        const aL = lignes.length ? avance(t, 0.5, 0.8) : 0;
+        if (aL > 0) {
+          ctx.save();
+          ctx.globalAlpha = aL;
+          ctx.translate(vue.tx, vue.ty);
+          ctx.scale(vue.echelle, vue.echelle);
+          ctx.lineCap = 'round';
+          for (const l of lignes) trait(l.p, sombre ? '#0b152e' : '#ffffff', 6.4);
+          for (const l of lignes) trait(l.p, l.couleur, 4.2);
+          ctx.restore();
+        }
         const a0 = avance(t, 0.6, 0.8);
         if (a0 > 0) {
           ctx.globalAlpha = a0;
