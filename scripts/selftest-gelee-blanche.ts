@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { bilanGivre, carteGivre, casesGivre, givreNuit, sousGivre, sujetGivre, texteGivre, titreGivre, vitre, type GivrePrevu, type NiveauGivre, type PointGivre } from '../src/lib/carte-meteo/gelee-blanche';
+import type { HeurePrevue } from '../src/lib/carte-meteo/verglas';
+
+const net = (s: string) => s.replace(/\s/g, ' ');
+const debut = Date.parse('2026-12-26T17:00:00Z');
+const matin = Date.parse('2026-12-27T05:00:00Z');
+const nuit = (temp: number, rosee: number, nuages: number, vent: number): HeurePrevue[] =>
+  Array.from({ length: 16 }, (_, i) => ({ t: debut + i * 3_600_000, temp, rosee, humidite: null, pluie: null, neige: null, nuagesBas: nuages, nuagesHauts: 0, vent, visibilite: null }));
+const g = (...a: Parameters<typeof nuit>) => givreNuit(nuit(...a), 45, 3, matin)!.givre;
+assert.equal(Math.round(vitre(nuit(2, 1, 0, 3)[5], 45, 3)! * 10) / 10, -2);
+assert.equal(g(0.5, -0.5, 0, 3), 2, 'ciel clair, calme, humide');
+assert.equal(g(1.5, 0.5, 0, 3), 1, 'à peine');
+assert.equal(g(2.5, 1.5, 0, 3), 0, 'trop doux');
+assert.equal(g(0.5, -0.5, 100, 3), 0, 'ciel couvert');
+assert.equal(g(0.5, -0.5, 0, 40), 0, 'vent');
+assert.equal(g(0.5, -8, 0, 3), 0, 'air sec');
+assert.equal(g(8, 7, 0, 3), 0, 'doux');
+assert.equal(g(-4, -5, 0, 3), 3, 'grand froid humide');
+assert.equal(givreNuit(nuit(0, 0, 0, 0).slice(0, 5), 45, 3, matin), null);
+const p = (nom: string, givre: NiveauGivre, mini: number): PointGivre => ({ nom, dep: '66', lat: 42.7, lon: 2.9, alt: 30, hab: 100, givre, mini });
+const points = [p('Perpignan', 0, 6), p('Prades', 2, -1), p('Mont-Louis', 3, -7.4), p('Elne', 1, 1)];
+const b = bilanGivre(points, points)!;
+assert.deepEqual([b.gratter, b.epais, b.leger, b.froid.nom], [50, 25, 25, 'Mont-Louis']);
+assert.equal(net(titreGivre(b, 'en France')), 'Gelée blanche : faut-il gratter ? Oui, sur 50 % de la France');
+assert.match(net(titreGivre(bilanGivre(points.slice(0, 1), points)!, 'en France')), /Non, presque nulle part/);
+const prevu: GivrePrevu = { jour: '2026-12-27', jours: ['2026-12-27'], passage: '2026-12-26T06:00:00Z', modele: 'ARPEGE 0,1°', points };
+const texte = texteGivre(prevu, b, 'dans les Pyrénées-Orientales', points);
+assert.doesNotMatch([texte, sousGivre(prevu, 'en France'), JSON.stringify(casesGivre(b, 'en France'))].join(), /undefined|NaN|null|demain|-\d/);
+assert.equal(sujetGivre(prevu.jour, b, 'en France').length, 1);
+assert.equal(sujetGivre('2026-07-01', b, 'en France').length, 0);
+assert.equal(carteGivre(points, points, b, 'en France').villes[2].grand, 'Épais');
+console.log(net(texte));

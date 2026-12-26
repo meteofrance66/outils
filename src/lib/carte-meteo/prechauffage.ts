@@ -1,5 +1,6 @@
 import { MODELES_MOYENNE_FRANCE, type ModeleSource } from './previsions-modeles';
 import { passageCourant, prechaufferModele } from './sources';
+import { preparerGivre } from './gelee-blanche-serveur';
 import { preparerLimite } from './pluie-neige-serveur';
 import { preparerVentRoutes } from './vent-routes-serveur';
 import { preparerCiel } from './ciel-gris-serveur';
@@ -48,6 +49,7 @@ export function demarrerPrechauffage(): void {
       await preparerCiel();
       await preparerVentRoutes();
       await preparerLimite();
+      await preparerGivre();
     } catch (e) {
       console.error('Carte météo : préchauffage interrompu', e);
     } finally {
