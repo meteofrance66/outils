@@ -29,8 +29,10 @@ export interface StationNeige {
   /** Années de mesures. */
   etes: number;
 }
+/** Nom d'une station sans son suffixe technique (« SELESTAT SA », « LA_BRESSE_SAPC »). */
+export const nomSansSuffixe = (nom: string) => nomStation(nom.replace(/[ _-]+(SAPC|NIVO|NIVOSE|SA|RAD|RADOME|CLIM|\(.*\))$/i, '').replace(/_/g, ' ').replace(/^(L[AE])-/i, '$1 '));
 export const stationNeige = ([id, nom, dep, lat, lon, alt, dernier, cm, gros, grosCm, debut]: StationNeigeBrute, fin: string): StationNeige => ({
-  id, nom: nomStation(nom.replace(/[ _-]+(SAPC|NIVO|NIVOSE|SA|RAD|RADOME|CLIM|\(.*\))$/i, '').replace(/_/g, ' ').replace(/^(L[AE])-/i, '$1 ')), dep: depStation(dep, lat), lat, lon, alt, dernier, cm, gros, grosCm, debut: Number(debut.slice(0, 4)), etes: Number(fin.slice(0, 4)) - Number(debut.slice(0, 4)),
+  id, nom: nomSansSuffixe(nom), dep: depStation(dep, lat), lat, lon, alt, dernier, cm, gros, grosCm, debut: Number(debut.slice(0, 4)), etes: Number(fin.slice(0, 4)) - Number(debut.slice(0, 4)),
 });
 
 const PLAINE = 500;
