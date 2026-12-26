@@ -1,5 +1,6 @@
 /** Palmarès des températures et tableau de deux journées : `npx tsx scripts/selftest-tableaux.ts`. */
 import { ecartTexte, lignes2J, sous2J, texte2J, titre2J, type DeuxJours } from '../src/lib/carte-meteo/deux-jours';
+import { dansLieu } from '../src/lib/carte-meteo/liste';
 import { palmares, textePalmares, titrePalmares, type BrutPalmares, type FichierPalmares, type LignePalmares } from '../src/lib/carte-meteo/palmares';
 
 let echecs = 0;
@@ -20,6 +21,7 @@ verifier('zone, années et altitude', palmares(f, { ...o, deps: new Set(['66']),
 const vive = (v: number): LignePalmares => ({ v, jour: '2026-12-25', nom: 'Eus', dep: '66', alt: 387, recente: true });
 verifier('une mesure récente entre dans le palmarès', palmares(f, o, [vive(26)]).lignes[2].nom === 'Eus' && palmares(f, o, [vive(26)]).hors === null);
 verifier('une mesure récente trop faible reste sous le palmarès', palmares(f, o, [vive(20)]).hors?.v === 20);
+verifier('nom de la zone', ['sur les Pyrénées-Orientales', 'sur la Gironde', 'sur l’Aude', 'sur Paris', 'en France', 'sur le Gard'].map(dansLieu).join() === 'dans les Pyrénées-Orientales,en Gironde,dans l’Aude,à Paris,en France,dans le Gard');
 verifier('titre', titrePalmares('x', 11, 'en France') === 'Les températures les plus élevées en France en décembre');
 const d: DeuxJours = {
   jours: ['2026-12-26', '2026-12-27'], aujourdhui: '2026-12-26', heure: 10, modeles: ['AROME', 'Harmonie'],

@@ -1,10 +1,12 @@
 import { typographieFr } from './affiche-textes';
 import { MOIS_FR } from './bilans-temperature';
 import { jourSemaine } from './deux-jours';
+import { dansLieu } from './liste';
 import type { Sujet } from './studio-presse';
 
 /** Studio Presse : les deux tableaux, proposés tous les jours (note basse : l'actualité passe avant). */
-export function sujetsTableaux(jour: string, lieu: string): Sujet[] {
+export function sujetsTableaux(jour: string, zone: string): Sujet[] {
+  const lieu = dansLieu(zone);
   const suivant = new Date(Date.parse(`${jour}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const mois = Number(jour.slice(5, 7)) - 1;
   // De novembre à mars, le froid est aussi un sujet.

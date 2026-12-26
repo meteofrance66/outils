@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import AfficheFiche, { boutonFiche, champFiche } from './AfficheFiche';
+import { dansLieu } from '@/lib/carte-meteo/liste';
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { lire } from './ChoixStation';
 import type { useZone } from './ChoixZone';
@@ -28,7 +29,8 @@ export default function Palmares({ zone, logoId, miniature, sensDepart = 'x' }: 
   const [vives, setVives] = useState<{ sens: SensPalmares; lignes: LignePalmares[] } | null>(null);
   const [erreur, setErreur] = useState('');
   const contours = useContours(FICHIERS_CONTOURS.departements);
-  const { selection, lieu, niveau } = useZoneAffiche(zone, contours);
+  const { selection, lieu: nomLieu, niveau } = useZoneAffiche(zone, contours);
+  const lieu = dansLieu(nomLieu);
 
   useEffect(() => {
     let actif = true;

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import AfficheFiche, { boutonFiche, champFiche } from './AfficheFiche';
+import { dansLieu } from '@/lib/carte-meteo/liste';
 import { FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { lire } from './ChoixStation';
 import type { useZone } from './ChoixZone';
@@ -20,7 +21,8 @@ export default function DeuxJours({ zone, logoId, miniature }: { zone: ReturnTyp
   const [recu, setRecu] = useState<{ cle: string; d: Donnees } | null>(null);
   const [erreur, setErreur] = useState('');
   const contours = useContours(FICHIERS_CONTOURS.departements);
-  const { selection, lieu, niveau } = useZoneAffiche(zone, contours);
+  const { selection, lieu: nomLieu, niveau } = useZoneAffiche(zone, contours);
+  const lieu = dansLieu(nomLieu);
   const deps = niveau === 'france' ? '' : [...selection].sort().join();
   const cle = `debut=${debut}${deps ? `&deps=${deps}` : ''}`;
   const pretZone = niveau === 'france' || !!deps;
