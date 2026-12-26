@@ -120,7 +120,9 @@ export function villesCiel<T extends Pick<PointCiel, 'nom' | 'dep' | 'lat' | 'lo
   for (const p of points) (parDep.get(p.dep) ?? parDep.set(p.dep, []).get(p.dep)!).push(p);
   const d2 = (p: Pick<PointCiel, 'lat' | 'lon'>, lat: number, lon: number) => (p.lat - lat) ** 2 + ((p.lon - lon) * 0.7) ** 2;
   const villes = [...reperes].sort((a, b) => Number(b[0] === 'Perpignan') - Number(a[0] === 'Perpignan')).flatMap(([nom, lat, lon, dep]) => {
-    const p = (parDep.get(dep) ?? []).reduce<P | null>((m, x) => (!m || d2(x, lat, lon) < d2(m, lat, lon) ? x : m), null);
+    // Une voisine ne prête ses valeurs qu'à altitude proche (Orcines, 831 m, n'est pas Clermont-Ferrand).
+    const altitude = altitudes.get(`${dep}|${nom}`);
+    const p = (parDep.get(dep) ?? []).filter((x) => altitude == null || Math.abs(x.altVille! - altitude) <= 150).reduce<P | null>((m, x) => (!m || d2(x, lat, lon) < d2(m, lat, lon) ? x : m), null);
     return p && d2(p, lat, lon) < 0.012 ? [{ ...p, nom, lat, lon }] : [];
   });
   const peuples = [...points].sort((a, b) => b.hab - a.hab);

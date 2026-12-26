@@ -2,10 +2,12 @@ import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type TextesFiche } from './affiche-fiche';
 import { CARTES_CIEL, type FondCiel } from './ciel-gris-dessin';
 import type { CasesClimat } from './fiche-climat';
+import { feuxArtifice, pictoSoir } from './reveillon-dessin';
+import type { CielSoir } from './reveillon';
 import { ajusterVue, versEcran, versMonde, type Vue } from './projection-france';
 
 /** Une station : sa couleur, et ce que dit son étiquette (« 1962 », « 20 cm »). */
-export interface PointAnnee { nom: string; lat: number; lon: number; alt: number; couleur: string; grand: string; petit: string }
+export interface PointAnnee { nom: string; lat: number; lon: number; alt: number; couleur: string; grand: string; petit: string; /** Picto de nuit devant l'étiquette. */ ciel?: CielSoir }
 /** Carte « une année par ville » : un point de couleur par station, une étiquette par grande ville (Noël blanc, premier 40°C). */
 export interface CarteAnnees {
   points: PointAnnee[];
@@ -15,6 +17,10 @@ export interface CarteAnnees {
   legende: { nom: string; couleur: string }[];
   pastille: string;
   flocons?: boolean;
+  /** Feux d'artifice ou flocons, sur la mer seulement. */
+  fete?: 'noel' | 'nouvel-an';
+  /** Couleurs en aplat, sans contour de points : écart entre deux points (degrés de latitude). */
+  aplat?: number;
   /** Routes en couleur (tracé dans le repère de la carte), sous les étiquettes. */
   lignes?: { d: string; couleur: string }[];
   fond: FondCiel;
@@ -26,6 +32,8 @@ const HV = 40;
 const POLICE = "'Inter Meteo', Inter, sans-serif";
 /** Pied de la carte : la légende sur deux rangs. */
 const LEGENDE = 62;
+/** Largeur du picto de nuit d'une étiquette. */
+const PICTO = 24;
 
 export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t?: number) => void {
   // Des centaines de stations : des points plus petits.
@@ -45,7 +53,7 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
       ctx.font = `700 11.5px ${POLICE}`;
       const l2 = ctx.measureText(s.petit).width + 5;
       ctx.font = `800 12.5px ${POLICE}`;
-      const w = Math.max(l1 + l2 + 16, ctx.measureText(nomCarte(s)).width + 12);
+      const w = Math.max(l1 + l2 + 16 + (s.ciel ? PICTO : 0), ctx.measureText(nomCarte(s)).width + 12);
       // Étiquette au-dessus du point, ou dessous si la place est prise ; sinon, décalée sur le côté. Perpignan d'abord un peu vers la mer, entre Toulouse et Marseille.
       const libre = (s.nom.endsWith('Perpignan') ? [0.17, 0.36, 0, -0.36] : [0, -0.36, 0.36]).flatMap((d) => [e.y - 6 - HV, e.y + 7].map((h) => [Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x + d * w)), h])).find(([x, h]) => h > b.y + 4 && h + HV < b.y + b.h - LEGENDE + 6 && !places.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 3 && Math.abs(o.y - h) < HV + 3) && !places.some((o) => Math.abs(o.px - x) < w / 2 + 6 && o.py > h - 6 && o.py < h + HV + 6));
       if (!libre || places.some((o) => Math.abs(o.x - e.x) < o.w / 2 + 6 && e.y > o.y - 6 && e.y < o.y + HV + 6)) continue;
@@ -57,6 +65,28 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
     const pret = { vue, places, points, lignes: (c.lignes ?? []).map((l) => ({ p: new Path2D(l.d), couleur: l.couleur })), zone: chemin(c.fond.france.filter((d) => c.fond.selection.has(d.code)).map((d) => d.d)), france: chemin(c.fond.france.map((d) => d.d)), terres: chemin(c.fond.terres), frontieres: chemin(c.fond.frontieres) };
     prets.set(format, pret);
     return pret;
+  };
+
+  /** Chaque pixel prend la couleur du point le plus proche : calculé une fois par format. */
+  const aplats = new Map<string, HTMLCanvasElement>();
+  const aplat = (points: Prepare['points'], pas: number, b: { x: number; y: number; w: number; h: number }) => {
+    const cle = `${b.w}x${b.h}`;
+    const connu = aplats.get(cle);
+    if (connu) return connu;
+    const NET = 2;
+    const image = document.createElement('canvas');
+    [image.width, image.height] = [b.w * NET, b.h * NET];
+    const g = image.getContext('2d')!;
+    // Des disques de plus en plus petits : chaque point garde le terrain le plus proche de lui.
+    for (const k of [2.6, 1.9, 1.4, 1.1, 0.9, 0.75, 0.6, 0.45])
+      for (const p of points) {
+        g.beginPath();
+        g.arc((p.x - b.x) * NET, (p.y - b.y) * NET, pas * k * NET, 0, 2 * Math.PI);
+        g.fillStyle = p.c;
+        g.fill();
+      }
+    aplats.set(cle, image);
+    return image;
   };
 
   return (ctx, mise, hab, textes, ratio, instant = Infinity) => {
@@ -76,6 +106,7 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
         ctx.clip();
         ctx.fillStyle = sombre ? '#14284f' : '#cfe0ec';
         ctx.fillRect(b.x, b.y, b.w, b.h);
+        if (c.fete === 'nouvel-an') feuxArtifice(ctx, b, Number.isFinite(t) ? t : null, sombre);
         ctx.save();
         ctx.translate(vue.tx, vue.ty);
         ctx.scale(vue.echelle, vue.echelle);
@@ -97,7 +128,7 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
         // Flocons : ils tombent dans la vidéo, immobiles sur l'image.
         const temps = Number.isFinite(t) ? t : 0;
         ctx.fillStyle = sombre ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.95)';
-        for (let i = 0; c.flocons && i < 70; i++) {
+        for (let i = 0; (c.flocons || c.fete === 'noel') && i < 70; i++) {
           const r = 1.4 + (i % 4) * 0.7;
           const x = b.x + ((i * 137.5) % b.w) + 6 * Math.sin(temps * 1.1 + i);
           const y = b.y + ((i * 83.7 + temps * (16 + (i % 5) * 6)) % b.h);
@@ -118,7 +149,18 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
           ctx.restore();
         }
         const a0 = avance(t, 0.6, 0.8);
-        if (a0 > 0) {
+        if (a0 > 0 && c.aplat) {
+          const pas = Math.abs(versEcran(versMonde(46, 2), vue).y - versEcran(versMonde(46 + c.aplat, 2), vue).y);
+          ctx.save();
+          ctx.globalAlpha = a0 * 0.8;
+          ctx.translate(vue.tx, vue.ty);
+          ctx.scale(vue.echelle, vue.echelle);
+          ctx.clip(zone);
+          ctx.scale(1 / vue.echelle, 1 / vue.echelle);
+          ctx.translate(-vue.tx, -vue.ty);
+          ctx.drawImage(aplat(points, pas, b), b.x, b.y, b.w, b.h);
+          ctx.restore();
+        } else if (a0 > 0) {
           ctx.globalAlpha = a0;
           for (const p of points) {
             ctx.beginPath();
@@ -148,7 +190,8 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
           const l1 = ctx.measureText(s.grand).width;
           ctx.font = `700 11.5px ${POLICE}`;
           const l2 = ctx.measureText(s.petit).width + 5;
-          const g = x - (l1 + l2) / 2;
+          const g = x - (l1 + l2 - (s.ciel ? PICTO : 0)) / 2;
+          if (s.ciel) pictoSoir(ctx, s.ciel, g - PICTO / 2 - 1, haut + 11.5, 9);
           ecrire(s.grand, g, haut + 18, 17, 900, '#ffffff');
           ecrire(s.petit, g + l1 + 5, haut + 17.5, 11.5, 700, '#ffffff');
           ecrire(nomCarte(s), x, haut + 35, 12.5, 800, '#161b26', w - 6, 'center');
