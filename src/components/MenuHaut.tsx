@@ -62,6 +62,7 @@ const RUBRIQUES: Rubrique[] = [
     titre: 'PO',
     pages: [
       { href: '/outils/pyrenees-orientales/', libelle: 'Vue d’ensemble Pyrénées-Orientales' },
+      lien('/outils/le-66-en-chiffres/'),
       ...['#carte', '#planche', '#infos'].map((a) => lien(`/outils/pyrenees-orientales/${a}`)),
       lien('/outils/carte-meteo/bilan-mois/'),
       lien('/outils/carte-meteo/video/'),

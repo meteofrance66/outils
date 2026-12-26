@@ -25,6 +25,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
     logo: LOGO_66,
     href: '/outils/pyrenees-orientales/',
     pages: [
+      { href: '/outils/le-66-en-chiffres/', libelle: '🏆 Le 66 en chiffres : extrêmes et classements' },
       { href: '/outils/pyrenees-orientales/#carte', libelle: 'Carte du jour avec pictos' },
       { href: '/outils/pyrenees-orientales/#planche', libelle: 'Planche par jour et tableau' },
       { href: '/outils/pyrenees-orientales/#infos', libelle: 'Cartes infos du département' },

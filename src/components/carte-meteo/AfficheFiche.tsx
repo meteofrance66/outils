@@ -31,6 +31,8 @@ interface Props {
   nom: string;
   logoId: string;
   miniature?: boolean;
+  /** L'affiche a ses propres couleurs : ni habillage, ni fond animé. */
+  sansHabillage?: boolean;
   erreur: string;
   /** Texte prêt à publier. */
   texte: string;
@@ -41,7 +43,7 @@ interface Props {
 }
 
 /** Affiche « fiche » : réglages, aperçu animé, exports JPG, MP4 et GIF, texte à publier. */
-export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: sousAuto, source, nom, logoId, miniature, erreur, texte, reglages, children }: Props) {
+export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: sousAuto, source, nom, logoId, miniature, sansHabillage, erreur, texte, reglages, children }: Props) {
   const [format, setFormat] = useState<IdFormat>('4x5');
   const [habillage, setHabillage] = useState<IdHabillage>('journal');
   const [titreLibre, setTitreLibre] = useState<string | null>(null);
@@ -188,12 +190,12 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
             <button key={m.id} type="button" title={m.reseau} className={boutonFiche(format === m.id)} aria-pressed={format === m.id} onClick={() => setFormat(m.id)}>{m.libelle}</button>
           ))}
         </div>
-        <div role="group" aria-label="Habillage" className="flex flex-wrap gap-1.5">
+        {!sansHabillage && <div role="group" aria-label="Habillage" className="flex flex-wrap gap-1.5">
           {Object.values(HABILLAGES).map((h) => (
             <button key={h.id} type="button" className={boutonFiche(!fond && habillage === h.id)} aria-pressed={!fond && habillage === h.id} onClick={() => { setHabillage(h.id); setFondId(''); }}>{h.libelle}</button>
           ))}
-        </div>
-        {format === '9x16' ? (
+        </div>}
+        {sansHabillage ? null : format === '9x16' ? (
           <div role="group" aria-label="Fond animé" className="flex w-full flex-wrap items-center gap-1.5">
             <span className="text-sm font-medium">🎞 Fond animé</span>
             <button type="button" className={boutonFiche(!fond)} aria-pressed={!fond} onClick={() => setFondId('')}>Sans fond</button>
