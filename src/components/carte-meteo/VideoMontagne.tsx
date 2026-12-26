@@ -40,6 +40,7 @@ import { useTerres } from './FondStyle';
 import TexteSurCarte from './TexteSurCarte';
 import ChoixVilles, { useVillesChoisies, type VilleChoisie } from './ChoixVilles';
 import BoutonGif from './BoutonGif';
+import { pointDuNom } from '@/lib/carte-meteo/noms-stations';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import { arrondiPluie, bornesDe, libelleBorne, periodesProposees, pluieDeLaPeriode, stationDeLaVille, stationsDesBulles, type Periode, type ReponsePluieRelevee } from '@/lib/carte-meteo/pluie-relevee';
 const JOURS_MAX = 7;
@@ -307,7 +308,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur, dejaTombe = 
     // La plus arrosée est toujours dans la liste : c'est elle que cite le titre.
     const premiere = cumuls.completes[0];
     const avec = liste.some((s) => cleDe(s) === cleDe(premiere)) ? liste : [...liste, premiere];
-    return { ...cumuls.points, releves: avec.map((s) => ({ nom: s.nom, lat: s.lat, lon: s.lon, alt: s.alt, serie: s.serie, choisie: voulues.includes(s) })) };
+    return { ...cumuls.points, releves: avec.map((s) => ({ nom: s.nom, ...pointDuNom(s), alt: s.alt, serie: s.serie, choisie: voulues.includes(s) })) };
   }, [cumuls, stationsVilles, zone]);
 
   /** Pluie et neige tombées : les heures de la période choisie. */

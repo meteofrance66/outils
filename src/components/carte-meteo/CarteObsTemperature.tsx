@@ -13,7 +13,7 @@ import { DPI_IMPRESSION } from '@/lib/carte-meteo/formats-export';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
 import { ChoixFormatExport } from './FormatExport';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
-import { nomPropre } from '@/lib/carte-meteo/noms-stations';
+import { nomPropre, pointDuNom } from '@/lib/carte-meteo/noms-stations';
 import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { distanceKm } from '@/lib/carte-meteo/radar';
 import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
@@ -166,7 +166,7 @@ function longueurSurTerre(surTerre: (x: number, y: number) => boolean, a: Positi
 }
 
 /** Une passe de placement, bulle après bulle dans l'ordre donné : les bulles posées, le coût de l'ensemble et la première bulle gênée. */
-function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone) {
+function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone, carteLocale: boolean) {
   const placees: BulleChoisie[] = [];
   let cout = 0;
   let genee: Bulle | null = null;
@@ -178,10 +178,13 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
     let meilleurScore = Infinity;
     let croisements = 0;
     let terreChoix = 0;
+    let locale = carteLocale;
+    for (;;) {
     // D'abord sans croiser de trait, quitte à recouvrir un peu le territoire ; un croisement seulement s'il n'y a aucune autre place.
     for (const croiser of [false, true]) {
     // D'abord sans toucher le territoire ; à défaut de place, une bulle peut en recouvrir un peu plutôt que d'être abandonnée.
-    for (const tolerance of [0.025, 0.14, 1]) {
+    // Région, département : la bulle reste à côté de sa ville, même sur le territoire ; au bout d'un long trait, elle semblerait désigner un autre lieu.
+    for (const tolerance of locale ? [1] : [0.025, 0.14, 1]) {
     if (choix) break;
     for (const rayon of [60, 82, 108, 136, 168, 205, 245, 290, 340]) {
       for (let i = 0; i < 32; i++) {
@@ -211,6 +214,9 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
           // Un trait ne traverse jamais une autre bulle (ni son nom), et une bulle ne cache la station d'aucune autre.
           if (placees.some((o) => segmentTouche(rect, o.ancre, o.pos) || segmentTouche(o.rect, ancre, b.pos))) return;
           if (ordre.some((o) => o !== b && o.pos.x > rect.x - 6 && o.pos.x < rect.x + rect.w + 6 && o.pos.y > rect.y - 6 && o.pos.y < rect.y + rect.h + 6)) return;
+          // Carte locale : un nom posé contre le point d'une autre ville semblerait être le sien, et le point de la ville reste bien dégagé de sa bulle.
+          if (locale && ordre.some((o) => o !== b && seTouchent(etiquette, { x: o.pos.x - 16, y: o.pos.y - 8, w: 32, h: 16 }))) return;
+          if (locale && seTouchent(rect, { x: b.pos.x - 14, y: b.pos.y - 10, w: 28, h: 20 })) return;
           const genes = placees.filter((o) => traitsGenes(ancre, b.pos, o.ancre, o.pos)).length;
           if (genes && !croiser) return;
           // Part de la bulle sur le territoire (marge de 5 px) : un peu est toléré, pas davantage.
@@ -228,7 +234,7 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
           const partTerre = total ? sur / total : 0;
           if (partTerre > tolerance) return;
           const ecart = Math.abs(Math.atan2(Math.sin(angle - dehors), Math.cos(angle - dehors)));
-          const score = rayon * 0.7 + ecart * 38 + ligneSurTerre * 1.1 + rang * 6 + genes * 1000;
+          const score = locale ? rayon * 1.6 + ecart * 10 + partTerre * 40 + rang * 6 + genes * 1000 : rayon * 0.7 + ecart * 38 + ligneSurTerre * 1.1 + rang * 6 + genes * 1000;
           if (score < meilleurScore) {
             meilleurScore = score;
             croisements = genes;
@@ -240,9 +246,16 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
     }
     }
     }
+    // Carte de France : au bout d'un trait qui traverse le pays, une bulle semblerait désigner un autre lieu ; elle se pose alors près de sa ville.
+    const pose = choix as BulleChoisie | null;
+    if (locale || !surTerre || !pose || longueurSurTerre(surTerre, pose.ancre, b.pos) < 85) break;
+    locale = true;
+    choix = null;
+    meilleurScore = Infinity;
+    }
     if (choix) {
       placees.push(choix);
-      cout += meilleurScore - croisements * 1000 + terreChoix * 600 + croisements * 1e4;
+      cout += meilleurScore - croisements * 1000 + (locale ? 0 : terreChoix * 600) + croisements * 1e4;
     } else cout += 1e6;
     if (!choix || croisements) genee ??= b;
   }
@@ -254,7 +267,7 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
  * trop long sur la terre, et sans que les traits se croisent. Si le premier ordre de placement laisse un croisement (ou écarte une bulle),
  * d'autres ordres sont essayés, la bulle gênée passant devant : le meilleur ensemble est gardé.
  */
-function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone): BulleChoisie[] {
+function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => boolean) | null, centre: Position, cadre: Zone, locale = false): BulleChoisie[] {
   const eloignement = (b: Bulle) => Math.hypot(b.pos.x - centre.x, b.pos.y - centre.y);
   const departs = [bulles, [...bulles].sort((a, b) => eloignement(b) - eloignement(a)), [...bulles].reverse()];
   const essayes = new Set<string>();
@@ -265,7 +278,7 @@ function placerBulles(bulles: Bulle[], surTerre: ((x: number, y: number) => bool
       const cle = ordre.map((b) => b.id).join();
       if (essayes.has(cle)) break;
       essayes.add(cle);
-      const essai = placerDansLOrdre(ordre, surTerre, centre, cadre);
+      const essai = placerDansLOrdre(ordre, surTerre, centre, cadre, locale);
       if (!meilleur || essai.cout < meilleur.cout) meilleur = essai;
       const genee = essai.genee;
       if (!genee) break;
@@ -1220,7 +1233,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Aucun record battu : la carte habituelle reste affichée. */
   const recordsZone = recordsLus?.length ? recordsLus : null;
   const recordsMontres = useMemo(
-    () => recordsZone && recordsAMontrer(recordsZone).map((r) => ({ r, releve: { id: `record-${r.nom}-${r.lat}`, nom: r.nom, dep: r.dep, lat: r.lat, lon: r.lon, alt: null, v: r.valeur, h: null, exacte: false, moment: ancienRecord(r) } as ReleveTemperature, ...versEcran(versMonde(r.lat, r.lon), vue) })),
+    () => recordsZone && recordsAMontrer(recordsZone).map((r) => ({ r, releve: { id: `record-${r.nom}-${r.lat}`, nom: r.nom, dep: r.dep, lat: r.lat, lon: r.lon, alt: null, v: r.valeur, h: null, exacte: false, moment: ancienRecord(r) } as ReleveTemperature, ...versEcran(((p) => versMonde(p.lat, p.lon))(pointDuNom(r)), vue) })),
     [recordsZone, vue],
   );
 
@@ -1234,7 +1247,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     const choisies: Bulle[] = [];
     const loin = (c: { x: number; y: number }, ecart: number) => choisies.every((b) => Math.hypot(b.pos.x - c.x, b.pos.y - c.y) >= ecart);
     /** `ville` : ville choisie que représente cette station ; le nom de la station est écrit dessous s'il est différent. */
-    const ajouter = (c: { s: ReleveTemperature; x: number; y: number }, role: Bulle['role'], ville?: string, gros = false) => {
+    const ajouter = (c: { s: ReleveTemperature; x: number; y: number }, role: Bulle['role'], choisie?: { nom: string; lat: number; lon: number }, gros = false) => {
+      const ville = choisie?.nom;
+      // Le point sur la ville nommée, pas sur l'aéroport où se trouve la station. Nappes et énergie solaire : sur la station, déjà marquée.
+      const point = surGrille || nappes || solaire ? c.s : (choisie ?? pointDuNom(c.s));
       const station = typographieFr(nomPropre(c.s.nom));
       // « Argelès » pour Argelès-sur-Mer : la même ville, son nom complet suffit.
       const abrege = !!ville && `${normaliser(ville)} `.startsWith(`${normaliser(station)} `);
@@ -1246,7 +1262,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const deuxLignes = autreNom || (!!moment && texteNom.length > 28);
       const [valeur, suite, avant = ''] = ecrire(c.s.v, c.s.moment);
       const w = 30 + largeurValeur(valeur) * 1.0 + 28 + (!grandeur && !relatif && c.s.v <= 0 ? 26 : 0) + (suite.length + avant.length - 2) * 8;
-      choisies.push({ id: c.s.id, releve: c.s, pos: { x: c.x, y: c.y }, role, nom, moment, deuxLignes, gros, w, lw: (deuxLignes ? Math.max(nom.length, moment.length) : texteNom.length) * 6.7 * (gros ? GROS : 1) + 6 });
+      choisies.push({ id: c.s.id, releve: c.s, pos: versEcran(versMonde(point.lat, point.lon), vue), role, nom, moment, deuxLignes, gros, w, lw: (deuxLignes ? Math.max(nom.length, moment.length) : texteNom.length) * 6.7 * (gros ? GROS : 1) + 6 });
     };
     if (recordsMontres) {
       // Beaucoup de records : moins de grandes bulles, pour laisser la place aux autres.
@@ -1315,7 +1331,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         .filter((x) => x.km <= 12 && Math.abs((x.c.s.alt ?? v.alt) - v.alt) <= 300)
         .sort((a, b) => a.km - b.km);
       const station = voisines.find((x) => ` ${normaliser(x.c.s.nom)} `.includes(` ${n} `))?.c ?? voisines[0]?.c;
-      if (station && !choisies.some((b) => b.id === station.s.id)) ajouter(station, 'ville', v.nom);
+      if (station && !choisies.some((b) => b.id === station.s.id)) ajouter(station, 'ville', v);
     }
     for (const [nomVille, motif] of choisiesZone.length || nbVilles ? [] : VILLES_BULLE) {
       const [, lat, lon] = VILLES.find((v) => v[0] === nomVille)!;
@@ -1334,7 +1350,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const placees = useMemo(() => {
     const centre = versEcran({ x: (boite.minX + boite.maxX) / 2, y: (boite.minY + boite.maxY) / 2 }, vue);
     // Le centre de gravité de la France métropolitaine est plus au nord-ouest que le centre de sa boîte (Corse comprise).
-    return placerBulles(bulles, surTerre, niveau === 'france' ? { x: centre.x - 18, y: centre.y - 24 } : centre, mise.cadre);
+    return placerBulles(bulles, surTerre, niveau === 'france' ? { x: centre.x - 18, y: centre.y - 24 } : centre, mise.cadre, niveau !== 'france');
   }, [bulles, surTerre, vue, mise, boite, niveau]);
 
   /** Villes à étiqueter : les grandes villes de France, ou celles de la région ou du département. */
@@ -1356,14 +1372,14 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     if (recordsMontres) return recordsMontres.filter((c) => !placees.some((b) => b.id === c.releve.id)).map((c) => ({ nom: typographieFr(nomPropre(c.r.nom)), pos: { x: c.x, y: c.y }, valeur: c.r.valeur, id: c.releve.id }));
     if (!nbVilles) return [];
     const base = stationsZone.filter((s) => (s.alt ?? 0) <= altMax).map((s) => ({ s, n: ` ${normaliser(s.nom).replace(/\bst(e?)\b/g, 'saint$1')} ` }));
-    type Candidate = { nom: string; lat: number; lon: number; alt: number | null; km: number; /** Seulement une station qui porte ce nom. */ exact?: boolean };
+    type Candidate = { nom: string; lat: number; lon: number; alt: number | null; km: number; /** Seulement une station qui porte ce nom. */ exact?: boolean; /** Où poser le point, si ce n'est pas à cet endroit. */ point?: { lat: number; lon: number } };
     const candidates: Candidate[] = [
       ...choisiesZone.map((v) => ({ ...v, km: 12 })),
       ...VILLES_REPERES.filter((v) => niveau === 'france' || selection.has(v[3])).map(([nom, lat, lon]) => ({ nom, lat, lon, alt: null, km: 12 })),
       ...(niveau === 'france' || !communes ? [] : [...selection].flatMap((d) => (communes[d] ?? []).map(([nom, lat, lon, alt], rang) => ({ nom, lat, lon, alt, km: 12, exact: true, rang }))).sort((a, b) => a.rang - b.rang)),
     ];
     // Région ou département : les stations restantes complètent, sous leur propre nom.
-    if (niveau !== 'france') candidates.push(...base.map(({ s }) => ({ nom: typographieFr(nomPropre(s.nom)), lat: s.lat, lon: s.lon, alt: s.alt, km: 1 })));
+    if (niveau !== 'france') candidates.push(...base.map(({ s }) => ({ nom: typographieFr(nomPropre(s.nom)), lat: s.lat, lon: s.lon, alt: s.alt, km: 1, point: pointDuNom(s) })));
     const pris = new Set<string>();
     const noms = new Set<string>();
     const villes = candidates.flatMap((v): VilleChiffree[] => {
@@ -1384,7 +1400,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       pris.add(mieux.s.id);
       noms.add(n);
       return [{ nom: v.nom, // Énergie solaire : au point de la station, déjà marqué sur la carte.
-        pos: solaire ? versEcran(versMonde(mieux.s.lat, mieux.s.lon), vue) : versEcran(versMonde(v.lat, v.lon), vue), valeur: mieux.s.v, moment: mieux.s.moment, id: mieux.s.id }];
+        pos: solaire ? versEcran(versMonde(mieux.s.lat, mieux.s.lon), vue) : versEcran(versMonde((v.point ?? v).lat, (v.point ?? v).lon), vue), valeur: mieux.s.v, moment: mieux.s.moment, id: mieux.s.id }];
     });
     // Verglas : les villes où il y a un risque d'abord.
     return verglas ? villes.sort((a, b) => Number(b.valeur >= 1) - Number(a.valeur >= 1)) : villes;

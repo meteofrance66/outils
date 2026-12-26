@@ -10,7 +10,7 @@ import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { masqueTerre } from '@/lib/carte-meteo/masque-terre';
 import { averseNuageGris, estPictoNeige, pictoDepuisPrevision } from '@/lib/carte-meteo/pictos';
 import { angleFleche } from '@/lib/carte-meteo/vent';
-import { nomPropre } from '@/lib/carte-meteo/noms-stations';
+import { nomPropre, pointDuNom } from '@/lib/carte-meteo/noms-stations';
 import { calculerDegrade, couleurTemperature } from '@/lib/carte-meteo/degrade-temperature';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import type { PeriodeObs, PointPicto, ReponsePictos } from '@/lib/carte-meteo/obs-pictos';
@@ -261,7 +261,10 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
 
   /** Stations de la zone, avec leur position sur la carte. */
   const dansZone = useMemo(
-    () => (donnees?.stations ?? []).filter((s) => selection.has(s.dep) && s.maxi != null && sousLimiteAltitude(s)).map((s) => ({ s, ...versEcran(versMonde(s.lat, s.lon), vue) })),
+    () => (donnees?.stations ?? []).filter((s) => selection.has(s.dep) && s.maxi != null && sousLimiteAltitude(s)).map((s) => {
+        const p = pointDuNom(s);
+        return { s, ...versEcran(versMonde(p.lat, p.lon), vue) };
+      }),
     [donnees, selection, vue]
   );
 

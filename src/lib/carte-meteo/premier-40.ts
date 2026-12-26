@@ -86,7 +86,8 @@ export function villesDesReperes<T extends { nom: string; dep: string; lat: numb
     const s = proches.filter((x) => x.alt < bas + 200 && x.alt < 700).sort((a, b) => b.etes - a.etes || km(a) - km(b))[0];
     if (!s) return [];
     prises.add(s);
-    return [{ ...s, nom }];
+    // Le point sur la ville, pas sur la station (jusqu'à 25 km).
+    return [{ ...s, nom, lat, lon }];
   });
   return [...villes, ...stations.filter((s) => !prises.has(s)).sort(autres)];
 }

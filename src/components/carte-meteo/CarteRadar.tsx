@@ -422,7 +422,8 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
       const p = versEcran(versMonde(lat, lon), vue);
       if (p.x < cadre.gauche + 26 || p.x > cadre.droite - 26 || p.y < cadre.haut + 18 || p.y > cadre.bas - 16) continue;
       const classe = classeAuLieu(pixels, index.render.bounds, legendeImage, lat, lon, 2);
-      const wNom = nom.length * 8.4 + 4;
+      // Lettres étroites et larges : la pastille d'intensité reste collée au nom.
+      const wNom = [...nom].reduce((t, l) => t + (/[ijltfrI'’ -]/.test(l) ? 5.6 : /[mwMW]/.test(l) ? 13 : 9), 0) + 2;
       const wPastille = classe >= 0 ? legendeImage[classe].label.length * 7.4 + 20 : 0;
       const largeur = wNom + (wPastille ? wPastille + 6 : 0);
       // Le nom se place à droite du point, ou à gauche s'il sort du cadre ou gêne un autre nom.

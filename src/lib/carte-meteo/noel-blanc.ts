@@ -122,7 +122,7 @@ export function villesNoel(stations: StationNoel[], reperes: readonly (readonly 
     const s = stations.filter((x) => x.dep === dep && !prises.has(x) && x.alt < 700).reduce<StationNoel | null>((m, x) => (!m || d(x, lat, lon) < d(m, lat, lon) ? x : m), null);
     if (!s || d(s, lat, lon) > 25) return [];
     prises.add(s);
-    return [{ ...s, nom }];
+    return [{ ...s, nom, lat, lon }];
   });
   const autres = stations.filter((s) => !prises.has(s)).sort((a, b) => a.alt - b.alt);
   return [...villes, ...autres];
