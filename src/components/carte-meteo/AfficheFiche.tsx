@@ -6,6 +6,7 @@ import ChoixMusique, { useMusique } from './ChoixMusique';
 import { DUREE_FICHE, POLICES_FICHE, type TextesFiche } from '@/lib/carte-meteo/affiche-fiche';
 import { HABILLAGES, MISES, tailleSortie, type Habillage, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
 import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
+import { FONDS_ANIMES, lecteurFond } from '@/lib/carte-meteo/fonds-animes';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
@@ -51,10 +52,15 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
   const [etat, setEtat] = useState('');
   const [erreurExport, setErreurExport] = useState('');
   const [copie, setCopie] = useState('');
+  const [fondId, setFondId] = useState('');
+  /** Vidéo du fond, pour l'aperçu et l'image ; nulle tant qu'elle n'est pas prête. */
+  const [fondVideo, setFondVideo] = useState<HTMLVideoElement | null>(null);
   const toile = useRef<HTMLCanvasElement>(null);
   const musique = useMusique();
   const mise = MISES.find((m) => m.id === format)!;
-  const hab = HABILLAGES[habillage];
+  // Fonds animés : au format vertical seulement, celui des fichiers.
+  const fond = format === '9x16' && !miniature ? FONDS_ANIMES.find((f) => f.id === fondId) ?? null : null;
+  const hab = HABILLAGES[fond ? fond.habillage : habillage];
 
   useEffect(() => {
     let actif = true;
@@ -74,6 +80,31 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
       im.onload = null;
     };
   }, [logoId]);
+  const fichierFond = fond?.fichier;
+  useEffect(() => {
+    setFondVideo(null);
+    if (!fichierFond) return;
+    const v = document.createElement('video');
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.onloadeddata = () => setFondVideo(v);
+    v.onerror = () => setErreurExport('Le fond animé n’a pas pu être chargé.');
+    v.src = fichierFond;
+    return () => {
+      v.onloadeddata = v.onerror = null;
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    };
+  }, [fichierFond]);
+  useEffect(() => {
+    if (!fondVideo) return;
+    if (!lecture) return fondVideo.pause();
+    fondVideo.currentTime = 0;
+    fondVideo.play().catch(() => {});
+  }, [fondVideo, lecture]);
   // Autre sujet : les textes écrits à la main ne valent plus.
   useEffect(() => {
     setTitreLibre(null);
@@ -83,9 +114,9 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
 
   const titre = titreLibre ?? titreAuto;
   const sous = sousLibre ?? sousAuto;
-  const textes = useMemo(() => ({ titre, sous, source, logo }), [titre, sous, source, logo]);
+  const textes = useMemo(() => ({ titre, sous, source, logo, fond: fondVideo }), [titre, sous, source, logo, fondVideo]);
   const occupe = etat !== '';
-  const pret = !!dessiner && aJour && polices && !occupe;
+  const pret = !!dessiner && aJour && polices && !occupe && (!fond || !!fondVideo);
 
   useEffect(() => {
     const ctx = toile.current?.getContext('2d');
@@ -124,6 +155,7 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
     // La vidéo n'a pas de format imprimé : même mise en page, à la taille des réseaux.
     const m = type !== 'jpg' && mise.id === 'print' ? MISES[0] : mise;
     const fichier = `${nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${m.id === 'print' ? 'imprime' : m.id}`;
+    let lecteur: Awaited<ReturnType<typeof lecteurFond>> | null = null;
     try {
       const t = tailleSortie(m, LARGEUR_CM);
       if (type === 'jpg') {
@@ -134,13 +166,15 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
         await exporterCanevas(c, fichier, 'jpg', t.dpi);
       } else {
         const son = type === 'mp4' ? await musique.prete() : null;
-        const blob = await encoderAnime(type, DUREE_FICHE, t.largeur, t.hauteur, (ctx, s) => dessiner(ctx, m, hab, textes, t.ratio, s), { musique: son, progres: (p) => setEtat(avancementVideo(type, p)) });
+        lecteur = fond ? await lecteurFond(fond.fichier) : null;
+        const blob = await encoderAnime(type, DUREE_FICHE, t.largeur, t.hauteur, async (ctx, s) => dessiner(ctx, m, hab, lecteur ? { ...textes, fond: await lecteur.image(s) } : textes, t.ratio, s), { musique: son, progres: (p) => setEtat(avancementVideo(type, p)) });
         telechargerBlob(blob, `${fichier}.${type}`);
       }
     } catch (e) {
       console.error('Export de l’affiche', e);
       setErreurExport(e instanceof Error ? e.message : 'L’export a échoué.');
     } finally {
+      lecteur?.fermer();
       setEtat('');
     }
   };
@@ -156,9 +190,21 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
         </div>
         <div role="group" aria-label="Habillage" className="flex flex-wrap gap-1.5">
           {Object.values(HABILLAGES).map((h) => (
-            <button key={h.id} type="button" className={boutonFiche(habillage === h.id)} aria-pressed={habillage === h.id} onClick={() => setHabillage(h.id)}>{h.libelle}</button>
+            <button key={h.id} type="button" className={boutonFiche(!fond && habillage === h.id)} aria-pressed={!fond && habillage === h.id} onClick={() => { setHabillage(h.id); setFondId(''); }}>{h.libelle}</button>
           ))}
         </div>
+        {format === '9x16' ? (
+          <div role="group" aria-label="Fond animé" className="flex w-full flex-wrap items-center gap-1.5">
+            <span className="text-sm font-medium">🎞 Fond animé</span>
+            <button type="button" className={boutonFiche(!fond)} aria-pressed={!fond} onClick={() => setFondId('')}>Sans fond</button>
+            {FONDS_ANIMES.map((f) => (
+              <button key={f.id} type="button" className={boutonFiche(fond?.id === f.id)} aria-pressed={fond?.id === f.id} onClick={() => setFondId(f.id)}>{f.nom}</button>
+            ))}
+            {fond && !fondVideo && <span role="status" className="text-sm text-muted">Chargement du fond…</span>}
+          </div>
+        ) : (
+          <p className="w-full text-xs text-muted">🎞 Des fonds animés (Noël, Prestige, Réseau, Lagon) sont proposés au format 9:16.</p>
+        )}
         <label className="w-full text-sm font-medium">
           <span className="mb-1 block">Titre</span>
           <textarea rows={2} className={`${champFiche} w-full`} value={titre} onChange={(e) => setTitreLibre(e.target.value)} />

@@ -10,7 +10,7 @@ const CLE = 'son:actu-musique';
 const CLE_VOLUME = 'actu-musique-volume';
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
-/** Morceaux fournis avec le site (instrumentaux et sons de la nature, une minute chacun), proposés en un clic. */
+/** Morceaux fournis avec le site (instrumentaux et sons de la nature, 40 secondes à une minute), proposés en un clic. */
 export const MUSIQUES_FOURNIES = [
   { nom: 'Traîneau sur les toits', fichier: '/musiques/noel/01-traineau-sur-les-toits.mp3' },
   { nom: 'Valse des flocons', fichier: '/musiques/noel/02-valse-des-flocons.mp3' },
@@ -53,12 +53,20 @@ export const MUSIQUES_FOURNIES = [
   { nom: 'Forêt de pins', fichier: '/musiques/nature/08-foret-de-pins.mp3' },
   { nom: 'Grillons du soir', fichier: '/musiques/nature/09-grillons-du-soir.mp3' },
   { nom: 'Feu de bois', fichier: '/musiques/nature/10-feu-de-bois.mp3' },
+  { nom: 'Velours', fichier: '/musiques/boucles/32-velours.mp3' },
+  { nom: 'Néon', fichier: '/musiques/boucles/33-neon.mp3' },
+  { nom: 'Circuit', fichier: '/musiques/boucles/34-circuit.mp3' },
+  { nom: 'Flocons', fichier: '/musiques/boucles/35-flocons.mp3' },
+  { nom: 'Matin', fichier: '/musiques/boucles/36-matin.mp3' },
+  { nom: 'Ombre', fichier: '/musiques/boucles/37-ombre.mp3' },
+  { nom: 'Été', fichier: '/musiques/boucles/38-ete.mp3' },
 ];
 
 const GROUPES = [
   { titre: 'Noël', pictogramme: '🎄', dossier: '/musiques/noel/' },
   { titre: 'Nouvel An', pictogramme: '🎆', dossier: '/musiques/nouvel-an/' },
   { titre: 'Cerdagne et Pays catalan', pictogramme: '⛰️', dossier: '/musiques/cerdagne/' },
+  { titre: 'Boucles modernes', pictogramme: '🎧', dossier: '/musiques/boucles/' },
   { titre: 'Sons de la nature', pictogramme: '🌧️', dossier: '/musiques/nature/' },
 ];
 

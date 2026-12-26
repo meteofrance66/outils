@@ -40,7 +40,7 @@ const PLANS: Record<Exclude<IdFormat, 'print'>, Plan> = {
 /** Place du graphique quand la rangée « jours » est vide : celle-ci en plus, si elle est dans la même colonne. */
 const grapheAgrandi = (p: Plan): Bloc => (p.jours.x === p.graphe.x ? { ...p.graphe, h: p.jours.y + p.jours.h - p.graphe.y } : p.graphe);
 
-export interface TextesFiche { titre: string; sous: string; source: string; logo: HTMLImageElement | null }
+export interface TextesFiche { titre: string; sous: string; source: string; logo: HTMLImageElement | null; /** Image du fond animé, à la place de la couleur unie. */ fond?: CanvasImageSource | null }
 
 export const hex = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
 export const css = (c: readonly number[]) => `rgb(${c.map(Math.round).join(',')})`;
@@ -84,6 +84,7 @@ export function dessinerCadre(ctx: CanvasRenderingContext2D, contenu: Contenu, m
   ctx.globalAlpha = 1;
   ctx.fillStyle = hab.mer;
   ctx.fillRect(0, 0, L, H);
+  if (textes.fond) ctx.drawImage(textes.fond, 0, 0, L, H);
   ctx.textBaseline = 'alphabetic';
 
   /** Écrit un texte, réduit s'il dépasse la largeur. */
@@ -115,6 +116,15 @@ export function dessinerCadre(ctx: CanvasRenderingContext2D, contenu: Contenu, m
       ctx.stroke();
     }
   };
+
+  /** Voile sous un texte posé directement sur un fond animé. */
+  const voile = (b: Bloc) => {
+    if (!textes.fond) return;
+    ctx.globalAlpha = sombre ? 0.72 : 0.78;
+    boite(b, sombre ? '#0b1533' : '#ffffff', null, 16);
+    ctx.globalAlpha = 1;
+  };
+  voile({ x: plan.haut.x - 16, y: plan.haut.y - 12, w: plan.haut.w + 32, h: plan.annee.y - plan.haut.y + 2 });
 
   // Marque, pastille, titre et sous-titre.
   const { x: X, y: Y, w: W } = plan.haut;
@@ -201,5 +211,7 @@ export function dessinerCadre(ctx: CanvasRenderingContext2D, contenu: Contenu, m
 
   ctx.font = `500 13.5px ${POLICE}`;
   const pied = lignes(textes.source, plan.pied.w);
+  if (textes.source) voile({ x: plan.pied.x - 12, y: H - plan.pied.bas - (pied.length - 1) * 17 - 19, w: plan.pied.w + 24, h: pied.length * 17 + 12 });
+  ctx.font = `500 13.5px ${POLICE}`;
   pied.forEach((s, i) => ecrire(s, plan.pied.x, H - plan.pied.bas - (pied.length - 1 - i) * 17, 13.5, 500, hab.source, plan.pied.w));
 }
