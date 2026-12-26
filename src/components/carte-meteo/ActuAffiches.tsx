@@ -12,7 +12,10 @@ import CarteRadar from './CarteRadar';
 import BilanDepartementFiche from './BilanDepartementFiche';
 import FicheClimatVille from './FicheClimatVille';
 import ManquePluieVille from './ManquePluieVille';
+import ChoixZone, { useZone } from './ChoixZone';
+import DeuxJours from './DeuxJours';
 import NuitsVille from './NuitsVille';
+import Palmares from './Palmares';
 import BullesAnnees from './BullesAnnees';
 import HistoireStation from './HistoireStation';
 import ChauffageVille from './ChauffageVille';
@@ -61,6 +64,8 @@ type Visuel =
   | { id: string; type: 'sans-pluie' }
   | { id: string; type: 'verglas' }
   | { id: string; type: 'soleil-week-end' }
+  | { id: string; type: 'palmares' }
+  | { id: string; type: 'deux-jours' }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'marees' }
@@ -121,6 +126,7 @@ const LIGNES: Ligne[] = [
     titre: 'Climatologie',
     couleur: '#7c3aed',
     visuels: [
+      { id: 'palmares', type: 'palmares', icone: '🏆', libelle: 'Palmarès des températures d’un mois' },
       { id: 'jour-passe', type: 'jour-passe', icone: '🕰️', libelle: 'Carte d’un jour passé' },
       { id: 'bilan-passe', type: 'bilan-passe', icone: '📅', libelle: 'Bilan d’un mois ou d’une année depuis 1959' },
       { id: 'bilan-departement', type: 'bilan-departement', icone: '📋', libelle: 'Bilan d’un département depuis 1959' },
@@ -155,6 +161,7 @@ const LIGNES: Ligne[] = [
     couleur: '#6366f1',
     visuels: [
       { id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo à plusieurs jours' },
+      { id: 'deux-jours', type: 'deux-jours', icone: '↕️', libelle: 'Deux journées : tableau et écart' },
       { id: 'verglas', type: 'verglas', icone: '🧊', libelle: 'Verglas : les heures à risque' },
       { id: 'soleil-week-end', type: 'soleil-week-end', icone: '☀️', libelle: 'Soleil du week-end' },
     ],
@@ -203,6 +210,17 @@ const LIGNES: Ligne[] = [
   },
 ];
 const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
+
+/** Affiches en tableau : la zone se choisit au-dessus. */
+function AvecZone({ type, logoId }: { type: 'palmares' | 'deux-jours'; logoId: string }) {
+  const zone = useZone(`actu-${type}-zone`);
+  return (
+    <div className="grid gap-4">
+      <ChoixZone etat={zone} />
+      {type === 'palmares' ? <Palmares zone={zone} logoId={logoId} /> : <DeuxJours zone={zone} logoId={logoId} />}
+    </div>
+  );
+}
 
 /**
  * Actu : les visuels prêts à publier sur les réseaux, tous dans un seul menu rangé par moment :
@@ -285,6 +303,8 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
           grandeur={visuel.grandeur}
           dejaTombe={visuel.dejaTombe}
         />
+      ) : visuel.type === 'palmares' || visuel.type === 'deux-jours' ? (
+        <AvecZone key={visuel.id} type={visuel.type} logoId={logoId} />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'marees' ? (

@@ -13,7 +13,7 @@ const MODELES_SEULS = MODELES.filter((m) => m.id !== 'moyenne').map((m) => m.id 
 export const CHOIX_SEMAINE: ChoixSemaine[] = ['melange', 'tous', ...MODELES_SEULS];
 export const NOMBRE_JOURS_SEMAINE = 7;
 
-const NOMS: Partial<Record<ModeleMeteo, string>> = {
+export const NOMS: Partial<Record<ModeleMeteo, string>> = {
   arome: 'AROME', aromeifs: 'AROME-IFS', harmonie2km: 'Harmonie', harmonie: 'Harmonie', wrf: 'WRF', arpege: 'ARPEGE', arpege025: 'ARPEGE',
   cep: 'CEP', gfs: 'GFS', aifs: 'AIFS', icon: 'ICON', iconeu: 'ICON-EU', iconch1: 'ICON-CH1', iconch2: 'ICON-CH2', ukmo: 'UKMO',
 };
@@ -46,7 +46,7 @@ export interface VilleSemaine {
  * J0 et J+1 : moyenne AROME + Harmonie + WRF ; J+2 : Harmonie + WRF ; J+3 : CEP + ARPEGE ; ensuite le CEP seul.
  * Un modèle absent du département ou trop court pour ce jour est laissé de côté ; à défaut, le CEP.
  */
-function modelesDuJour(n: number, dep: string, choix: ChoixSemaine): ModeleMeteo[][] {
+export function modelesDuJour(n: number, dep: string, choix: ChoixSemaine): ModeleMeteo[][] {
   if (choix === 'tous') {
     // Chaque modèle qui couvre ce jour compte une fois (Harmonie 2 km remplace Harmonie KNMI, ARPEGE 0,25° double ARPEGE : écarté).
     const tous = MODELES_SEULS.filter((m) => modeleDisponible(m, dep) && ECHEANCE_MAX[m] >= n);
@@ -64,7 +64,7 @@ function modelesDuJour(n: number, dep: string, choix: ChoixSemaine): ModeleMeteo
 }
 
 /** Villes d'un jour pour un emplacement du mélange : le premier modèle de la liste qui a des données. */
-async function villesDuPremier(modeles: ModeleMeteo[], date: string, dep: string): Promise<{ modele: ModeleMeteo; p: PointCarte }[]> {
+export async function villesDuPremier(modeles: ModeleMeteo[], date: string, dep: string): Promise<{ modele: ModeleMeteo; p: PointCarte }[]> {
   for (const m of modeles) {
     try {
       const pts = await chargerPrevisionsVilles(m, date, dep);
@@ -76,7 +76,7 @@ async function villesDuPremier(modeles: ModeleMeteo[], date: string, dep: string
   return [];
 }
 
-const moyenne = (v: (number | null | undefined)[]) => {
+export const moyenne = (v: (number | null | undefined)[]) => {
   const ok = v.filter((x): x is number => x != null && Number.isFinite(x));
   return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null;
 };
