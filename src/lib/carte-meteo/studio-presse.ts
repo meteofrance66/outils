@@ -87,7 +87,7 @@ export interface DonneesPresse {
   marees: { pic: string; coef: number }[];
 }
 
-export type IdCarte = 'direct' | 'variation' | 'verglas' | 'soleil-week-end' | 'sans-pluie' | 'sans-gel' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jour-passe' | 'pluie-manque' | 'nuits-ville' | 'bulles-annees' | 'histoire-station' | 'chauffage' | 'energie-solaire' | 'solaire-france' | 'evolution-saisons' | 'bilan-passe' | 'jours-gel' | 'jours-chaud' | 'froid' | 'eau' | 'nappes' | 'croise-temps' | 'croise-sols' | 'fiche-climat' | 'bilan-departement' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
+export type IdCarte = 'direct' | 'variation' | 'verglas' | 'soleil-week-end' | 'sans-pluie' | 'sans-gel' | 'maxi' | 'mini' | 'pluie-jour' | 'rafales-jour' | 'tx' | 'tn' | 'pluie' | 'rafales' | 'soleil' | 'pluie-totale' | 'pluie-normale' | 'sols' | 'jour-passe' | 'pluie-manque' | 'nuits-ville' | 'bulles-annees' | 'histoire-station' | 'chauffage' | 'energie-solaire' | 'solaire-france' | 'gris-anticyclone' | 'evolution-saisons' | 'bilan-passe' | 'jours-gel' | 'jours-chaud' | 'froid' | 'eau' | 'nappes' | 'croise-temps' | 'croise-sols' | 'fiche-climat' | 'bilan-departement' | 'jamais-pluie' | 'jamais-temperature' | 'jamais-pluie-annee' | 'jamais-temperature-annee' | 'ecart' | 'ecart-mois' | 'record-maxi-jour' | 'record-mini-jour';
 export interface Sujet {
   id: string;
   /** Importance, de 0 à 100. */

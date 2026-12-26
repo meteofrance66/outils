@@ -24,12 +24,14 @@ import BullesAnnees from './BullesAnnees';
 import HistoireStation from './HistoireStation';
 import ChauffageVille from './ChauffageVille';
 import EnergieSolaire from './EnergieSolaire';
+import InversionFiche from './InversionFiche';
 import EvolutionSaisonsFiche from './EvolutionSaisonsFiche';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
 
 /** Les affiches d'Actu, avec les mêmes réglages. */
 const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeof CarteObsTemperature>> }> = {
+  'gris-anticyclone': { nom: 'Pourquoi fait-il gris sous un anticyclone ?', props: {} },
   direct: { nom: 'Températures en direct', props: { carteDuJour: 'direct' } },
   maxi: { nom: 'Maxi du jour', props: { carteDuJour: 'maxi' } },
   mini: { nom: 'Mini du jour', props: { carteDuJour: 'mini' } },
@@ -85,6 +87,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   const departements = useMemo(() => (zone.niveau === 'france' ? null : new Set(codesDeLaZone(zone.zone))), [zone.niveau, zone.zone]);
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'evolution-saisons') return <EvolutionSaisonsFiche departements={departements} logoId={logoId} miniature={miniature} />;
+  if (carte === 'gris-anticyclone') return <InversionFiche logoId={logoId} miniature={miniature} />;
   if (carte === 'energie-solaire') return <EnergieSolaire departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'chauffage') return <ChauffageVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'histoire-station') return <HistoireStation departements={departements} logoId={logoId} miniature={miniature} />;
