@@ -106,7 +106,7 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
       canigo(B.x + B.w * 0.3, B.y + B.h, B.w * 1.1, B.h * 0.3, '#4c7a52');
       canigo(B.x - B.w * 0.5, B.y + B.h, B.w * 1.2, B.h * 0.24, '#5f8f4e');
     }
-    if (f.sujet === 'vent' || f.mesure === 'raf') {
+    if (f.sujet === 'vent' || (f.mesure === 'raf' && !f.duel)) {
       // Filets de vent, qui défilent.
       ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineCap = 'round';
       const tt = Number.isFinite(t) ? t : 2;
@@ -117,7 +117,37 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
     const marge = B.x + 40;
     const largeur = B.w - 80;
 
-    if (f.ecart) {
+    if (f.duel) {
+      const { a, b, gagnant, mot, lignes: tableau } = f.duel;
+      const m = B.w / 2;
+      ctx.fillStyle = 'rgba(200,16,46,.9)'; ctx.fillRect(B.x, B.y, m, B.h);
+      ctx.fillStyle = 'rgba(133,15,36,.94)'; ctx.fillRect(B.x + m, B.y, m, B.h);
+      const cote = (cx: number, c: typeof a, g: boolean, d: number) => entrer(d, () => {
+        if (g) { pave({ x: cx - 82, y: B.y + 18, w: 164, h: 34 }, OR, 17); ecrire('VAINQUEUR', cx, B.y + 42, 19, BORDEAUX, { a: 'center', g: 900 }); }
+        ecrire(c.nom, cx, B.y + B.h * 0.38, 46, '#fff', { a: 'center', g: 900, p: TITRE, max: m - 60 });
+        ecrire(c.valeur, cx, B.y + B.h * 0.7, c.valeur === 'pas mesuré' ? 40 : 80, g || c.valeur === '?' ? OR : '#fff', { a: 'center', g: 900, p: TITRE, max: m - 70 });
+        ecrire(c.info, cx, B.y + B.h * 0.86, 20, '#fff', { a: 'center', g: 600 });
+      });
+      cote(B.x + m / 2, a, gagnant === 'a', 0.3);
+      cote(B.x + m * 1.5, b, gagnant === 'b', 0.8);
+      entrer(1.2, () => { const y = B.y + B.h * 0.5; ctx.fillStyle = OR; ctx.beginPath(); ctx.arc(B.x + m, y, 36, 0, 7); ctx.fill(); ecrire('VS', B.x + m, y + 12, 32, ROUGE, { a: 'center', g: 900, p: TITRE }); });
+      const Z = plan.liste;
+      if (!tableau.length) entrer(1.6, () => {
+        ecrire(mot, Z.x + Z.w / 2, Z.y + Z.h * 0.32, 58, ROUGE, { a: 'center', g: 900, p: TITRE, max: Z.w });
+        ecrire('Votez en commentaire !', Z.x + Z.w / 2, Z.y + Z.h * 0.56, 36, BORDEAUX, { a: 'center', g: 800, max: Z.w });
+        ecrire('Réponse ce soir', Z.x + Z.w / 2, Z.y + Z.h * 0.74, 26, '#3d2a1d', { a: 'center', g: 600, max: Z.w });
+      });
+      else tableau.forEach((x, i) => entrer(1.4 + i * 0.25, () => {
+        const h = Math.min(84, Z.h / tableau.length);
+        const y = Z.y + i * h, cy = y + (h - 8) / 2 + 9;
+        const gros = x.nom.toLocaleUpperCase('fr-FR') === mot;
+        pave({ x: Z.x, y, w: Z.w, h: h - 8 }, gros ? '#FFEFB0' : '#fff', 12);
+        ecrire(x.nom, Z.x + Z.w / 2, cy - 2, 21, BORDEAUX, { a: 'center', g: 800, max: Z.w * 0.36 });
+        const v = (s: string, g: boolean, px: number, al: CanvasTextAlign) => ecrire(s, px, cy, s === 'pas mesuré' ? 19 : 29, g ? ROUGE : '#5e4a3c', { a: al, g: g ? 900 : 700, p: g ? TITRE : TEXTE, max: Z.w * 0.3 });
+        v(x.a, x.gagnant === 'a', Z.x + 20, 'left');
+        v(x.b, x.gagnant === 'b', Z.x + Z.w - 20, 'right');
+      }));
+    } else if (f.ecart) {
       const e = f.ecart;
       const m = B.w / 2;
       ctx.fillStyle = 'rgba(200,16,46,.66)'; ctx.fillRect(B.x, B.y, m, B.h);
@@ -131,6 +161,14 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
         ecrire(degres(k < 1 ? Math.round(e.v * k * 10) / 10 : e.v), Z.x + Z.w / 2, Z.y + Z.h * 0.5, Math.min(140, Z.h * 0.42), ROUGE, { a: 'center', g: 900, p: TITRE, max: Z.w });
         ecrire('D’ÉCART DANS LE MÊME DÉPARTEMENT', Z.x + Z.w / 2, Z.y + Z.h * 0.68, 28, BORDEAUX, { a: 'center', g: 800, max: Z.w });
         ecrire(e.quand, Z.x + Z.w / 2, Z.y + Z.h * 0.82, 22, '#3d2a1d', { a: 'center', g: 600, max: Z.w });
+      });
+    } else if (f.heros) {
+      voile(B.x, B.y + B.h * 0.3, B.w, B.h * 0.7);
+      const h = f.heros;
+      entrer(0.3, () => {
+        ecrire(h.nom, marge, B.y + B.h - 112, 58, '#fff', { g: 900, p: TITRE, max: largeur });
+        ecrire(h.valeur, marge, B.y + B.h - 32, 84, OR, { g: 900, p: TITRE, max: largeur * 0.56 });
+        h.droite.forEach((s, i) => ecrire(s, B.x + B.w - 40, B.y + B.h - 34 - (h.droite.length - 1 - i) * 27, 20, '#fff', { a: 'right', g: 700, max: largeur * 0.42 }));
       });
     } else if (f.vedette) {
       voile(B.x, B.y + B.h * 0.3, B.w, B.h * 0.7);
@@ -167,20 +205,65 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
         if (x.rang) { ctx.fillStyle = x.rang === 1 ? OR : ROUGE; ctx.beginPath(); ctx.arc(b.x + 8 + s * 0.8, cy, s * 0.72, 0, 7); ctx.fill(); ecrire(String(x.rang), b.x + 8 + s * 0.8, cy + s * 0.29, s * 0.82, x.rang === 1 ? BORDEAUX : '#fff', { a: 'center', g: 900 }); gx = b.x + 18 + s * 1.6; }
         const val = mesure ? ecrire66(mesure, x.v) : degres(x.v);
         const w = ecrire(val, b.x + b.w - 14, cy + s * 0.36, s * 1.12, c, { a: 'right', g: 900, p: TITRE });
-        const n = ecrire(x.s.nom, gx, cy + s * 0.34, s, '#2b1a12', { g: 800, max: b.x + b.w - gx - w - 30 });
-        const info = x.s.alt != null ? `${x.s.alt.toLocaleString('fr-FR')} m` : '';
-        if (info && gx + n + 90 < b.x + b.w - w - 24) ecrire(info, gx + n + 10, cy + s * 0.32, s * 0.68, '#7a6658', { g: 600 });
+        const n = ecrire(x.groupe ?? x.s.nom, gx, cy + s * 0.34, s, '#2b1a12', { g: 800, max: b.x + b.w - gx - w - 30 });
+        const info = x.groupe ? x.s.nom : x.s.alt != null ? `${x.s.alt.toLocaleString('fr-FR')} m` : '';
+        if (info && gx + n + (x.groupe ? 20 + info.length * s * 0.38 : 90) < b.x + b.w - w - 24) ecrire(info, gx + n + 10, cy + s * 0.32, s * 0.68, '#7a6658', { g: 600 });
       }));
     };
-    if (f.cases) {
+    if (f.duel) { /* tableau dessiné avec les deux communes */ }
+    else if (f.courbe && f.compteurs) {
+      // Rafales heure par heure, puis heures passées au-dessus de chaque seuil.
+      const P = f.courbe.points, hb = Math.min(82, Z.h * 0.25), G = { x: Z.x + 46, y: Z.y + 10, w: Z.w - 46, h: Z.h - hb - 66 };
+      const haut = Math.max(60, Math.ceil(Math.max(...P.map((p) => p.v ?? 0)) / 20) * 20);
+      const X = (i: number) => G.x + (G.w * i) / Math.max(1, P.length - 1), Y = (v: number) => G.y + G.h * (1 - v / haut);
+      pave({ x: Z.x, y: Z.y - 6, w: Z.w, h: Z.h - hb - 14 }, '#fff', 12);
+      for (let v = 0; v <= haut; v += haut > 100 ? 40 : 20) { ctx.strokeStyle = v === 0 ? '#b9a898' : '#eadfce'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(G.x, Y(v)); ctx.lineTo(G.x + G.w - 10, Y(v)); ctx.stroke(); ecrire(String(v), G.x - 8, Y(v) + 5, 14, '#7a6658', { a: 'right', g: 700 }); }
+      const pas = P.length > 60 ? 24 : 6;
+      let vu = '';
+      P.forEach((p, i) => {
+        const d = new Date(p.t);
+        const heure = Number(d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit' }).slice(0, 2));
+        if (pas === 24 ? heure !== 12 : heure % 6 || i > P.length - 2) return;
+        const s = pas === 24 ? d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric' }) : `${heure} h`;
+        if (s !== vu) ecrire(s, X(i), G.y + G.h + 22, 14, '#5e4a3c', { a: 'center', g: 700 });
+        vu = s;
+      });
+      ctx.save();
+      ctx.beginPath(); ctx.rect(G.x, G.y - 6, G.w * avance(t, 0.8, 2.2), G.h + 8); ctx.clip();
+      const l = Math.max(1.5, G.w / P.length - (P.length > 60 ? 0.6 : 3));
+      P.forEach((p, i) => { if (p.v == null) return; ctx.fillStyle = p.v >= 100 ? '#7B1535' : p.v >= 90 ? ROUGE : p.v >= 70 ? '#E8731A' : p.v >= 50 ? '#EFB400' : '#9DB9CC'; ctx.fillRect(X(i) - l / 2, Y(p.v), l, G.h * (p.v / haut)); });
+      ctx.restore();
+      const n = f.compteurs.length, w = (Z.w - 8 * (n - 1)) / n, y = Z.y + Z.h - hb;
+      ecrire('Nombre d’heures où les rafales ont atteint :', Z.x, y - 8 + 2, 16, BORDEAUX, { g: 800, max: Z.w });
+      f.compteurs.forEach((c, i) => entrer(1.6 + i * 0.15, () => { const nul = c.valeur === '0 h'; pave({ x: Z.x + i * (w + 8), y: y + 4, w, h: hb - 4 }, nul ? '#f3ead6' : ROUGE, 10); ecrire(c.nom, Z.x + i * (w + 8) + w / 2, y + hb * 0.38, 16, nul ? '#7a6658' : '#fff', { a: 'center', g: 700, max: w - 8 }); ecrire(c.valeur, Z.x + i * (w + 8) + w / 2, y + hb * 0.82, 28, nul ? '#7a6658' : OR, { a: 'center', g: 900, p: TITRE, max: w - 8 }); }));
+    } else if (f.seule) entrer(1, () => f.seule!.forEach((s, i) => ecrire(s, Z.x + Z.w / 2, Z.y + Z.h * 0.42 + i * 46, 30, i ? '#3d2a1d' : BORDEAUX, { a: 'center', g: 800, max: Z.w })));
+    else if (f.lignes?.length) {
+      const h = Math.min(80, Z.h / f.lignes.length), s = Math.min(27, h * 0.46);
+      f.lignes.forEach((x, i) => entrer(1 + i * 0.22, () => {
+        const y = Z.y + i * h, cy = y + (h - 7) / 2, c = TON_MESURE[x.ton];
+        pave({ x: Z.x, y, w: Z.w, h: h - 7 }, '#fff', 12);
+        if (x.part != null) { ctx.globalAlpha *= 0.16; pave({ x: Z.x, y, w: Math.max(24, Z.w * x.part * avance(t, 1 + i * 0.22, 0.9)), h: h - 7 }, c, 12); ctx.globalAlpha /= 0.16; }
+        let gx = Z.x + 16;
+        if (x.rang) { ctx.fillStyle = x.rang === 1 ? OR : ROUGE; ctx.beginPath(); ctx.arc(Z.x + 8 + s * 0.8, cy, s * 0.72, 0, 7); ctx.fill(); ecrire(String(x.rang), Z.x + 8 + s * 0.8, cy + s * 0.29, s * 0.82, x.rang === 1 ? BORDEAUX : '#fff', { a: 'center', g: 900 }); gx = Z.x + 18 + s * 1.6; }
+        const w = ecrire(x.valeur, Z.x + Z.w - 14, cy + s * 0.36, s * 1.12, c, { a: 'right', g: 900, p: TITRE });
+        const place = Z.x + Z.w - gx - w - 30;
+        const e = x.marque ? Math.min(118, place * 0.3) : 0;
+        if (x.marque) { const sur = x.marque === 'Confirmé', v = x.marque === 'À vérifier'; pave({ x: Z.x + Z.w - w - 28 - e, y: cy - 13, w: e, h: 26 }, sur ? '#1E8449' : v ? OR : '#e8dccb', 13); ecrire(x.marque, Z.x + Z.w - w - 28 - e / 2, cy + 5, 14, sur ? '#fff' : BORDEAUX, { a: 'center', g: 800, max: e - 12 }); }
+        // Deux lignes quand la place en hauteur le permet, sinon le détail suit le nom.
+        if (h >= 52 && x.info) { ecrire(x.nom, gx, cy - 1, s * 0.9, '#2b1a12', { g: 800, max: place - e - 8 }); ecrire(x.info, gx, cy + s * 0.78, Math.min(16, s * 0.62), '#6b5748', { g: 600, max: place - e - 8 }); }
+        else { const n = ecrire(x.nom, gx, cy + s * 0.34, s, '#2b1a12', { g: 800, max: place - e }); if (x.info && place - e - n > 60) ecrire(x.info, gx + n + 10, cy + s * 0.32, s * 0.66, '#6b5748', { g: 600, max: place - e - n - 16 }); }
+      }));
+    } else if (f.cases) {
       const n = f.cases.length, col = 2, rang = Math.ceil(n / col), g = 12, w = (Z.w - g) / col, h = Math.min(168, (Z.h - g * (rang - 1)) / rang);
       f.cases.forEach((c, i) => entrer(1 + i * 0.4, () => {
         const b = { x: Z.x + (i % col) * (w + g), y: Z.y + Math.floor(i / col) * (h + g), w: i === n - 1 && n % 2 ? Z.w : w, h };
         pave(b, '#fff'); pave({ x: b.x, y: b.y, w: 9, h: b.h }, TON[c.ton], 4);
-        ecrire(c.titre.toLocaleUpperCase('fr-FR'), b.x + 24, b.y + h * 0.2, 17, TON[c.ton], { g: 800, max: b.w - 36 });
-        ecrire(c.lieu, b.x + 24, b.y + h * 0.42, 27, '#2b1a12', { g: 800, max: b.w - 36 });
-        ecrire(c.valeur, b.x + 24, b.y + h * 0.75, 46, TON[c.ton], { g: 900, p: TITRE, max: b.w - 36 });
-        if (c.detail) ecrire(c.detail, b.x + 24, b.y + h * 0.92, 15, '#7a6658', { g: 600, max: b.w - 36 });
+        // Six cases : hauteur réduite, tout le texte suit.
+        const k = Math.min(1, h / 140);
+        ecrire(c.titre.toLocaleUpperCase('fr-FR'), b.x + 24, b.y + h * 0.2, Math.max(13, 17 * k), TON[c.ton], { g: 800, max: b.w - 36 });
+        ecrire(c.lieu, b.x + 24, b.y + h * 0.42, Math.max(20, 27 * k), '#2b1a12', { g: 800, max: b.w - 36 });
+        ecrire(c.valeur, b.x + 24, b.y + h * 0.75, 46 * k, TON[c.ton], { g: 900, p: TITRE, max: b.w - 36 });
+        if (c.detail) ecrire(c.detail, b.x + 24, b.y + h * 0.92, Math.max(12.5, 15 * k), '#7a6658', { g: 600, max: b.w - 36 });
       }));
     } else if (f.froides && f.douces) {
       const w = (Z.w - 20) / 2;

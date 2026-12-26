@@ -49,3 +49,57 @@ assert.equal(r.stations[1].raf, null);
 assert.equal(r.contraste!.v, 9);
 assert.equal(r.direction, 315);
 console.log('le66 : ok');
+
+// Suite : périodes, championnat, records, duel, secteurs et altitudes.
+import { championnat, entre, ficheBilan, ficheChampionnat, ficheDuel, ficheRecords, ficheVent, lireSeuils, nomAltitude, periode, preparerHisto, records66, type Histo66Brut } from '../src/lib/carte-meteo/le66-suite';
+import { classementGroupes } from '../src/lib/carte-meteo/le66';
+import { rafalesOfficielles } from '../src/lib/carte-meteo/le66-serveur';
+const N = 34;
+const plein = (v: number | null) => Array.from({ length: N }, () => v);
+const avecV = (v: number | null, x: Record<number, number | null>) => plein(v).map((y, i) => (i in x ? x[i] : y));
+const brute = (nom: string, alt: number, x: object) => ({ nom, lat: 42.6, lon: 2.5, alt, tx: plein(null), tn: plein(null), rr: plein(null), raf: plein(null), dir: plein(null), ok: { tx: '1'.repeat(N), tn: '1'.repeat(N), rr: '1'.repeat(N), raf: '1'.repeat(N) }, records: {}, ...x });
+const mois = (l: [number, string][]) => Array.from({ length: 12 }, () => l);
+const top: [number, string][] = [[24.5, '1994-12-11'], [23.4, '1998-12-13'], [23, '2001-12-01']];
+const hb: Histo66Brut = { maj: '', debut: '2026-11-22', fin: '2026-12-25', controle: '2026-12-24', seuils: [50, 70, 90, 100, 120, 140], heure0: '2026-12-24T23:00:00+00:00', stations: {
+  a: brute('EUS', 321, { tx: avecV(15, { 33: 24.8, 30: 24.6 }), tn: avecV(2, { 33: null }), rr: plein(0), records: { tx: { depuis: 1995, annees: 32, tous: [[41, '2019-06-28']], mois: mois(top) } }, ok: { tx: '1'.repeat(N - 1) + '0', tn: '1'.repeat(N), rr: '1'.repeat(N), raf: '1'.repeat(N) } }),
+  b: brute('CAIXAS', 347, { tx: avecV(15, { 33: 22 }), tn: plein(3), rr: avecV(0, { 5: 12 }), raf: avecV(60, { 33: 90, 29: 139.3 }), dir: plein(310), heures: plein(1).map(() => [10, 5, 1, 0, 0, 0]), h: Array.from({ length: 24 }, (_, i) => [i === 10 ? 90 : 40, 310] as [number, number]) }),
+  c: brute('PUIGMAL-NIVOSE', 2461, { tx: plein(1), tn: plein(-8), raf: avecV(80, { 33: null }), dir: plein(300) }),
+} };
+const h66 = preparerHisto(hb);
+const p7 = periode(h66, '7j')!;
+assert.deepEqual([p7.jours, p7.texte], [7, 'du 19 au 25 décembre']);
+assert.equal(periode(h66, 'semaine')!.texte, 'du 14 au 20 décembre', 'le vendredi, la dernière semaine complète finit dimanche');
+assert.equal(periode(h66, 'moispasse'), null, 'novembre n’est pas couvert en entier');
+assert.deepEqual(entre('2026-12-29', '2027-01-04')[0], 'du 29 décembre 2026 au 4 janvier 2027');
+const ch = championnat(h66.stations, p7, 'chaleur');
+assert.deepEqual([ch.journees, ch.classes.map((x) => [x.s.nom, x.points])], [7, [['Eus', 7], ['Caixas', 5]]], 'ex æquo : un point chacun');
+assert.equal(championnat(h66.stations, p7, 'pluie').classes.length, 0, 'aucun point sans pluie');
+assert.equal(championnat(h66.stations, p7, 'vent').journees, 6, 'une station manquante sur deux : journée non comptée');
+assert.match(ficheChampionnat(h66.stations, p7, 'chaleur', 5)!.titre, /^Championnat de la chaleur : Eus en tête avec 7 points$/);
+const re = records66(h66, h66.stations, p7);
+assert.deepEqual(re.map((x) => [x.s.nom, x.v, x.statut, x.absolu, x.avant[0]]), [['Eus', 24.8, 'potentiel', false, 24.5]]);
+assert.match(ficheRecords(h66, h66.stations, p7, 5, true)!.titre, /^Record possible à Eus : 24,8°C, à vérifier$/);
+const contr = preparerHisto({ ...hb, stations: { ...hb.stations, a: { ...hb.stations.a, ok: { ...hb.stations.a.ok, tx: '1'.repeat(N) } } } });
+assert.match(ficheRecords(contr, contr.stations, p7, 5, true)!.titre, /^Record de décembre battu à Eus : 24,8°C$/);
+const fv = ficheVent(h66, h66.stations, p7, { n: 5, vue: 'classement', station: '' })!;
+assert.equal(fv.titre, 'La tramontane jusqu’à 139 km/h à Caixas');
+assert.equal(fv.lignes![0].nom, 'Puigmal');
+const fh = ficheVent(h66, h66.stations, periode(h66, '1j')!, { n: 5, vue: 'heures', station: 'b' })!;
+assert.equal(fh.courbe!.points.length, 23, 'la première heure appartient à la veille');
+assert.deepEqual(fh.compteurs!.map((x) => x.valeur), ['10 h', '5 h', '1 h', '0 h', '0 h', '0 h']);
+const fb = ficheBilan(h66, h66.stations, p7)!;
+assert.equal(fb.titre, 'Bilan de la semaine : de −8°C à 24,8°C dans le 66');
+assert.equal(fb.cases!.length % 2, 0);
+const jd = jour([{ ...st('EUS', { tx: 24.8, tn: 3.7, rr: 0 }), id: 'a' }, { ...st('CAIXAS', { tx: 22, tn: 11.3, raf: 79, rr: 0 }), id: 'b' }]);
+assert.equal(ficheDuel(jd, 'a', 'b', 'tx', 'soir')!.titre, 'Duel catalan : Eus bat Caixas, 24,8°C contre 22°C');
+assert.equal(ficheDuel(jd, 'a', 'b', 'raf', 'soir')!.duel!.gagnant, '', 'pas de vainqueur sans les deux mesures');
+assert.equal(ficheDuel(jd, 'a', 'b', 'rr', 'soir')!.duel!.gagnant, '=');
+assert.equal(ficheDuel(jd, 'a', 'a', 'tx', 'soir'), null);
+for (const x of [fv, fh, fb, ficheDuel(jd, 'a', 'b', 'tx', 'matin')!, ficheDuel(jd, 'a', 'b', 'tx', 'soir')!]) assert.ok(!/\*|demain|undefined|NaN/i.test(x.titre + x.sous + x.texte + x.texteCa));
+assert.deepEqual(classementGroupes(S, 'tx', (s) => s.secteur).map((x) => x.groupe), ['Conflent', 'Vallespir', 'Aspres', 'Haute montagne']);
+assert.deepEqual([nomAltitude(199, [200, 500]).replace(/\s/g, ' '), nomAltitude(200, [200, 500]).replace(/\s/g, ' '), nomAltitude(500, [200, 500]).replace(/\s/g, ' ')], ['0 à 199 m', '200 à 499 m', '500 m et plus']);
+assert.deepEqual([lireSeuils('800, 200 200'), lireSeuils('abc')], [[200, 800], [200, 500, 1000, 1500]]);
+const of5 = { ...hb, stations: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((k) => [k, hb.stations.b])) };
+const jo = rafalesOfficielles(jour(['a', 'b', 'c', 'd', 'e', 'z'].map((id) => ({ ...st('CAIXAS', { raf: 79 }), id }))), of5);
+assert.deepEqual([jo.officielles, jo.stations[0].raf, jo.stations[5].raf, jo.stations[0].rafH], [true, 90, null, '2026-12-25T09:00:00.000Z']);
+console.log('le66, suite : ok');

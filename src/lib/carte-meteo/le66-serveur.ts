@@ -5,6 +5,8 @@ import { lieu66, type Contraste, type Jour66, type Journee66, type Station66 } f
 import { instantParis, jourParis } from './obs-pictos';
 import { temperaturesObservees } from './obs-temperature';
 import { variation24h } from './obs-variation';
+import { historique66 } from './le66-histo-serveur';
+import type { Histo66Brut } from './le66-suite';
 
 const H = 3600_000;
 /** Part des heures de la période qu'une station doit avoir mesurées pour entrer dans les classements. */
@@ -67,13 +69,38 @@ export function calculer66(snap: ObsSnapshot, six: Record<string, SixObs[]>, qua
   return { jour: maxi.jour, quand, jusqua: maxi.jusqua, complete: maxi.complete, stations, contraste, direction, heureVar: variation?.jusqua ?? null };
 }
 
+/**
+ * Rafales officielles de la veille : le flux en direct donne des rafales moyennées sur trois secondes, environ un dixième plus faibles que la
+ * rafale maximale publiée le lendemain par Météo-France. Les stations sans vent en direct (Canigou, Puigmal) y gagnent leur mesure.
+ */
+export function rafalesOfficielles(j: Journee66, h: Histo66Brut | null): Journee66 {
+  if (!h || !j.complete || h.fin < j.jour) return j;
+  const i = Math.round((Date.parse(j.jour) - Date.parse(h.debut)) / 86400_000);
+  const debut = instantParis(j.jour, 0);
+  const t0 = Date.parse(h.heure0);
+  let n = 0;
+  const stations = j.stations.map((s) => {
+    const x = h.stations[s.id];
+    const v = x?.raf[i];
+    // Une station absente du fichier du jour ne peut pas être comparée aux autres : pas de rafale.
+    if (v == null) return { ...s, raf: null, rafH: null };
+    n++;
+    let heure: string | null = null;
+    x.h?.forEach((p, k) => { const t = t0 + k * H; if (!heure && p && p[0] === v && t > debut && t <= debut + 25 * H) heure = new Date(t).toISOString(); });
+    return { ...s, raf: Math.round(v), rafH: heure };
+  });
+  return n >= 5 ? { ...j, stations, officielles: true } : j;
+}
+
 const garde = new Map<Jour66, { cle: string; j: Journee66 }>();
 export async function journee66(quand: Jour66): Promise<Journee66 | null> {
   const snap = await getSnapshot();
-  const cle = `${snap.updatedAt}|${dernierReleveSix()}`;
+  const h = quand === 'hier' ? await historique66() : null;
+  const cle = `${snap.updatedAt}|${dernierReleveSix()}|${h?.maj}`;
   const deja = garde.get(quand);
   if (deja?.cle === cle) return deja.j;
-  const j = calculer66(snap, getSix(), quand);
+  const brut = calculer66(snap, getSix(), quand);
+  const j = brut && rafalesOfficielles(brut, h);
   if (j) garde.set(quand, { cle, j });
   return j;
 }

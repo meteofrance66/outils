@@ -20,6 +20,8 @@ export interface Journee66 {
   jour: string; quand: Jour66; jusqua: string; complete: boolean; stations: Station66[]; contraste: Contraste | null;
   /** Direction dominante du vent aux heures les plus ventées (degrés), nulle si trop peu de mesures. */
   direction: number | null; heureVar: string | null;
+  /** Rafales du fichier officiel de Météo-France (sinon : relevés en direct, un peu plus faibles). */
+  officielles?: boolean;
 }
 
 /** Noms des stations, en français et en catalan, et leur secteur. */
@@ -30,6 +32,7 @@ const LIEUX: Record<string, [nom: string, ca: string, secteur: string]> = {
   PERPIGNAN: ['Perpignan', 'Perpinyà', 'Perpignan et agglomération'], 'ST MARSAL': ['Saint-Marsal', 'Sant Marçal', 'Aspres'], 'LE TECH LA LLAU_SAPC': ['Le Tech', 'El Tec', 'Haut-Vallespir'],
   MOSSET: ['Mosset', 'Mosset', 'Conflent'], 'CAP BEAR': ['Cap Béar', 'Cap Bear', 'Côte Vermeille'], 'ST PAUL DE FENOUILLET': ['Saint-Paul-de-Fenouillet', 'Sant Pau de Fenollet', 'Fenouillèdes'],
   RAILLEU: ['Railleu', 'Ralleu', 'Haut-Conflent'], TARGASONNE: ['Targasonne', 'Targasona', 'Cerdagne'], FORMIGUERES: ['Formiguères', 'Formiguera', 'Capcir'],
+  'LE PERTHUS': ['Le Perthus', 'El Pertús', 'Albères'],
   'CANIGOU-NIVOSE': ['Canigou', 'Canigó', 'Haute montagne'], 'PUIGMAL-NIVOSE': ['Puigmal', 'Puigmal', 'Haute montagne'],
 };
 export const lieu66 = (brut: string): { nom: string; ca: string; secteur: string } => {
@@ -45,11 +48,18 @@ const LIRE: Record<Mesure66, (s: Station66) => number | null> = {
   chauffe: (s) => (s.var24 != null && s.var24 > 0 ? s.var24 : null), refroidit: (s) => (s.var24 != null && s.var24 < 0 ? s.var24 : null),
   amplitude: (s) => (s.tx != null && s.tn != null ? Math.round((s.tx - s.tn) * 10) / 10 : null),
 };
-export interface Rang66 { s: Station66; v: number; rang: number }
+export interface Rang66 { s: Station66; v: number; rang: number; /** Nom du groupe (secteur, tranche d'altitude) dont c'est la meilleure station. */ groupe?: string }
 /** Classement d'une mesure ; les ex æquo ont le même rang, une mesure absente ne compte jamais pour zéro. */
 export function classement(stations: Station66[], mesure: Mesure66): Rang66[] {
   const sens = mesure === 'tn' || mesure === 'refroidit' ? 1 : -1;
   const l = stations.flatMap((s) => { const v = LIRE[mesure](s); return v == null ? [] : [{ s, v, rang: 0 }]; }).sort((a, b) => sens * (a.v - b.v) || a.s.nom.localeCompare(b.s.nom, 'fr'));
+  l.forEach((x, i) => { x.rang = i && l[i - 1].v === x.v ? l[i - 1].rang : i + 1; });
+  return l;
+}
+/** Classement des groupes (secteurs, tranches d'altitude) : chacun est représenté par sa meilleure station. */
+export function classementGroupes(stations: Station66[], mesure: Mesure66, groupe: (s: Station66) => string): Rang66[] {
+  const vus = new Set<string>();
+  const l = classement(stations, mesure).flatMap((x) => { const g = groupe(x.s); if (!g || vus.has(g)) return []; vus.add(g); return [{ ...x, groupe: g }]; });
   l.forEach((x, i) => { x.rang = i && l[i - 1].v === x.v ? l[i - 1].rang : i + 1; });
   return l;
 }
@@ -78,13 +88,18 @@ export type Vent66 = 'tramontane' | 'marinade' | 'vent';
 export const vent66 = (dir: number | null): Vent66 => (dir == null ? 'vent' : dir >= 270 || dir <= 20 ? 'tramontane' : dir >= 80 && dir <= 190 ? 'marinade' : 'vent');
 const SUJET_VENT: Record<Vent66, [string, string]> = { tramontane: ['La tramontane', 'La tramuntana'], marinade: ['La marinade', 'La marinada'], vent: ['Le vent', 'El vent'] };
 
-export type IdSujet66 = 'extremes' | 'ecart' | 'reveil' | 'chaud' | 'froid' | 'vent' | 'pluie' | 'chauffe' | 'refroidit' | 'amplitude';
+export type IdSujet66 = 'tramontane' | 'duel' | 'championnat' | 'records' | 'bilan' | 'extremes' | 'ecart' | 'reveil' | 'chaud' | 'froid' | 'vent' | 'pluie' | 'chauffe' | 'refroidit' | 'amplitude';
+/** Sujets qui portent sur une période, ou sur deux stations : calculés dans le66-suite.ts. */
+export const SUITE_66: { id: IdSujet66; nom: string }[] = [
+  { id: 'tramontane', nom: '🌬️ Tramontane en détail' }, { id: 'duel', nom: '⚔️ Duel catalan' }, { id: 'championnat', nom: '🥇 Championnat' }, { id: 'records', nom: '📊 Records' }, { id: 'bilan', nom: '🗓️ Bilans' },
+];
 export const SUJETS_66: { id: IdSujet66; nom: string; mesure?: Mesure66 }[] = [
   { id: 'extremes', nom: '🏆 Les extrêmes du 66' }, { id: 'vent', nom: '💨 Tramontane', mesure: 'raf' }, { id: 'chaud', nom: '☀️ Les plus chaudes', mesure: 'tx' }, { id: 'froid', nom: '❄️ Les plus froides', mesure: 'tn' },
   { id: 'ecart', nom: '↕️ Le grand écart' }, { id: 'reveil', nom: '🌅 Le réveil du 66' }, { id: 'pluie', nom: '🌧️ Pluie', mesure: 'rr' },
   { id: 'chauffe', nom: '📈 Réchauffement', mesure: 'chauffe' }, { id: 'refroidit', nom: '📉 Refroidissement', mesure: 'refroidit' }, { id: 'amplitude', nom: '🎢 Amplitude', mesure: 'amplitude' },
 ];
 export type TypeEcart = 'maxi' | 'mini' | 'instant';
+export interface CoteDuel { nom: string; valeur: string; info: string }
 export interface Fiche66 {
   sujet: IdSujet66; mesure?: Mesure66;
   titre: string; sous: string; pastille: string;
@@ -93,6 +108,15 @@ export interface Fiche66 {
   liste: Rang66[];
   ecart?: { v: number; chaud: string; tChaud: number; froid: string; tFroid: number; quand: string };
   cases?: { titre: string; lieu: string; valeur: string; detail: string; ton: 'chaud' | 'froid' | 'vent' | 'pluie' }[];
+  /** Commune en vedette, quand ce n'est pas la valeur du jour de la station. */
+  heros?: { nom: string; valeur: string; droite: string[] };
+  /** Classement déjà écrit ; `ton` donne la couleur, `part` la longueur de la barre (0 à 1). */
+  lignes?: { rang?: number; nom: string; info: string; valeur: string; part?: number; marque?: string; ton: Mesure66 }[];
+  /** Phrases à la place du classement quand il n'y a qu'une valeur. */
+  seule?: string[];
+  courbe?: { points: { t: number; v: number | null }[]; seuils: number[] };
+  compteurs?: { nom: string; valeur: string }[];
+  duel?: { a: CoteDuel; b: CoteDuel; gagnant: 'a' | 'b' | '=' | ''; mot: string; lignes: { nom: string; a: string; b: string; gagnant: 'a' | 'b' | '=' | '' }[] };
   froides?: Rang66[]; douces?: Rang66[]; gelees?: number; mesurees?: number;
   texte: string; texteCa: string; provisoire: boolean; vent: Vent66;
 }
@@ -100,6 +124,8 @@ export interface Fiche66 {
 const detail = (s: Station66, mesure: Mesure66) => [s.alt != null ? `${s.alt.toLocaleString('fr-FR')} m` : '', mesure === 'tx' ? heure66(s.txH) && `vers ${heure66(s.txH)}` : mesure === 'tn' ? heure66(s.tnH) && `vers ${heure66(s.tnH)}` : mesure === 'raf' ? heure66(s.rafH) && `vers ${heure66(s.rafH)}` : ''].filter(Boolean).join(' · ');
 export const detail66 = detail;
 const ensemble = (l: string[], et: string) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} ${et} ${l[l.length - 1]}`);
+
+export const ensemble66 = ensemble;
 
 /** Titre et accroches : la commune d'abord, le chiffre ensuite. Le verbe suit la mesure, sans exagérer. */
 function accroche(d: Journee66, mesure: Mesure66, l: Rang66[], vent: Vent66): { fr: string; ca: string } {
@@ -135,7 +161,13 @@ const QUESTION: Record<string, [string, string]> = {
 const EMOJI: Record<string, string> = { tx: '☀️', tn: '❄️', raf: '💨', rr: '🌧️', chauffe: '📈', refroidit: '📉', amplitude: '🎢' };
 const composer = (lignes: (string | false | null | undefined)[]) => lignes.filter((x) => x !== false && x != null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-export interface Options66 { n: number; ecart: TypeEcart }
+export interface Options66 {
+  n: number; ecart: TypeEcart;
+  /** Secteur ou tranche d'altitude à quoi se limitent les stations reçues. */
+  zone?: string;
+  /** Classer des groupes de stations plutôt que les stations. */
+  groupes?: { nom: string; de: (s: Station66) => string };
+}
 /** Fiche d'un sujet : titre, valeurs et textes ; nulle si aucune mesure ne permet de la faire. */
 export function fiche66(d: Journee66, sujet: IdSujet66, o: Options66): Fiche66 | null {
   const S = d.stations;
@@ -153,16 +185,19 @@ export function fiche66(d: Journee66, sujet: IdSujet66, o: Options66): Fiche66 |
     if (!tous.length) {
       if (mesure !== 'rr' || !S.some((s) => s.rr != null)) return null;
       const n = S.filter((s) => s.rr != null).length;
-      return { ...base, mesure, mesurees: n, titre: 'Pas une goutte dans le 66 !', sous: `${quand} · ${n} stations, toutes à sec`, texte: composer(['☀️ Pas une goutte dans le 66 !', `📅 ${maj(jour66(d.jour))}`, '', `Les ${n} stations de Météo-France du département sont restées à sec.`, note, '', 'Chez vous aussi, tout est resté sec ? 👇', '', tags]), texteCa: composer(['☀️ Ni una gota al 66!', `📅 ${maj(jourCa(d.jour))}`, '', `Cap de les ${n} estacions del departament no ha recollit pluja.`, noteCa, '', 'A casa vostra tampoc no ha plogut? 👇', '', tags]) };
+      return { ...base, mesure, mesurees: n, titre: o.zone ? `${o.zone} : pas une goutte !` : 'Pas une goutte dans le 66 !', sous: `${quand} · ${n} stations, toutes à sec`, texte: composer([o.zone ? `☀️ ${o.zone} : pas une goutte !` : '☀️ Pas une goutte dans le 66 !', `📅 ${maj(jour66(d.jour))}`, '', n > 1 ? `Les ${n} stations de Météo-France ${o.zone ? 'de ce secteur' : 'du département'} sont restées à sec.` : 'La station de Météo-France est restée à sec.', note, '', 'Chez vous aussi, tout est resté sec ? 👇', '', tags]), texteCa: composer([o.zone ? `☀️ ${o.zone}: ni una gota!` : '☀️ Ni una gota al 66!', `📅 ${maj(jourCa(d.jour))}`, '', n > 1 ? `Cap de les ${n} estacions ${o.zone ? 'del sector' : 'del departament'} no ha recollit pluja.` : 'L’estació no ha recollit pluja.', noteCa, '', 'A casa vostra tampoc no ha plogut? 👇', '', tags]) };
     }
-    const liste = tous.slice(0, o.n);
-    const a = accroche(d, mesure, tous, vent);
+    const liste = (o.groupes ? classementGroupes(S, mesure, o.groupes.de) : tous).slice(0, o.n);
+    const nomDe = (x: Rang66, ca = false) => (x.groupe ? `${x.groupe} (${ca ? x.s.ca : x.s.nom})` : ca ? x.s.ca : x.s.nom);
+    const brut = accroche(d, mesure, tous, vent);
+    // « du 66 » ne vaut que pour tout le département.
+    const a = o.zone ? { fr: brut.fr.replace(' du 66 :', ` (${o.zone}) :`), ca: brut.ca } : brut;
     const q = QUESTION[mesure] ?? QUESTION.autre;
     const suite = liste.slice(1, 4);
     return {
-      ...base, mesure, titre: a.fr, sous: `${SOUS[mesure]} · ${quand}`, vedette: liste[0].s, liste, mesurees: S.filter((s) => (mesure === 'rr' ? s.rr != null : LIRE[mesure](s) != null)).length,
-      texte: composer([`${EMOJI[mesure]} ${a.fr}`, `📅 ${maj(jour66(d.jour))}`, '', suite.length > 0 && `Derrière :`, ...suite.map((x) => `${x.rang}. ${x.s.nom} : ${ecrire66(mesure, x.v)}`), '', note, '', q[0], '', tags]),
-      texteCa: composer([`${EMOJI[mesure]} ${a.ca}`, `📅 ${maj(jourCa(d.jour))}`, '', suite.length > 0 && 'Al darrere:', ...suite.map((x) => `${x.rang}. ${x.s.ca}: ${ecrire66(mesure, x.v)}`), '', noteCa, '', q[1], '', tags]),
+      ...base, mesure, titre: a.fr, sous: `${SOUS[mesure]}${o.groupes ? `, ${o.groupes.nom}` : ''}${o.zone ? ` · ${o.zone}` : ''} · ${quand}`, vedette: liste[0].s, liste, mesurees: S.filter((s) => (mesure === 'rr' ? s.rr != null : LIRE[mesure](s) != null)).length,
+      texte: composer([`${EMOJI[mesure]} ${a.fr}`, `📅 ${maj(jour66(d.jour))}`, '', suite.length > 0 && `Derrière :`, ...suite.map((x) => `${x.rang}. ${nomDe(x)} : ${ecrire66(mesure, x.v)}`), '', note, '', q[0], '', tags]),
+      texteCa: composer([`${EMOJI[mesure]} ${a.ca}`, `📅 ${maj(jourCa(d.jour))}`, '', suite.length > 0 && 'Al darrere:', ...suite.map((x) => `${x.rang}. ${nomDe(x, true)}: ${ecrire66(mesure, x.v)}`), '', noteCa, '', q[1], '', tags]),
     };
   }
   const [tx, tn, raf, rr] = (['tx', 'tn', 'raf', 'rr'] as Mesure66[]).map((m) => classement(S, m));
