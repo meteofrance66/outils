@@ -109,6 +109,8 @@ const NOMS: Record<string, string> = { marignane: 'Marseille-Marignane', 'clermo
 const ACCENTS: [RegExp, string][] = [
   [/^L (?=[A-ZÉÎ])/, 'L’'], [/^Formigueres/, 'Formiguères'], [/^Amelie/, 'Amélie'], [/Merignac/, 'Mérignac'], [/^Epinal/, 'Épinal'], [/^Alencon/, 'Alençon'], [/^Montlucon/, 'Montluçon'], [/^Chateauroux/, 'Châteauroux'],
   [/^Chambery/, 'Chambéry'], [/Pyrenees/, 'Pyrénées'], [/Ile de Re$/i, 'Île de Ré'], [/^Beziers/, 'Béziers'], [/^Chateau/, 'Château'],
+  [/ d (?=[A-ZÉ])/, ' d’'], [/^Selestat/, 'Sélestat'], [/^Amberieu/, 'Ambérieu'], [/^Gueret/, 'Guéret'], [/^Serre Che\b/, 'Serre-Chevalier'], [/Exupery/, 'Exupéry'], [/^Saint-Veran/, 'Saint-Véran'], [/^Orcieres/, 'Orcières'],
+  [/^Montmelian/, 'Montmélian'], [/^Evian/, 'Évian'], [/^Les Ecrins/, 'Les Écrins'], [/^Beaucouze/, 'Beaucouzé'], [/^Maiche/, 'Maîche'], [/^Meribel/, 'Méribel'], [/^Areches/, 'Arêches'], [/^La Rosiere/, 'La Rosière'], [/^Segur/, 'Ségur'],
 ];
 
 /** « de Perpignan », « d’Ajaccio », « du Perthus », « des Martys ». */
