@@ -359,7 +359,9 @@ body {
 .cmap-vent-ajoute .cmap-vent-place { cursor: pointer; }
 /* Croix de la rafale ajoutée : au survol seulement (toujours visible sur écran tactile, sans survol). */
 @media (hover: none) { .cmap-vent-ajoute .cmap-supprimer-vent { display: block; } }
-.cmap-palette-direction { width: auto; left: 0; }
+.cmap-palette-direction { width: auto; left: 0; max-height: none; overflow: visible; }
+.cmap-palette .cmap-rose-fermer { position: absolute; top: -10px; right: -10px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #dc2626; color: #fff; font-size: 18px; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.cmap-palette .cmap-rose-fermer:hover { background: #b91c1c; }
 .cmap-rose { display: grid; grid-template-columns: repeat(3, 44px); gap: 3px; }
 .cmap-palette .cmap-rose button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 2px; font-size: 11px; font-weight: 700; color: #111; border: 1px solid #e2e8f0; }
 .cmap-rose svg { width: 20px; height: 20px; fill: #1e3a8a; }
