@@ -13,6 +13,16 @@ export const TRONCONS = autoroutes as unknown as Troncon[];
 /** `i` : rang du tronçon ; `h` : par échéance, l'heure (heures depuis 1970), la rafale (km/h) et la direction (degrés). */
 export interface VentPoint { i: number; h: [number, number, number][] }
 
+/** Commune la plus proche d'un tronçon ; nulle au-delà d'environ 12 km (fichier incomplet). */
+export function communeProche(f: FichierCommunes, lat: number, lon: number): FichierCommunes['communes'][number] | null {
+  let c: FichierCommunes['communes'][number] | null = null;
+  let mini = 0.11 ** 2;
+  for (const x of f.communes) {
+    const d = (x[4] - lat) ** 2 + ((x[5] - lon) * 0.7) ** 2;
+    if (d < mini) [mini, c] = [d, x];
+  }
+  return c;
+}
 export function ventDepartement(f: FichierCommunes, dep: string): { points: VentPoint[]; jours: string[] } {
   const [iR, iD] = ['wind_gust_kmh', 'wind_direction_deg'].map((n) => f.columns.values.indexOf(n));
   if (iR < 0 || iD < 0) throw new Error(`vent : colonnes absentes (${dep})`);
@@ -23,12 +33,7 @@ export function ventDepartement(f: FichierCommunes, dep: string): { points: Vent
   const series = new Map<number, VentPoint['h']>();
   const points = TRONCONS.flatMap(([, dp, , lat, lon], i): VentPoint[] => {
     if (dp !== dep) return [];
-    let c = f.communes[0];
-    let mini = Infinity;
-    for (const x of f.communes) {
-      const d = (x[4] - lat) ** 2 + ((x[5] - lon) * 0.7) ** 2;
-      if (d < mini) [mini, c] = [d, x];
-    }
+    const c = communeProche(f, lat, lon);
     if (!c) return [];
     let h = series.get(c[6]);
     if (!h) {
@@ -43,7 +48,7 @@ export function ventDepartement(f: FichierCommunes, dep: string): { points: Vent
   return { points, jours };
 }
 
-const lecteur = lecteurPrevisions<VentPoint, Modele>({ nom: 'vent-routes', version: 1, ageMax: 36 * H, resumer: ventDepartement });
+const lecteur = lecteurPrevisions<VentPoint, Modele>({ nom: 'vent-routes', version: 2, ageMax: 36 * H, resumer: ventDepartement });
 
 /** Heure la plus exposée du tronçon entre deux instants ; nulle s'il manque trop d'échéances. */
 export function pireHeure(h: VentPoint['h'], direction: number, debut: number, fin: number): VentTroncon | null {
@@ -62,12 +67,13 @@ export function reponseVent(prets: { modele: Modele; base: Pick<BasePrevisions<V
   // Dès 17 h, on passe au jour suivant.
   const jours = [...new Set(prets.flatMap((p) => p.base.jours))].filter((j) => instantParis(j, SOIR - 5) > maintenant).sort().slice(0, 4);
   const jour = jours.includes(demande) ? demande : jours[0];
-  const choix = prets.find((p) => p.base.jours.includes(jour));
+  const [choix, secours] = prets.filter((p) => p.base.jours.includes(jour));
   if (!jour || !choix) return null;
   const debut = Math.max(instantParis(jour, MATIN), Math.floor(maintenant / H) * H);
   const fin = instantParis(jour, SOIR);
   const troncons: (VentTroncon | null)[] = TRONCONS.map(() => null);
-  for (const { i, h } of choix.base.points) if (TRONCONS[i]) troncons[i] = pireHeure(h, TRONCONS[i][2], debut, fin);
+  // Le second modèle ne sert que là où le premier n'a pas de valeur.
+  for (const { i, h } of [...choix.base.points, ...(secours?.base.points ?? [])]) if (TRONCONS[i]) troncons[i] ??= pireHeure(h, TRONCONS[i][2], debut, fin);
   if (troncons.filter(Boolean).length < TRONCONS.length * 0.8) return null;
   return { jour, jours, de: SOIR - Math.round((fin - debut) / H), a: SOIR, modele: LIBELLES[choix.modele], passage: choix.base.passage.split('|')[0], troncons };
 }

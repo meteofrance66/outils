@@ -32,16 +32,20 @@ const FORT = 65;
 export const couleurTravers = (v: number) => CLASSES_TRAVERS.find((c) => v < c.max)!.couleur;
 
 export interface PointRoute { route: string; dep: string; lat: number; lon: number; lieu: string; trace: number[]; km: number; travers: number; rafale: number; dir: number; heure: number }
+/** Tracé complet d'un tronçon (millièmes de degré) et sa longueur. */
+export function traceRoute([, , , lat, , , brut]: Troncon): { trace: number[]; km: number } {
+  const trace = [...brut];
+  for (let k = 2; k < trace.length; k++) trace[k] += trace[k - 2];
+  let km = 0;
+  for (let k = 2; k < trace.length; k += 2) km += Math.hypot((trace[k] - trace[k - 2]) * 0.1112, (trace[k + 1] - trace[k - 1]) * 0.1112 * Math.cos((lat * Math.PI) / 180));
+  return { trace, km };
+}
 /** Mêmes rangs dans les deux listes. */
 export const pointsRoutes = (troncons: Troncon[], v: VentRoutesPrevu): PointRoute[] =>
-  troncons.flatMap(([route, dep, , lat, lon, lieu, brut], i) => {
+  troncons.flatMap((t, i) => {
     const vent = v.troncons[i];
     if (!vent) return [];
-    const trace = [...brut];
-    for (let k = 2; k < trace.length; k++) trace[k] += trace[k - 2];
-    let km = 0;
-    for (let k = 2; k < trace.length; k += 2) km += Math.hypot((trace[k] - trace[k - 2]) * 0.1112, (trace[k + 1] - trace[k - 1]) * 0.1112 * Math.cos((lat * Math.PI) / 180));
-    return [{ route, dep, lat, lon, lieu, trace, km, travers: vent[0], rafale: vent[1], dir: vent[2], heure: vent[3] }];
+    return [{ route: t[0], dep: t[1], lat: t[3], lon: t[4], lieu: t[5], ...traceRoute(t), travers: vent[0], rafale: vent[1], dir: vent[2], heure: vent[3] }];
   });
 
 const d2 = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => (a.lat - b.lat) ** 2 + ((a.lon - b.lon) * 0.7) ** 2;
@@ -113,10 +117,10 @@ export function sujetVentRoutes(jour: string, b: BilanVent | null, lieu: string)
 }
 
 const pointVent = (p: PointRoute): PointAnnee => ({ nom: p.lieu, lat: p.lat, lon: p.lon, alt: 0, couleur: couleurTravers(p.travers), grand: `${p.travers}`, petit: `km/h ${p.route}` });
-const chemin = (p: PointRoute) => {
+export const cheminRoute = (trace: number[]) => {
   let d = '';
-  for (let k = 0; k < p.trace.length; k += 2) {
-    const { x, y } = versMonde(p.trace[k] / 1000, p.trace[k + 1] / 1000);
+  for (let k = 0; k < trace.length; k += 2) {
+    const { x, y } = versMonde(trace[k] / 1000, trace[k + 1] / 1000);
     d += `${k ? 'L' : 'M'}${x.toFixed(6)} ${y.toFixed(6)}`;
   }
   return d;
@@ -124,5 +128,5 @@ const chemin = (p: PointRoute) => {
 /** Les tronçons calmes d'abord : les plus exposés restent au-dessus. */
 export const carteVent = (points: PointRoute[], lieux: PointRoute[], b: BilanVent): Omit<CarteAnnees, 'nbVilles' | 'fond'> => ({
   points: [], villes: lieux.map(pointVent), cases: casesVent(b), legende: CLASSES_TRAVERS, pastille: 'ROUTES',
-  lignes: [...points].sort((a, c) => a.travers - c.travers).map((p) => ({ d: chemin(p), couleur: couleurTravers(p.travers) })),
+  lignes: [...points].sort((a, c) => a.travers - c.travers).map((p) => ({ d: cheminRoute(p.trace), couleur: couleurTravers(p.travers) })),
 });

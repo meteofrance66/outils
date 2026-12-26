@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { bilanEau, carteEau, casesEau, ecrireMm, lieuxEau, pointsEau, sousEau, sujetEau, texteEau, titreEau, type AquaplanagePrevu } from '../src/lib/carte-meteo/aquaplanage';
+import type { Troncon } from '../src/lib/carte-meteo/vent-routes';
+
+const net = (s: string) => s.replace(/\s/g, ' ');
+const troncons = JSON.parse(readFileSync('public/autoroutes.json', 'utf8')) as Troncon[];
+const base: AquaplanagePrevu = { jour: '2026-12-27', jours: ['2026-12-27'], de: 6, a: 22, passage: '2026-12-26T06:00:00Z', modele: 'AROME 0,01°', troncons: [] };
+// Grosse pluie dans l'Hérault, averses dans les Pyrénées-Orientales, sec ailleurs.
+const v: AquaplanagePrevu = { ...base, troncons: troncons.map((t) => (t[1] === '34' ? [12.4, 14, 18, 40] : t[1] === '66' ? [2.5, 15, 16, 6] : [0, 6, 22, 0])) };
+const points = pointsEau(troncons, v);
+const b = bilanEau(points)!;
+assert.equal(points.length, troncons.length);
+assert.equal(b.pire.dep, '34');
+assert.equal(b.heure, 14);
+assert.equal(b.ville?.mm, 2.5);
+assert.ok(b.risque > 100 && b.risque < b.km / 5);
+assert.deepEqual([0.1, 2.5, 12.4].map(ecrireMm), ['0', '2,5', '12']);
+const lieux = lieuxEau(points, 0.5);
+assert.ok(lieux.length >= 30 && lieux[1].lieu === 'Perpignan');
+assert.match(net(titreEau(b)), /^Aquaplanage : où lever le pied \? A\d+, .+ : 12 mm\/h$/);
+const c = carteEau(points, lieux, b);
+assert.deepEqual([c.villes[0].grand, c.villes[0].petit, c.villes[1].nom], ['12 mm/h', '14-18 h', 'A9 Perpignan']);
+assert.ok(c.villes.some((x) => x.grand === 'Sec' && !x.petit));
+assert.equal(c.lignes!.length, points.length);
+const sec = bilanEau(pointsEau(troncons, { ...v, troncons: troncons.map(() => [0, 6, 22, 0]) }))!;
+assert.match(net(titreEau(sec)), /Nulle part, routes sèches$/);
+assert.equal(sec.heure, null);
+for (const x of [b, sec]) assert.doesNotMatch([titreEau(x), sousEau(v, 'en France'), texteEau(v, x, 'en France', lieux), JSON.stringify(casesEau(x))].join(), /undefined|NaN|null|demain/);
+assert.equal(sujetEau(v.jour, b, 'en France').length, 1);
+assert.equal(sujetEau(v.jour, sec, 'en France').length, 0);
+assert.equal(bilanEau([]), null);
+console.log(net(texteEau(v, b, 'en France', lieux.slice(0, 4))), net(sujetEau(v.jour, b, 'en France')[0].titre));
