@@ -25,6 +25,8 @@ import HistoireStation from './HistoireStation';
 import ChauffageVille from './ChauffageVille';
 import EnergieSolaire from './EnergieSolaire';
 import InversionFiche from './InversionFiche';
+import CielGris, { chargerCiel, pressionMoyenne } from './CielGris';
+import { bilanCiel, sujetCiel } from '@/lib/carte-meteo/ciel-gris';
 import EvolutionSaisonsFiche from './EvolutionSaisonsFiche';
 import ChoixZone, { useZone } from './ChoixZone';
 import { useZoneAffiche } from './useZoneAffiche';
@@ -32,6 +34,7 @@ import { useZoneAffiche } from './useZoneAffiche';
 /** Les affiches d'Actu, avec les mêmes réglages. */
 const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeof CarteObsTemperature>> }> = {
   'gris-anticyclone': { nom: 'Pourquoi fait-il gris sous un anticyclone ?', props: {} },
+  'ciel-gris': { nom: 'Carte météo : gris ou soleil ?', props: {} },
   direct: { nom: 'Températures en direct', props: { carteDuJour: 'direct' } },
   maxi: { nom: 'Maxi du jour', props: { carteDuJour: 'maxi' } },
   mini: { nom: 'Mini du jour', props: { carteDuJour: 'mini' } },
@@ -88,6 +91,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'bilan-departement') return <BilanDepartementFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'evolution-saisons') return <EvolutionSaisonsFiche departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'gris-anticyclone') return <InversionFiche logoId={logoId} miniature={miniature} />;
+  if (carte === 'ciel-gris') return <CielGris zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'energie-solaire') return <EnergieSolaire departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'chauffage') return <ChauffageVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'histoire-station') return <HistoireStation departements={departements} logoId={logoId} miniature={miniature} />;
@@ -268,6 +272,16 @@ export default function StudioPresse() {
     };
   }, [essai]);
 
+  // Ciel prévu du jour : du gris sous l'anticyclone ?
+  const [ciel, setCiel] = useState<Awaited<ReturnType<typeof chargerCiel>> | null>(null);
+  useEffect(() => {
+    let actif = true;
+    chargerCiel('').then((r) => actif && setCiel(r)).catch(() => {});
+    return () => {
+      actif = false;
+    };
+  }, [essai]);
+
   // Énergie solaire reçue depuis le 1er janvier.
   const [solaire, setSolaire] = useState<ReponseTemperature | null>(null);
   useEffect(() => {
@@ -327,14 +341,15 @@ export default function StudioPresse() {
       ...(tMois && pMois && tMois.du === pMois.du && tMois.au === pMois.au ? [{ type: 'temps' as const, t: tMois, p: pMois }] : []),
       ...(solsPluie?.croise ? [solsPluie.croise] : []),
     ];
+    const pointsCiel = ciel?.ciel.points.filter((p) => niveau === 'france' || selection.has(p.dep));
     return {
       n: stations.length,
-      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(solaire?.solaire ? sujetSolaire(solaire.solaire, (solaire.stations as StationSolaire[]).filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
+      sujets: [...sujetsPresse(donnees, stations, records, lieu, avecDep), ...(donnees.verglas ? sujetVerglas(donnees.verglas, donnees.verglas.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, niveau === 'france' ? 1000 : 5000) : []), ...(donnees.soleil ? sujetSoleil(donnees.soleil, donnees.soleil.points.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep, donnees.jour) : []), ...(froid?.froid ? sujetFroid(froid.froid, froid.stations.filter((p) => dansZone(p.lat, p.lon)), lieu, avecDep) : []), ...(solaire?.solaire ? sujetSolaire(solaire.solaire, (solaire.stations as StationSolaire[]).filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...(pointsCiel && ciel ? sujetCiel(ciel.ciel.jour, bilanCiel(pointsCiel, pressionMoyenne(ciel.grille, pointsCiel)), lieu) : []), ...(nappes?.nappes ? sujetNappes(nappes.nappes, nappes.stations.filter((p) => niveau === 'france' || selection.has(p.dep)), lieu, avecDep) : []), ...croises.flatMap((r) => sujetCroise(r, bilanCroise(r, niveau === 'france' ? null : selection), lieu, avecDep)), ...jamais.flatMap((r) => sujetJamais(r, bilanJamais(r, niveau === 'france' ? null : selection), lieu, avecDep) ?? [])].sort((a, b) => b.note - a.note),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
       histoire: histoireDuJour(stations, avecDep),
       aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep),
     };
-  }, [donnees, jamais, froid, solaire, nappes, solsPluie, dansZone, selection, lieu, niveau]);
+  }, [donnees, jamais, froid, solaire, ciel, nappes, solsPluie, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
   const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
