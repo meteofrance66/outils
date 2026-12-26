@@ -2,6 +2,7 @@ import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type Bloc, type TextesFiche } from './affiche-fiche';
 import { casesCiel, cielDe, type BilanCiel, type Ciel, type PointCiel } from './ciel-gris';
 import { calculerChamp } from './degrade-temperature';
+import { bandeInversion } from './inversion-dessin';
 import { ajusterVue, versEcran, versMonde, type Boite, type Point2D, type Vue } from './projection-france';
 
 /** Lignes de pression et centres, en coordonnées « monde ». */
@@ -14,13 +15,15 @@ export interface FondCiel {
   frontieres: string[];
   boite: Boite;
 }
-export interface CarteCiel { lieu: string; points: PointCiel[]; villes: PointCiel[]; nbVilles: number; bilan: BilanCiel; pression: Pression | null; fond: FondCiel }
+export interface CarteCiel { /** Les trois étapes de l'inversion, sous la carte. */ explication?: boolean; lieu: string; points: PointCiel[]; villes: PointCiel[]; nbVilles: number; bilan: BilanCiel; pression: Pression | null; fond: FondCiel }
 
 const CARTES: Record<'4x5' | '16x9' | '9x16', Bloc> = {
   '4x5': { x: 48, y: 304, w: 704, h: 634 },
   '16x9': { x: 504, y: 36, w: 736, h: 622 },
   '9x16': { x: 40, y: 476, w: 640, h: 640 },
 };
+const BANDE = 184;
+const LEGENDE = 330;
 /** Part de soleil : du gris au jaune. */
 const PALETTE: [number, [number, number, number]][] = [[0, [128, 137, 150]], [0.25, [172, 179, 189]], [0.45, [226, 226, 220]], [0.6, [255, 236, 170]], [1, [255, 199, 44]]];
 function couleur(v: number): [number, number, number] {
@@ -96,12 +99,13 @@ const HAUTEUR_VILLE = 50;
 /** Dessinateur d'une carte : les calculs longs (couleurs, places des villes) ne sont faits qu'une fois par format, pas à chaque image de la vidéo. */
 export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t?: number) => void {
   const prets = new Map<string, Prepare>();
+  const place = (format: keyof typeof CARTES): Bloc => (c.explication ? { ...CARTES[format], h: CARTES[format].h - BANDE - 10 } : CARTES[format]);
   const preparer = (ctx: Ctx, format: keyof typeof CARTES): Prepare => {
     const connu = prets.get(format);
     if (connu) return connu;
-    const b = CARTES[format];
+    const b = place(format);
     // Place gardée en bas pour la légende.
-    const vue = ajusterVue(c.fond.boite, { gauche: b.x, haut: b.y + 6, droite: b.x + b.w, bas: b.y + b.h - 44 }, 0.03);
+    const vue = ajusterVue(c.fond.boite, { gauche: b.x, haut: b.y + 6, droite: b.x + b.w, bas: b.y + b.h - (c.explication ? 12 : 44) }, 0.03);
     const monde = (x: number, y: number) => [(x - vue.tx) / vue.echelle, (y - vue.ty) / vue.echelle] as const;
     const [[x0, y0], [x1, y1]] = [monde(b.x, b.y), monde(b.x + b.w, b.y + b.h)];
     const marge = (x1 - x0) * 0.15;
@@ -129,7 +133,7 @@ export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habil
       const w = Math.max(70, ctx.measureText(nomVille(p)).width + 8);
       // Au bord : le bloc glisse vers l'intérieur de la carte.
       const x = Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x));
-      if (e.y < b.y + 26 || e.y > b.y + b.h - 66) continue;
+      if (e.y < b.y + 26 || e.y > b.y + b.h - (x - w / 2 < b.x + LEGENDE + 14 ? 66 : 26)) continue;
       if (places.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 2 && Math.abs(o.y - e.y) < HAUTEUR_VILLE)) continue;
       places.push({ p, x, y: e.y, w });
     }
@@ -147,8 +151,10 @@ export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habil
       temperature: [0, 0, 0],
       sansJours: true,
       deuxLignes: true,
-      graphe({ t, sombre, bord, ecrire, boite }) {
-        const b = CARTES[format];
+      graphe(outils) {
+        const { t, sombre, bord, ecrire, boite } = outils;
+        const b = place(format);
+        if (c.explication) bandeInversion(outils, { x: b.x, y: b.y + b.h + 10, w: b.w, h: BANDE }, 3.4);
         const { vue, image, places, zone, france, terres, frontieres } = preparer(ctx, format);
         const auMonde = (f: () => void) => {
           ctx.save();
@@ -234,7 +240,7 @@ export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habil
         }
 
         places.forEach(({ p, x, y, w }, i) => {
-          const av = avance(t, 2.4 + (i / places.length) * 2.4, 0.4);
+          const av = avance(t, 2 + (i / places.length) * (c.explication ? 1.4 : 2.8), 0.4);
           if (av <= 0) return;
           ctx.globalAlpha = av;
           const haut = y - 24 + (1 - av) * 8;
@@ -257,7 +263,7 @@ export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habil
 
         // Légende.
         const ly = b.y + b.h - 38;
-        const lw = Math.min(330, b.w - 24);
+        const lw = LEGENDE;
         boite({ x: b.x + 10, y: ly, w: lw, h: 29 }, sombre ? 'rgba(11,21,46,0.9)' : 'rgba(255,255,255,0.92)', null, 14);
         const encre = sombre ? '#ffffff' : '#202020';
         ecrire('Gris', b.x + 24, ly + 19.5, 14, 800, encre);

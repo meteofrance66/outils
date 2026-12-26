@@ -7,6 +7,7 @@ import { lire } from './ChoixStation';
 import { chargerCommunes } from './ChoixVilles';
 import type { useZone } from './ChoixZone';
 import { useTerres } from './FondStyle';
+import InversionFiche from './InversionFiche';
 import { useZoneAffiche } from './useZoneAffiche';
 import { bilanCiel, sourceCiel, sousCiel, texteCiel, titreCiel, villesCiel, type CielPrevu } from '@/lib/carte-meteo/ciel-gris';
 import { dessinateurCiel, type Pression } from '@/lib/carte-meteo/ciel-gris-dessin';
@@ -41,12 +42,15 @@ export function pressionMoyenne(grille: GrilleEurope | null, points: { lat: numb
   const v = grille ? points.flatMap((p) => pressionEn(grille, p.lon, p.lat) ?? []) : [];
   return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
 }
+type Vue = 'deux' | 'carte' | 'planche';
+const VUES: [Vue, string][] = [['deux', 'Carte + explication'], ['carte', 'Carte seule'], ['planche', 'Planche d’explication']];
 /** La France et ses abords : seules les lignes proches de la carte servent. */
 const CADRE: Cadre = { ouest: -16, est: 20, sud: 37, largeur: 1800, hauteur: 1500 };
 
 /** « Gris ou soleil ? » : carte météo du ciel prévu, avec les pictos, les températures et l'anticyclone (JPG, MP4, GIF). */
 export default function CielGris({ zone, logoId, miniature }: { zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
   const [jour, setJour] = useState('');
+  const [vue, setVue] = useState<Vue | null>(null);
   const [nbVilles, setNbVilles] = useState(15);
   const [recu, setRecu] = useState<{ cle: string; ciel: CielPrevu; grille: GrilleEurope | null } | null>(null);
   const [erreur, setErreur] = useState('');
@@ -88,10 +92,19 @@ export default function CielGris({ zone, logoId, miniature }: { zone: ReturnType
     const points = recu.ciel.points.filter((p) => selection.has(p.dep));
     const bilan = bilanCiel(points, pressionMoyenne(recu.grille, points));
     if (!bilan) return null;
+    // L'explication n'a de sens que sous un anticyclone ; proposée d'office quand il y a vraiment du gris.
+    const explication = vue === 'deux' ? bilan.anticyclone : vue == null && bilan.anticyclone && bilan.gris >= 15;
     const villes = villesCiel(points, VILLES_REPERES, altitudes);
-    return { bilan, villes, dessiner: dessinateurCiel({ lieu, points: recu.ciel.points, villes, nbVilles, bilan, pression, fond: { france: contours, selection, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite } }) };
-  }, [recu, contours, terres, selection, boite, pression, nbVilles, altitudes, lieu]);
+    return { bilan, villes, explication, dessiner: dessinateurCiel({ explication, lieu, points: recu.ciel.points, villes, nbVilles, bilan, pression, fond: { france: contours, selection, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite } }) };
+  }, [recu, contours, terres, selection, boite, pression, nbVilles, altitudes, lieu, vue]);
   const ciel = recu?.ciel;
+  const active: Vue = vue === 'planche' ? 'planche' : carte?.explication ? 'deux' : 'carte';
+  const choixVue = (
+    <div role="group" aria-label="Contenu de l’affiche" className="flex w-full flex-wrap gap-1.5">
+      {VUES.filter(([v]) => v !== 'deux' || !carte || carte.bilan.anticyclone).map(([v, nom]) => <button key={v} type="button" className={boutonFiche(active === v)} aria-pressed={active === v} onClick={() => setVue(v)}>{nom}</button>)}
+    </div>
+  );
+  if (vue === 'planche' && !miniature) return <InversionFiche logoId={logoId} reglages={choixVue} />;
 
   return (
     <AfficheFiche
@@ -100,12 +113,13 @@ export default function CielGris({ zone, logoId, miniature }: { zone: ReturnType
       titre={carte ? titreCiel(carte.bilan, lieu) : ''}
       sous={ciel ? sousCiel(ciel.jour, lieu) : ''}
       source={ciel ? sourceCiel(ciel, !!pression) : ''}
-      nom={ciel ? `gris ou soleil ${niveau === 'france' ? 'france' : lieu} ${ciel.jour}` : ''}
+      nom={ciel ? `gris ou soleil ${niveau === 'france' ? 'france' : lieu} ${ciel.jour}${carte?.explication ? ' explication' : ''}` : ''}
       logoId={logoId}
       miniature={miniature}
       erreur={erreur}
       texte={ciel && carte ? texteCiel(ciel.jour, lieu, carte.bilan, carte.villes.slice(0, 10)) : ''}
       reglages={ciel && <>
+        {choixVue}
         <div role="group" aria-label="Jour" className="flex w-full flex-wrap gap-1.5">
           {ciel.jours.map((j) => <button key={j} type="button" className={boutonFiche(ciel.jour === j)} aria-pressed={ciel.jour === j} onClick={() => setJour(j)}>{joursEnClair([j])}</button>)}
         </div>

@@ -104,10 +104,12 @@ function nuage(ctx: Ctx, x: number, y: number, r: number, couleur: string) {
   for (const [dx, dy, k] of [[-1.15, 0.25, 0.7], [0, 0, 1], [1.1, 0.2, 0.75]] as const) rond(ctx, x + dx * r, y + dy * r, r * k, couleur);
 }
 
-/** Scène d'une étape, dans une case de `w` × HS ; `t` fait bouger flèches et nuages. */
-function scene(o: Outils, etape: number, w: number, t: number) {
+/** Scène d'une étape, dans une case de `w` × HS ; `t` fait bouger flèches et nuages. `petite` : sans les petits mots, illisibles en réduction. */
+function scene(o: Outils, etape: number, w: number, t: number, petite = false) {
   const { ctx } = o;
-  const etiquette = (s: string, x: number, y: number, fond: string, encre: string, taille = 13) => {
+  const etiquette = (s: string, x: number, y: number, fond: string, encre: string, voulue = 13) => {
+    if (petite && voulue < 15) return;
+    const taille = petite ? voulue * 1.75 : voulue;
     ctx.font = `800 ${taille}px 'Inter Meteo', Inter, 'Segoe UI', sans-serif`;
     const l = ctx.measureText(s).width + taille;
     o.boite({ x: x - l / 2, y: y - taille * 0.85, w: l, h: taille * 1.7 }, fond, null, taille * 0.85);
@@ -150,10 +152,52 @@ function scene(o: Outils, etape: number, w: number, t: number) {
     for (let x = 8; x < w + 30; x += 42) nuage(ctx, x - derive, 107, 15, '#c3c9d2');
     // Couche d'air doux : le couvercle.
     degrade(ctx, w, 72, 96, [[0, 'rgba(255,150,60,0)'], [0.35, 'rgba(255,140,40,0.85)'], [0.75, 'rgba(255,140,40,0.85)'], [1, 'rgba(255,150,60,0)']]);
-    o.ecrire('AIR DOUX = COUVERCLE', 12, 89, 12.5, 900, '#3d1a00');
+    if (!petite) o.ecrire('AIR DOUX = COUVERCLE', 12, 89, 12.5, 900, '#3d1a00');
     etiquette('10°C', w - 104, 46, '#e8590c', '#ffffff', 15);
     etiquette('2°C', 138, 146, '#1c5fa8', '#ffffff', 15);
   }
+}
+
+const COURTES = ['En haut, l’air descend et se réchauffe', 'La nuit, le sol refroidit l’air du bas', 'L’air doux fait couvercle : gris dessous'].map(typographieFr);
+/** Les trois étapes en une bande, à mettre sous une carte ; `debut` : seconde où elle apparaît dans la vidéo. */
+export function bandeInversion(o: Outils, b: Bloc, debut: number): void {
+  const { ctx, t, sombre, carte, bord, hab, ecrire, boite } = o;
+  const temps = Number.isFinite(t) ? t : 0;
+  const a0 = avance(t, debut, 0.5);
+  if (a0 <= 0) return;
+  ctx.globalAlpha = a0;
+  ecrire('Pourquoi ce gris ? L’air doux d’altitude enferme l’humidité près du sol', b.x, b.y + 17, 18, 900, sombre ? '#ff8a7a' : '#c8102e', b.w);
+  const ecart = 10;
+  const [w, y0, h] = [(b.w - 2 * ecart) / 3, b.y + 26, b.h - 26];
+  const image = h - 58;
+  COURTES.forEach((texte, i) => {
+    const a = avance(t, debut + 0.2 + i * 0.6, 0.6);
+    if (a <= 0) return;
+    const [x, y] = [b.x + i * (w + ecart), y0 + (1 - a) * 12];
+    ctx.globalAlpha = a;
+    boite({ x, y, w, h }, carte, bord);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, image, [12, 12, 0, 0]);
+    ctx.clip();
+    const k = image / HS;
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    scene(o, i, w / k, temps, true);
+    ctx.restore();
+    rond(ctx, x + 20, y + image + 5, 13, '#e00020');
+    ecrire(String(i + 1), x + 20, y + image + 11, 17, 900, '#ffffff', Infinity, 'center');
+    ctx.font = "800 15px 'Inter Meteo', Inter, 'Segoe UI', sans-serif";
+    const [l, max] = [[] as string[], w - 50];
+    for (const mot of texte.split(' ')) {
+      const essai = l.length ? `${l[l.length - 1]} ${mot}` : mot;
+      if (l.length && ctx.measureText(essai).width <= max) l[l.length - 1] = essai;
+      else l.push(mot);
+    }
+    l.forEach((s, n) => ecrire(s, x + 40, y + image + 34 + (n - (l.length - 1) / 2) * 17, 15, 800, hab.titre, max));
+    ctx.globalAlpha = 1;
+  });
+  ctx.globalAlpha = 1;
 }
 
 export function dessinerInversion(ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity): void {
