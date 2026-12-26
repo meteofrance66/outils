@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { createGunzip } from 'node:zlib';
 import { fetchSix, parseSixRow, DEPARTEMENTS, fetchDeptHourly, fetchStationList, parsePaquetRow, parseStationsCsv } from './meteofrance';
+import { lireOfficielles, poserOfficielles } from './rafales-officielles';
 import type { HourlyObs, ObsSnapshot, SixObs, Station, StationRecords } from './types';
 import { fromClimato } from './climato';
 import { fetchInfoclimat } from './infoclimat';
@@ -196,6 +197,13 @@ async function refresh() {
   } catch (e) {
     errors.push((e as Error).message);
     console.error('[obs] Infoclimat :', (e as Error).message);
+  }
+  // Heures déjà publiées par Météo-France : la rafale officielle remplace celle du direct. Sans le fichier, le direct reste.
+  try {
+    const n = poserOfficielles((d.rafH ??= {}), await lireOfficielles(), new Set(d.stations.filter((s) => s.kind !== 'amateur').map((s) => s.id)), Date.now() - KEEP_H * 3600_000);
+    console.log(`[obs] rafales officielles : ${n} heures`);
+  } catch (e) {
+    console.error('[obs] rafales officielles :', (e as Error).message);
   }
   await addSynop(d).catch((e) => { errors.push(`SYNOP : ${(e as Error).message}`); console.error('[obs] SYNOP :', (e as Error).message); });
   prune(d.obs);
