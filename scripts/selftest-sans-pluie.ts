@@ -71,6 +71,6 @@ const d: DonneesPresse = { jusqua: '2026-12-24T10:00:00Z', jour: '2026-12-24', h
 const st = (sec: number, i: number) => ({ nom: ['CERET', 'EUS', 'ELNE'][i], dep: '66', lat: 42.7, lon: 2.9, alt: 40, sec, secm: `depuis le ${ajouterJours('2026-12-24', -sec)}` });
 const sujet = (l: number[]) => sujetsPresse(d, l.map(st), [], 'sur les Pyrénées-Orientales', false).find((x) => x.id === 'sans-pluie');
 assert.equal(sujet([24, 3, 16])!.titre.replace(/\s/g, ' '), 'Sur les Pyrénées-Orientales : pas de pluie depuis 15 jours ou plus pour 2 stations sur 3');
-assert.match(sujet([24, 3, 16])!.texte.replace(/\s/g, ' '), /24 jours sans pluie à Ceret/);
+assert.match(sujet([24, 3, 16])!.texte.replace(/\s/g, ' '), /24 jours sans pluie à Céret/);
 assert.equal(sujet([5, 3, 2]), undefined);
 console.log('sans pluie : ok');

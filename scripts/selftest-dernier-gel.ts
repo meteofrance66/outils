@@ -67,8 +67,8 @@ async function suite() {
   assert.deepEqual([pasEncoreGele(351, g.jour), pasEncoreGele(40, g.jour)], [true, false]);
 
   const p = propositionsGel(g, r.stations.filter((x) => x.v < 700), 1000, 'sur les Pyrénées-Orientales', false)!.observees;
-  assert.equal(p.titre, 'Depuis quand il n’a pas gelé sur les Pyrénées-Orientales\n[351 jours] sans gel à Ceret\nGel ces 7 derniers jours : [33 %] des stations');
-  assert.match(propositionsGel(g, r.stations, 1000, 'en France', true)!.observees.titre, /^Depuis quand il n’a pas gelé\n\[Au moins 722 jours\] sans gel au Cap Bear \(Pyrénées-Orientales\)/);
+  assert.equal(p.titre, 'Depuis quand il n’a pas gelé sur les Pyrénées-Orientales\n[351 jours] sans gel à Céret\nGel ces 7 derniers jours : [33 %] des stations');
+  assert.match(propositionsGel(g, r.stations, 1000, 'en France', true)!.observees.titre, /^Depuis quand il n’a pas gelé\n\[Au moins 722 jours\] sans gel au Cap Béar \(Pyrénées-Orientales\)/);
   assert.match(propositionsGel(g, r.stations.map((x) => ({ ...x, v: 0 })), 1000, 'en France', true)!.observees.titre, /Il a gelé \[partout\]/);
   assert.ok(!/demain|hier\b/i.test(p.titre + p.sous));
   const base = Array.from({ length: 6 }, (_, i) => ({ ...r.stations[i % 4], v: 10 * i }));
@@ -90,7 +90,7 @@ async function suite() {
   assert.equal(simple(sujet([351, 12, 200])!.titre), 'Sur les Pyrénées-Orientales : pas encore de gel cette saison pour 2 stations sur 3');
   assert.equal(simple(sujet([351, 12, 3])!.titre), 'Sur les Pyrénées-Orientales : pas encore de gel cette saison pour 1 station sur 3');
   assert.match(simple(sujet([351, 300, 200])!.titre), /^Toujours pas de gel cette saison/);
-  assert.match(simple(sujet([351, 12, 3])!.texte), /351 jours sans gel à Ceret \(depuis le 7 janvier 2026\)/);
+  assert.match(simple(sujet([351, 12, 3])!.texte), /351 jours sans gel à Céret \(depuis le 7 janvier 2026\)/);
   assert.equal(sujet([5, 12, 3]), undefined);
   assert.equal(sujet([351, 300, 200], '2026-07-14'), undefined);
   console.log('dernier gel : ok');

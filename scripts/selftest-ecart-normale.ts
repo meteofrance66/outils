@@ -30,8 +30,8 @@ const releves = (v: number[]) => v.map((x, i) => ({ id: String(i), nom: ['CERET'
 const doux = releves([3.4, -0.5, 1.2, 2, 1.4, 12]);
 assert.equal(ecartMoyen(doux, 1000), 1.5);
 const p = propositionsEcart(jour, doux, 1000, 'sur les Pyrénées-Orientales', false)!.observees;
-assert.equal(p.titre, 'Températures au-dessus de la normale sur les Pyrénées-Orientales\nEn moyenne : [+1,5°C]\nLe plus fort écart : [+3,4°C] à Ceret');
-assert.match(propositionsEcart(mois, releves([-3.4, 0.5, -1.2, -2, -1.4]), 1000, 'en France', true)!.observees.titre, /^Maximales au-dessous de la normale\nEn moyenne : \[−1,5°C\]\nLe plus fort écart : \[−3,4°C\] à Ceret \(Pyrénées-Orientales\)$/);
+assert.equal(p.titre, 'Températures au-dessus de la normale sur les Pyrénées-Orientales\nEn moyenne : [+1,5°C]\nLe plus fort écart : [+3,4°C] à Céret');
+assert.match(propositionsEcart(mois, releves([-3.4, 0.5, -1.2, -2, -1.4]), 1000, 'en France', true)!.observees.titre, /^Maximales au-dessous de la normale\nEn moyenne : \[−1,5°C\]\nLe plus fort écart : \[−3,4°C\] à Céret \(Pyrénées-Orientales\)$/);
 assert.match(propositionsEcart(jour, releves([0.4, -0.5, 0.2, 0, 0.1]), 1000, 'en France', true)!.observees.titre, /^Températures proches de la normale/);
 // Le contrôle accepte l'écart moyen calculé, et bloque une valeur inventée.
 const verifier = (titre: string) => verifierTextes({ titre, sous: p.sous, pied: 'Météo-France, interpolées', legende: '', stations: doux, altMax: 1000, mode: 'maxi', jour: -1, complete: true, jusqua: '2026-12-23T23:00:00Z', saisiAMain: false, admises: [1.5] });

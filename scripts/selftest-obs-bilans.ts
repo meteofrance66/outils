@@ -15,7 +15,7 @@ assert.deepEqual(moisObserves(Date.parse('2027-01-05T12:00:00Z')).map((m) => m.i
 const stations = Array.from({ length: 6 }, (_, i) => ({ id: String(i), nom: 'CERET', dep: '66', lat: 42, lon: 2, alt: 10, v: i - 2, h: null, exacte: false, moment: 'le 14' }));
 const p = propositionsBilan({ type: 'record-jour', periode: '12-23' }, 'mini', stations, 1000, 'sur les Pyrénées-Orientales', false)!;
 assert.equal(p.observees.titre.split('\n')[0], 'Records de minimales un 23 décembre sur les Pyrénées-Orientales');
-assert.match(p.observees.titre, /La plus basse : \[−2,0°C\] à Ceret, le 14/);
+assert.match(p.observees.titre, /La plus basse : \[−2,0°C\] à Céret, le 14/);
 
 /** Toutes les stations du fichier du mois, comme si elles étaient dans les relevés. */
 async function main() {

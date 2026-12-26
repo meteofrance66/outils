@@ -36,7 +36,7 @@ assert.equal(histoireDuJour([], true), null);
 // Records : la portée la plus forte d'abord, un record absolu passe devant tout le reste.
 const r = sujets(stations, [{ date: '2026-12-24', records: [rec({}), rec({ nom: 'CERET', portee: 'absolute', valeur: 30, avant: 28 }), rec({ famille: 'cold', valeur: -9, avant: -8 })] }]);
 assert.match(simple(r[0].titre), /^Un record de douceur absolu/);
-assert.match(simple(r[0].texte), /30,0°C à Ceret.*contre 28,0°C en 1997.*1 record de douceur de moindre portée/);
+assert.match(simple(r[0].texte), /30,0°C à Céret.*contre 28,0°C en 1997.*1 record de douceur de moindre portée/);
 assert.ok(r.some((x) => x.rubrique === 'Records battus' && /froid pour un 24 décembre/.test(simple(x.titre))));
 const c = chiffresDuJour({ ...base, records: [{ date: '2026-12-24', records: [rec({})] }] }, stations, true);
 assert.equal(c.aujourdhui.find((x) => x.id === 'records')!.valeur, '1');
