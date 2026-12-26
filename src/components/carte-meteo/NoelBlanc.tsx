@@ -7,8 +7,8 @@ import { lire } from './ChoixStation';
 import type { useZone } from './ChoixZone';
 import { useTerres } from './FondStyle';
 import { useZoneAffiche } from './useZoneAffiche';
-import { bilanNoel, sourceNoel, sousNoel, stationNoel, texteNoel, titreNoel, villesNoel, type FichierNoel } from '@/lib/carte-meteo/noel-blanc';
-import { dessinateurNoel } from '@/lib/carte-meteo/noel-blanc-dessin';
+import { bilanNoel, carteNoel, sourceNoel, sousNoel, stationNoel, texteNoel, titreNoel, villesNoel, type FichierNoel } from '@/lib/carte-meteo/noel-blanc';
+import { dessinateurAnnees } from '@/lib/carte-meteo/carte-annees-dessin';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 
 let promesse: Promise<FichierNoel> | null = null;
@@ -44,7 +44,7 @@ export default function NoelBlanc({ zone, logoId, miniature }: { zone: ReturnTyp
   const donnees = useMemo(() => (fichier ? noelDeZone(fichier, (d) => selection.has(d)) : null), [fichier, selection]);
   const dessiner = useMemo(() => {
     if (!donnees?.bilan || !contours.length || !terres.anneaux.length) return null;
-    return dessinateurNoel({ stations: donnees.stations, villes: donnees.villes, nbVilles, bilan: donnees.bilan, fond: { france: contours, selection, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite } });
+    return dessinateurAnnees({ ...carteNoel(donnees.stations, donnees.villes, donnees.bilan), nbVilles, fond: { france: contours, selection, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite } });
   }, [donnees, contours, terres, selection, boite, nbVilles]);
   const bilan = donnees?.bilan;
   const vide = donnees && !bilan ? 'Aucune station de cette zone ne mesure la neige au sol assez régulièrement. Choisissez une zone plus grande.' : '';

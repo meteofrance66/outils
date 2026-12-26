@@ -1,4 +1,5 @@
 import { aLieu, typographieFr } from './affiche-textes';
+import type { CarteAnnees, PointAnnee } from './carte-annees-dessin';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { nomStation, type CasesClimat } from './fiche-climat';
 import type { Sujet } from './studio-presse';
@@ -106,6 +107,11 @@ export function sujetNoel(jour: string, b: BilanNoel | null, lieu: string): Suje
     texte: typographieFr(`${phrases(b)} La carte donne l’année de chaque ville ${ou(lieu)}.`),
   }];
 }
+
+const pointNoel = (s: StationNoel, fin: number): PointAnnee => ({ nom: s.nom, lat: s.lat, lon: s.lon, alt: s.alt, couleur: couleurNoel(s.annee, fin), grand: s.annee ? String(s.annee) : 'aucun', petit: s.annee ? `${s.cm} cm` : `depuis ${s.debut}` });
+export const carteNoel = (stations: StationNoel[], villes: StationNoel[], bilan: BilanNoel): Omit<CarteAnnees, 'nbVilles' | 'fond'> => ({
+  points: stations.map((s) => pointNoel(s, bilan.fin)), villes: villes.map((s) => pointNoel(s, bilan.fin)), cases: casesNoel(bilan), legende: classesNoel(bilan.fin), pastille: 'NOËL BLANC', flocons: true,
+});
 
 /** Stations écrites sur la carte, dans l'ordre : Perpignan, les grandes villes (la station la plus proche, à moins de 25 km), puis les autres. */
 export function villesNoel(stations: StationNoel[], reperes: readonly (readonly [string, number, number, string])[]): StationNoel[] {

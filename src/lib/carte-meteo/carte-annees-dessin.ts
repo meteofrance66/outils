@@ -1,20 +1,33 @@
 import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type TextesFiche } from './affiche-fiche';
 import { CARTES_CIEL, type FondCiel } from './ciel-gris-dessin';
-import { casesNoel, classesNoel, couleurNoel, type BilanNoel, type StationNoel } from './noel-blanc';
+import type { CasesClimat } from './fiche-climat';
 import { ajusterVue, versEcran, versMonde, type Vue } from './projection-france';
 
-export interface CarteNoel { stations: StationNoel[]; villes: StationNoel[]; nbVilles: number; bilan: BilanNoel; fond: FondCiel }
+/** Une station : sa couleur, et ce que dit son étiquette (« 1962 », « 20 cm »). */
+export interface PointAnnee { nom: string; lat: number; lon: number; alt: number; couleur: string; grand: string; petit: string }
+/** Carte « une année par ville » : un point de couleur par station, une étiquette par grande ville (Noël blanc, premier 40°C). */
+export interface CarteAnnees {
+  points: PointAnnee[];
+  villes: PointAnnee[];
+  nbVilles: number;
+  cases: CasesClimat;
+  legende: { nom: string; couleur: string }[];
+  pastille: string;
+  flocons?: boolean;
+  fond: FondCiel;
+}
 type Ctx = CanvasRenderingContext2D;
-interface Place { s: StationNoel; x: number; y: number; w: number; px: number; py: number }
+interface Place { s: PointAnnee; x: number; y: number; w: number; px: number; py: number }
 interface Prepare { vue: Vue; places: Place[]; points: { x: number; y: number; c: string }[]; zone: Path2D; france: Path2D; terres: Path2D; frontieres: Path2D }
 const HV = 40;
 const POLICE = "'Inter Meteo', Inter, sans-serif";
 /** Pied de la carte : la légende sur deux rangs. */
 const LEGENDE = 62;
 
-export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t?: number) => void {
-  const { fin } = c.bilan;
+export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t?: number) => void {
+  // Des centaines de stations : des points plus petits.
+  const rayon = c.points.length > 400 ? 3.1 : 4.6;
   const prets = new Map<string, Prepare>();
   const preparer = (ctx: Ctx, format: keyof typeof CARTES_CIEL): Prepare => {
     const connu = prets.get(format);
@@ -26,9 +39,9 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
       if (places.length >= c.nbVilles) break;
       const e = versEcran(versMonde(s.lat, s.lon), vue);
       ctx.font = `900 17px ${POLICE}`;
-      const l1 = ctx.measureText(annee(s)).width;
+      const l1 = ctx.measureText(s.grand).width;
       ctx.font = `700 11.5px ${POLICE}`;
-      const l2 = ctx.measureText(suite(s)).width + 5;
+      const l2 = ctx.measureText(s.petit).width + 5;
       ctx.font = `800 12.5px ${POLICE}`;
       const w = Math.max(l1 + l2 + 16, ctx.measureText(nomCarte(s)).width + 12);
       const x = Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x));
@@ -38,7 +51,7 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
       places.push({ s, x, y, w, px: e.x, py: e.y });
     }
     const chemin = (l: string[]) => new Path2D(l.join(''));
-    const points = c.stations.map((s) => ({ ...versEcran(versMonde(s.lat, s.lon), vue), c: couleurNoel(s.annee, fin) }));
+    const points = c.points.map((s) => ({ ...versEcran(versMonde(s.lat, s.lon), vue), c: s.couleur }));
     const pret = { vue, places, points, zone: chemin(c.fond.france.filter((d) => c.fond.selection.has(d.code)).map((d) => d.d)), france: chemin(c.fond.france.map((d) => d.d)), terres: chemin(c.fond.terres), frontieres: chemin(c.fond.frontieres) };
     prets.set(format, pret);
     return pret;
@@ -47,8 +60,8 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
   return (ctx, mise, hab, textes, ratio, instant = Infinity) => {
     const format = mise.id === 'print' ? '4x5' : mise.id;
     dessinerCadre(ctx, {
-      cases: casesNoel(c.bilan),
-      pastille: 'NOËL BLANC',
+      cases: c.cases,
+      pastille: c.pastille,
       temperature: [0, 0, 0],
       sansJours: true,
       deuxLignes: true,
@@ -82,7 +95,7 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
         // Flocons : ils tombent dans la vidéo, immobiles sur l'image.
         const temps = Number.isFinite(t) ? t : 0;
         ctx.fillStyle = sombre ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.95)';
-        for (let i = 0; i < 70; i++) {
+        for (let i = 0; c.flocons && i < 70; i++) {
           const r = 1.4 + (i % 4) * 0.7;
           const x = b.x + ((i * 137.5) % b.w) + 6 * Math.sin(temps * 1.1 + i);
           const y = b.y + ((i * 83.7 + temps * (16 + (i % 5) * 6)) % b.h);
@@ -96,11 +109,11 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
           ctx.globalAlpha = a0;
           for (const p of points) {
             ctx.beginPath();
-            ctx.arc(p.x, p.y, 4.6, 0, 2 * Math.PI);
+            ctx.arc(p.x, p.y, rayon, 0, 2 * Math.PI);
             ctx.fillStyle = p.c;
             ctx.fill();
             ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.3;
+            ctx.lineWidth = rayon > 4 ? 1.3 : 0.7;
             ctx.stroke();
           }
           ctx.globalAlpha = 1;
@@ -110,7 +123,7 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
           if (a <= 0) return;
           ctx.globalAlpha = a;
           const haut = y + (1 - a) * 8;
-          const couleur = couleurNoel(s.annee, fin);
+          const { couleur } = s;
           boite({ x: x - w / 2, y: haut, w, h: HV }, '#ffffff', couleur, 9);
           ctx.save();
           ctx.beginPath();
@@ -119,12 +132,12 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
           ctx.fill();
           ctx.restore();
           ctx.font = `900 17px ${POLICE}`;
-          const l1 = ctx.measureText(annee(s)).width;
+          const l1 = ctx.measureText(s.grand).width;
           ctx.font = `700 11.5px ${POLICE}`;
-          const l2 = ctx.measureText(suite(s)).width + 5;
+          const l2 = ctx.measureText(s.petit).width + 5;
           const g = x - (l1 + l2) / 2;
-          ecrire(annee(s), g, haut + 18, 17, 900, '#ffffff');
-          ecrire(suite(s), g + l1 + 5, haut + 17.5, 11.5, 700, '#ffffff');
+          ecrire(s.grand, g, haut + 18, 17, 900, '#ffffff');
+          ecrire(s.petit, g + l1 + 5, haut + 17.5, 11.5, 700, '#ffffff');
           ecrire(nomCarte(s), x, haut + 35, 12.5, 800, '#161b26', w - 6, 'center');
           // Le point de la station reste visible.
           ctx.beginPath();
@@ -141,7 +154,7 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
         const encre = sombre ? '#ffffff' : '#202020';
         const y0 = b.y + b.h - LEGENDE + 6;
         boite({ x: b.x + 8, y: y0, w: b.w - 16, h: LEGENDE - 14 }, sombre ? 'rgba(11,21,46,0.92)' : 'rgba(255,255,255,0.94)', null, 12);
-        classesNoel(fin).forEach((k, i) => {
+        c.legende.forEach((k, i) => {
           const [x, y] = [b.x + 26 + (i % 3) * ((b.w - 30) / 3), y0 + 16 + Math.floor(i / 3) * 20];
           ctx.beginPath();
           ctx.arc(x, y, 6, 0, 2 * Math.PI);
@@ -159,6 +172,4 @@ export function dessinateurNoel(c: CarteNoel): (ctx: Ctx, mise: Mise, hab: Habil
     }, mise, hab, textes, ratio, instant);
   };
 }
-const annee = (s: StationNoel) => (s.annee ? String(s.annee) : 'aucun');
-const suite = (s: StationNoel) => (s.annee ? `${s.cm} cm` : `depuis ${s.debut}`);
-const nomCarte = (s: StationNoel) => (s.alt >= 700 ? `${s.nom} ${s.alt} m` : s.nom);
+const nomCarte = (s: PointAnnee) => (s.alt >= 700 ? `${s.nom} ${s.alt} m` : s.nom);

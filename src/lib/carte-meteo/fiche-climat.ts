@@ -104,7 +104,7 @@ export function stationDeZone(l: StationClimat[], deps: ReadonlySet<string> | nu
 /** Nom affiché d'une station du catalogue. */
 export const nomStation = (n: string) => NOMS[n.toLowerCase()] ?? ACCENTS.reduce((s, [a, b]) => s.replace(a, b), nomPropre(n.replace(/\s+/g, ' ')));
 /** Noms abrégés, ou de l'aéroport seul. */
-const NOMS: Record<string, string> = { marignane: 'Marseille-Marignane', 'clermont-fd': 'Clermont-Ferrand', besancon: 'Besançon', megeve: 'Megève' };
+const NOMS: Record<string, string> = { marignane: 'Marseille-Marignane', 'clermont-fd': 'Clermont-Ferrand', besancon: 'Besançon', megeve: 'Megève', 'l ile d yeu': 'Île d’Yeu', 'ile rousse': 'L’Île-Rousse' };
 /** Accents que Météo-France n'écrit pas dans ses noms de stations. */
 const ACCENTS: [RegExp, string][] = [
   [/^Formigueres/, 'Formiguères'], [/^Amelie/, 'Amélie'], [/Merignac/, 'Mérignac'], [/^Epinal/, 'Épinal'], [/^Alencon/, 'Alençon'], [/^Montlucon/, 'Montluçon'], [/^Chateauroux/, 'Châteauroux'],
