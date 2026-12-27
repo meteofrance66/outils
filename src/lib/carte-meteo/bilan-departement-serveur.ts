@@ -2,6 +2,7 @@ import 'server-only';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { detacher } from '@/lib/detacher';
 import { bilanMoyen, joursMois, nomLieu, periodeConnue, type BilanDepartement, type Extreme, type MoisDepartement, type StationBilan } from './bilan-departement';
 import { nomStation } from './fiche-climat';
 import { depStation } from './stations-bilan';
@@ -70,8 +71,8 @@ export function lireMensuels(texte: string, stations: Map<string, StationLue>): 
     if (!(mois >= 195901)) continue;
     const id = c[iId].trim();
     let s = stations.get(id);
-    if (!s) stations.set(id, (s = { id, nom: c[iNom], dep: depStation(id.slice(0, 2), Number(c[iLat])), alt: Number(c[iAlt]) || 0, mois: new Map() }));
-    s.nom = c[iNom];
+    if (!s) stations.set(id, (s = { id, nom: detacher(c[iNom]), dep: depStation(id.slice(0, 2), Number(c[iLat])), alt: Number(c[iAlt]) || 0, mois: new Map() }));
+    if (s.nom !== c[iNom]) s.nom = detacher(c[iNom]);
     s.mois.set(mois, Float32Array.from(reste, (p) => (c[p]?.trim() ? Number(c[p]) : NaN)));
   }
 }

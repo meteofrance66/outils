@@ -1,6 +1,7 @@
 import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { detacher } from '@/lib/detacher';
 import type { ObsSnapshot } from '@/lib/obs/types';
 import { csvQuotidien, journee } from './pluie-cumuls';
 import { DEPARTEMENTS_FR } from './departements-fr';
@@ -39,7 +40,7 @@ async function lireDepartement(fichier: string, debut: string, annee: number): P
     if (i < 0 || i >= JOURS || !Number.isFinite(v) || v < 0) continue;
     const id = c[iP].trim();
     let s = stations.get(id);
-    if (!s) stations.set(id, (s = { id, nom: c[iN].trim(), dep: depStation(fichier, Number(c[iLat])), lat: Number(c[iLat]), lon: Number(c[iLon]), alt: Number(c[iAlt]), rr: Array(JOURS).fill(null) }));
+    if (!s) stations.set(id, (s = { id, nom: detacher(c[iN].trim()), dep: depStation(fichier, Number(c[iLat])), lat: Number(c[iLat]), lon: Number(c[iLon]), alt: Number(c[iAlt]), rr: Array(JOURS).fill(null) }));
     s.rr[i] = v;
   }
   return [...stations.values()];

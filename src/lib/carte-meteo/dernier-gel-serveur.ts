@@ -10,6 +10,7 @@ import { momentGel, type SansGel } from './dernier-gel';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { jourParis } from './obs-pictos';
 import type { ReleveTemperature, ReponseTemperature } from './obs-temperature';
+import { detacher } from '@/lib/detacher';
 import { csvQuotidien, journee } from './pluie-cumuls';
 import { ajouterJours, joursEntre } from './pluie-totale';
 import { depStation } from './stations-bilan';
@@ -77,7 +78,7 @@ export function gelsDuFichier(lignes: string[], col: (nom: string) => number, de
     if (!plausible(tn) || d < debut) continue;
     const id = c[iP].trim();
     let s = stations.get(id);
-    if (!s) stations.set(id, (s = { id, nom: c[iN].trim(), dep: depStation(dep, Number(c[iLat])), lat: Number(c[iLat]), lon: Number(c[iLon]), alt: Number(c[iAlt]), gel: null, trous: 0, fin: ajouterJours(debut, -1) }));
+    if (!s) stations.set(id, (s = { id, nom: detacher(c[iN].trim()), dep: depStation(dep, Number(c[iLat])), lat: Number(c[iLat]), lon: Number(c[iLon]), alt: Number(c[iAlt]), gel: null, trous: 0, fin: ajouterJours(debut, -1) }));
     if (d <= s.fin) continue;
     s.trous += joursFroidsEntre(s.fin, d);
     if (d >= saison && !s.premier) {
