@@ -33,6 +33,7 @@ export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=abri-vent', libelle: '💨 Où s’abriter du vent ?' },
   { href: '/outils/studio-presse/?carte=temperature-mer', libelle: '🌊 Température de la mer' },
   { href: '/outils/studio-presse/?carte=production-solaire', libelle: '☀️ Production solaire prévue' },
+  { href: '/outils/studio-presse/?carte=production-eolienne', libelle: '⚡ Production éolienne prévue' },
 ];
 
 /** Pages de travail du site (outils de cartes, relevés et records), rangées en rubriques et sous-menus. */
