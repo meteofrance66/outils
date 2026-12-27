@@ -4,10 +4,10 @@ import { CARTES_CIEL, type FondCiel } from './ciel-gris-dessin';
 import type { CasesClimat } from './fiche-climat';
 import { feuxArtifice, pictoSoir } from './reveillon-dessin';
 import type { CielSoir } from './reveillon';
-import { ajusterVue, versEcran, versMonde, type Vue } from './projection-france';
+import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
 
 /** Une station : sa couleur, et ce que dit son étiquette (« 1962 », « 20 cm »). */
-export interface PointAnnee { nom: string; lat: number; lon: number; alt: number; couleur: string; grand: string; petit: string; /** Picto de nuit devant l'étiquette. */ ciel?: CielSoir }
+export interface PointAnnee { nom: string; lat: number; lon: number; alt: number; couleur: string; grand: string; petit: string; /** Picto de nuit devant l'étiquette. */ ciel?: CielSoir; /** Étiquette de préférence à gauche du point. */ aGauche?: boolean }
 /** Carte « une année par ville » : un point de couleur par station, une étiquette par grande ville (Noël blanc, premier 40°C). */
 export interface CarteAnnees {
   points: PointAnnee[];
@@ -25,6 +25,8 @@ export interface CarteAnnees {
   lisse?: boolean;
   /** Routes en couleur (tracé dans le repère de la carte), sous les étiquettes. */
   lignes?: { d: string; couleur: string }[];
+  /** Mer en couleurs : image dans la projection de la carte, et la boîte qu'elle couvre (repère de la carte). */
+  mer?: { image: HTMLCanvasElement; boite: Boite };
   fond: FondCiel;
 }
 type Ctx = CanvasRenderingContext2D;
@@ -57,7 +59,7 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
       ctx.font = `800 12.5px ${POLICE}`;
       const w = Math.max(l1 + l2 + 16 + (s.ciel ? PICTO : 0), ctx.measureText(nomCarte(s)).width + 12);
       // Étiquette au-dessus du point, ou dessous si la place est prise ; sinon, décalée sur le côté. Perpignan d'abord un peu vers la mer, entre Toulouse et Marseille.
-      const libre = (s.nom.endsWith('Perpignan') ? [0.17, 0.36, 0, -0.36] : [0, -0.36, 0.36]).flatMap((d) => [e.y - 6 - HV, e.y + 7].map((h) => [Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x + d * w)), h])).find(([x, h]) => h > b.y + 4 && h + HV < b.y + b.h - LEGENDE + 6 && !places.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 3 && Math.abs(o.y - h) < HV + 3) && !places.some((o) => Math.abs(o.px - x) < w / 2 + 6 && o.py > h - 6 && o.py < h + HV + 6));
+      const libre = (s.nom.endsWith('Perpignan') ? [0.17, 0.36, 0, -0.36] : s.aGauche ? [-0.36, 0, 0.36] : [0, -0.36, 0.36]).flatMap((d) => [e.y - 6 - HV, e.y + 7].map((h) => [Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x + d * w)), h])).find(([x, h]) => h > b.y + 4 && h + HV < b.y + b.h - LEGENDE + 6 && !places.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 3 && Math.abs(o.y - h) < HV + 3) && !places.some((o) => Math.abs(o.px - x) < w / 2 + 6 && o.py > h - 6 && o.py < h + HV + 6));
       if (!libre || places.some((o) => Math.abs(o.x - e.x) < o.w / 2 + 6 && e.y > o.y - 6 && e.y < o.y + HV + 6)) continue;
       const [x, y] = libre;
       places.push({ s, x, y, w, px: e.x, py: e.y });
@@ -130,6 +132,12 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
         };
         ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
         ctx.fill(terres, 'evenodd');
+        // Les côtes du monde sont grossières : la mer les recouvre un peu, puis la France, plus précise, recouvre la mer.
+        if (c.mer) {
+          const m = c.mer.boite;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(c.mer.image, m.minX, m.minY, m.maxX - m.minX, m.maxY - m.minY);
+        }
         ctx.fill(france);
         trait(frontieres, sombre ? '#445784' : '#b3afa3', 1);
         ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';

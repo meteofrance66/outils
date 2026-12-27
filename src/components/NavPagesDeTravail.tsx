@@ -31,6 +31,8 @@ export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=brouillard', libelle: '🌫️ Brouillard : où verra-t-on mal ?' },
   { href: '/outils/studio-presse/?carte=activites', libelle: '🥾 Activités dehors (randonnée, vélo, linge…)' },
   { href: '/outils/studio-presse/?carte=abri-vent', libelle: '💨 Où s’abriter du vent ?' },
+  { href: '/outils/studio-presse/?carte=temperature-mer', libelle: '🌊 Température de la mer' },
+  { href: '/outils/studio-presse/?carte=production-solaire', libelle: '☀️ Production solaire prévue' },
 ];
 
 /** Pages de travail du site (outils de cartes, relevés et records), rangées en rubriques et sous-menus. */

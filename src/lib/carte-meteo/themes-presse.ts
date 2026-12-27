@@ -73,6 +73,8 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   brouillard: ['routes', 'soleil', 'previsions'],
   activites: ['loisirs', 'previsions'],
   'abri-vent': ['vent', 'loisirs', 'previsions'],
+  'temperature-mer': ['mer', 'temperatures', 'loisirs'],
+  'production-solaire': ['soleil', 'previsions'],
   'risque-tempete': ['vent', 'previsions'],
   tempetes: ['vent', 'records', 'climat'],
   soleil: ['soleil'],
