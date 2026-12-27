@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { GROUPES_DE_PAGES } from './NavPagesDeTravail';
+import { GROUPES_DE_PAGES, TABLEAUX_JOURS } from './NavPagesDeTravail';
 
 const LIBELLES = new Map(GROUPES_DE_PAGES.flatMap((g) => g.pages.map((x) => [x.href, x.libelle] as const)));
 const lien = (href: string) => ({ href, libelle: LIBELLES.get(href) ?? href });
@@ -37,6 +37,7 @@ const LIENS_EXTERNES: { href: string; libelle: string }[] = [
 /** Rubriques du menu du haut. */
 const RUBRIQUES: Rubrique[] = [
   { titre: '★ Favoris', favoris: true, pages: [] },
+  { titre: 'T° J-1 / J0', rouge: true, pages: TABLEAUX_JOURS.map((t) => lien(t.href)) },
   {
     titre: 'Cartes',
     pages: [
@@ -79,9 +80,7 @@ const RUBRIQUES: Rubrique[] = [
   {
     titre: 'Tableau',
     pages: [
-      { href: '/outils/actu/?carte=tableau-j-2-j-1', libelle: '🌡️ Températures J-2 et J-1 (avant-hier et hier)' },
-      { href: '/outils/actu/?carte=tableau-j-1-j0', libelle: '🌡️ Températures J-1 et J0 (hier et aujourd’hui)' },
-      { href: '/outils/actu/?carte=tableau-j0-j1', libelle: '🌡️ Températures J0 et J+1 (aujourd’hui et le jour suivant)' },
+      ...TABLEAUX_JOURS.map((t) => lien(t.href)),
       lien('/outils/releves-en-direct/'),
     ],
   },

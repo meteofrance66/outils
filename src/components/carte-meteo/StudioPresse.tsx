@@ -28,6 +28,7 @@ import EnergieSolaire from './EnergieSolaire';
 import InversionFiche from './InversionFiche';
 import PremieresGelees, { chargerGelees, geleesDeZone } from './PremieresGelees';
 import { sujetGelees } from '@/lib/carte-meteo/premieres-gelees';
+import BoutonsJours from '../BoutonsJours';
 import DeuxJours from './DeuxJours';
 import Palmares from './Palmares';
 import DerniereNeige, { chargerNeige, neigeDeZone } from './DerniereNeige';
@@ -440,6 +441,18 @@ export default function StudioPresse() {
     setTimeout(() => refCarte.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
+  // « ?carte=tx » : la carte demandée s'ouvre dès l'arrivée des relevés.
+  const [demandee, setDemandee] = useState<IdCarte | null>(null);
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get('carte');
+    if (c && Object.hasOwn(CARTES, c)) setDemandee(c as IdCarte);
+  }, []);
+  useEffect(() => {
+    if (!demandee || !donnees || !dansZone) return;
+    ouvrir(demandee);
+    setDemandee(null);
+  }, [demandee, donnees, dansZone]);
+
   const vue = useMemo(() => {
     if (!donnees || !dansZone) return null;
     const avecDep = niveau !== 'departement';
@@ -478,6 +491,7 @@ export default function StudioPresse() {
 
   return (
     <div className="grid gap-8">
+      <BoutonsJours ouvrir={ouvrir} />
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-3">
         <ChoixZone etat={zone} />
         <label className="text-sm font-medium">
@@ -515,7 +529,7 @@ export default function StudioPresse() {
       ) : (
         <>
           {ouverte && (
-            <section ref={refCarte} aria-label="Carte ouverte" className="min-w-0 scroll-mt-28">
+            <section ref={refCarte} aria-label="Carte ouverte" className="min-w-0 scroll-mt-36">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-2xl font-bold">{CARTES[ouverte].nom}</h2>
                 <button type="button" onClick={() => setOuverte(null)} className={boutonSimple}>

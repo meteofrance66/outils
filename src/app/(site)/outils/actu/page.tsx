@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BoutonsJours from '@/components/BoutonsJours';
 import ActuAffiches from '@/components/carte-meteo/ActuAffiches';
 import { aujourdhuiParis } from '@/lib/carte-meteo/previsions-modeles';
 import { grandesMarees } from '@/lib/marees/jours';
@@ -20,6 +21,7 @@ export default async function PageActu() {
   return (
     <>
       <h1 className="text-3xl font-extrabold">Actu : les visuels du moment</h1>
+      <BoutonsJours />
       <p className="mt-4 flex flex-wrap gap-2">
         <Link href="/outils/observations-en-direct/" className="inline-block rounded-lg border border-border px-4 py-2 text-sm font-semibold">
           Observations en direct (cartes de toutes les mesures)

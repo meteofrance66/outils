@@ -1,5 +1,9 @@
-/** Photos libres de droits des lieux (Wikimedia Commons), avec leur crédit obligatoire ; clé : nom de la station en clair. */
+/** Photos des lieux, avec leur crédit : celles de Météo Pays Catalan (MPC), sinon libres de droits (Wikimedia Commons, crédit obligatoire) ; clé : nom de la station en clair. */
 export const PHOTOS_66: Record<string, { fichier: string; credit: string }> = {
+  "Céret": { fichier: '/photos-66/ceret.jpg', credit: 'Photo : MPC' },
+  "Ille-sur-Têt": { fichier: '/photos-66/ille-sur-tet.jpg', credit: 'Photo : MPC' },
+  "Torreilles": { fichier: '/photos-66/torreilles.jpg', credit: 'Photo : MPC' },
+  "Le Boulou": { fichier: '/photos-66/le-boulou.jpg', credit: 'Photo : MPC' },
   // Commons : « Eus-01 », recadrée.
   "Eus": { fichier: '/photos-66/eus.jpg', credit: 'Photo : Wayne77, CC BY-SA 4.0, Wikimedia Commons' },
   // Commons : « Vue sur Vinça par dessus le lac », recadrée.

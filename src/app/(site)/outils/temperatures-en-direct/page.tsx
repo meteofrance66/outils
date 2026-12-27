@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BoutonsJours from '@/components/BoutonsJours';
 import TemperaturesDirect from '@/components/carte-meteo/TemperaturesDirect';
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function PageTemperaturesDirect() {
   return (
     <>
       <h1 className="text-3xl font-extrabold">Températures en direct en France</h1>
+      <BoutonsJours />
       <p className="mt-2 max-w-3xl text-muted">
         La température relevée en ce moment dans les stations Météo-France, et pour chaque station son record du mois et son record absolu, en
         chaleur ou en froid : les boutons « battus ? » montrent l&apos;écart de la maximale du jour (ou de la minimale de la nuit) à ces records.

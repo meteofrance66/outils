@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BoutonsJours from '@/components/BoutonsJours';
 import TableauReleves from '@/components/carte-meteo/TableauReleves';
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function PageRelevesEnDirect() {
   return (
     <>
       <h1 className="text-3xl font-extrabold">Relevés en direct : le super tableau</h1>
+      <BoutonsJours />
       <p className="mt-2 max-w-3xl text-muted">
         Une ligne par station Météo-France, une colonne par mesure : température du moment et variation sur 24 heures, humidex, ressenti au vent, minimales et
         maximales sur 12 et 24 heures, pluie, rafales, pression, humidité, ensoleillement, et les records de pluie en 24 heures. Cherchez une station ou un

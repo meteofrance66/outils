@@ -18,8 +18,16 @@ export interface GroupeDePages {
   pages: PageDeTravail[];
 }
 
+/** Tableaux des températures de deux journées, ouverts directement dans Actu. */
+export const TABLEAUX_JOURS: { href: string; libelle: string; court: string; studio: 'tableau-j2-j1' | 'tableau-j1-j0' | 'deux-jours' }[] = [
+  { href: '/outils/actu/?carte=tableau-j-2-j-1', libelle: '🌡️ T° J-2 et J-1 (avant-hier et hier)', court: 'J-2 et J-1 : avant-hier et hier', studio: 'tableau-j2-j1' },
+  { href: '/outils/actu/?carte=tableau-j-1-j0', libelle: '🌡️ T° J-1 et J0 (hier et aujourd’hui)', court: 'J-1 et J0 : hier et aujourd’hui', studio: 'tableau-j1-j0' },
+  { href: '/outils/actu/?carte=tableau-j0-j1', libelle: '🌡️ T° J0 et J+1 (aujourd’hui et le jour suivant)', court: 'J0 et J+1 : aujourd’hui et le jour suivant', studio: 'deux-jours' },
+];
+
 /** Pages de travail du site (outils de cartes, relevés et records), rangées en rubriques et sous-menus. */
 export const GROUPES_DE_PAGES: GroupeDePages[] = [
+  { titre: 'T° J-1 / J0', rouge: true, pages: TABLEAUX_JOURS.map(({ href, libelle }) => ({ href, libelle })) },
   {
     titre: 'Pyrénées-Orientales (66)',
     logo: LOGO_66,

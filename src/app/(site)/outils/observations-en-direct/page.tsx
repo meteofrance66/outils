@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BoutonsJours from '@/components/BoutonsJours';
 import ObservationsDirect from '@/components/carte-meteo/ObservationsDirect';
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export default function PageObservationsDirect() {
   return (
     <>
       <h1 className="text-3xl font-extrabold">Observations en direct en France</h1>
+      <BoutonsJours />
       <p className="mt-4 flex flex-wrap gap-2">
         <Link href="/outils/temperatures-en-direct/" className="inline-block rounded-lg border border-border px-4 py-2 text-sm font-semibold">
           Températures en direct (relevés et records)
