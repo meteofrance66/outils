@@ -2,10 +2,11 @@ import { aLieu as aLieuFr, nombre, typographieFr } from './affiche-textes';
 import { DEPARTEMENTS_FR } from './departements-fr';
 import { ajouterJours } from './pluie-totale';
 import { fiche66, jour66, type Fiche66, type IdSujet66, type Journee66 } from './le66';
-import { aLieu, ficheBilan, ficheRecords, periode, type Histo66, type MesureDuel, type StationH } from './le66-suite';
+import { aLieu, ficheBilan, ficheRecords, periode, scoreDuel, type Histo66, type MesureDuel, type StationH } from './le66-suite';
 import { nomPropre } from './noms-stations';
 import { histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type DonneesPresse, type Sujet } from './studio-presse';
 import { sujetVerglas } from './verglas';
+import { heureLocale, NIVEAUX_VIGILANCE, quandVigilance, type PhenomeneVigilance, type Vigilance, type VigilanceDep } from './vigilance-officielle';
 
 /**
  * Studio réseaux sociaux : chaque jour, des idées de posts météo pour les Pyrénées-Orientales, la France et le monde, avec leur texte prêt
@@ -35,9 +36,6 @@ export interface Idee {
   articles?: number;
 }
 
-export interface PhenomeneVigilance { nom: string; niveau: number; de: string; a: string }
-export interface VigilanceDep { dep: string; niveau: number; phenomenes: PhenomeneVigilance[] }
-export interface Vigilance { maj: string; deps: VigilanceDep[] }
 export interface PointMonde { id: string; nom: string; pays: string; lat: number; lon: number; alt: number | null; v: number; le: string; releves: number }
 export interface VilleMonde { id: string; nom: string; pays: string; t: number; tx: number; tn: number; heures: number }
 export interface Monde { maj: string; heures: number; stations: number; chaud: PointMonde[]; froid: PointMonde[]; vent: PointMonde[]; villes: VilleMonde[] }
@@ -50,42 +48,8 @@ export interface EntreesIdees {
 }
 
 /* ---------- Lectures prudentes ---------- */
-const PHENOMENES: Record<string, string> = { 1: 'vent violent', 2: 'pluie-inondation', 3: 'orages', 4: 'crues', 5: 'neige-verglas', 6: 'canicule', 7: 'grand froid', 8: 'avalanches', 9: 'vagues-submersion' };
-export const NIVEAUX_VIGILANCE = ['', 'verte', 'jaune', 'orange', 'rouge'];
 const H = 3_600_000;
 
-/** Vigilance officielle de Météo-France : départements en jaune ou plus, phénomène par phénomène. Un bulletin de plus de 16 heures est refusé. */
-export function lireVigilance(brut: unknown, maintenant: number): Vigilance | null {
-  type Item = { begin_time: string; end_time: string; color_id: number };
-  type Domaine = { domain_id: string; phenomenon_items?: { phenomenon_id: string; timelaps_items?: Item[] }[] };
-  const p = (brut as { carte?: { product?: { update_time?: string; periods?: { timelaps?: { domain_ids?: Domaine[] } }[] } } } | null)?.carte?.product;
-  const maj = Date.parse(p?.update_time ?? '');
-  if (!p?.periods?.length || !(maintenant - maj < 16 * H && maj - maintenant < H)) return null;
-  const deps = new Map<string, Map<string, PhenomeneVigilance>>();
-  for (const per of p.periods) for (const d of per.timelaps?.domain_ids ?? []) {
-    if (!DEPARTEMENTS_FR[d.domain_id]) continue;
-    for (const ph of d.phenomenon_items ?? []) for (const t of ph.timelaps_items ?? []) {
-      const nom = PHENOMENES[ph.phenomenon_id];
-      if (!(t.color_id >= 2) || !nom || Date.parse(t.end_time) <= maintenant) continue;
-      const m = deps.get(d.domain_id) ?? new Map<string, PhenomeneVigilance>();
-      deps.set(d.domain_id, m);
-      const x = m.get(nom);
-      // Les heures annoncées sont celles du niveau le plus fort.
-      if (!x || t.color_id > x.niveau) m.set(nom, { nom, niveau: t.color_id, de: t.begin_time, a: t.end_time });
-      else if (t.color_id === x.niveau) {
-        if (Date.parse(t.begin_time) < Date.parse(x.de)) x.de = t.begin_time;
-        if (Date.parse(t.end_time) > Date.parse(x.a)) x.a = t.end_time;
-      }
-    }
-  }
-  return {
-    maj: new Date(maj).toISOString(),
-    deps: [...deps].map(([dep, m]) => {
-      const phenomenes = [...m.values()].sort((a, b) => b.niveau - a.niveau);
-      return { dep, niveau: phenomenes[0].niveau, phenomenes };
-    }).sort((a, b) => b.niveau - a.niveau || a.dep.localeCompare(b.dep)),
-  };
-}
 /** Fichier du monde : refusé s'il a plus de trois heures ou s'il couvre trop peu de stations. */
 export function lireMonde(brut: unknown, maintenant: number): Monde | null {
   const m = brut as Monde | null;
@@ -124,12 +88,6 @@ const nomBrut = (brut: string) => brut.split(/[/,(]/)[0].replace(/\b(arpt|airpor
 /** « à l’Île Solander », « à la Plateforme de Norne ». */
 const aMonde = (p: PointMonde) => aLieuFr(ici(p)).replace(/^à (Île)/, 'à l’$1').replace(/^à (Plateforme)/, 'à la $1');
 const ici = (p: PointMonde) => `${nomAerodrome(p.nom)} (${pays(p.pays)})`;
-const instant = (iso: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', hour: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return `${p.weekday} ${Number(p.hour)}h`;
-};
-const heures = (x: PhenomeneVigilance) => `de ${instant(x.de)} à ${instant(x.a)}`;
-
 /* ---------- Pyrénées-Orientales ---------- */
 const LIEN_66 = (sujet: string, plus = '') => ({ href: `/outils/le-66-en-chiffres/?sujet=${sujet}${plus}`, nom: 'Ouvrir l’affiche du 66' });
 const SOURCE_66 = 'Météo-France, stations du 66';
@@ -143,22 +101,13 @@ export interface Duel extends Epreuve { a: StationH; b: StationH; va: number; vb
 /** Deux communes au coude-à-coude sur les 30 derniers jours ; le duel et l'épreuve changent chaque jour. */
 export function duelDuJour(h: Histo66, jour: string): Duel | null {
   const n = numeroJour(jour);
-  const p = periode(h, '30j');
-  if (!p) return null;
+  if (!periode(h, '30j')) return null;
   const l = h.stations.filter((s) => (s.alt ?? 0) < 1000);
   for (let k = 0; k < EPREUVES.length; k++) {
     const e = EPREUVES[(n + k) % EPREUVES.length];
     const duels: Duel[] = [];
     l.forEach((a, i) => l.slice(i + 1).forEach((b) => {
-      let [va, vb, jours] = [0, 0, 0];
-      for (let d = p.i0; d <= p.i1; d++) {
-        const [x, y] = [a[e.m][d], b[e.m][d]];
-        if (x == null || y == null) continue;
-        jours++;
-        if (x === y) continue;
-        if (e.m === 'tn' ? x < y : x > y) va++;
-        else vb++;
-      }
+      const { va, vb, jours } = scoreDuel(h, a, b, e.m)!;
       // Il faut un vrai duel : beaucoup de jours comparés, peu d'égalités, et presque autant de victoires de chaque côté.
       if (jours >= 25 && va + vb >= 20 && Math.abs(va - vb) <= 4) duels.push({ ...e, a, b, va, vb, jours });
     }));
@@ -233,7 +182,9 @@ function alerte(zone: '66' | 'france', deps: VigilanceDep[], v: Vigilance): Idee
   const forts = deps.filter((d) => d.niveau >= 3);
   if (!forts.length) return [];
   const rouge = forts.some((d) => d.niveau === 4);
-  const bulletin = `Bulletin Météo-France du ${new Date(v.maj).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}`;
+  const m = heureLocale(Date.parse(v.maj));
+  const bulletin = `Bulletin Météo-France du ${m.jour} à ${m.heure}`;
+  const heures = (x: PhenomeneVigilance) => quandVigilance(x, v);
   const e = rouge ? '🔴' : '🟠';
   const base = {
     zone, format: 'Alerte' as const, moment: 'matin' as const, note: rouge ? 200 : 180, source: 'Vigilance officielle de Météo-France', lien: { href: 'https://vigilance.meteofrance.fr/', nom: 'Vérifier la vigilance officielle' },
@@ -245,7 +196,7 @@ function alerte(zone: '66' | 'france', deps: VigilanceDep[], v: Vigilance): Idee
     return [{
       ...base, id: 'alerte-66', titre: typographieFr(titre), lignes: ph.map((x) => ({ nom: maj(x.nom), valeur: NIVEAUX_VIGILANCE[x.niveau], detail: heures(x) })),
       texte: composer(`${e} ${titre}`, '', ...ph.map((x) => `⏰ ${maj(x.nom)} : ${heures(x)}`), '', 'Suivez les consignes de Météo-France et de la préfecture. En cas d’urgence : 112.', '', bulletin, 'À jour sur vigilance.meteofrance.fr', '', 'Partagez pour prévenir vos proches.', '', TAGS['66']),
-      court: raccourcir(`${e} ${titre}`, maj(heures(ph[0])), 'À suivre sur vigilance.meteofrance.fr'),
+      court: raccourcir(`${e} ${titre}`, heures(ph[0]), 'À suivre sur vigilance.meteofrance.fr'),
     }];
   }
   const parNom = new Map<string, string[]>();

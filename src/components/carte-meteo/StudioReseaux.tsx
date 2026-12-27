@@ -10,6 +10,7 @@ import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { jourEnClair } from '@/lib/carte-meteo/studio-presse';
 import AfficheFiche, { champFiche } from './AfficheFiche';
 import { lire } from './ChoixStation';
+import Vigilance66 from './Vigilance66';
 
 const ZONES: { id: ZoneIdee; nom: string; court: string; couleur: string }[] = [
   { id: '66', nom: '🟥🟨 Pyrénées-Orientales', court: '66', couleur: '#C8102E' },
@@ -85,6 +86,7 @@ function Carte({ idee, jour, publie, basculer }: { idee: Idee; jour: string; pub
         <Copier fort texte={idee.texte} nom="Copier le texte" />
         <Copier texte={idee.court} nom="Version courte (X)" />
         {idee.texteCa && <Copier texte={idee.texteCa} nom="En catalan" />}
+        {idee.id.endsWith('|alerte-66') && <a href="#vigilance-66" className={simple}>🖼️ Affiche d’alerte</a>}
         {idee.lien && (externe ? <a href={idee.lien.href} target="_blank" rel="noopener noreferrer" className={simple}>{idee.lien.nom} ↗</a> : <Link href={idee.lien.href} prefetch={false} target="_blank" className={simple}>🖼️ {idee.lien.nom}</Link>)}
         {(idee.lignes?.length || idee.appel) && idee.format !== 'Alerte' ? <button type="button" aria-expanded={visuel} onClick={() => setVisuel((v) => !v)} className={simple}>{visuel ? 'Fermer le visuel' : '🎨 Visuel rapide'}</button> : null}
         <button type="button" aria-pressed={publie} onClick={basculer} className={simple}>{publie ? 'Pas encore publié' : '✓ C’est publié'}</button>
@@ -133,6 +135,7 @@ export default function StudioReseaux() {
   if (!recu) return erreur ? <p role="alert" className="rounded-lg border border-border bg-surface p-4 text-danger">{erreur}</p> : <p className="text-muted">Recherche des idées du jour…</p>;
   return (
     <div className="grid grid-cols-1 gap-8">
+      <Vigilance66 v={recu.vigilance} />
       <section aria-label="Programme du jour" className="rounded-xl border-2 border-red-600 bg-surface p-4">
         <h2 className="text-2xl font-bold">🗓️ Le programme du {jourEnClair(jour)}</h2>
         <p className="mt-1 text-sm text-muted">Trois posts suffisent : un pour le 66, un pour la France, un pour le monde. Cliquez pour voir le texte.</p>

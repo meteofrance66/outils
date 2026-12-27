@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import type { Vigilance66 } from '@/lib/carte-meteo/vigilance-officielle';
 import AfficheFiche, { boutonFiche, champFiche } from './AfficheFiche';
 import { lire } from './ChoixStation';
 import { classement, degres, ecrire66, fiche66, heure66, jour66, SUITE_66, SUJETS_66, type IdSujet66, type Jour66, type Journee66, type Mesure66, type Station66, type TypeEcart } from '@/lib/carte-meteo/le66';
@@ -78,7 +79,8 @@ export default function Le66() {
     return () => { actif = false; clearInterval(minuterie); };
   }, [voulu]);
 
-  const besoinHisto = !!surPeriode;
+  const duelMatin = sujet === 'duel' && duel.moment === 'matin';
+  const besoinHisto = !!surPeriode || duelMatin;
   useEffect(() => {
     if (!besoinHisto || histo) return;
     let actif = true;
@@ -86,6 +88,15 @@ export default function Le66() {
     lire<Histo66Brut>('/api/le-66/historique/').then((b) => actif && setHisto(preparerHisto(b)), (e: Error) => actif && setErreurHisto(e.message));
     return () => { actif = false; };
   }, [besoinHisto, histo]);
+
+  // Pas de jeu pendant une vigilance orange ou rouge.
+  const [vigilance, setVigilance] = useState<Vigilance66 | null>(null);
+  useEffect(() => {
+    if (!duelMatin) return;
+    let actif = true;
+    lire<{ vigilance: Vigilance66 | null }>('/api/idees-posts/').then((r) => actif && setVigilance(r.vigilance), () => {});
+    return () => { actif = false; };
+  }, [duelMatin]);
 
   const j = recu?.quand === voulu ? recu.j : null;
   const seuils = useMemo(() => lireSeuils(altitudes), [altitudes]);
@@ -112,7 +123,7 @@ export default function Le66() {
       return f && nomFiltre ? { ...f, sous: `${f.sous} · ${nomFiltre}`, titre: f.titre.replace(/ dans le 66$/, '') } : f;
     }
     if (!j) return null;
-    if (sujet === 'duel') return ficheDuel(j, duel.a, duel.b, duel.mesure, duel.moment);
+    if (sujet === 'duel') return ficheDuel(j, duel.a, duel.b, duel.mesure, duel.moment, histo);
     const de = (s: Station66) => (groupes === 'secteurs' ? s.secteur : s.alt != null ? nomAltitude(s.alt, seuils) : '');
     return fiche66({ ...j, stations: j.stations.filter(garder), contraste: nomFiltre ? null : j.contraste }, sujet, { n, ecart, zone: nomFiltre || undefined, groupes: aMesure && groupes !== 'stations' ? { nom: groupes === 'secteurs' ? 'par secteur' : 'par altitude', de } : undefined });
   }, [surPeriode, histo, per, garder, nomFiltre, sujet, n, vueVent, stationVent, categorie, remarquables, j, duel, groupes, seuils, ecart, aMesure]);
@@ -128,7 +139,7 @@ export default function Le66() {
     return () => { im.onload = im.onerror = null; };
   }, [libre, lieu]);
   const photo = !avecPhoto || fiche?.ecart ? null : perso?.lieu === lieu ? perso.photo : fournie?.lieu === lieu ? fournie.photo : null;
-  const attente = avecPhoto && !fiche?.ecart && !!libre && !photo && !erreurPhoto;
+  const attente = (duelMatin && !histo && !erreurHisto) || avecPhoto && !fiche?.ecart && !!libre && !photo && !erreurPhoto;
   const dessiner = useMemo(() => (fiche && !attente ? dessinateur66(fiche, { photo, partenaire: partenaire.trim() }) : null), [fiche, attente, photo, partenaire]);
   const lignes = useMemo(() => {
     if (!j) return [];
@@ -144,7 +155,7 @@ export default function Le66() {
       aJour={!!dessiner}
       titre={fiche?.titre ?? ''}
       sous={fiche?.sous ?? ''}
-      source={fiche ? `Source : Météo-France, ${fiche.mesurees ? `${fiche.mesurees} stations du 66` : 'stations du 66'}. ${surPeriode ? `${fiche.provisoire ? 'Valeurs « à vérifier » pas encore contrôlées. ' : ''}Relevés quotidiens jusqu’au ${jour66(histo!.fin)}.` : fiche.provisoire ? 'Relevés provisoires, journée en cours.' : sujet === 'duel' && duel.moment === 'matin' ? '' : 'Relevés non encore validés, de 0 h à 24 h.'}` : ''}
+      source={fiche ? `Source : Météo-France, ${fiche.mesurees ? `${fiche.mesurees} stations du 66` : 'stations du 66'}. ${surPeriode ? `${fiche.provisoire ? 'Valeurs « à vérifier » pas encore contrôlées. ' : ''}Relevés quotidiens jusqu’au ${jour66(histo!.fin)}.` : fiche.provisoire ? 'Relevés provisoires, journée en cours.' : duelMatin ? (fiche.duel?.bande ? `Relevés quotidiens jusqu’au ${jour66(histo!.fin)}.` : '') : 'Relevés non encore validés, de 0 h à 24 h.'}` : ''}
       nom={surPeriode ? `le 66 ${sujet} ${histo?.fin ?? ''}` : j ? `le 66 ${sujet} ${j.jour}` : ''}
       logoId=""
       sansHabillage
@@ -183,6 +194,7 @@ export default function Le66() {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={remarquables} onChange={(e) => setRemarquables(e.target.checked)} />Montrer aussi les valeurs remarquables (2e et 3e du mois)</label>
         )}
         {sujet === 'duel' && j && <>
+          {duelMatin && vigilance && vigilance.niveau >= 3 && <p role="alert" className="w-full rounded-lg border-2 border-orange-500 bg-surface p-3 text-sm"><b>Le 66 est en vigilance {vigilance.niveau === 4 ? 'rouge' : 'orange'}.</b> Ce n’est pas le moment d’un jeu : l’affiche d’alerte est dans le Studio réseaux sociaux.</p>}
           <div role="group" aria-label="Moment" className="flex flex-wrap gap-1.5">
             {([['matin', 'Matin : les pronostics'], ['soir', 'Soir : le résultat']] as const).map(([id, nom]) => <button key={id} type="button" className={boutonFiche(duel.moment === id)} aria-pressed={duel.moment === id} onClick={() => setDuel((d) => ({ ...d, moment: id }))}>{nom}</button>)}
           </div>
@@ -198,7 +210,7 @@ export default function Le66() {
             {EPREUVES_DUEL.map((e) => <button key={e.id} type="button" className={boutonFiche(duel.mesure === e.id)} aria-pressed={duel.mesure === e.id} onClick={() => setDuel((d) => ({ ...d, mesure: e.id }))}>{e.nom}</button>)}
           </div>
         </>}
-        {surPeriode || (sujet === 'duel' && duel.moment === 'matin') ? null : direct ? <p className="w-full text-sm text-muted">Ce sujet utilise toujours les relevés de la journée en cours.</p> : (
+        {surPeriode || duelMatin ? null : direct ? <p className="w-full text-sm text-muted">Ce sujet utilise toujours les relevés de la journée en cours.</p> : (
           <div role="group" aria-label="Jour" className="flex flex-wrap gap-1.5">
             {([['hier', 'Hier (journée complète)'], ['aujourdhui', 'Aujourd’hui (provisoire)']] as const).map(([id, nom]) => <button key={id} type="button" className={boutonFiche(quand === id)} aria-pressed={quand === id} onClick={() => setQuand(id)}>{nom}</button>)}
           </div>

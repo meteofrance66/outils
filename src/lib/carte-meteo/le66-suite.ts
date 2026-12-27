@@ -283,7 +283,28 @@ export const EPREUVES_DUEL: { id: MesureDuel; nom: string; question: string; que
   { id: 'tx', nom: 'Le plus chaud', question: 'qui aura le plus chaud', questionCa: 'on farà més calor' }, { id: 'tn', nom: 'Le plus froid', question: 'qui aura le plus froid', questionCa: 'on farà més fred' },
   { id: 'raf', nom: 'Le plus venté', question: 'où le vent soufflera-t-il le plus fort', questionCa: 'on bufarà més fort el vent' }, { id: 'rr', nom: 'Le plus arrosé', question: 'où pleuvra-t-il le plus', questionCa: 'on plourà més' },
 ];
-export function ficheDuel(d: Journee66, ida: string, idb: string, m: MesureDuel, moment: 'matin' | 'soir'): Fiche66 | null {
+export interface ScoreDuel { va: number; vb: number; jours: number; debut: string; fin: string; bande: ('a' | 'b' | '=' | '')[]; /** Meilleure valeur de chacune et sa date. */ ra: { v: number; jour: string } | null; rb: { v: number; jour: string } | null }
+/** Qui a gagné chaque jour des trente derniers jours ; un jour sans les deux relevés ne compte pas. */
+export function scoreDuel(h: Histo66, a: StationH, b: StationH, m: MesureDuel): ScoreDuel | null {
+  const p = periode(h, '30j');
+  if (!p) return null;
+  const r: ScoreDuel = { va: 0, vb: 0, jours: 0, debut: h.dates[p.i0], fin: h.dates[p.i1], bande: [], ra: null, rb: null };
+  const mieux = (x: number, y: number) => (m === 'tn' ? x < y : x > y);
+  for (let i = p.i0; i <= p.i1; i++) {
+    const [x, y] = [a[m][i], b[m][i]];
+    if (x != null && (!r.ra || mieux(x, r.ra.v))) r.ra = { v: x, jour: h.dates[i] };
+    if (y != null && (!r.rb || mieux(y, r.rb.v))) r.rb = { v: y, jour: h.dates[i] };
+    if (x == null || y == null) { r.bande.push(''); continue; }
+    r.jours++;
+    r.bande.push(x === y ? '=' : mieux(x, y) ? 'a' : 'b');
+    if (mieux(x, y)) r.va++;
+    else if (x !== y) r.vb++;
+  }
+  return r;
+}
+const MIEUX: Record<MesureDuel, string> = { tx: 'Au plus chaud', tn: 'Au plus froid', raf: 'Au plus fort', rr: 'Au plus arrosé' };
+
+export function ficheDuel(d: Journee66, ida: string, idb: string, m: MesureDuel, moment: 'matin' | 'soir', h: Histo66 | null = null): Fiche66 | null {
   const a = d.stations.find((s) => s.id === ida);
   const b = d.stations.find((s) => s.id === idb);
   if (!a || !b || a === b) return null;
@@ -295,9 +316,24 @@ export function ficheDuel(d: Journee66, ida: string, idb: string, m: MesureDuel,
   const base = { ...BASE, sujet: 'duel' as const, vedette: null, mesurees: 2 };
   if (moment === 'matin') {
     const titre = `Duel catalan : ${a.nom} contre ${b.nom}, ${e.question} ?`;
-    return { ...base, titre, sous: `${jourFr} · à vos pronostics !`, duel: { a: { nom: a.nom, valeur: '?', info: a.alt != null ? `${a.alt} m` : '' }, b: { nom: b.nom, valeur: '?', info: b.alt != null ? `${b.alt} m` : '' }, gagnant: '', mot: e.nom.toLocaleUpperCase('fr-FR'), lignes: [] },
-      texte: composer([`⚔️ ${titre}`, `📅 ${jourFr}`, '', `🔴 ${a.nom}`, `🟡 ${b.nom}`, '', 'Votez en commentaire, réponse ce soir ! 👇', '', `${TAGS} #DuelCatalan`]),
-      texteCa: composer([`⚔️ Duel català: ${a.ca} contra ${b.ca}, ${e.questionCa}?`, `📅 ${maj(jourCa(d.jour))}`, '', `🔴 ${a.ca}`, `🟡 ${b.ca}`, '', 'Voteu als comentaris, resposta aquest vespre! 👇', '', `${TAGS} #DuelCatalà`]) };
+    // La minimale du jour est déjà faite : le duel du froid porte sur la nuit qui vient.
+    const nuit = m === 'tn';
+    const jour = nuit ? ajouterJours(d.jour, 1) : d.jour;
+    const quand = maj(jour66(jour));
+    const [ha, hb] = [ida, idb].map((id) => h?.stations.find((s) => s.id === id));
+    const s = h && ha && hb ? scoreDuel(h, ha, hb, m) : null;
+    // Trop peu de jours comparables, ou que des égalités : pas de score.
+    const score = s && s.jours >= 20 && s.va + s.vb >= 3 ? s : null;
+    const cote = (x: Station66, v: number, r: ScoreDuel['ra']) => (score
+      ? { nom: x.nom, valeur: `${v}`, info: v > 1 ? 'jours gagnés' : 'jour gagné', bas: r ? `${MIEUX[m]} : ${ecrire66(m, r.v)} le ${mot(r.jour, { day: 'numeric', month: 'long' })}` : '' }
+      : { nom: x.nom, valeur: '?', info: x.alt != null ? `${x.alt} m` : '' });
+    const du = (iso: string) => mot(iso, { day: 'numeric', month: 'long' });
+    const nuls = score ? score.jours - score.va - score.vb : 0;
+    return { ...base, titre, sous: `${quand} · à vos pronostics !`,
+      duel: { a: cote(a, score?.va ?? 0, score?.ra ?? null), b: cote(b, score?.vb ?? 0, score?.rb ?? null), gagnant: '', mot: e.nom.toLocaleUpperCase('fr-FR'), lignes: [], reponse: nuit ? 'Réponse au matin' : 'Réponse ce soir',
+        bande: score ? { jours: score.bande, legende: `Qui gagne, jour par jour, du ${du(score.debut)} au ${du(score.fin)}${nuls ? ' (blanc : égalité)' : ''}` } : undefined },
+      texte: composer([`⚔️ ${titre}`, `📅 ${quand}`, '', score && `Sur ${pluriel(score.jours, 'jour')} comparés : ${a.nom} ${score.va}, ${b.nom} ${score.vb}${nuls ? `, ${pluriel(nuls, 'égalité')}` : ''}.`, score && '', `🔴 ${a.nom}`, `🟡 ${b.nom}`, '', `Votre pronostic, et à combien ? Réponse ${nuit ? 'au matin' : 'ce soir'} ! 👇`, '', `${TAGS} #DuelCatalan`]),
+      texteCa: composer([`⚔️ Duel català: ${a.ca} contra ${b.ca}, ${e.questionCa}?`, `📅 ${maj(jourCa(jour))}`, '', score && `En ${score.jours} dies comparats: ${a.ca} ${score.va}, ${b.ca} ${score.vb}.`, score && '', `🔴 ${a.ca}`, `🟡 ${b.ca}`, '', `El vostre pronòstic, i amb quina xifra? Resposta ${nuit ? 'al matí' : 'aquest vespre'}! 👇`, '', `${TAGS} #DuelCatalà`]) };
   }
   const g = gagne(m);
   const [va, vb] = [texteV(a, m), texteV(b, m)];

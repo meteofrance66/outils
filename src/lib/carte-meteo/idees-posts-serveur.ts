@@ -1,5 +1,6 @@
 import 'server-only';
-import { ideesDuJour, lireMonde, lireVeille, lireVigilance, type Idee } from './idees-posts';
+import { ideesDuJour, lireMonde, lireVeille, type Idee } from './idees-posts';
+import { lireVigilance, vigilance66, type Vigilance66 } from './vigilance-officielle';
 import { jourParis } from './obs-pictos';
 import { journee66 } from './le66-serveur';
 import { historique66 } from './le66-histo-serveur';
@@ -8,7 +9,7 @@ import { donneesPresse } from './studio-presse-donnees';
 
 const BASE = (process.env.IDEES_POSTS_URL || 'https://data.alertes-meteo.com').replace(/\/$/, '');
 const DUREE = 10 * 60_000;
-export interface ReponseIdees { jour: string; maj: string; idees: Idee[]; /** Sources muettes : leurs idées manquent. */ absentes: string[]; veille: { sites: number; articles: number } | null }
+export interface ReponseIdees { jour: string; maj: string; idees: Idee[]; /** Sources muettes : leurs idées manquent. */ absentes: string[]; veille: { sites: number; articles: number } | null; /** Vigilance du 66 ; null : bulletin illisible ou trop vieux. */ vigilance: Vigilance66 | null }
 
 async function json(chemin: string): Promise<unknown> {
   const r = await fetch(`${BASE}${chemin}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
@@ -43,7 +44,7 @@ async function calculer(jour: string): Promise<ReponseIdees> {
     sur('veille', json('/idees-posts/veille.json').then((x) => lireVeille(x, t)), absentes),
     sur('vigilance', json('/vigilance/vigilance.json').then((x) => lireVigilance(x, t)), absentes),
   ]);
-  return { jour, maj: new Date(t).toISOString(), idees: ideesDuJour({ jour, hier66, direct66, histo, presse, monde, veille, vigilance }), absentes, veille: veille && { sites: veille.sites, articles: veille.articles } };
+  return { jour, maj: new Date(t).toISOString(), idees: ideesDuJour({ jour, hier66, direct66, histo, presse, monde, veille, vigilance }), absentes, veille: veille && { sites: veille.sites, articles: veille.articles }, vigilance: vigilance && vigilance66(vigilance) };
 }
 
 let garde: { jour: string; le: number; complet: boolean; p: Promise<ReponseIdees> } | null = null;

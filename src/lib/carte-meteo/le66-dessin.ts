@@ -14,7 +14,7 @@ interface Boite { x: number; y: number; w: number; h: number }
 interface Plan66 { tete: Boite & { titre: number }; heros: Boite; liste: Boite; pied: Boite; bande: number }
 const PLANS: Record<'4x5' | '16x9' | '9x16', Plan66> = {
   '4x5': { bande: 20, tete: { x: 40, y: 20, w: 720, h: 170, titre: 44 }, heros: { x: 0, y: 190, w: 800, h: 330 }, liste: { x: 40, y: 540, w: 720, h: 330 }, pied: { x: 40, y: 884, w: 720, h: 96 } },
-  '16x9': { bande: 16, tete: { x: 40, y: 16, w: 1200, h: 128, titre: 42 }, heros: { x: 0, y: 144, w: 620, h: 476 }, liste: { x: 648, y: 164, w: 592, h: 440 }, pied: { x: 40, y: 628, w: 1200, h: 76 } },
+  '16x9': { bande: 16, tete: { x: 40, y: 16, w: 1200, h: 128, titre: 38 }, heros: { x: 0, y: 144, w: 620, h: 476 }, liste: { x: 648, y: 164, w: 592, h: 440 }, pied: { x: 40, y: 628, w: 1200, h: 76 } },
   '9x16': { bande: 76, tete: { x: 40, y: 76, w: 640, h: 210, titre: 44 }, heros: { x: 0, y: 286, w: 720, h: 390 }, liste: { x: 40, y: 698, w: 640, h: 370 }, pied: { x: 40, y: 1080, w: 640, h: 96 } },
 };
 
@@ -118,24 +118,50 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
     const largeur = B.w - 80;
 
     if (f.duel) {
-      const { a, b, gagnant, mot, lignes: tableau } = f.duel;
+      const { a, b, gagnant, mot, lignes: tableau, bande, reponse } = f.duel;
       const m = B.w / 2;
       ctx.fillStyle = 'rgba(200,16,46,.9)'; ctx.fillRect(B.x, B.y, m, B.h);
-      ctx.fillStyle = 'rgba(133,15,36,.94)'; ctx.fillRect(B.x + m, B.y, m, B.h);
+      // Avec un score, chaque commune a la couleur de ses jours gagnés dans la bande : sang et or.
+      ctx.fillStyle = bande ? OR : 'rgba(133,15,36,.94)'; ctx.fillRect(B.x + m, B.y, m, B.h);
       const cote = (cx: number, c: typeof a, g: boolean, d: number) => entrer(d, () => {
         if (g) { pave({ x: cx - 82, y: B.y + 18, w: 164, h: 34 }, OR, 17); ecrire('VAINQUEUR', cx, B.y + 42, 19, BORDEAUX, { a: 'center', g: 900 }); }
         ecrire(c.nom, cx, B.y + B.h * 0.38, 46, '#fff', { a: 'center', g: 900, p: TITRE, max: m - 60 });
         ecrire(c.valeur, cx, B.y + B.h * 0.7, c.valeur === 'pas mesuré' ? 40 : 80, g || c.valeur === '?' ? OR : '#fff', { a: 'center', g: 900, p: TITRE, max: m - 70 });
         ecrire(c.info, cx, B.y + B.h * 0.86, 20, '#fff', { a: 'center', g: 600 });
       });
+      const coteScore = (cx: number, c: typeof a, encre: string, d: number) => entrer(d, () => {
+        const larg = m - 84;
+        ecrire(c.nom, cx, B.y + B.h * 0.24, 44, encre, { a: 'center', g: 900, p: TITRE, max: larg });
+        ecrire(c.valeur, cx, B.y + B.h * 0.6, Math.min(110, B.h * 0.32), encre, { a: 'center', g: 900, p: TITRE });
+        ecrire(c.info, cx, B.y + B.h * 0.73, 25, encre, { a: 'center', g: 800 });
+        ecrire(c.bas ?? '', cx, B.y + B.h * 0.89, 19, encre, { a: 'center', g: 600, max: m - 40 });
+      });
+      if (bande) { coteScore(B.x + m / 2, a, '#fff', 0.3); coteScore(B.x + m * 1.5, b, BORDEAUX, 0.8); } else {
       cote(B.x + m / 2, a, gagnant === 'a', 0.3);
       cote(B.x + m * 1.5, b, gagnant === 'b', 0.8);
-      entrer(1.2, () => { const y = B.y + B.h * 0.5; ctx.fillStyle = OR; ctx.beginPath(); ctx.arc(B.x + m, y, 36, 0, 7); ctx.fill(); ecrire('VS', B.x + m, y + 12, 32, ROUGE, { a: 'center', g: 900, p: TITRE }); });
+      }
+      entrer(1.2, () => { const y = B.y + B.h * 0.5; ctx.fillStyle = bande ? '#fff' : OR; ctx.beginPath(); ctx.arc(B.x + m, y, 36, 0, 7); ctx.fill(); ecrire('VS', B.x + m, y + 12, 32, ROUGE, { a: 'center', g: 900, p: TITRE }); });
       const Z = plan.liste;
-      if (!tableau.length) entrer(1.6, () => {
+      if (bande) {
+        const n = bande.jours.length;
+        const pas = Z.w / n, l = pas - Math.max(3, pas * 0.16);
+        const yb = Z.y + Z.h * 0.17, hb = Math.min(46, Z.h * 0.12);
+        ecrire(bande.legende, Z.x + Z.w / 2, Z.y + Z.h * 0.08, 20, '#3d2a1d', { a: 'center', g: 700, max: Z.w });
+        bande.jours.forEach((q, i) => entrer(1.4 + i * 0.05, () => {
+          const c = { x: Z.x + i * pas, y: yb + (q === 'a' ? -7 : q === 'b' ? 7 : 0), w: l, h: hb };
+          if (!q) { ctx.fillStyle = '#d8c9ad'; ctx.fillRect(c.x + l / 2 - 1.5, yb + hb * 0.3, 3, hb * 0.4); return; }
+          pave(c, q === 'a' ? ROUGE : q === 'b' ? OR : '#fff', 5);
+          ctx.lineWidth = 1.5; ctx.strokeStyle = q === 'a' ? ROUGE : '#B08A00'; ctx.stroke();
+        }));
+        entrer(3, () => {
+          ecrire(mot, Z.x + Z.w / 2, Z.y + Z.h * 0.55, 54, ROUGE, { a: 'center', g: 900, p: TITRE, max: Z.w });
+          ecrire('Votre pronostic, et à combien ?', Z.x + Z.w / 2, Z.y + Z.h * 0.75, 36, BORDEAUX, { a: 'center', g: 800, max: Z.w });
+          ecrire(reponse ?? '', Z.x + Z.w / 2, Z.y + Z.h * 0.9, 25, '#3d2a1d', { a: 'center', g: 600, max: Z.w });
+        });
+      } else if (!tableau.length) entrer(1.6, () => {
         ecrire(mot, Z.x + Z.w / 2, Z.y + Z.h * 0.32, 58, ROUGE, { a: 'center', g: 900, p: TITRE, max: Z.w });
         ecrire('Votez en commentaire !', Z.x + Z.w / 2, Z.y + Z.h * 0.56, 36, BORDEAUX, { a: 'center', g: 800, max: Z.w });
-        ecrire('Réponse ce soir', Z.x + Z.w / 2, Z.y + Z.h * 0.74, 26, '#3d2a1d', { a: 'center', g: 600, max: Z.w });
+        ecrire(reponse ?? 'Réponse ce soir', Z.x + Z.w / 2, Z.y + Z.h * 0.74, 26, '#3d2a1d', { a: 'center', g: 600, max: Z.w });
       });
       else tableau.forEach((x, i) => entrer(1.4 + i * 0.25, () => {
         const h = Math.min(84, Z.h / tableau.length);

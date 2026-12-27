@@ -99,7 +99,7 @@ export const SUJETS_66: { id: IdSujet66; nom: string; mesure?: Mesure66 }[] = [
   { id: 'chauffe', nom: '📈 Réchauffement', mesure: 'chauffe' }, { id: 'refroidit', nom: '📉 Refroidissement', mesure: 'refroidit' }, { id: 'amplitude', nom: '🎢 Amplitude', mesure: 'amplitude' },
 ];
 export type TypeEcart = 'maxi' | 'mini' | 'instant';
-export interface CoteDuel { nom: string; valeur: string; info: string }
+export interface CoteDuel { nom: string; valeur: string; info: string; /** Meilleure valeur de la commune, sous son score. */ bas?: string }
 export interface Fiche66 {
   sujet: IdSujet66; mesure?: Mesure66;
   titre: string; sous: string; pastille: string;
@@ -116,7 +116,7 @@ export interface Fiche66 {
   seule?: string[];
   courbe?: { points: { t: number; v: number | null }[]; seuils: number[] };
   compteurs?: { nom: string; valeur: string }[];
-  duel?: { a: CoteDuel; b: CoteDuel; gagnant: 'a' | 'b' | '=' | ''; mot: string; lignes: { nom: string; a: string; b: string; gagnant: 'a' | 'b' | '=' | '' }[] };
+  duel?: { a: CoteDuel; b: CoteDuel; gagnant: 'a' | 'b' | '=' | ''; mot: string; lignes: { nom: string; a: string; b: string; gagnant: 'a' | 'b' | '=' | '' }[]; /** Matin : quand vient la réponse, et le score jour par jour. */ reponse?: string; bande?: { jours: ('a' | 'b' | '=' | '')[]; legende: string } };
   froides?: Rang66[]; douces?: Rang66[]; gelees?: number; mesurees?: number;
   texte: string; texteCa: string; provisoire: boolean; vent: Vent66;
 }

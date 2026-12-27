@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { duelDuJour, ideesDuJour, lireMonde, lireVeille, lireVigilance, nomAerodrome, pays, programme, raccourcir, type EntreesIdees, type Monde } from '../src/lib/carte-meteo/idees-posts';
+import { duelDuJour, ideesDuJour, lireMonde, lireVeille, nomAerodrome, pays, programme, raccourcir, type EntreesIdees, type Monde } from '../src/lib/carte-meteo/idees-posts';
 import { lieu66, type Journee66, type Station66 } from '../src/lib/carte-meteo/le66';
-import type { Histo66 } from '../src/lib/carte-meteo/le66-suite';
+import { ficheDuel, scoreDuel, type Histo66 } from '../src/lib/carte-meteo/le66-suite';
+import { lireVigilance, vigilance66 } from '../src/lib/carte-meteo/vigilance-officielle';
 
 const T = Date.parse('2026-12-27T11:00:00Z');
 const vide: EntreesIdees = { jour: '2026-12-27', hier66: null, direct66: null, histo: null, presse: null, monde: null, veille: null, vigilance: null };
@@ -15,12 +16,31 @@ const vigi = (color_id: number, end = '2026-12-28T05:00:00Z', maj = '2026-12-27T
 const orange = ideesDuJour({ ...vide, vigilance: lireVigilance(vigi(3), T) });
 assert.equal(orange[0].format, 'Alerte');
 assert.equal(orange[0].titre.replace(/\s/g, ' '), 'Vigilance orange vent violent dans les Pyrénées-Orientales');
-assert.match(orange[0].texte, /de dimanche 15h à lundi 6h/);
+assert.match(orange[0].texte, /Du dimanche 27, 15h, au lundi 28 décembre, 6h au moins/);
 assert.ok(!orange.some((i) => i.zone === '66' && i.format === 'Question'));
 assert.ok(!ideesDuJour({ ...vide, vigilance: lireVigilance(vigi(2), T) }).some((i) => i.format === 'Alerte'));
 assert.equal(lireVigilance(vigi(3, undefined, '2026-12-26T05:00:00Z'), T), null);
 assert.equal(lireVigilance(vigi(3, '2026-12-27T10:00:00Z'), T)!.deps.length, 0);
 assert.equal(lireVigilance(null, T), null);
+// Littoral, bulletin sans le 66, trou entre deux créneaux, et affiches.
+const bulletin = (domain_ids: unknown[]) => ({ carte: { product: { update_time: '2026-12-27T05:00:00Z', periods: [{ begin_validity_time: '2026-12-27T05:00:00Z', end_validity_time: '2026-12-27T23:00:00Z', timelaps: { domain_ids } }] } } });
+const cr = (a: number, b: number, color_id: number) => ({ begin_time: `2026-12-27T${String(a).padStart(2, '0')}:00:00Z`, end_time: `2026-12-27T${b}:00:00Z`, color_id });
+const vent = { domain_id: '66', phenomenon_items: [{ phenomenon_id: '1', timelaps_items: [cr(5, 13, 1), cr(13, 15, 2), cr(15, 17, 1), cr(17, 23, 2)] }] };
+const cote = { domain_id: '6610', phenomenon_items: [{ phenomenon_id: '9', phenomenon_max_color_id: 3, timelaps_items: [] }] };
+const lit = lireVigilance(bulletin([vent, cote, { domain_id: '2A10', phenomenon_items: [{ phenomenon_id: '9', timelaps_items: [cr(12, 20, 3)] }] }]), T)!;
+assert.deepEqual(lit.deps.map((x) => [x.dep, x.niveau]), [['2A', 3], ['66', 3]]);
+const il = ideesDuJour({ ...vide, vigilance: lit });
+assert.match(il.find((i) => i.zone === '66')!.titre, /vagues-submersion/);
+assert.ok(!il.some((i) => i.zone === '66' && i.format === 'Question'), 'vagues en orange : pas de jeu');
+assert.equal(lireVigilance(bulletin([cote]), T), null, 'le 66 absent du bulletin ne veut pas dire vert');
+const v6 = vigilance66(lit);
+assert.deepEqual([v6.niveau, v6.affiches.length, v6.autres.map((x) => x.nom).join()], [3, 1, 'vagues-submersion']);
+assert.equal(v6.affiches[0].quand, 'Dimanche 27 décembre, de 14h à 16h, puis à nouveau');
+assert.match(v6.affiches[0].aussi, /vagues-submersion \(orange\)/);
+assert.match(v6.autres[0].quand, /jusqu’à minuit au moins/);
+assert.deepEqual(v6.affiches[0].creneaux.map((x) => x.niveau), [1, 2, 1, 2]);
+const calme66 = vigilance66(lireVigilance(bulletin([{ domain_id: '66', phenomenon_items: [{ phenomenon_id: '1', timelaps_items: [cr(5, 23, 1)] }] }]), T)!);
+assert.deepEqual([calme66.niveau, calme66.affiches.length], [1, 0]);
 
 // Monde : trop vieux ou trop peu de stations, refusé.
 const pt = (nom: string, p: string, v: number) => ({ id: nom, nom, pays: p, lat: 0, lon: 0, alt: 10, v, le: '2026-12-27T04:00Z', releves: 24 });
@@ -58,6 +78,16 @@ const sh = (id: string, nom: string, f: (i: number) => number) => ({ id, nom, co
 const histo = (b: (i: number) => number) => ({ debut: '2026-11-17', fin: '2026-12-26', dates: serie((i) => i).map((i) => new Date(Date.parse('2026-11-17T12:00:00Z') + (i as number) * 86_400_000).toISOString().slice(0, 10)), stations: [sh('1', 'Eus', () => 15), sh('2', 'Céret', b)] }) as unknown as Histo66;
 const d = duelDuJour(histo((i) => (i % 2 ? 16 : 14)), '2026-12-27')!;
 assert.deepEqual([d.va, d.vb, d.jours], [15, 15, 30]);
+const hs = histo((i) => (i % 3 ? 16 : 15));
+const sc = scoreDuel(hs, hs.stations[0], hs.stations[1], 'tx')!;
+assert.deepEqual([sc.bande.length, sc.va, sc.jours - sc.va - sc.vb, sc.rb!.v], [30, 0, sc.bande.filter((x) => x === '=').length, 16]);
+const jeu = { ...hier66, jour: '2026-12-27', stations: [st('EUS', {}), st('CERET', {})].map((s, i) => ({ ...s, id: String(i + 1) })) };
+const fm = ficheDuel(jeu, '1', '2', 'tx', 'matin', histo((i) => (i % 2 ? 16 : 14)))!;
+assert.deepEqual([fm.duel!.a.valeur, fm.duel!.b.valeur, fm.duel!.bande!.jours.length], ['15', '15', 30]);
+assert.match(fm.duel!.b.bas!, /16°C le/);
+assert.match(fm.texte, /et à combien/);
+assert.equal(ficheDuel(jeu, '1', '2', 'rr', 'matin', hs)!.duel!.a.valeur, '?', 'que des égalités : pas de score');
+assert.match(ficheDuel(jeu, '1', '2', 'tn', 'matin', hs)!.sous, /^Lundi 28 décembre/);
 assert.equal(duelDuJour(histo(() => 20), '2026-12-27'), null, 'pas de duel joué d’avance');
 assert.equal(duelDuJour(histo(() => 15), '2026-12-27'), null, 'pas de duel tout en égalités');
 
