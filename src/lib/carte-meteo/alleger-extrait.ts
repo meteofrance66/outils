@@ -1,3 +1,5 @@
+import { partagerListes } from './partager-listes';
+
 /**
  * Allège en mémoire l'extrait d'un département sans changer une seule valeur.
  *
@@ -59,6 +61,8 @@ export function allegerExtrait<V extends CommuneExtrait, E extends ExtraitAllege
   for (const groupes of [extrait.montagneAlt, extrait.bassesAlt]) {
     if (groupes) for (const seuil of Object.keys(groupes)) groupes[Number(seuil)] = uniques(groupes[Number(seuil)]);
   }
+  // Puis les listes de valeurs identiques (même point de grille, heures sans orage ni neige…) ; les heures en dernier, communes à tous les départements.
+  partagerListes(extrait);
   partagerHeures(extrait);
   return extrait;
 }
