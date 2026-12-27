@@ -42,6 +42,7 @@ verifier('Perpignan est toujours là', l.length === 3 && l.some((v) => v.nom ===
 verifier('une ville sans l’une des valeurs est laissée de côté', lignes2J(d, 'n', 4, 'nom').every((v) => v.nom !== 'Lyon'));
 verifier('deux jours passés : des mesures, sans prévision', !/révision/.test(source2J({ ...d, aujourdhui: '2026-12-28' }, 'x')) && /^Mesures de Météo-France/.test(source2J({ ...d, aujourdhui: '2026-12-28' }, 'x')));
 verifier('températures relevées à côté de l’écart', mesuresEcart({ tx: 19.3, tn: -0.4 }) === 'maxi 19,3°C, mini −0,4°C' && mesuresEcart({ tx: 19.3, tn: -0.4 }, true) === '19° / 0°' && mesuresEcart(undefined) === '');
+verifier('journée de Météo-France écrite pour les maximales', /de 7.?h à 7.?h le lendemain/.test(source2J({ ...d, aujourdhui: '2026-12-28' }, 'x')) && !/lendemain/.test(source2J({ ...d, aujourdhui: '2026-12-28' }, 'n')) && /de 8.?h à 8.?h/.test(source2J({ ...d, jours: ['2026-07-01', '2026-07-02'] }, 'x')));
 verifier('écart nul', ecartTexte(0) === 'pareil' && ecartTexte(3) === '+3°C' && ecartTexte(-3) === '−3°C');
 const st = [{ nom: 'CAIXAS', lat: 42.587, lon: 2.68, alt: 347, v: 22.5 }, { nom: 'ILLE-SUR-TET', lat: 42.66, lon: 2.614, alt: 158, v: 20.4 }];
 verifier('une ville de plaine ne prend pas la mesure d’une station perchée', mesureDeVille(st, { nom: 'Thuir', lat: 42.632, lon: 2.755, alt: 100 }) === 20.4 && mesureDeVille(st, { nom: 'Caixas', lat: 42.59, lon: 2.68, alt: 400 }) === 22.5 && mesureDeVille(st.slice(0, 1), { nom: 'Thuir', lat: 42.632, lon: 2.755, alt: 100 }) === null);

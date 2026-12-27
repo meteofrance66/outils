@@ -1,7 +1,7 @@
 import 'server-only';
 import { getSix, getSnapshot } from '@/lib/obs/store';
 import { cleVille as cle, mesureDeVille, type DeuxJours, type Ville2J } from './deux-jours';
-import { extremesQuotidiens } from './extremes-mois';
+import { extremesQuotidiens, maximales6h } from './extremes-mois';
 import { depStation } from './stations-bilan';
 import { temperaturesObservees, type ReleveTemperature } from './obs-temperature';
 import { ajouterJours, aujourdhuiParis } from './previsions-modeles';
@@ -41,13 +41,16 @@ const mesuresDuDirect: LireMesures = async (mode, date, jour) => {
   if (jour === -2) {
     // Les relevés en mémoire ne remontent pas à l'avant-veille : ses valeurs viennent de l'archive, stations complètes seulement.
     const stations = snap.stations.filter((s) => s.lat != null && s.lon != null && s.kind !== 'amateur');
-    const [lu] = await extremesQuotidiens([date], Date.now(), stations.map((s) => ({ id: s.id, lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, dep: s.id.slice(0, 2) })), mode === 'maxi' ? 'tx' : 'tn', true);
+    const lieux = stations.map((s) => ({ id: s.id, lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, dep: s.id.slice(0, 2) }));
+    const valeurs = mode === 'maxi' ? await maximales6h(date, lieux) : (await extremesQuotidiens([date], Date.now(), lieux, 'tn', true))[0].valeurs;
     return stations.flatMap((s): ReleveTemperature[] => {
-      const v = lu.valeurs?.get(s.id);
+      const v = valeurs?.get(s.id);
       return v == null ? [] : [{ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, v, h: null, exacte: false }];
     });
   }
-  const r = temperaturesObservees(snap, getSix(), mode, jour);
+  // Maximale : la journée de Météo-France (6 h à 6 h UTC), comme les cartes ; avant 7 h, celle d'hier n'est pas finie : la journée civile.
+  let r = temperaturesObservees(snap, getSix(), mode, jour, mode === 'maxi' ? '6-6' : '0-24');
+  if (r?.jour !== date && jour === -1) r = temperaturesObservees(snap, getSix(), mode, jour);
   return r?.jour === date ? r.stations : [];
 };
 
@@ -95,6 +98,11 @@ export async function deuxJours(deps: string[], decalage: -2 | -1 | 0 | 1, mesur
     if (j === aujourdhui && (!x.length || !n.length)) heure = 0;
     return { x, n };
   }));
+  // Deux jours mesurés : la même station pour les deux, sinon l'écart mélangerait deux lieux.
+  for (const m of ['x', 'n'] as const) if (obs[0][m].length && obs[1][m].length) {
+    const [a, b] = obs.map((o) => new Set(o[m].map((s) => s.id)));
+    for (const o of obs) o[m] = o[m].filter((s) => a.has(s.id) && b.has(s.id));
+  }
   const valeur = (v: Ville, i: 0 | 1, m: 'x' | 'n'): number | null => {
     const prevu = v.prevu.get(jours[i])?.[m] ?? null;
     if (jours[i] > aujourdhui) return prevu;

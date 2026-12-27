@@ -304,3 +304,44 @@ export async function extremesQuotidiens(dates: string[], maintenant: number, st
     valeurs: q && new Map(Object.entries(q).flatMap(([id, x]): [string, number][] => (x[champ] != null && (!complets || (x.n ?? 0) >= RELEVES_PLUIE_MIN) && temperaturePlausible(x[champ]!) && plausibleCeJour(x[champ]!, voisines.get(id), q, champ) ? [[id, x[champ]!]] : []))),
   }));
 }
+
+/** Journées climatologiques terminées, gardées en mémoire. */
+const maxis6h = new Map<string, Map<string, number>>();
+
+/**
+ * Maximale de chaque station pour la journée climatologique de Météo-France (de 6 h UTC à 6 h UTC le lendemain) d'un jour terminé, lue dans les
+ * relevés horaires : chaque relevé couvre l'heure qui finit à son instant. Au moins 18 relevés, valeurs isolées écartées.
+ */
+export async function maximales6h(date: string, stations: StationMois[]): Promise<Map<string, number>> {
+  const garde = maxis6h.get(date);
+  if (garde) return garde;
+  const debut = Date.parse(`${date}T06:00:00Z`);
+  const lendemain = new Date(debut + 86_400_000).toISOString().slice(0, 10);
+  const file = [...new Set(stations.map((s) => s.dep))].flatMap((dep) => [date, lendemain].map((j) => ({ j, dep })));
+  const lus = new Map<string, { tx: number; n: number }>();
+  let echecs = 0;
+  await Promise.all(Array.from({ length: CONCURRENCE_HORAIRE }, async () => {
+    for (let f = file.shift(); f; f = file.shift()) {
+      try {
+        for (const [id, lignes] of Object.entries((await lireHoraire(f.j, f.dep)) ?? {})) for (const l of lignes) {
+          const t = Date.parse(String(l[0]));
+          const v = typeof l[12] === 'number' ? l[12] : l[1];
+          if (!(t > debut && t <= debut + 86_400_000) || typeof v !== 'number' || !temperaturePlausible(v)) continue;
+          const c = lus.get(id);
+          if (c) { c.tx = Math.max(c.tx, v); c.n++; } else lus.set(id, { tx: v, n: 1 });
+        }
+      } catch (e) {
+        echecs++;
+        console.error('Maximales de 6 h à 6 h', e);
+      }
+    }
+  }));
+  const jour: Quotidien = Object.fromEntries([...lus].filter(([, c]) => c.n >= RELEVES_PLUIE_MIN).map(([id, c]) => [id, { tx: c.tx }]));
+  const voisines = voisinesDe(stations);
+  const valeurs = new Map(Object.entries(jour).flatMap(([id, x]): [string, number][] => (plausibleCeJour(x.tx!, voisines.get(id), jour, 'tx') ? [[id, x.tx!]] : [])));
+  if (!echecs && valeurs.size) {
+    maxis6h.set(date, valeurs);
+    if (maxis6h.size > 5) maxis6h.delete(maxis6h.keys().next().value!);
+  }
+  return valeurs;
+}

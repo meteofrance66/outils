@@ -77,13 +77,19 @@ export function sous2J(l: Ligne2J[], d: DeuxJours): string {
 }
 /** La valeur du jour même est mesurée une fois l'heure de l'extrême passée. */
 export const mesuree = (d: DeuxJours, i: 0 | 1, m: Mesure2J) => d.jours[i] < d.aujourdhui || (d.jours[i] === d.aujourdhui && d.heure >= (m === 'x' ? 17 : 9));
+/** « Maximales relevées de 7 h à 7 h le lendemain » (8 h en été) : la journée de Météo-France. */
+function journee2J(d: DeuxJours, m: Mesure2J): string {
+  if (m !== 'x' || !mesuree(d, 0, m)) return '';
+  const h = Number(new Date(`${d.jours[0]}T06:00:00Z`).toLocaleString('fr-FR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Paris' }).replace(/\D/g, ''));
+  return ` Maximales de ${h} h à ${h} h le lendemain.`;
+}
 export function source2J(d: DeuxJours, m: Mesure2J): string {
   const [a, b] = [mesuree(d, 0, m), mesuree(d, 1, m)];
   if (!a && !b) return typographieFr(`Prévisions : moyenne ${listeEnClair(d.modeles)}. Écart entre les valeurs arrondies au degré.`);
-  if (a && b && d.jours[1] < d.aujourdhui) return typographieFr('Mesures de Météo-France. Écart entre les valeurs arrondies au degré.');
+  if (a && b && d.jours[1] < d.aujourdhui) return typographieFr(`Mesures de Météo-France.${journee2J(d, m)} Écart entre les valeurs arrondies au degré.`);
   const nature = ([0, 1] as const).map((i) => `${jourSemaine(d.jours[i])} : ${(i ? b : a) ? `mesures de Météo-France${d.jours[i] === d.aujourdhui ? `, provisoires à ${d.heure} h` : ''}` : 'prévision'}`);
   const prevu = !a || !b;
-  return typographieFr(`${nature.join(' ; ')}.${prevu && d.modeles.length ? ` Prévision : moyenne ${listeEnClair(d.modeles)}.` : ''} Écart entre les valeurs arrondies au degré.`.replace(/^./, (c) => c.toUpperCase()));
+  return typographieFr(`${nature.join(' ; ')}.${prevu && d.modeles.length ? ` Prévision : moyenne ${listeEnClair(d.modeles)}.` : ''}${journee2J(d, m)} Écart entre les valeurs arrondies au degré.`.replace(/^./, (c) => c.toUpperCase()));
 }
 export function texte2J(l: Ligne2J[], d: DeuxJours, m: Mesure2J, lieu: string): string {
   const [a, b] = d.jours;

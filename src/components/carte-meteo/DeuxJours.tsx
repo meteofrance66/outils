@@ -100,7 +100,7 @@ export default function DeuxJours({ zone, logoId, miniature }: { zone: ReturnTyp
         </div>
       )}
       <p className="max-w-3xl text-sm text-muted">
-        Une journée passée montre les mesures de Météo-France. Le jour même, la maximale est la mesure à partir de 17 h, la minimale à partir de 9 h ; avant, c’est la prévision. Perpignan est toujours dans le tableau quand elle est dans la zone choisie.
+        Une journée passée montre les mesures de Météo-France ; la maximale compte de 7 h à 7 h le lendemain (8 h en été), comme sur les cartes. Le jour même, la maximale est la mesure à partir de 17 h, la minimale à partir de 9 h ; avant, c’est la prévision. Perpignan est toujours dans le tableau quand elle est dans la zone choisie.
       </p>
     </AfficheFiche>
   );
