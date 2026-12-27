@@ -3,6 +3,7 @@
 import { rangGrandeVille } from '@/lib/carte-meteo/grandes-villes';
 import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useAnnuler } from './useAnnuler';
 import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
@@ -617,6 +618,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const [facteur, setFacteur] = useState(1);
   const colonneRef = useRef<HTMLDivElement>(null);
   const carteRef = useRef<HTMLDivElement>(null);
+  const racineRef = useRef<HTMLDivElement>(null);
 
   const zone = niveau === 'france' ? 'france' : niveau === 'region' ? `reg:${region}` : `dep:${departement}`;
   const enDepartement = niveau === 'departement';
@@ -1769,12 +1771,56 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const chargement = !figee && !(enDepartement ? villesAJour : aJour) && !erreur;
   const departementsTries = CODES_DEPARTEMENTS.map((code) => ({ code, nom: DEPARTEMENTS_FR[code] }));
 
+  const retouches = useAnnuler(
+    { editions, jeuPictos, moyennesManuelles, rafalesManuelles, rafalesRetirees, ventsDeplaces, pictosDeplaces, pictosRetires, ajouts, rafalesAjoutees, annotations, altitudes },
+    [donnees, donneesVilles],
+    (e) => {
+      setEditions(e.editions);
+      setJeuPictos(e.jeuPictos);
+      setMoyennesManuelles(e.moyennesManuelles);
+      setRafalesManuelles(e.rafalesManuelles);
+      setRafalesRetirees(e.rafalesRetirees);
+      setVentsDeplaces(e.ventsDeplaces);
+      setPictosDeplaces(e.pictosDeplaces);
+      setPictosRetires(e.pictosRetires);
+      setAjouts(e.ajouts);
+      setRafalesAjoutees(e.rafalesAjoutees);
+      setAnnotations(e.annotations);
+      setAltitudes(e.altitudes);
+      setPaletteOuvertePour(null);
+      setPictosSelectionnes(new Set());
+    },
+    racineRef,
+    !enExport,
+  );
+  /** Efface les pictos sélectionnés, ou tous ceux de la carte affichée ; « Annuler » les fait revenir. */
+  function effacerPictos() {
+    const choisis = marqueursAffiches.filter((m) => pictosSelectionnes.size === 0 || pictosSelectionnes.has(m.code)).map((m) => m.code);
+    const codes = new Set(choisis);
+    setAjouts((liste) => liste.filter((a) => a.zone !== zone || !codes.has(`ajout:${a.id}`)));
+    setPictosRetires((r) => new Set([...r, ...choisis.filter((c) => !c.startsWith('ajout:')).map((c) => `${zone}|${c}`)]));
+    setPictosSelectionnes(new Set());
+    setPaletteOuvertePour(null);
+  }
+  const boutonRetouche = 'rounded-md border border-border bg-bg px-3 py-1.5 hover:border-primary disabled:cursor-not-allowed disabled:opacity-40';
+
   const legendeBarre = 'mb-1 block text-sm font-medium';
   const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
   /** Taille des pictos, bien visible au-dessus de la carte (même réglage que « Taille des icônes » du menu). */
   const barreTaillePictos = (
     <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-semibold">
+      <div role="group" aria-label="Retouches de la carte" className="flex w-full flex-wrap items-center gap-2 border-b border-border pb-2">
+        <button type="button" onClick={retouches.annuler} disabled={!retouches.nbAnnuler} className={boutonRetouche} title="Revenir en arrière : picto effacé, déplacé ou changé, valeur, rafale, texte… (Ctrl+Z)">
+          ↩️ Annuler
+        </button>
+        <button type="button" onClick={retouches.retablir} disabled={!retouches.nbRetablir} className={boutonRetouche} title="Refaire ce qui vient d’être annulé (Ctrl+Y)">
+          ↪️ Rétablir
+        </button>
+        <button type="button" onClick={effacerPictos} disabled={!marqueursAffiches.length} className={boutonRetouche} title="Retire les pictos et leurs températures ; « Annuler » les fait revenir">
+          {pictosSelectionnes.size ? `🗑️ Effacer les pictos sélectionnés (${pictosSelectionnes.size})` : '🗑️ Effacer tous les pictos'}
+        </button>
+      </div>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={deplacerMers} onChange={(e) => setDeplacerMers(e.target.checked)} />
         Déplacer les noms des mers
@@ -1954,7 +2000,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
 
   if (compact) {
     return (
-      <div className="min-w-0" ref={colonneRef}>
+      <div className="min-w-0" ref={(e) => { colonneRef.current = e; racineRef.current = e; }}>
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-base font-bold">
             {nomEcheanceCarte(jour, dateISO)} <span className="font-normal text-muted">({dateISO.split('-').reverse().join('/')})</span>
@@ -1990,7 +2036,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)_230px]">
+    <div ref={racineRef} className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)_230px]">
       <aside className="order-2 flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 lg:order-1">
         {/* Export tout en haut de la colonne, près de la carte. */}
         <div className="flex flex-col gap-2 border-b border-border pb-4">
