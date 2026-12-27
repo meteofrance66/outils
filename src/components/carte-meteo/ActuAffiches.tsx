@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState, type ComponentProps } from 'react';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import type { TypeBilan } from '@/lib/carte-meteo/bilans-temperature';
@@ -13,7 +14,7 @@ import BilanDepartementFiche from './BilanDepartementFiche';
 import FicheClimatVille from './FicheClimatVille';
 import ManquePluieVille from './ManquePluieVille';
 import ChoixZone, { useZone } from './ChoixZone';
-import DeuxJours from './DeuxJours';
+import DeuxJours, { type DebutDeuxJours } from './DeuxJours';
 import NuitsVille from './NuitsVille';
 import Palmares from './Palmares';
 import BullesAnnees from './BullesAnnees';
@@ -65,7 +66,7 @@ type Visuel =
   | { id: string; type: 'verglas' }
   | { id: string; type: 'soleil-week-end' }
   | { id: string; type: 'palmares' }
-  | { id: string; type: 'deux-jours' }
+  | { id: string; type: 'deux-jours'; debut: DebutDeuxJours }
   | { id: string; type: 'radar' }
   | { id: string; type: 'semaine' }
   | { id: string; type: 'marees' }
@@ -86,6 +87,7 @@ const LIGNES: Ligne[] = [
     titre: 'Aujourd’hui',
     couleur: '#f59e0b',
     visuels: [
+      { id: 'tableau-j-1-j0', type: 'deux-jours', debut: -1, icone: '📋', libelle: 'Tableau J-1 et J0 : écart' },
       { id: 'direct', type: 'jour', mode: 'direct', icone: '🌡️', libelle: 'En direct' },
       { id: 'maxi', type: 'jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi' },
       { id: 'mini', type: 'jour', mode: 'mini', icone: '❄️', libelle: 'Mini' },
@@ -98,6 +100,7 @@ const LIGNES: Ligne[] = [
     titre: 'Hier',
     couleur: '#64748b',
     visuels: [
+      { id: 'tableau-j-2-j-1', type: 'deux-jours', debut: -2, icone: '📋', libelle: 'Tableau J-2 et J-1 : écart' },
       { id: 'tx', type: 'hier', carte: 'tx', icone: '🔥', libelle: 'Maxi' },
       { id: 'tn', type: 'hier', carte: 'tn', icone: '❄️', libelle: 'Mini' },
       { id: 'pluie', type: 'hier', carte: 'pluie', icone: '💧', libelle: 'Pluie' },
@@ -161,7 +164,7 @@ const LIGNES: Ligne[] = [
     couleur: '#6366f1',
     visuels: [
       { id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo à plusieurs jours' },
-      { id: 'deux-jours', type: 'deux-jours', icone: '↕️', libelle: 'Deux journées : tableau et écart' },
+      { id: 'tableau-j0-j1', type: 'deux-jours', debut: 0, icone: '📋', libelle: 'Tableau J0 et J+1 : écart' },
       { id: 'verglas', type: 'verglas', icone: '🧊', libelle: 'Verglas : les heures à risque' },
       { id: 'soleil-week-end', type: 'soleil-week-end', icone: '☀️', libelle: 'Soleil du week-end' },
     ],
@@ -212,14 +215,28 @@ const LIGNES: Ligne[] = [
 const TOUS = LIGNES.flatMap((l) => l.visuels.map((v) => ({ ...v, ligne: l.titre })));
 
 /** Affiches en tableau : la zone se choisit au-dessus. */
-function AvecZone({ type, logoId }: { type: 'palmares' | 'deux-jours'; logoId: string }) {
+function AvecZone({ type, debut, logoId }: { type: 'palmares' | 'deux-jours'; debut?: DebutDeuxJours; logoId: string }) {
   const zone = useZone(`actu-${type}-zone`);
   return (
     <div className="grid gap-4">
       <ChoixZone etat={zone} />
-      {type === 'palmares' ? <Palmares zone={zone} logoId={logoId} /> : <DeuxJours zone={zone} logoId={logoId} />}
+      {type === 'palmares' ? <Palmares zone={zone} logoId={logoId} /> : <DeuxJours zone={zone} logoId={logoId} debutInitial={debut} />}
     </div>
   );
+}
+
+/** « /outils/actu/?carte=tableau-j-2-j-1 » ouvre directement cette affiche (menu du haut). */
+function CarteDemandee({ choix, ouvrir }: { choix: string; ouvrir: (id: string) => void }) {
+  const demandee = useSearchParams().get('carte');
+  useEffect(() => {
+    if (!demandee || demandee === choix) return;
+    ouvrir(demandee);
+    // Venu du menu : l'affiche est sous la longue liste de boutons.
+    const attente = setTimeout(() => document.getElementById('affiche-choisie')?.scrollIntoView({ behavior: 'smooth' }), 300);
+    return () => clearTimeout(attente);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demandee]);
+  return null;
 }
 
 /**
@@ -234,6 +251,7 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
 
   return (
     <div id="carte-observations" className="mx-auto max-w-5xl">
+      <Suspense fallback={null}><CarteDemandee choix={choix} ouvrir={setChoix} /></Suspense>
       <div className="mb-4 rounded-xl border border-border bg-surface p-3">
         <div role="group" aria-label="Affiche" className="grid gap-2">
           {LIGNES.map((l) => (
@@ -249,7 +267,10 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
                     type="button"
                     aria-pressed={actif}
                     aria-label={`${v.libelle}${l.titre === 'Hier' ? ' d’hier' : l.titre === 'Aujourd’hui' ? ' d’aujourd’hui' : ''}`}
-                    onClick={() => setChoix(v.id)}
+                    onClick={() => {
+                      setChoix(v.id);
+                      window.history.replaceState(null, '', `?carte=${v.id}`);
+                    }}
                     className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
                     style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
                   >
@@ -275,6 +296,7 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
         </label>
         )}
       </div>
+      <div id="affiche-choisie" className="scroll-mt-28" />
       {visuel.type === 'air' ? (
         <>
           <p className="mb-3 max-w-3xl text-sm text-muted">
@@ -304,7 +326,7 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
           dejaTombe={visuel.dejaTombe}
         />
       ) : visuel.type === 'palmares' || visuel.type === 'deux-jours' ? (
-        <AvecZone key={visuel.id} type={visuel.type} logoId={logoId} />
+        <AvecZone key={visuel.id} type={visuel.type} debut={visuel.type === 'deux-jours' ? visuel.debut : undefined} logoId={logoId} />
       ) : visuel.type === 'semaine' ? (
         <MeteoSemaine logoId={logoId} />
       ) : visuel.type === 'marees' ? (

@@ -76,7 +76,15 @@ const RUBRIQUES: Rubrique[] = [
       lien('/outils/carte-meteo/carte-alerte/'),
     ],
   },
-  { titre: 'Tableau', pages: ['/outils/releves-en-direct/'].map(lien) },
+  {
+    titre: 'Tableau',
+    pages: [
+      { href: '/outils/actu/?carte=tableau-j-2-j-1', libelle: '🌡️ Températures J-2 et J-1 (avant-hier et hier)' },
+      { href: '/outils/actu/?carte=tableau-j-1-j0', libelle: '🌡️ Températures J-1 et J0 (hier et aujourd’hui)' },
+      { href: '/outils/actu/?carte=tableau-j0-j1', libelle: '🌡️ Températures J0 et J+1 (aujourd’hui et le jour suivant)' },
+      lien('/outils/releves-en-direct/'),
+    ],
+  },
   {
     titre: 'Animations',
     pages: ['/outils/carte-meteo/animations/', '/outils/animation-releves/', '/outils/pyrenees-orientales/#animation'].map(lien),
@@ -190,7 +198,7 @@ export default function MenuHaut() {
                           {x.libelle} <span aria-hidden className="text-xs opacity-60">↗</span>
                         </a>
                       ) : (
-                        <Link href={x.href} prefetch={false} className={`block rounded-md px-3 py-2 hover:bg-bg ${g.rouge ? 'text-red-600' : ''}`}>
+                        <Link href={x.href} prefetch={false} onClick={() => setOuvert(null)} className={`block rounded-md px-3 py-2 hover:bg-bg ${g.rouge ? 'text-red-600' : ''}`}>
                           {x.libelle}
                         </Link>
                       )}

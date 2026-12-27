@@ -24,6 +24,8 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   palmares: ['temperatures', 'chaleur', 'records', 'climat'],
   'palmares-froid': ['temperatures', 'froid', 'records', 'climat'],
   'deux-jours': ['temperatures', 'previsions'],
+  'tableau-j1-j0': ['temperatures'],
+  'tableau-j2-j1': ['temperatures'],
   direct: ['temperatures'],
   maxi: ['temperatures', 'chaleur'],
   mini: ['temperatures', 'froid'],

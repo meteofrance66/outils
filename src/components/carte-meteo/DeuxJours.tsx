@@ -12,9 +12,12 @@ import { deg, ecartTexte, jourCourt2J, lignes2J, mesuree, NB_2J, source2J, sous2
 
 const maj = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
+/** Premier jour du tableau, compté depuis aujourd'hui. */
+export type DebutDeuxJours = -2 | -1 | 0 | 1;
+
 /** « Températures de deux journées » : un tableau par ville, avec l'écart entre les deux (JPG, MP4, GIF). */
-export default function DeuxJours({ zone, logoId, miniature }: { zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean }) {
-  const [debut, setDebut] = useState(0);
+export default function DeuxJours({ zone, logoId, miniature, debutInitial = 0 }: { zone: ReturnType<typeof useZone>; logoId: string; miniature?: boolean; debutInitial?: DebutDeuxJours }) {
+  const [debut, setDebut] = useState<DebutDeuxJours>(debutInitial);
   const [mesure, setMesure] = useState<Mesure2J>('x');
   const [nb, setNb] = useState(15);
   const [tri, setTri] = useState<Tri2J>('ecart');
@@ -59,7 +62,7 @@ export default function DeuxJours({ zone, logoId, miniature }: { zone: ReturnTyp
       texte={d && lignes.length ? texte2J(lignes, d, mesure, lieu) : ''}
       reglages={<>
         <div role="group" aria-label="Journées" className="flex flex-wrap gap-1.5">
-          {([[-2, 'Avant-hier et hier'], [-1, 'Hier et aujourd’hui'], [0, 'Aujourd’hui et le jour suivant'], [1, 'Les deux jours suivants']] as const).map(([k, l]) => (
+          {([[-2, 'J-2 et J-1 (avant-hier et hier)'], [-1, 'J-1 et J0 (hier et aujourd’hui)'], [0, 'J0 et J+1 (aujourd’hui et le jour suivant)'], [1, 'J+1 et J+2 (les deux jours suivants)']] as const).map(([k, l]) => (
             <button key={k} type="button" className={boutonFiche(debut === k)} aria-pressed={debut === k} onClick={() => setDebut(k)}>{l}</button>
           ))}
         </div>

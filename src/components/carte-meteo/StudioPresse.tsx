@@ -67,7 +67,9 @@ import { useZoneAffiche } from './useZoneAffiche';
 const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeof CarteObsTemperature>> }> = {
   palmares: { nom: 'Palmarès : les températures les plus élevées du mois', props: {} },
   'palmares-froid': { nom: 'Palmarès : les températures les plus basses du mois', props: {} },
-  'deux-jours': { nom: 'Températures de deux journées et écart', props: {} },
+  'tableau-j2-j1': { nom: 'Tableau des températures J-2 et J-1 (avant-hier et hier)', props: {} },
+  'tableau-j1-j0': { nom: 'Tableau des températures J-1 et J0 (hier et aujourd’hui)', props: {} },
+  'deux-jours': { nom: 'Tableau des températures J0 et J+1 (aujourd’hui et le jour suivant)', props: {} },
   'bilan-annee': { nom: 'Le bilan de l’année', props: {} },
   'mois-annee': { nom: 'L’année mois par mois', props: {} },
   'gris-anticyclone': { nom: 'Pourquoi fait-il gris sous un anticyclone ?', props: {} },
@@ -142,7 +144,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'gris-anticyclone') return <InversionFiche logoId={logoId} miniature={miniature} />;
   if (carte === 'premieres-gelees') return <PremieresGelees zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'palmares' || carte === 'palmares-froid') return <Palmares zone={zone} logoId={logoId} miniature={miniature} sensDepart={carte === 'palmares' ? 'x' : 'n'} />;
-  if (carte === 'deux-jours') return <DeuxJours zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'deux-jours' || carte === 'tableau-j1-j0' || carte === 'tableau-j2-j1') return <DeuxJours key={carte} zone={zone} logoId={logoId} miniature={miniature} debutInitial={carte === 'deux-jours' ? 0 : carte === 'tableau-j1-j0' ? -1 : -2} />;
   if (carte === 'derniere-neige') return <DerniereNeige zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'duree-saisons') return <DureeSaisons zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'mois-annee') return <MoisAnnee zone={zone} logoId={logoId} miniature={miniature} />;
