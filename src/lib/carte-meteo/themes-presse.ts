@@ -74,6 +74,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   activites: ['loisirs', 'previsions'],
   'abri-vent': ['vent', 'loisirs', 'previsions'],
   'temperature-mer': ['mer', 'temperatures', 'loisirs'],
+  vagues: ['mer', 'loisirs', 'previsions'],
   'production-solaire': ['soleil', 'previsions'],
   'production-eolienne': ['vent', 'previsions'],
   'risque-tempete': ['vent', 'previsions'],

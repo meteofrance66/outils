@@ -27,6 +27,8 @@ export interface CarteAnnees {
   lignes?: { d: string; couleur: string }[];
   /** Mer en couleurs : image dans la projection de la carte, et la boîte qu'elle couvre (repère de la carte). */
   mer?: { image: HTMLCanvasElement; boite: Boite };
+  /** Villes en file le long d'une côte : étiquettes d'abord à côté du point, vers la terre puis vers la mer. */
+  surCote?: boolean;
   fond: FondCiel;
 }
 type Ctx = CanvasRenderingContext2D;
@@ -59,7 +61,8 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
       ctx.font = `800 12.5px ${POLICE}`;
       const w = Math.max(l1 + l2 + 16 + (s.ciel ? PICTO : 0), ctx.measureText(nomCarte(s)).width + 12);
       // Étiquette au-dessus du point, ou dessous si la place est prise ; sinon, décalée sur le côté. Perpignan d'abord un peu vers la mer, entre Toulouse et Marseille.
-      const libre = (s.nom.endsWith('Perpignan') ? [0.17, 0.36, 0, -0.36] : s.aGauche ? [-0.36, 0, 0.36] : [0, -0.36, 0.36]).flatMap((d) => [e.y - 6 - HV, e.y + 7].map((h) => [Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x + d * w)), h])).find(([x, h]) => h > b.y + 4 && h + HV < b.y + b.h - LEGENDE + 6 && !places.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 3 && Math.abs(o.y - h) < HV + 3) && !places.some((o) => Math.abs(o.px - x) < w / 2 + 6 && o.py > h - 6 && o.py < h + HV + 6));
+      const devant = (s.aGauche ? [-1, 1] : [1, -1]).map((d) => [e.x + d * (w / 2 + 9), e.y - HV / 2]).filter(([x]) => c.surCote && x - w / 2 > b.x + 4 && x + w / 2 < b.x + b.w - 4);
+      const libre = [...devant, ...(s.nom.endsWith('Perpignan') ? [0.17, 0.36, 0, -0.36] : s.aGauche ? [-0.36, 0, 0.36] : [0, -0.36, 0.36]).flatMap((d) => [e.y - 6 - HV, e.y + 7].map((h) => [Math.max(b.x + w / 2 + 4, Math.min(b.x + b.w - w / 2 - 4, e.x + d * w)), h]))].find(([x, h]) => h > b.y + 4 && h + HV < b.y + b.h - LEGENDE + 6 && !places.some((o) => Math.abs(o.x - x) < (o.w + w) / 2 + 3 && Math.abs(o.y - h) < HV + 3) && !places.some((o) => Math.abs(o.px - x) < w / 2 + 6 && o.py > h - 6 && o.py < h + HV + 6));
       if (!libre || places.some((o) => Math.abs(o.x - e.x) < o.w / 2 + 6 && e.y > o.y - 6 && e.y < o.y + HV + 6)) continue;
       const [x, y] = libre;
       places.push({ s, x, y, w, px: e.x, py: e.y });
