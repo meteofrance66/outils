@@ -90,6 +90,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
     rouge: true,
     pages: [
       { href: '/outils/actu/', libelle: '📱 Actu : affiche des températures et radar' },
+      { href: '/outils/studio-reseaux-sociaux/', libelle: '💡 Studio réseaux sociaux : les idées de posts du jour' },
       { href: '/outils/studio-presse/', libelle: '🗞️ Studio Presse : les sujets du jour' },
     ],
   },

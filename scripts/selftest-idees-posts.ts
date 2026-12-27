@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { duelDuJour, ideesDuJour, lireMonde, lireVeille, lireVigilance, nomAerodrome, pays, programme, raccourcir, type EntreesIdees, type Monde } from '../src/lib/carte-meteo/idees-posts';
+import { lieu66, type Journee66, type Station66 } from '../src/lib/carte-meteo/le66';
+import type { Histo66 } from '../src/lib/carte-meteo/le66-suite';
+
+const T = Date.parse('2026-12-27T11:00:00Z');
+const vide: EntreesIdees = { jour: '2026-12-27', hier66: null, direct66: null, histo: null, presse: null, monde: null, veille: null, vigilance: null };
+
+// Sans aucune donnée : seulement les questions, qui n'affirment rien.
+const seules = ideesDuJour(vide);
+assert.deepEqual(seules.map((i) => i.format), ['Question', 'Question', 'Question']);
+
+// Vigilance : l'orange fait une alerte et retire la question du 66 ; le jaune non ; un vieux bulletin ou un créneau passé est ignoré.
+const vigi = (color_id: number, end = '2026-12-28T05:00:00Z', maj = '2026-12-27T05:00:00Z') => ({ carte: { product: { update_time: maj, periods: [{ timelaps: { domain_ids: [{ domain_id: '66', phenomenon_items: [{ phenomenon_id: '1', timelaps_items: [{ begin_time: '2026-12-27T14:00:00Z', end_time: end, color_id }] }] }, { domain_id: 'FRA', phenomenon_items: [] }] } }] } } });
+const orange = ideesDuJour({ ...vide, vigilance: lireVigilance(vigi(3), T) });
+assert.equal(orange[0].format, 'Alerte');
+assert.equal(orange[0].titre.replace(/\s/g, ' '), 'Vigilance orange vent violent dans les Pyrénées-Orientales');
+assert.match(orange[0].texte, /de dimanche 15h à lundi 6h/);
+assert.ok(!orange.some((i) => i.zone === '66' && i.format === 'Question'));
+assert.ok(!ideesDuJour({ ...vide, vigilance: lireVigilance(vigi(2), T) }).some((i) => i.format === 'Alerte'));
+assert.equal(lireVigilance(vigi(3, undefined, '2026-12-26T05:00:00Z'), T), null);
+assert.equal(lireVigilance(vigi(3, '2026-12-27T10:00:00Z'), T)!.deps.length, 0);
+assert.equal(lireVigilance(null, T), null);
+
+// Monde : trop vieux ou trop peu de stations, refusé.
+const pt = (nom: string, p: string, v: number) => ({ id: nom, nom, pays: p, lat: 0, lon: 0, alt: 10, v, le: '2026-12-27T04:00Z', releves: 24 });
+const monde: Monde = {
+  maj: '2026-12-27T10:22Z', heures: 24, stations: 5080, chaud: [pt('Newman Arpt', 'AU', 42), pt('Curtin', 'AU', 39), pt('Joinville/Loyola Arpt', 'BR', 40), pt('Upington Arpt', 'ZA', 37)], froid: [pt('Yakutsk Arpt', 'RU', -40), pt('Tok Junction Arpt', 'US', -33.9), pt('Ulan-Bator', 'MN', -26)], vent: [],
+  villes: [{ id: 'LFMP', nom: 'Perpignan', pays: 'FR', t: 14, tx: 16, tn: 5, heures: 24 }, { id: 'a', nom: 'Le Cap', pays: 'ZA', t: 15, tx: 16, tn: 5, heures: 23 }, { id: 'b', nom: 'Tokyo', pays: 'JP', t: 9, tx: 15, tn: 5, heures: 22 }],
+};
+assert.ok(lireMonde(monde, T));
+assert.equal(lireMonde({ ...monde, stations: 300 }, T), null);
+assert.equal(lireMonde(monde, T + 6 * 3_600_000), null);
+const m = ideesDuJour({ ...vide, monde });
+const de = (l: typeof m, id: string) => l.find((i) => i.id === `2026-12-27|${id}`)!;
+assert.equal(de(m, 'monde-ecart').titre, '82°C d’écart sur la planète en 24 heures');
+assert.match(de(m, 'monde-ecart').texte, /Iakoutsk \(Russie\), −40°C/);
+assert.equal(de(m, 'monde-chaud').lignes!.length, 3, 'un seul lieu par pays');
+assert.equal(de(m, 'monde-perpignan').titre.replace(/\s/g, ' '), 'Il a fait aussi doux à Perpignan qu’au Cap et à Tokyo');
+assert.equal(ideesDuJour({ ...vide, monde: { ...monde, heures: 5 } }).filter((i) => i.zone === 'monde').length, 1, 'pas de classement sur une journée incomplète');
+assert.deepEqual([nomAerodrome('Yakutsk Arpt'), nomAerodrome('Joinville/Loyola Arpt'), pays('AU')], ['Iakoutsk', 'Joinville', 'Australie']);
+
+assert.ok(!de(ideesDuJour({ ...vide, monde: { ...monde, villes: monde.villes.map((x) => ({ ...x, heures: 18 })) } }), 'monde-perpignan'), 'heures manquantes : pas de comparaison');
+
+// Le 66 : fiches de la veille, duel serré seulement, rien si la journée est incomplète.
+const st = (nom: string, x: Partial<Station66>): Station66 => ({ id: nom, ...lieu66(nom), alt: 300, tx: null, txH: null, tn: null, tnH: null, raf: null, rafH: null, rr: null, var24: null, t: null, ...x });
+const hier66: Journee66 = { jour: '2026-12-26', quand: 'hier', jusqua: '2026-12-26T23:00:00.000Z', complete: true, stations: [st('EUS', { tx: 19, tn: 3, raf: 71, rr: 0 }), st('CERET', { tx: 18, tn: 5, raf: 50, rr: 0 }), st('TORREILLES', { tx: 17, tn: 6, raf: 95, rr: 0 })], contraste: null, direction: 310, heureVar: null };
+const l66 = ideesDuJour({ ...vide, hier66 });
+assert.ok(de(l66, 'extremes') && de(l66, 'vent-66') && !de(l66, 'pluie-66'));
+assert.ok(de(l66, 'extremes').texteCa);
+assert.ok(!de(ideesDuJour({ ...vide, hier66: { ...hier66, complete: false } }), 'extremes'));
+const veille = lireVeille({ maj: '2026-12-27T10:00Z', sites: 5, articles: 10, articles_po: 2, france: {}, po: { vent: 2 } }, T);
+const avec = de(ideesDuJour({ ...vide, hier66, veille }), 'vent-66');
+assert.equal(avec.articles, 2);
+assert.ok(avec.note > de(l66, 'vent-66').note);
+const serie = (f: (i: number) => number) => Array.from({ length: 40 }, (_, i) => f(i));
+const sh = (id: string, nom: string, f: (i: number) => number) => ({ id, nom, commune: nom, secteur: 'Plaine', alt: 50, tx: serie(f), tn: serie(f), raf: serie(f), rr: serie(() => 0), records: {} });
+const histo = (b: (i: number) => number) => ({ debut: '2026-11-17', fin: '2026-12-26', dates: serie((i) => i).map((i) => new Date(Date.parse('2026-11-17T12:00:00Z') + (i as number) * 86_400_000).toISOString().slice(0, 10)), stations: [sh('1', 'Eus', () => 15), sh('2', 'Céret', b)] }) as unknown as Histo66;
+const d = duelDuJour(histo((i) => (i % 2 ? 16 : 14)), '2026-12-27')!;
+assert.deepEqual([d.va, d.vb, d.jours], [15, 15, 30]);
+assert.equal(duelDuJour(histo(() => 20), '2026-12-27'), null, 'pas de duel joué d’avance');
+assert.equal(duelDuJour(histo(() => 15), '2026-12-27'), null, 'pas de duel tout en égalités');
+
+// Programme : une idée par zone ; publiée, elle laisse la place ; le format de la veille recule.
+const p = programme(m, [], '2026-12-27');
+assert.deepEqual(p.map((x) => x.zone), ['66', 'france', 'monde']);
+const premier = p[2].idee!;
+assert.equal(premier.id, '2026-12-27|monde-ecart');
+assert.notEqual(programme(m, [premier], '2026-12-27')[2].idee!.id, premier.id);
+assert.notEqual(programme(m, [{ ...premier, id: '2026-12-26|monde-ecart' }], '2026-12-27')[2].idee!.format, 'Comparaison');
+assert.equal(programme(orange, [], '2026-12-27')[0].heure, 'tout de suite');
+
+// Textes : ni « demain », ni astérisque, ni « NaN » ; version courte tenable sur X ; identifiants uniques.
+for (let j = 0; j < 30; j++) {
+  const jour = new Date(T + j * 86_400_000).toISOString().slice(0, 10);
+  const l = ideesDuJour({ ...vide, jour, monde, hier66, histo: histo((i) => (i % 2 ? 16 : 14)) });
+  assert.equal(new Set(l.map((i) => i.id)).size, l.length);
+  for (const i of l) {
+    assert.ok(!/\bdemain\b|\*|\bNaN\b|undefined|\bnull\b|Celsius/.test(`${i.titre} ${i.texte} ${i.court}`), `${i.id} : ${i.texte}`);
+    assert.ok(i.court.length <= 270, i.court);
+    assert.ok(i.titre && i.pourquoi && i.source && i.texte.includes('#'));
+  }
+}
+assert.ok(raccourcir('Titre', 'x '.repeat(200), 'Fin').length <= 270);
+console.log('idees-posts : ok');

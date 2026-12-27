@@ -49,6 +49,17 @@ export default function Le66() {
   const [duel, setDuel] = useState<{ a: string; b: string; mesure: MesureDuel; moment: 'matin' | 'soir' }>({ a: '66136001', b: '66049001', mesure: 'tx', moment: 'soir' });
   const [remarquables, setRemarquables] = useState(true);
 
+  // « ?sujet=duel&a=…&b=…&mesure=tx&moment=matin » ou « ?sujet=bilan&periode=semaine » : lien d'une idée de post.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get('sujet') as IdSujet66 | null;
+    if (!id || ![...SUJETS_66, ...SUITE_66].some((s) => s.id === id)) return;
+    setSujet(id);
+    const p = q.get('periode') as IdPeriode | null;
+    if (p && PERIODES[id]?.includes(p)) setPeriodes((x) => ({ ...x, [id]: p }));
+    const [a, b, mesure] = [q.get('a'), q.get('b'), q.get('mesure')];
+    if (id === 'duel' && a && b && (mesure === 'tx' || mesure === 'tn' || mesure === 'raf')) setDuel({ a, b, mesure, moment: q.get('moment') === 'soir' ? 'soir' : 'matin' });
+  }, []);
   useEffect(() => {
     try { setPartenaire(localStorage.getItem(CLE_PARTENAIRE) ?? ''); } catch {}
   }, []);

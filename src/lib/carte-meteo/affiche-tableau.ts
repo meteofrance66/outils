@@ -207,6 +207,53 @@ export function dessinateurPalmares(lignes: LignePalmares[], hors: LignePalmares
   };
 }
 
+/** Visuel d'une idée de post : quelques lignes « lieu, valeur », ou l'appel à répondre en grand. */
+export function dessinateurIdee(lignes: { nom: string; valeur: string; detail?: string }[], appel: string, couleur: string, pastille: string) {
+  return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t = Infinity): void => {
+    const { o, zone: Z } = entete(ctx, mise, hab, textes, ratio, t, pastille);
+    if (!lignes.length) {
+      const h = Math.min(Z.h, 250);
+      const y = Z.y + (Z.h - h) / 2;
+      entrer(o, 0.4, () => {
+        o.boite({ x: Z.x, y, w: Z.w, h }, couleur, OR, 24);
+        ctx.font = `900 40px ${TITRE}`;
+        const l: string[] = [];
+        for (const mot of appel.split(' ')) {
+          const essai = l.length ? `${l[l.length - 1]} ${mot}` : mot;
+          if (l.length && ctx.measureText(essai).width <= Z.w - 60) l[l.length - 1] = essai;
+          else l.push(mot);
+        }
+        const pas = Math.min(50, (h - 40) / l.length);
+        l.forEach((s, i) => o.ecrire(s, Z.x + Z.w / 2, y + h / 2 + (i - (l.length - 1) / 2) * pas + 14, pas * 0.8, 900, '#fff', Z.w - 60, 'center', TITRE));
+      });
+      return;
+    }
+    // Deux ou trois lignes : elles remplissent l'affiche.
+    const peu = lignes.length <= 3;
+    const ecart = peu ? 18 : 10;
+    const h = Math.min(peu ? 230 : 104, (Z.h - lignes.length * ecart) / lignes.length);
+    const haut = Z.y + Math.max(0, (Z.h - lignes.length * (h + ecart)) / 2);
+    lignes.forEach((l, i) => entrer(o, 0.4 + i * 0.35, () => {
+      const y = haut + i * (h + ecart);
+      const m = y + h / 2;
+      const taille = Math.min(peu ? 84 : 38, h * 0.44);
+      const degres = /^([−-]?)(\d+(?:,\d+)?)\s*°C$/.exec(l.valeur);
+      const v = degres ? (degres[1] ? -1 : 1) * Number(degres[2].replace(',', '.')) : null;
+      // La palette des cartes de France finit en noir vers −12°C : bleu glacé pour les grands froids du monde.
+      const rvb: readonly [number, number, number] | null = v == null ? null : v < -12 ? [18, 78, 168] : (rvbTemperature(v) as unknown as [number, number, number]);
+      const wv = peu ? Math.min(Z.w * 0.42, 460) : Math.min(Z.w * 0.34, 260);
+      o.boite({ x: Z.x, y, w: Z.w, h }, o.carte, o.bord, 16);
+      o.boite({ x: Z.x + Z.w - wv - 10, y: y + 10, w: wv, h: h - 20 }, rvb ? css3(rvb) : couleur, null, 12);
+      o.ecrire(l.valeur, Z.x + Z.w - 10 - wv / 2, m + taille * 0.36, taille, 900, rvb ? encreSur(rvb) : '#fff', wv - 16, 'center');
+      const encre = hab.id === 'marine' ? '#ffffff' : '#202020';
+      const place = Z.w - wv - 46;
+      const tn = Math.min(peu ? 46 : 30, h * 0.34);
+      o.ecrire(l.nom, Z.x + 20, l.detail ? m - 2 : m + tn * 0.36, tn, 800, encre, place);
+      if (l.detail) o.ecrire(l.detail, Z.x + 20, m + tn * 0.85, tn * 0.62, 600, hab.secondaire, place);
+    }));
+  };
+}
+
 const RANGS_MAX: Record<Exclude<IdFormat, 'print'>, number> = { '4x5': 15, '16x9': 10, '9x16': 20 };
 export function dessinateurDeuxJours(lignes: Ligne2J[], jours: [string, string], pastille: string) {
   return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, t = Infinity): void => {

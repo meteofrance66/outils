@@ -24,6 +24,11 @@ export function sujetsTableaux(jour: string, zone: string): Sujet[] {
       texte: typographieFr(`Un tableau ville par ville ${lieu}, avec les mesures de Météo-France : ${jourSemaine(avant)}, ${jourSemaine(hier)} et la différence entre les deux.`),
     },
     {
+      id: 'tableau-j1-j0', note: 44, rubrique: 'Températures', couleur: '#d97706', carte: 'tableau-j1-j0',
+      titre: typographieFr(`Températures : quel écart entre ${jourSemaine(hier)} et ${jourSemaine(jour)} ?`),
+      texte: typographieFr(`Un tableau ville par ville ${lieu} : la mesure de ${jourSemaine(hier)}, la température de ${jourSemaine(jour)} et la différence entre les deux.`),
+    },
+    {
       id: 'palmares', note: 43, rubrique: 'Climat', couleur: '#c1121f', carte: 'palmares',
       titre: typographieFr(`Les températures les plus élevées ${lieu} en ${MOIS_FR[mois]}`),
       texte: typographieFr(`Le palmarès de toutes les stations de Météo-France, avec la valeur la plus forte d’hier ou d’aujourd’hui à côté.`),

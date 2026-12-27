@@ -2,6 +2,7 @@ import type { Chiffre, IdCarte, Sujet } from './studio-presse';
 
 /** Studio Presse : les thèmes, pour n'afficher que les sujets, chiffres et cartes d'un même sujet météo. */
 export const THEMES_PRESSE = [
+  ['tableaux', '📋', 'Tableaux'],
   ['temperatures', '🌡️', 'Températures'],
   ['chaleur', '🔥', 'Chaleur'],
   ['froid', '❄️', 'Froid et gel'],
@@ -21,11 +22,11 @@ export type ThemePresse = (typeof THEMES_PRESSE)[number][0];
 
 /** Une carte peut répondre à plusieurs thèmes ; une nouvelle carte sans thème ne compile pas. */
 export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
-  palmares: ['temperatures', 'chaleur', 'records', 'climat'],
-  'palmares-froid': ['temperatures', 'froid', 'records', 'climat'],
-  'deux-jours': ['temperatures', 'previsions'],
-  'tableau-j1-j0': ['temperatures'],
-  'tableau-j2-j1': ['temperatures'],
+  palmares: ['tableaux', 'temperatures', 'chaleur', 'records', 'climat'],
+  'palmares-froid': ['tableaux', 'temperatures', 'froid', 'records', 'climat'],
+  'deux-jours': ['tableaux', 'temperatures', 'previsions'],
+  'tableau-j1-j0': ['tableaux', 'temperatures'],
+  'tableau-j2-j1': ['tableaux', 'temperatures'],
   direct: ['temperatures'],
   maxi: ['temperatures', 'chaleur'],
   mini: ['temperatures', 'froid'],
