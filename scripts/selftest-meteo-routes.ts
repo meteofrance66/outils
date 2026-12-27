@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pireVisibilite, reponseBrouillard } from '../src/lib/carte-meteo/brouillard-serveur';
+import { heuresDe, pireVisibilite, reponseBrouillard, visibiliteDepartement } from '../src/lib/carte-meteo/brouillard-serveur';
 import { bilanBrouillard, carteBrouillard, ecrireVisibilite, heuresBrouillard, sousBrouillard, sujetBrouillard, texteBrouillard, titreBrouillard, type PointBrouillard } from '../src/lib/carte-meteo/brouillard';
 import { bilanRoutes, carteRoutes, casesRoutes, dangerEnClair, lieuxRoutes, niveauBrouillard, niveauNeige, niveauPluie, niveauVent, pires, pointsMeteoRoutes, sourceRoutes, sousRoutes, sujetRoutes, texteRoutes, titreRoutes, type DangerPrevu, type RoutesPrevues } from '../src/lib/carte-meteo/meteo-routes';
 import { dangersDepartement, reponseRoutes, type PointDangers } from '../src/lib/carte-meteo/meteo-routes-serveur';
@@ -58,7 +58,9 @@ assert.ok(dep.points.some((p) => p.j['2026-12-28'][3]!.some((d) => d[0] === 3 &&
 // Tous les tronçons, avec un brouillard à 7 h ; l'après-midi, le matin n'est plus compté.
 const prets = [{ modele: 'arome' as const, base: { passage: '2026-12-27T21:00:00Z|', jours: ['2026-12-28'], points: TRONCONS.map((_, i): PointDangers => ({ i, j: { '2026-12-28': [[[0, 2, 2, 7]], [], [], [[3, 1, 55, 15]], [], []] } })) } }];
 const heures = (v: (h: number) => number): [number, number][] => Array.from({ length: 48 }, (_, h) => [t0 / 3_600_000 + h, v(h)]);
-const brume = { passage: 'x', jours: ['2026-12-28', '2026-12-29'], points: TRONCONS.map((_, i) => ({ i, h: heures((h) => (h === 7 ? 150 : 9000)) })) };
+const serie = (v: (h: number) => number) => ({ h0: t0 / 3_600_000, m: heures(v).map((x) => x[1]) });
+assert.deepEqual(heuresDe({ h0: 10, m: [500, -1, 900] }), [[10, 500], [12, 900]]);
+const brume = { passage: 'x', jours: ['2026-12-28', '2026-12-29'], points: TRONCONS.map((_, i) => ({ i, ...serie((h) => (h === 7 ? 150 : 9000)) })) };
 const matin = reponseRoutes(prets, brume, '', 'matin', t0 + 3_600_000)!;
 assert.deepEqual([matin.de, matin.a, matin.brouillard, matin.troncons[0]], [5, 11, true, [[2, 3, 150, 7], [0, 2, 2, 7]]]);
 const tard = reponseRoutes(prets, null, '', 'matin', t0 + 12 * 3_600_000)!;
@@ -67,10 +69,12 @@ assert.match(sourceRoutes(tard), /brouillard non calculé/);
 assert.equal(reponseRoutes([{ ...prets[0], base: { ...prets[0].base, points: prets[0].base.points.slice(0, 100) } }], null, '', '', t0), null);
 
 // Brouillard.
+const vis = visibiliteDepartement({ columns: { values: ['visibility_km'] }, communes: [['66136', 'Perpignan', [], 120000, 42.7, 2.9, 0]], forecast: [[new Date(t0).toISOString(), [[12.3]]], [new Date(t0 + 7_200_000).toISOString(), [[0.123]]]] } as never, '66').points[0];
+assert.deepEqual([vis.lieu?.nom, vis.m], ['Perpignan', [5000, -1, 120]]);
 assert.deepEqual(pireVisibilite(heures((h) => (h >= 6 && h <= 9 ? (h === 7 ? 80 : 700) : 9000)), t0 + 4 * 3_600_000, t0 + 11 * 3_600_000), { metres: 80, de: 6, a: 9 });
 assert.equal(pireVisibilite(heures(() => 9000).slice(0, 6), t0 + 4 * 3_600_000, t0 + 11 * 3_600_000), null);
 const lieu = (i: number) => ({ nom: i ? `V${i}` : 'Perpignan', dep: '66', lat: 42.7, lon: 2.9, alt: 30, hab: 1000 - i });
-const pb = reponseBrouillard({ ...brume, points: Array.from({ length: 1200 }, (_, i) => ({ lieu: lieu(i), h: heures((h) => (i < 300 && h === 8 ? 400 : 9000)) })) }, '', t0)!;
+const pb = reponseBrouillard({ ...brume, points: Array.from({ length: 1200 }, (_, i) => ({ lieu: lieu(i), ...serie((h) => (i < 300 && h === 8 ? 400 : 9000)) })) }, '', t0)!;
 assert.deepEqual([pb.cle, pb.choix.length, pb.points[0].metres, pb.points[0].de], ['2026-12-28-matin', 4, 400, 8]);
 assert.equal(reponseBrouillard(null, '', t0), null);
 const villes = pb.points.slice(0, 5) as PointBrouillard[];

@@ -1,6 +1,6 @@
 import 'server-only';
 import { lecteurPrevisions, type BasePrevisions, type FichierCommunes } from './base-previsions';
-import { lireVisibilite, type PointVisibilite } from './brouillard-serveur';
+import { heuresDe, lireVisibilite, type PointVisibilite } from './brouillard-serveur';
 import { niveauBrouillard, niveauGlace, niveauNeige, niveauPluie, niveauVent, PERIODES, pires, type DangerPrevu, type RoutesPrevues } from './meteo-routes';
 import { instantParis, jourParis } from './obs-pictos';
 import { ajouterJours } from './pluie-totale';
@@ -87,7 +87,7 @@ export function reponseRoutes(prets: { modele: Modele; base: Base<PointDangers> 
   let vus = 0;
   for (const p of brume?.points ?? []) {
     if (p.i == null || !troncons[p.i]) continue;
-    const l = p.h.filter(([t]) => t * H > t0 && t * H <= t1);
+    const l = heuresDe(p).filter(([t]) => t * H > t0 && t * H <= t1);
     if (l.length < ((t1 - t0) / H) * 0.75) continue;
     vus++;
     const [t, m] = l.reduce((x, y) => (y[1] < x[1] ? y : x));

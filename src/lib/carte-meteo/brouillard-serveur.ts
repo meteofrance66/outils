@@ -13,7 +13,9 @@ const H = 3_600_000;
 /** Heure (depuis 1970) et visibilité en mètres. */
 type Heures = [number, number][];
 type Lieu = Pick<PointBrouillard, 'nom' | 'dep' | 'lat' | 'lon' | 'alt' | 'hab'>;
-export interface PointVisibilite { i?: number; lieu?: Lieu; h: Heures }
+/** `h0` : première heure ; `m` : une valeur par heure, −1 si elle manque (une simple liste de nombres prend bien moins de mémoire que des couples). */
+export interface PointVisibilite { i?: number; lieu?: Lieu; h0: number; m: number[] }
+export const heuresDe = (p: Pick<PointVisibilite, 'h0' | 'm'>): Heures => p.m.flatMap((x, k): Heures => (x < 0 ? [] : [[p.h0 + k, x]]));
 
 /** Une commune (la plus peuplée) par carré d'environ 10 km ; toutes celles des Pyrénées-Orientales. */
 export function communesCarte(f: FichierCommunes, dep: string): FichierCommunes['communes'] {
@@ -32,29 +34,36 @@ export function visibiliteDepartement(f: FichierCommunes, dep: string): { points
   const iV = f.columns.values.indexOf('visibility_km');
   if (iV < 0) throw new Error(`brouillard : visibilité absente (${dep})`);
   const t = f.forecast.map(([x]) => Date.parse(x));
-  const series = new Map<number, Heures>();
+  const h0 = Math.round(t[0] / H);
+  const nb = Math.round(t[t.length - 1] / H) - h0 + 1;
+  const series = new Map<number, number[]>();
   const serie = (c: FichierCommunes['communes'][number]) => {
-    let h = series.get(c[6]);
-    if (!h) series.set(c[6], (h = f.forecast.flatMap(([, v], k): Heures => {
-      const x = v[c[6]]?.[iV];
-      return typeof x === 'number' ? [[Math.round(t[k] / H), Math.min(10_000, Math.round(x * 100) * 10)]] : [];
-    })));
-    return h;
+    let m = series.get(c[6]);
+    if (!m) {
+      m = new Array<number>(nb).fill(-1);
+      f.forecast.forEach(([, v], k) => {
+        const x = v[c[6]]?.[iV];
+        // Au-delà de 5 km, la valeur exacte ne sert pas : les séries sans brouillard deviennent identiques et sont partagées.
+        if (typeof x === 'number') m![Math.round(t[k] / H) - h0] = x >= 5 ? 5000 : Math.round(x * 100) * 10;
+      });
+      series.set(c[6], m);
+    }
+    return m;
   };
   const jours: string[] = [];
   for (let d = jourParis(t[0]); d <= jourParis(t[t.length - 1]); d = ajouterJours(d, 1)) jours.push(d);
   return {
     jours,
     points: [
-      ...communesCarte(f, dep).map((c) => ({ lieu: lieuCommune(f, c, dep), h: serie(c) })),
+      ...communesCarte(f, dep).map((c) => ({ lieu: lieuCommune(f, c, dep), h0, m: serie(c) })),
       ...TRONCONS.flatMap(([, dp, , lat, lon], i): PointVisibilite[] => {
         const c = dp === dep ? communeProche(f, lat, lon) : null;
-        return c ? [{ i, h: serie(c) }] : [];
+        return c ? [{ i, h0, m: serie(c) }] : [];
       }),
     ],
   };
 }
-const lecteur = lecteurPrevisions<PointVisibilite, 'harmonie'>({ nom: 'brouillard', version: 1, ageMax: 30 * H, resumer: visibiliteDepartement });
+const lecteur = lecteurPrevisions<PointVisibilite, 'harmonie'>({ nom: 'brouillard', version: 2, ageMax: 30 * H, resumer: visibiliteDepartement });
 export const lireVisibilite = () => lecteur.lire('harmonie').catch((e: Error) => (console.error('Brouillard', e.message), null));
 const heure = (t: number) => Number(new Date(t * H).toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }));
 
@@ -78,7 +87,7 @@ const bornes = (jour: string, m: Moment): [number, number] => {
 export function reponseBrouillard(base: Pick<BasePrevisions<PointVisibilite>, 'passage' | 'jours' | 'points'> | null, demande: string, maintenant: number): BrouillardPrevu | null {
   const lieux = base?.points.filter((p) => p.lieu) ?? [];
   if (!base || !lieux.length) return null;
-  const derniere = lieux[0].h.at(-1)?.[0] ?? 0;
+  const derniere = lieux[0].h0 + lieux[0].m.length - 1;
   // Un matin ou une soirée reste proposé jusqu'à deux heures avant sa fin.
   const choix = base.jours.flatMap((j) => MOMENTS.map(([m]) => ({ cle: `${j}-${m}`, jour: j, moment: m }))).filter(({ jour, moment }) => {
     const [, fin] = bornes(jour, moment);
@@ -89,7 +98,7 @@ export function reponseBrouillard(base: Pick<BasePrevisions<PointVisibilite>, 'p
   const [d, fin] = bornes(c.jour, c.moment);
   const debut = Math.max(d, Math.floor(maintenant / H) * H);
   const points = lieux.flatMap((p): PointBrouillard[] => {
-    const v = pireVisibilite(p.h, debut, fin);
+    const v = pireVisibilite(heuresDe(p), debut, fin);
     return v ? [{ ...p.lieu!, ...v }] : [];
   });
   return points.length < 1000 ? null : { ...c, choix, passage: base.passage.split('|')[0], points };
