@@ -1,4 +1,5 @@
 import 'server-only';
+import { Reserve } from '../reserve';
 import type { StationRecords } from '@/lib/obs/types';
 import { temperaturePlausible, ventPlausible } from './limites';
 
@@ -16,14 +17,14 @@ export const DEBUT_ARCHIVE = '2026-09-20';
 type Quotidien = Record<string, { tx?: number | null; tn?: number | null; rr?: number | null; insol_h?: number | null; n?: number }>;
 
 /** Jours terminés : ils ne changent plus, gardés en mémoire (un fichier ~110 Ko par jour). */
-const jours = new Map<string, Quotidien | null>();
+const jours = new Reserve<string, Quotidien | null>(100);
 /** Jour en cours : relu au plus toutes les 30 minutes. */
 let enCours: { date: string; lu: number; valeurs: Quotidien | null } | null = null;
 
 /** Vent d'un jour, par station : rafale maximale et vent moyen (somme et nombre des relevés horaires de ff), en km/h. */
 type VentJour = Map<string, { raf: number | null; ffSomme: number; ffN: number }>;
-const ventsJours = new Map<string, VentJour>();
-const ventEnCours = new Map<string, { lu: number; valeurs: VentJour }>();
+const ventsJours = new Reserve<string, VentJour>(70);
+const ventEnCours = new Reserve<string, { lu: number; valeurs: VentJour }>(10);
 const CONCURRENCE_HORAIRE = 12;
 
 async function lireHoraire(date: string, dep: string): Promise<Record<string, (number | string | null)[][]> | null> {

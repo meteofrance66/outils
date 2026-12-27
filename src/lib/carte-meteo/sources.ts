@@ -1,5 +1,6 @@
 import { rangGrandeVille } from './grandes-villes';
 import 'server-only';
+import { Reserve } from '../reserve';
 import { allegerExtrait } from './alleger-extrait';
 import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -181,12 +182,15 @@ async function depuisIconEu(f: FichierIconEu, dep: string): Promise<FichierDepar
  * paquets séparés, donc ce module peut exister en deux exemplaires ; sans partage, le préchauffage remplirait une copie inutilisée.
  */
 const caches = ((globalThis as { __cacheCarteMeteo?: unknown }).__cacheCarteMeteo ??= {
+  /** Modèles de la moyenne France : préchauffés, toujours prêts (96 départements par modèle). */
   memoire: new Map<string, Extrait>(),
+  /** Autres modèles (ICON, UKMO, AIFS…) : une carte de France et quelques départements à la fois ; le reste est relu sur le disque. */
+  autres: new Reserve<string, Extrait>(120),
   /** Lectures en cours : plusieurs requêtes simultanées pour le même département n'ouvrent qu'un seul téléchargement. */
   enCours: new Map<string, Promise<Extrait>>(),
   indexCourant: new Map<string, { t: number; copie: Copie }>(),
-}) as { memoire: Map<string, Extrait>; enCours: Map<string, Promise<Extrait>>; indexCourant: Map<string, { t: number; copie: Copie }> };
-const { memoire, enCours, indexCourant } = caches;
+}) as { memoire: Map<string, Extrait>; autres: Map<string, Extrait>; enCours: Map<string, Promise<Extrait>>; indexCourant: Map<string, { t: number; copie: Copie }> };
+const { memoire, autres, enCours, indexCourant } = caches;
 // Partager aussi les échecs : une source absente ne doit pas être interrogée
 // à nouveau pour chacun des 96 départements ni par chaque carte ouverte.
 const etatIndex = ((globalThis as { __etatIndexMeteo?: unknown }).__etatIndexMeteo ??= {
@@ -663,18 +667,19 @@ function extraitDepartement(modele: ModeleSource, dep: string): Promise<Extrait>
 async function lireExtraitDepartement(modele: ModeleSource, dep: string): Promise<Extrait> {
   const cle = `${modele}-${dep}-${VERSION_CACHE}`;
   const runTime = await passageCourant(modele, dep);
-  const enMemoire = memoire.get(cle);
+  const reserve = MODELES_MOYENNE_FRANCE.includes(modele) ? memoire : autres;
+  const enMemoire = reserve.get(cle);
   if (enMemoire && (!runTime || enMemoire.runTime === runTime)) return enMemoire;
   const surDisque = await lireDisque(cle);
   if (surDisque && (!runTime || surDisque.runTime === runTime)) {
-    memoire.set(cle, allegerExtrait(surDisque));
+    reserve.set(cle, allegerExtrait(surDisque));
     return surDisque;
   }
   try {
     const brut = await lireDepartement(modele, dep);
     const fichier = 'time' in brut ? await depuisIconEu(brut, dep) : brut;
     const extrait = allegerExtrait(extraire(dep, fichier, runTime ?? new Date().toISOString()));
-    memoire.set(cle, extrait);
+    reserve.set(cle, extrait);
     await ecrireDisque(cle, extrait);
     return extrait;
   } catch (e) {
@@ -994,7 +999,56 @@ export interface OptionsPoints {
 /** Erreur dont le message explique à l'utilisateur pourquoi un modèle n'a rien pour la période. */
 export class PrevisionsIndisponibles extends Error {}
 
-const cacheNeige = new Map<string, { versions: string; lu: number; donnees: Promise<PointsNeige> }>();
+/**
+ * Points d'un département, extraits dès la lecture de son fichier : celui-ci est aussitôt oublié. Garder les 96 fichiers entiers (deux
+ * modèles à la fois pour la moyenne) dépassait la mémoire du serveur : une seule vidéo de la France arrêtait le site (27 décembre 2026).
+ */
+interface PointsDepartement {
+  t: string[];
+  points: { cle: string; pt: readonly number[]; p: (number | null)[]; tc: (number | null)[]; o?: (number | null)[]; r?: (number | null)[] }[];
+}
+
+/** Grande zone (France) : un point par case de la maille, assez pour la carte et bien plus léger. */
+const caseDePoint = (maille?: number) => (pt: readonly number[]) => (maille ? `${Math.floor(pt[1] / maille)},${Math.floor(pt[2] / maille)}` : `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`);
+
+/** Points de grille des communes d'un fichier, un seul par case. */
+function pointsUtiles(f: FichierDepartement, caseDe: (pt: readonly number[]) => string): { id: number; pt: readonly number[]; cle: string }[] {
+  const vus = new Set<string>();
+  return [...new Set(f.communes.map((c) => c[6]).filter((id) => typeof id === 'number'))].flatMap((id) => {
+    const pt = f.points![id];
+    const cle = pt && caseDe(pt);
+    if (!pt || vus.has(cle)) return [];
+    vus.add(cle);
+    return [{ id, pt, cle }];
+  });
+}
+
+/** Réunit les départements, dans leur ordre, sur les heures du premier ; une case déjà remplie n'est pas reprise. */
+export function assemblerPoints(sortie: PointsNeige, extraits: PromiseSettledResult<PointsDepartement | null>[]): void {
+  const vus = new Set<string>();
+  for (const e of extraits) {
+    if (e.status === 'rejected' || !e.value) continue;
+    const { t, points } = e.value;
+    if (!sortie.t.length) sortie.t = t;
+    const rangs = new Map(t.map((x, k) => [x, k]));
+    const memes = t.length === sortie.t.length && t.every((x, k) => x === sortie.t[k]);
+    const caler = (v: (number | null)[]) => (memes ? v : sortie.t.map((x) => v[rangs.get(x) ?? -1] ?? null));
+    for (const x of points) {
+      if (vus.has(x.cle)) continue;
+      vus.add(x.cle);
+      sortie.lat.push(Math.round(x.pt[1] * 1e4) / 1e4);
+      sortie.lon.push(Math.round(x.pt[2] * 1e4) / 1e4);
+      sortie.alt.push(Math.round(x.pt[3]));
+      sortie.p.push(caler(x.p));
+      sortie.tc.push(caler(x.tc));
+      sortie.o?.push(caler(x.o!));
+      sortie.r?.push(caler(x.r!));
+    }
+  }
+}
+
+/** Points des vidéos : jusqu'à 7 Mo chacun ; six suffisent à une moyenne des modèles (cinq modèles) et à la vidéo suivante. */
+const cacheNeige = new Reserve<string, { versions: string; lu: number; donnees: Promise<PointsNeige> }>(6);
 
 /**
  * Modèles dont `precipitation_mm` ne compte que la pluie : leur neige (`snowfall_mm`, équivalent en eau) est à part et s'y ajoute
@@ -1018,15 +1072,10 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
     const debut = [3600_000, 7200_000].map((d) => midi - d).find((x) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(new Date(x)).startsWith('00')) ?? midi - 3600_000;
     const fin = debut + jours * 86_400_000;
     const sortie: PointsNeige = { modele, runTime, debut: new Date(debut).toISOString(), t: [], lat: [], lon: [], alt: [], p: [], tc: [], ...(options.orage ? { o: [] } : {}), ...(options.rafale ? { r: [] } : {}) };
-    const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => {
-      const brut = await lireDepartement(modele, dep);
-      if ('time' in brut || !brut.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
-      return brut;
-    });
-    const vus = new Set<string>();
-    for (const r of fichiers) {
-      if (r.status === 'rejected') continue;
-      const f = r.value;
+    const caseDe = caseDePoint(options.maille);
+    const extraits = await enParallele(deps, CONCURRENCE, async (dep): Promise<PointsDepartement | null> => {
+      const f = await lireDepartement(modele, dep);
+      if ('time' in f || !f.points) throw new Error(`${LIBELLES[modele]} : pas d'altitude des points de grille`);
       const cols = f.columns.values;
       const cP = cols.indexOf('precipitation_mm');
       const cN = PRECIPITATIONS_SANS_NEIGE.has(modele) ? cols.indexOf('snowfall_mm') : -1;
@@ -1034,51 +1083,31 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
       // Absente de certains modèles (Harmonie du DMI) : pas de risque d'orage (valeurs nulles).
       const cO = options.orage ? cols.indexOf('thunder_risk_code') : -1;
       const cR = options.rafale ? cols.indexOf('wind_gust_kmh') : -1;
-      if (cP < 0 || cT < 0) continue;
+      if (cP < 0 || cT < 0) return null;
       const etapes = f.forecast.filter(([t]) => Date.parse(t) > debut && Date.parse(t) <= fin);
-      if (!etapes.length) continue;
-      if (!sortie.t.length) sortie.t = etapes.map(([t]) => t);
-      const index = new Map(etapes.map(([t], k) => [t, k]));
-      const ids = new Set(f.communes.map((c) => c[6]).filter((id) => typeof id === 'number'));
-      for (const id of ids) {
-        const pt = f.points![id];
-        if (!pt) continue;
-        // Grande zone (France) : un point par case de la maille, assez pour la carte et bien plus léger.
-        const cle = options.maille ? `${Math.floor(pt[1] / options.maille)},${Math.floor(pt[2] / options.maille)}` : `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`;
-        if (vus.has(cle)) continue;
-        vus.add(cle);
-        const p: (number | null)[] = sortie.t.map(() => null);
-        const tc: (number | null)[] = sortie.t.map(() => null);
-        const o: (number | null)[] = sortie.t.map(() => null);
-        const rf: (number | null)[] = sortie.t.map(() => null);
-        for (const [t, valeurs] of etapes) {
-          const k = index.get(t);
-          const j = k == null ? -1 : sortie.t.indexOf(t);
-          if (j < 0) continue;
-          const vp = valeurs[id]?.[cP];
-          const vn = cN >= 0 ? valeurs[id]?.[cN] : null;
-          const vt = valeurs[id]?.[cT];
+      if (!etapes.length) return null;
+      const serie = (id: number, colonne: number, lire: (v: number, ligne: (number | null)[]) => number) =>
+        etapes.map(([, valeurs]) => {
+          const v = colonne >= 0 ? valeurs[id]?.[colonne] : null;
+          return typeof v === 'number' ? lire(v, valeurs[id]) : null;
+        });
+      return {
+        t: etapes.map(([t]) => t),
+        points: pointsUtiles(f, caseDe).map(({ pt, id, cle }) => ({
+          cle,
+          pt,
           // Pluie et neige (équivalent en eau) : la vidéo refait le partage selon la température et l'altitude.
-          p[j] = typeof vp === 'number' ? Math.round((vp + (typeof vn === 'number' && vn > 0 ? vn : 0)) * 10) / 10 : null;
-          tc[j] = typeof vt === 'number' ? Math.round(vt * 10) / 10 : null;
-          if (cO >= 0) {
-            const vo = valeurs[id]?.[cO];
-            o[j] = typeof vo === 'number' ? vo : null;
-          }
-          if (cR >= 0) {
-            const vr = valeurs[id]?.[cR];
-            rf[j] = typeof vr === 'number' ? Math.round(vr) : null;
-          }
-        }
-        sortie.lat.push(Math.round(pt[1] * 1e4) / 1e4);
-        sortie.lon.push(Math.round(pt[2] * 1e4) / 1e4);
-        sortie.alt.push(Math.round(pt[3]));
-        sortie.p.push(p);
-        sortie.tc.push(tc);
-        sortie.o?.push(o);
-        sortie.r?.push(rf);
-      }
-    }
+          p: serie(id, cP, (v, ligne) => {
+            const vn = cN >= 0 ? ligne[cN] : null;
+            return Math.round((v + (typeof vn === 'number' && vn > 0 ? vn : 0)) * 10) / 10;
+          }),
+          tc: serie(id, cT, (v) => Math.round(v * 10) / 10),
+          ...(options.orage ? { o: serie(id, cO, (v) => v) } : {}),
+          ...(options.rafale ? { r: serie(id, cR, Math.round) } : {}),
+        })),
+      };
+    });
+    assemblerPoints(sortie, extraits);
     if (sortie.t.length < 2 || sortie.lat.length < 4) {
       const passage = Date.parse(runTime.split('|')[0]);
       // Un flux arrêté : on dit depuis quand, plutôt qu'une panne sans explication.
@@ -1101,7 +1130,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
  * Mêmes fichiers et mêmes points que ceux d'AROME par département ; `CUMULS_OBSERVES_BASE` sert aux essais.
  */
 const BASE_OBSERVE = process.env.CUMULS_OBSERVES_BASE ?? 'https://data.alertes-meteo.com/cumuls-observes';
-const cacheObserve = new Map<string, { version: string; donnees: Promise<PointsNeige> }>();
+const cacheObserve = new Reserve<string, { version: string; donnees: Promise<PointsNeige> }>(3);
 let indexObserve: { lu: number; index: Promise<{ generated_at?: string; heures_images?: string[] }> } | null = null;
 
 export async function chargerPointsObserves(deps: string[], options: OptionsPoints = {}): Promise<PointsNeige> {
@@ -1117,39 +1146,17 @@ export async function chargerPointsObserves(deps: string[], options: OptionsPoin
   const connu = cacheObserve.get(cle);
   if (connu?.version === version) return connu.donnees;
   const donnees = (async () => {
-    const fichiers = await enParallele(deps, CONCURRENCE, async (dep) => (await (await recuperer(`${BASE_OBSERVE}/departements/${dep}.json`, 60_000)).json()) as FichierDepartement);
-    const sortie: PointsNeige = { modele: 'arome', runTime: version, debut: '', t: [], lat: [], lon: [], alt: [], p: [], tc: [], observe: { heuresImages: index.heures_images ?? [] } };
-    const vus = new Set<string>();
-    for (const r of fichiers) {
-      if (r.status === 'rejected' || !r.value.points) continue;
-      const f = r.value;
-      const points = r.value.points;
+    const caseDe = caseDePoint(options.maille);
+    const extraits = await enParallele(deps, CONCURRENCE, async (dep): Promise<PointsDepartement | null> => {
+      const f = (await (await recuperer(`${BASE_OBSERVE}/departements/${dep}.json`, 60_000)).json()) as FichierDepartement;
       const cP = f.columns.values.indexOf('precipitation_mm');
       const cT = f.columns.values.indexOf('temperature_c');
-      if (cP < 0 || cT < 0 || !f.forecast.length) continue;
-      if (!sortie.t.length) sortie.t = f.forecast.map(([t]) => t);
-      const j = new Map(f.forecast.map(([t]) => [t, sortie.t.indexOf(t)] as const));
-      for (const id of new Set(f.communes.map((c) => c[6]))) {
-        const pt = points[id];
-        if (!pt) continue;
-        const c = options.maille ? `${Math.floor(pt[1] / options.maille)},${Math.floor(pt[2] / options.maille)}` : `${pt[1].toFixed(3)},${pt[2].toFixed(3)}`;
-        if (vus.has(c)) continue;
-        vus.add(c);
-        const p: (number | null)[] = sortie.t.map(() => null);
-        const tc: (number | null)[] = sortie.t.map(() => null);
-        for (const [t, valeurs] of f.forecast) {
-          const k = j.get(t) ?? -1;
-          if (k < 0) continue;
-          p[k] = valeurs[id]?.[cP] ?? null;
-          tc[k] = valeurs[id]?.[cT] ?? null;
-        }
-        sortie.lat.push(Math.round(pt[1] * 1e4) / 1e4);
-        sortie.lon.push(Math.round(pt[2] * 1e4) / 1e4);
-        sortie.alt.push(Math.round(pt[3]));
-        sortie.p.push(p);
-        sortie.tc.push(tc);
-      }
-    }
+      if (cP < 0 || cT < 0 || !f.points || !f.forecast.length) return null;
+      const serie = (id: number, colonne: number) => f.forecast.map(([, valeurs]) => valeurs[id]?.[colonne] ?? null);
+      return { t: f.forecast.map(([t]) => t), points: pointsUtiles(f, caseDe).map(({ pt, id, cle }) => ({ cle, pt, p: serie(id, cP), tc: serie(id, cT) })) };
+    });
+    const sortie: PointsNeige = { modele: 'arome', runTime: version, debut: '', t: [], lat: [], lon: [], alt: [], p: [], tc: [], observe: { heuresImages: index.heures_images ?? [] } };
+    assemblerPoints(sortie, extraits);
     if (sortie.t.length < 2 || sortie.lat.length < 4) throw new PrevisionsIndisponibles('Pas encore assez d’heures de cumuls tombés pour cette zone.');
     // Début : une heure avant la fin de la première heure.
     sortie.debut = new Date(Date.parse(sortie.t[0]) - 3600_000).toISOString();

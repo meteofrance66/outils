@@ -1,4 +1,5 @@
 import 'server-only';
+import { Reserve } from '../reserve';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -9,7 +10,7 @@ import { caseDuJour } from './pluie-manque';
 const BASE = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/QUOT';
 const VALIDITE = 3 * 3_600_000;
 type Recent = Map<string, Rayonnement>;
-const recents = new Map<string, { a: number; p: Promise<Recent> }>();
+const recents = new Reserve<string, { a: number; p: Promise<Recent> }>(12);
 
 /** Lignes « GLOT » (J/cm²) d'un fichier quotidien ; une valeur jugée douteuse par Météo-France (code 2) est laissée de côté. */
 export function lireRayonnement(csv: string): Recent {

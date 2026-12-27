@@ -1,4 +1,5 @@
 import 'server-only';
+import { Reserve } from '../reserve';
 import { gunzipSync } from 'node:zlib';
 import { depStation } from './stations-bilan';
 
@@ -30,7 +31,7 @@ export interface PluieDepartement {
 }
 
 const jour = (t: number) => new Date(t).toISOString().slice(0, 10);
-const memoire = new Map<string, { a: number; v: Promise<PluieDepartement> }>();
+const memoire = new Reserve<string, { a: number; v: Promise<PluieDepartement> }>(20);
 
 export async function csv(url: string) {
   const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(90_000) });
@@ -56,7 +57,7 @@ export async function csvQuotidien(fichier: string, annee: number) {
 const nomPropre = (n: string) => n.trim().replace(/_sapc$/i, '').toLowerCase().replace(/(^|[\s\-_'(])(\p{L})/gu, (_, s, l) => s + l.toUpperCase());
 
 type Quotidien = Record<string, { rr?: number | null; tn?: number | null; n?: number }>;
-const journees = new Map<string, { a: number; v: Promise<Quotidien | null> }>();
+const journees = new Reserve<string, { a: number; v: Promise<Quotidien | null> }>(60);
 
 /** Relevés d'un jour de l'archive (toute la France) : gardés 30 minutes, une région les demande pour chacun de ses départements. */
 export function journee(date: string): Promise<Quotidien | null> {

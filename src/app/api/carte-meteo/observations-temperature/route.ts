@@ -1,3 +1,4 @@
+import { Reserve } from '@/lib/reserve';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { NextResponse } from 'next/server';
@@ -29,7 +30,8 @@ import { veilleObservee } from '@/lib/carte-meteo/obs-veille';
 export const dynamic = 'force-dynamic';
 
 /** Réponse partagée entre visiteurs tant que les observations n'ont pas changé (une entrée par mode et par jour). */
-const caches = new Map<string, { cle: string; reponse: ReponseTemperature }>();
+/** Au plus une quarantaine de cartes en mémoire (dates choisies à la main). */
+const caches = new Reserve<string, { cle: string; reponse: ReponseTemperature }>(40);
 
 /** Cartes sur la grille de 8 km : un demi-mégaoctet de nombres, compressés ici (l'hébergement ne compresse que les pages).
  * Pas d'en-tête Content-Encoding : il se perd avec Next.js 15.5.31. La page décompresse elle-même (lire-json.ts). */
@@ -145,8 +147,6 @@ export async function GET(req: Request) {
       if (garde?.cle !== cleBilan) {
         const reponse = bilan === 'mois' ? await extremesDuMois(snap, getSix(), mode, periode) : bilan === 'record-mois' ? recordsDuMois(snap, await getRecords(), mode, periode) : await recordsDuJour(snap, mode, periode);
         if (!reponse) return NextResponse.json({ erreur: 'Données en cours de chargement. Réessayez dans une minute.' }, { status: 503 });
-        // Au plus une quarantaine de cartes en mémoire (dates choisies à la main).
-        if (caches.size > 40) for (const k of [...caches.keys()].filter((x) => x.startsWith('record-'))) caches.delete(k);
         garde = { cle: cleBilan, reponse };
         caches.set(nom, garde);
       }

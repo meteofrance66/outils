@@ -65,7 +65,7 @@ function lirePage(chemin: string): Promise<string> {
   });
   html.catch(() => pages.delete(chemin));
   pages.set(chemin, { lu: Date.now(), html });
-  if (pages.size > 400) for (const [k, v] of pages) if (Date.now() - v.lu > CACHE_MS) pages.delete(k);
+  if (pages.size > 60) for (const [k, v] of pages) if (Date.now() - v.lu > CACHE_MS) pages.delete(k);
   return html;
 }
 
