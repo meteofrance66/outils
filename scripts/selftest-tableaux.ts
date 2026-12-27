@@ -1,5 +1,5 @@
 /** Palmarès des températures et tableau de deux journées : `npx tsx scripts/selftest-tableaux.ts`. */
-import { ecartTexte, lignes2J, sous2J, texte2J, titre2J, type DeuxJours } from '../src/lib/carte-meteo/deux-jours';
+import { ecartTexte, lignes2J, mesureDeVille, sous2J, texte2J, titre2J, type DeuxJours } from '../src/lib/carte-meteo/deux-jours';
 import { dansLieu } from '../src/lib/carte-meteo/liste';
 import { palmares, textePalmares, titrePalmares, type BrutPalmares, type FichierPalmares, type LignePalmares } from '../src/lib/carte-meteo/palmares';
 
@@ -32,6 +32,8 @@ verifier('écart entre les valeurs écrites', l[0].nom === 'Lyon' && l[0].a === 
 verifier('Perpignan est toujours là', l.length === 3 && l.some((v) => v.nom === 'Perpignan'));
 verifier('une ville sans l’une des valeurs est laissée de côté', lignes2J(d, 'n', 4, 'nom').every((v) => v.nom !== 'Lyon'));
 verifier('écart nul', ecartTexte(0) === 'pareil' && ecartTexte(3) === '+3°C' && ecartTexte(-3) === '−3°C');
+const st = [{ nom: 'CAIXAS', lat: 42.587, lon: 2.68, alt: 347, v: 22.5 }, { nom: 'ILLE-SUR-TET', lat: 42.66, lon: 2.614, alt: 158, v: 20.4 }];
+verifier('une ville de plaine ne prend pas la mesure d’une station perchée', mesureDeVille(st, { nom: 'Thuir', lat: 42.632, lon: 2.755, alt: 100 }) === 20.4 && mesureDeVille(st, { nom: 'Caixas', lat: 42.59, lon: 2.68, alt: 400 }) === 22.5 && mesureDeVille(st.slice(0, 1), { nom: 'Thuir', lat: 42.632, lon: 2.755, alt: 100 }) === null);
 const textes = [titre2J(d, 'x'), sous2J(l, d), texte2J(l, d, 'x', 'en France'), textePalmares(tous.lignes, null, 'x', 11, 'en France', '')].join(' ');
 verifier('jamais « demain », et les jours sont nommés', !/demain/i.test(textes) && /samedi/.test(textes) && /dimanche/.test(textes));
 console.log(echecs ? `${echecs} échec(s)` : 'Tout est bon.');

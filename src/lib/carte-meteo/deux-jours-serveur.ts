@@ -1,13 +1,11 @@
 import 'server-only';
 import { getSix, getSnapshot } from '@/lib/obs/store';
-import type { DeuxJours, Ville2J } from './deux-jours';
+import { cleVille as cle, mesureDeVille, type DeuxJours, type Ville2J } from './deux-jours';
 import { temperaturesObservees, type ReleveTemperature } from './obs-temperature';
 import { ajouterJours, aujourdhuiParis } from './previsions-modeles';
-import { distanceKm } from './radar';
 import { modelesDuJour, moyenne, NOMS, villesDuPremier } from './semaine';
 import { VILLES_REPERES } from './villes-coords';
 
-const cle = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\bst(e?)\b/g, 'saint$1');
 /** Villes des grandes zones, par importance. */
 const NB_REPERES = 36;
 interface Ville { nom: string; dep: string; lat: number; lon: number; alt: number | null; prevu: Map<string, { x: number | null; n: number | null }> }
@@ -32,20 +30,6 @@ async function villesPrevues(dep: string, dates: string[], modeles: Set<string>)
     }
   }
   return [...villes.values()];
-}
-
-/** Relevé de la station qui porte le nom de la ville, sinon de la plus proche (12 km au plus, 18 si elle a le nom de la ville, et 300 m de dénivelé). */
-function releve(stations: ReleveTemperature[], v: Ville): number | null {
-  let mieux: { v: number; note: number } | null = null;
-  for (const s of stations) {
-    if (Math.abs(s.lat - v.lat) > 0.17 || Math.abs(s.lon - v.lon) > 0.26) continue;
-    const km = distanceKm(v.lat, v.lon, s.lat, s.lon);
-    const memeNom = ` ${cle(s.nom)} `.includes(` ${cle(v.nom)} `);
-    if (km > (memeNom ? 18 : 12) || (v.alt != null && s.alt != null && Math.abs(s.alt - v.alt) > 300)) continue;
-    const note = km - (memeNom ? 100 : 0);
-    if (!mieux || note < mieux.note) mieux = { v: s.v, note };
-  }
-  return mieux?.v ?? null;
 }
 
 type LireMesures = (mode: 'maxi' | 'mini', date: string, jour: 0 | -1) => Promise<ReleveTemperature[]>;
@@ -98,7 +82,7 @@ export async function deuxJours(deps: string[], decalage: -1 | 0 | 1, mesures: L
   const valeur = (v: Ville, i: 0 | 1, m: 'x' | 'n'): number | null => {
     const prevu = v.prevu.get(jours[i])?.[m] ?? null;
     if (jours[i] > aujourdhui) return prevu;
-    const vu = releve(obs[i][m], v);
+    const vu = mesureDeVille(obs[i][m], v);
     if (jours[i] < aujourdhui || heure >= (m === 'x' ? 17 : 9)) return vu;
     return vu == null ? prevu : prevu == null ? vu : m === 'x' ? Math.max(vu, prevu) : Math.min(vu, prevu);
   };

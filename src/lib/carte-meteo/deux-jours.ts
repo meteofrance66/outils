@@ -1,5 +1,6 @@
 import { listeEnClair } from './liste';
 import { typographieFr } from './affiche-textes';
+import { distanceKm } from './radar';
 
 /** « Températures de deux journées » : la maximale ou la minimale de deux jours qui se suivent, ville par ville, et l'écart. */
 export type Mesure2J = 'x' | 'n';
@@ -18,6 +19,27 @@ export interface Ligne2J { nom: string; dep: string; a: number; b: number; ecart
 export type Tri2J = 'ecart' | 'temperature' | 'nom';
 export const TRIS_2J: [Tri2J, string][] = [['ecart', 'Plus gros écarts d’abord'], ['temperature', 'De la plus haute à la plus basse'], ['nom', 'Ordre alphabétique']];
 export const NB_2J = [10, 15, 20, 30];
+
+export const cleVille = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\bst(e?)\b/g, 'saint$1');
+type Lieu2J = { nom: string; lat: number; lon: number; alt: number | null };
+/**
+ * Mesure d'une ville : la station qui porte son nom (18 km et 300 m de dénivelé au plus), sinon la voisine la plus comparable, où 25 m de
+ * dénivelé comptent comme 1 km (15 km et une note de 16 au plus) : Thuir, en plaine, ne prend pas la mesure de Caixas, 250 m plus haut.
+ */
+export function mesureDeVille(stations: (Lieu2J & { v: number })[], ville: Lieu2J): number | null {
+  let mieux: { v: number; note: number } | null = null;
+  for (const s of stations) {
+    if (Math.abs(s.lat - ville.lat) > 0.17 || Math.abs(s.lon - ville.lon) > 0.26) continue;
+    const km = distanceKm(ville.lat, ville.lon, s.lat, s.lon);
+    const denivele = ville.alt != null && s.alt != null ? Math.abs(s.alt - ville.alt) : 0;
+    const memeNom = ` ${cleVille(s.nom)} `.includes(` ${cleVille(ville.nom)} `);
+    const ecart = km + denivele / 25;
+    if (memeNom ? km > 18 || denivele > 300 : km > 15 || ecart > 16) continue;
+    const note = ecart - (memeNom ? 100 : 0);
+    if (!mieux || note < mieux.note) mieux = { v: s.v, note };
+  }
+  return mieux?.v ?? null;
+}
 
 const midi = (d: string) => new Date(`${d}T12:00:00Z`);
 export const jourSemaine = (d: string) => midi(d).toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' });
