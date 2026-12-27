@@ -234,8 +234,8 @@ function idees66(e: EntreesIdees): Idee[] {
   if (reveil && (reveil.gelees ?? 0) > 0) {
     l.push(...deFiche(reveil, { id: 'reveil', format: 'Classement', theme: 'froid', moment: 'matin', note: 52 + Math.min(14, reveil.gelees!), lignes: reveil.froides?.map((x) => ({ nom: x.s.nom, valeur: `${nombre(x.v)}°C` })), pourquoi: 'Au réveil, les gens regardent leur thermomètre : c’est le moment de leur demander leur température.' }));
   }
-  /** Pas de légèreté pendant une vigilance orange ou rouge. */
-  const calme = !(v66 && v66.niveau >= 3);
+  /** Pas de légèreté pendant une vigilance orange ou rouge, ni quand le bulletin est illisible (nul) ; bulletin lu sans rien pour le 66 : le jeu est permis. */
+  const calme = !!e.vigilance && !(v66 && v66.niveau >= 3);
   if (e.histo) {
     const d = calme ? duelDuJour(e.histo, e.jour) : null;
     if (d) {

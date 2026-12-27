@@ -89,12 +89,12 @@ export default function Le66() {
     return () => { actif = false; };
   }, [besoinHisto, histo]);
 
-  // Pas de jeu pendant une vigilance orange ou rouge.
-  const [vigilance, setVigilance] = useState<Vigilance66 | null>(null);
+  // Pas de jeu pendant une vigilance orange ou rouge. Non définie : pas encore lue ; nulle : bulletin illisible.
+  const [vigilance, setVigilance] = useState<Vigilance66 | null>();
   useEffect(() => {
     if (!duelMatin) return;
     let actif = true;
-    lire<{ vigilance: Vigilance66 | null }>('/api/idees-posts/').then((r) => actif && setVigilance(r.vigilance), () => {});
+    lire<{ vigilance: Vigilance66 | null }>('/api/idees-posts/').then((r) => actif && setVigilance(r.vigilance ?? null), () => actif && setVigilance(null));
     return () => { actif = false; };
   }, [duelMatin]);
 
@@ -194,6 +194,7 @@ export default function Le66() {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={remarquables} onChange={(e) => setRemarquables(e.target.checked)} />Montrer aussi les valeurs remarquables (2e et 3e du mois)</label>
         )}
         {sujet === 'duel' && j && <>
+          {duelMatin && vigilance === null && <p role="alert" className="w-full rounded-lg border-2 border-orange-500 bg-surface p-3 text-sm"><b>Vigilance illisible :</b> vérifiez <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener noreferrer" className="underline">vigilance.meteofrance.fr</a> avant de publier un duel.</p>}
           {duelMatin && vigilance && vigilance.niveau >= 3 && <p role="alert" className="w-full rounded-lg border-2 border-orange-500 bg-surface p-3 text-sm"><b>Le 66 est en vigilance {vigilance.niveau === 4 ? 'rouge' : 'orange'}.</b> Ce n’est pas le moment d’un jeu : l’affiche d’alerte est dans le Studio réseaux sociaux.</p>}
           <div role="group" aria-label="Moment" className="flex flex-wrap gap-1.5">
             {([['matin', 'Matin : les pronostics'], ['soir', 'Soir : le résultat']] as const).map(([id, nom]) => <button key={id} type="button" className={boutonFiche(duel.moment === id)} aria-pressed={duel.moment === id} onClick={() => setDuel((d) => ({ ...d, moment: id }))}>{nom}</button>)}

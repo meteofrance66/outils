@@ -7,9 +7,10 @@ import { lireVigilance, vigilance66 } from '../src/lib/carte-meteo/vigilance-off
 const T = Date.parse('2026-12-27T11:00:00Z');
 const vide: EntreesIdees = { jour: '2026-12-27', hier66: null, direct66: null, histo: null, presse: null, monde: null, veille: null, vigilance: null };
 
-// Sans aucune donnée : seulement les questions, qui n'affirment rien.
+// Sans aucune donnée : seulement les questions, qui n'affirment rien ; pas celle du 66, car la vigilance est illisible.
 const seules = ideesDuJour(vide);
-assert.deepEqual(seules.map((i) => i.format), ['Question', 'Question', 'Question']);
+assert.deepEqual(seules.map((i) => i.format), ['Question', 'Question']);
+assert.ok(!seules.some((i) => i.zone === '66'));
 
 // Vigilance : l'orange fait une alerte et retire la question du 66 ; le jaune non ; un vieux bulletin ou un créneau passé est ignoré.
 const vigi = (color_id: number, end = '2026-12-28T05:00:00Z', maj = '2026-12-27T05:00:00Z') => ({ carte: { product: { update_time: maj, periods: [{ timelaps: { domain_ids: [{ domain_id: '66', phenomenon_items: [{ phenomenon_id: '1', timelaps_items: [{ begin_time: '2026-12-27T14:00:00Z', end_time: end, color_id }] }] }, { domain_id: 'FRA', phenomenon_items: [] }] } }] } } });
@@ -78,6 +79,14 @@ const sh = (id: string, nom: string, f: (i: number) => number) => ({ id, nom, co
 const histo = (b: (i: number) => number) => ({ debut: '2026-11-17', fin: '2026-12-26', dates: serie((i) => i).map((i) => new Date(Date.parse('2026-11-17T12:00:00Z') + (i as number) * 86_400_000).toISOString().slice(0, 10)), stations: [sh('1', 'Eus', () => 15), sh('2', 'Céret', b)] }) as unknown as Histo66;
 const d = duelDuJour(histo((i) => (i % 2 ? 16 : 14)), '2026-12-27')!;
 assert.deepEqual([d.va, d.vb, d.jours], [15, 15, 30]);
+// Duel et question du 66 : jamais sans vigilance lue ; permis quand le bulletin est lu et n'a rien pour le 66.
+const jeux = (vigilance: EntreesIdees['vigilance']) => ideesDuJour({ ...vide, hier66, histo: histo((i) => (i % 2 ? 16 : 14)), vigilance }).filter((i) => i.zone === '66').map((i) => i.format);
+const [illisible, rien, jaune, orangeJeux] = [jeux(null), jeux(lireVigilance(vigi(3, '2026-12-27T10:00:00Z'), T)), jeux(lireVigilance(vigi(2), T)), jeux(lireVigilance(vigi(3), T))];
+assert.ok(!illisible.includes('Duel') && !illisible.includes('Question'));
+assert.ok(illisible.includes('Classement') && illisible.includes('Chiffre du jour'), 'classements et chiffres restent proposés');
+assert.ok(rien.includes('Duel') && rien.includes('Question'));
+assert.ok(jaune.includes('Duel') && jaune.includes('Question'));
+assert.ok(orangeJeux.includes('Alerte') && !orangeJeux.includes('Duel') && !orangeJeux.includes('Question'));
 const hs = histo((i) => (i % 3 ? 16 : 15));
 const sc = scoreDuel(hs, hs.stations[0], hs.stations[1], 'tx')!;
 assert.deepEqual([sc.bande.length, sc.va, sc.jours - sc.va - sc.vb, sc.rb!.v], [30, 0, sc.bande.filter((x) => x === '=').length, 16]);
