@@ -155,18 +155,31 @@ export function dessinerCadre(ctx: CanvasRenderingContext2D, contenu: Contenu, m
     ctx.font = `900 ${taille}px ${TITRE}`;
     l = blocs();
   }
+  // Le sous-titre (date et lieu) n'est jamais coupé : il se resserre un peu, puis le titre rapetisse.
+  const limite = plan.annee.y - 10;
+  let sous = plan.haut.sous;
+  const debutSous = () => Y + 50 + taille * (0.25 + 1.12 * l.length) + sous;
+  const lignesSous = () => {
+    ctx.font = `600 ${sous}px ${POLICE}`;
+    return lignes(textes.sous, W);
+  };
+  let ls = lignesSous();
+  const deborde = () => debutSous() + (ls.length - 1) * sous * 1.3 > limite;
+  while (deborde() && sous > plan.haut.sous - 3) {
+    sous -= 1;
+    ls = lignesSous();
+  }
+  while (deborde() && taille > 24) taille -= 1;
   let y = Y + 50 + taille;
   l.forEach((s) => {
     ecrire(s, X, y, taille, 900, hab.titre, W, 'left', TITRE);
     y += taille * 1.12;
   });
-  ctx.font = `600 ${plan.haut.sous}px ${POLICE}`;
-  const limite = plan.annee.y - 10;
-  y += plan.haut.sous - taille * 0.75;
-  for (const s of lignes(textes.sous, W)) {
+  y = debutSous();
+  for (const s of ls) {
     if (y > limite) break;
-    ecrire(s, X, y, plan.haut.sous, 600, hab.secondaire, W);
-    y += plan.haut.sous * 1.3;
+    ecrire(s, X, y, sous, 600, hab.secondaire, W);
+    y += sous * 1.3;
   }
 
   /** Rangée de cases ; `pleines` : tout en couleur (records), sinon fond clair et trait de couleur. */

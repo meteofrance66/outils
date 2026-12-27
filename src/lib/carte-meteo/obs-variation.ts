@@ -2,6 +2,7 @@ import 'server-only';
 import type { ObsSnapshot, SixObs } from '@/lib/obs/types';
 import { jourParis } from './obs-pictos';
 import type { ReleveTemperature, ReponseTemperature } from './obs-temperature';
+import type { DureeVariation } from './variation-24h';
 import { depStation } from './stations-bilan';
 import { retirerAberrantes } from './valeurs-aberrantes';
 
@@ -22,8 +23,8 @@ function aLHeure(snap: ObsSnapshot, six: Record<string, SixObs[]>, instant: numb
   });
 }
 
-/** Variation de la température de chaque station entre la dernière heure pleine bien couverte et 24 heures plus tôt ; nul sans relevés suffisants. */
-export function variation24h(snap: ObsSnapshot, six: Record<string, SixObs[]>): ReponseTemperature | null {
+/** Variation de la température de chaque station entre la dernière heure pleine bien couverte et 24, 48 ou 72 heures plus tôt ; nul sans relevés suffisants. */
+export function variation24h(snap: ObsSnapshot, six: Record<string, SixObs[]>, duree: DureeVariation = 24): ReponseTemperature | null {
   let dernier = 0;
   for (const source of [snap.obs, six]) for (const l of Object.values(source)) dernier = Math.max(dernier, Date.parse(l[l.length - 1]?.time ?? '') || 0);
   if (!dernier) return null;
@@ -31,7 +32,7 @@ export function variation24h(snap: ObsSnapshot, six: Record<string, SixObs[]>): 
   const plein = Math.max(...heures.map((h) => h.releves.length));
   const fin = heures.find((h) => h.releves.length && h.releves.length >= plein * COUVERTURE);
   if (!fin) return null;
-  const debut = fin.instant - 24 * H;
+  const debut = fin.instant - duree * H;
   // Un capteur défaillant à l'un des deux instants fausse la différence : écarté sur chacune des deux cartes de température.
   const apres = retirerAberrantes(fin.releves);
   const avant = retirerAberrantes(aLHeure(snap, six, debut));

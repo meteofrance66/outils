@@ -3,7 +3,7 @@ import type { CarteAnnees, PointAnnee } from './carte-annees-dessin';
 import type { CasesClimat } from './fiche-climat';
 import { joursEnClair } from './soleil-week-end';
 import type { Sujet } from './studio-presse';
-import { cheminRoute, traceRoute, type Troncon } from './vent-routes';
+import { ancienNumero, cheminRoute, nomAxes, traceRoute, type Troncon } from './vent-routes';
 
 /**
  * Carte « Météo des routes » : le danger le plus gênant prévu sur chaque tronçon d'autoroute ou de voie express (public/autoroutes.json),
@@ -97,7 +97,7 @@ export function lieuxRoutes(points: PointMeteoRoute[], ecart: number): PointMete
   return choisis;
 }
 
-export interface BilanRoutes { km: number; risque: number; prudence: number; /** Du danger qui touche le plus de routes au moins répandu (niveau 2 ou plus). */ parDanger: { danger: Danger; km: number; pire: PointMeteoRoute }[]; pire: PointMeteoRoute; ville: PointMeteoRoute | null }
+export interface BilanRoutes { axes: [string, string]; km: number; risque: number; prudence: number; /** Du danger qui touche le plus de routes au moins répandu (niveau 2 ou plus). */ parDanger: { danger: Danger; km: number; pire: PointMeteoRoute }[]; pire: PointMeteoRoute; ville: PointMeteoRoute | null }
 export function bilanRoutes(points: PointMeteoRoute[]): BilanRoutes | null {
   if (!points.length) return null;
   const km = (l: PointMeteoRoute[]) => Math.round(l.reduce((s, p) => s + p.km, 0));
@@ -107,7 +107,7 @@ export function bilanRoutes(points: PointMeteoRoute[]): BilanRoutes | null {
     const de = (p: PointMeteoRoute) => p.dangers.find((x) => x[0] === d);
     return { danger, km: km(l), pire: l.reduce((m, p) => (force(de(p)) > force(de(m)) ? p : m), l[0]) };
   }).filter((x) => x.km > 0).sort((a, b) => b.km - a.km);
-  return { km: km(points), risque: km(points.filter((p) => niveau(p) >= 2)), prudence: km(points.filter((p) => niveau(p) === 1)), parDanger, pire: lieux[0], ville: lieux.find((p) => p.lieu === 'Perpignan') ?? null };
+  return { axes: nomAxes(points), km: km(points), risque: km(points.filter((p) => niveau(p) >= 2)), prudence: km(points.filter((p) => niveau(p) === 1)), parDanger, pire: lieux[0], ville: lieux.find((p) => p.lieu === 'Perpignan') ?? null };
 }
 
 const ou = (lieu: string) => lieu.replace(/^sur (?=l)/, 'dans ');
@@ -138,7 +138,7 @@ export function casesRoutes(b: BilanRoutes): CasesClimat {
   };
 }
 const phrases = (b: BilanRoutes) => [
-  b.risque ? `${milliers(b.risque)} km d’autoroutes et de voies express à risque sur ${milliers(b.km)}.` : 'Aucun danger marqué sur les autoroutes et voies express.',
+  b.risque ? `${milliers(b.risque)} km ${b.axes[1]} à risque sur ${milliers(b.km)}.` : `Aucun danger marqué sur les ${b.axes[0]}.`,
   ...b.parDanger.slice(0, 3).map((x) => `${NOMS[x.danger]}${x.danger === 'vent' ? ' de côté' : ''} : ${milliers(x.km)} km, surtout sur ${article(x.pire.route)} vers ${x.pire.lieu}.`),
   b.ville && b.ville.lieu !== b.pire.lieu ? `Près de Perpignan, sur l’${b.ville.route} : ${conditionEnClair(b.ville)}.` : '',
 ].filter(Boolean).join(' ');
@@ -155,7 +155,7 @@ export const texteRoutes = (r: RoutesPrevues, b: BilanRoutes, lieu: string, lieu
     `Météo des routes ${ou(lieu)} : ${joursEnClair([r.jour]).toLowerCase()}, de ${r.de} h à ${r.a} h`, '', phrases(b),
     ...(genes.length ? ['', 'Route par route :', ...genes.map((p) => `${p.route}, ${p.lieu} : ${conditionEnClair(p)}.`)] : []),
     ...(b.parDanger.length ? ['', ...b.parDanger.slice(0, 3).map((x) => CONSEILS[x.danger])] : []),
-    '', `Estimation d’après les prévisions de Météo-France${r.brouillard ? ' et, pour le brouillard, du modèle européen HARMONIE' : ' ; le brouillard n’est pas calculé pour ce jour'}. La vigilance officielle et Bison Futé restent la référence.`,
+    '', `Estimation d’après les prévisions de Météo-France${r.brouillard ? ' et, pour le brouillard, du modèle européen HARMONIE' : ' ; le brouillard n’est pas calculé pour ce jour'}. La vigilance officielle et Bison Futé restent la référence.${ancienNumero(lieux)}`,
   ].join('\n'));
 };
 

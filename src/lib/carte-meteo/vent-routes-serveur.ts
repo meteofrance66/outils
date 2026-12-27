@@ -48,7 +48,7 @@ export function ventDepartement(f: FichierCommunes, dep: string): { points: Vent
   return { points, jours };
 }
 
-const lecteur = lecteurPrevisions<VentPoint, Modele>({ nom: 'vent-routes', version: 2, ageMax: 36 * H, resumer: ventDepartement });
+const lecteur = lecteurPrevisions<VentPoint, Modele>({ nom: 'vent-routes', version: 3, ageMax: 36 * H, resumer: ventDepartement });
 
 /** Heure la plus exposée du tronçon entre deux instants ; nulle s'il manque trop d'échéances. */
 export function pireHeure(h: VentPoint['h'], direction: number, debut: number, fin: number): VentTroncon | null {

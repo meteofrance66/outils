@@ -16,6 +16,13 @@ export interface VentRoutesPrevu { jour: string; jours: string[]; de: number; a:
 
 /** Part d'une rafale qui pousse de côté (km/h) ; `dir` : d'où vient le vent, `route` : direction de la route, en degrés. */
 export const ventDeTravers = (rafale: number, dir: number, route: number) => rafale * Math.abs(Math.sin(((dir - route) * Math.PI) / 180));
+/** Routes départementales suivies en plus des autoroutes (D66, l'ancienne N116, et D914) : absentes de la carte de France, où un seul département en aurait. */
+export const departementale = (route: string) => route[0] === 'D';
+export const dansLaZone = (dans: (dep: string) => boolean, france: boolean) => (p: { route: string; dep: string }) => dans(p.dep) && !(france && departementale(p.route));
+/** « autoroutes et voies express », ou « grands axes » quand la zone a aussi une départementale. */
+export const nomAxes = (points: { route: string }[]): [les: string, km: string] => (points.some((p) => departementale(p.route)) ? ['grands axes', 'de grands axes'] : ['autoroutes et voies express', 'd’autoroutes et de voies express']);
+/** Rappelle l'ancien numéro sous la carte et dans le texte. */
+export const ancienNumero = (points: { route: string }[]) => (points.some((p) => p.route === 'D66') ? ' D66 : l’ancienne N116.' : '');
 /** Première et dernière heure regardées. */
 export const [MATIN, SOIR] = [6, 22];
 
@@ -60,12 +67,12 @@ export function lieuxVent(points: PointRoute[], ecart: number): PointRoute[] {
   return choisis;
 }
 
-export interface BilanVent { km: number; fort: number; pire: PointRoute; rafale: PointRoute; ville: PointRoute | null }
+export interface BilanVent { axes: [string, string]; km: number; fort: number; pire: PointRoute; rafale: PointRoute; ville: PointRoute | null }
 export function bilanVent(points: PointRoute[]): BilanVent | null {
   if (!points.length) return null;
   const km = (l: PointRoute[]) => Math.round(l.reduce((s, p) => s + p.km, 0));
   const lieux = lieuxVent(points, 0.5);
-  return { km: km(points), fort: km(points.filter((p) => p.travers >= FORT)), pire: lieux[0], rafale: points.reduce((m, p) => (p.rafale > m.rafale ? p : m)), ville: lieux.find((p) => p.lieu === 'Perpignan') ?? null };
+  return { axes: nomAxes(points), km: km(points), fort: km(points.filter((p) => p.travers >= FORT)), pire: lieux[0], rafale: points.reduce((m, p) => (p.rafale > m.rafale ? p : m)), ville: lieux.find((p) => p.lieu === 'Perpignan') ?? null };
 }
 
 const VENTS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
@@ -74,7 +81,7 @@ const de = (mot: string) => (/^[aeo]/.test(mot) ? `d’${mot}` : `de ${mot}`);
 export const ventEnClair = (p: PointRoute) => `rafale ${de(nomDirection(p.dir))} de ${p.rafale} km/h vers ${p.heure} h`;
 const ou = (lieu: string) => lieu.replace(/^sur (?=l)/, 'dans ');
 const milliers = (n: number) => n.toLocaleString('fr-FR');
-export const titreVent = (b: BilanVent) => typographieFr(`${b.pire.travers < 50 ? 'Peu de vent de travers sur les routes' : b.pire.route[0] === 'A' ? 'Vent de travers sur les autoroutes' : 'Vent de travers sur les voies express'}\n${b.pire.route}, ${b.pire.lieu} : ${b.pire.travers} km/h`);
+export const titreVent = (b: BilanVent) => typographieFr(`${b.pire.travers < 50 ? 'Peu de vent de travers sur les routes' : b.pire.route[0] === 'A' ? 'Vent de travers sur les autoroutes' : departementale(b.pire.route) ? 'Vent de travers sur les routes' : 'Vent de travers sur les voies express'}\n${b.pire.route}, ${b.pire.lieu} : ${b.pire.travers} km/h`);
 export const sousVent = (v: VentRoutesPrevu, lieu: string) => typographieFr(`${joursEnClair([v.jour])}, de ${v.de} h à ${v.a} h, ${ou(lieu)}`);
 export const sourceVent = (v: VentRoutesPrevu) => {
   const p = new Date(v.passage);
@@ -96,14 +103,14 @@ export function casesVent(b: BilanVent): CasesClimat {
 const phrases = (b: BilanVent) => [
   `Tronçon le plus exposé : ${b.pire.route} vers ${b.pire.lieu}, ${b.pire.travers} km/h de côté (${ventEnClair(b.pire)}).`,
   b.ville && b.ville.lieu !== b.pire.lieu ? `Près de Perpignan, sur l’${b.ville.route} : ${b.ville.travers} km/h de côté.` : '',
-  b.fort ? `${milliers(b.fort)} km d’autoroutes et de voies express avec ${FORT} km/h ou plus de côté.` : '',
+  b.fort ? `${milliers(b.fort)} km ${b.axes[1]} avec ${FORT} km/h ou plus de côté.` : '',
 ].filter(Boolean).join(' ');
 export const texteVent = (v: VentRoutesPrevu, b: BilanVent, lieu: string, lieux: PointRoute[]) =>
   typographieFr([
-    `Vent de travers sur les autoroutes ${ou(lieu)} : ${joursEnClair([v.jour]).toLowerCase()}, de ${v.de} h à ${v.a} h`, '', phrases(b), '',
+    `Vent de travers sur les ${b.axes[0]} ${ou(lieu)} : ${joursEnClair([v.jour]).toLowerCase()}, de ${v.de} h à ${v.a} h`, '', phrases(b), '',
     `Route par route : ${lieux.map((p) => `${p.route} ${p.lieu} ${p.travers} km/h`).join(', ')}.`,
     ...(b.pire.travers >= 50 ? ['', 'Caravanes, camping-cars, fourgons, remorques et motos sont les plus sensibles : ralentissez, tenez bien le volant à la sortie des tunnels, des ponts et après un camion, et suivez les panneaux.'] : []),
-    '', 'Prévision Météo-France. La vigilance officielle reste la référence.',
+    '', `Prévision Météo-France. La vigilance officielle reste la référence.${ancienNumero(lieux)}`,
   ].join('\n'));
 
 /** Studio Presse : sujet du jour dès 65 km/h de côté quelque part dans la zone. */
@@ -111,8 +118,8 @@ export function sujetVentRoutes(jour: string, b: BilanVent | null, lieu: string)
   if (!b || b.pire.travers < FORT) return [];
   return [{
     id: 'vent-routes', note: Math.round(Math.min(86, 52 + (b.pire.travers - FORT) * 0.8)), rubrique: 'Routes', couleur: '#a01260', carte: 'vent-routes',
-    titre: typographieFr(`Vent de travers sur l’${b.pire.route} vers ${b.pire.lieu} : ${b.pire.travers} km/h`).replace(/l’(?=[NT]\d)/, 'la '),
-    texte: typographieFr(`${joursEnClair([jour])}. ${phrases(b)} La carte montre les autoroutes et voies express exposées ${ou(lieu)}.`),
+    titre: typographieFr(`Vent de travers sur l’${b.pire.route} vers ${b.pire.lieu} : ${b.pire.travers} km/h`).replace(/l’(?=[NTD]\d)/, 'la '),
+    texte: typographieFr(`${joursEnClair([jour])}. ${phrases(b)} La carte montre les routes exposées ${ou(lieu)}.`),
   }];
 }
 

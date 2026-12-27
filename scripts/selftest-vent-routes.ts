@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bilanVent, carteVent, casesVent, lieuxVent, nomDirection, pointsRoutes, sousVent, sujetVentRoutes, texteVent, titreVent, ventDeTravers, type Troncon, type VentRoutesPrevu } from '../src/lib/carte-meteo/vent-routes';
+import { ancienNumero, dansLaZone, nomAxes, bilanVent, carteVent, casesVent, lieuxVent, nomDirection, pointsRoutes, sousVent, sujetVentRoutes, texteVent, titreVent, ventDeTravers, type Troncon, type VentRoutesPrevu } from '../src/lib/carte-meteo/vent-routes';
 
 const net = (s: string) => s.replace(/\s/g, ' ');
 const troncons = JSON.parse(readFileSync('public/autoroutes.json', 'utf8')) as Troncon[];
@@ -29,5 +29,14 @@ assert.doesNotMatch([titreVent(b), sousVent(v, 'en France'), texteVent(v, b, 'en
 assert.equal(sujetVentRoutes(v.jour, b, 'en France').length, 1);
 assert.equal(sujetVentRoutes(v.jour, bilanVent(po.map((p) => ({ ...p, travers: 40 }))), 'en France').length, 0);
 assert.equal(bilanVent([]), null);
+// D66 (ancienne N116) et D914 : présentes dans le 66, absentes de la carte de France.
+const de66 = points.filter(dansLaZone((d) => d === '66', false));
+const km66 = (route: string) => Math.round(de66.filter((p) => p.route === route).reduce((s, p) => s + p.km, 0));
+assert.ok(km66('D66') > 85 && km66('D66') < 105 && km66('D914') > 40 && km66('D914') < 52, `${km66('D66')} ${km66('D914')}`);
+assert.ok(points.filter(dansLaZone(() => true, true)).every((p) => p.route[0] !== 'D'));
+assert.deepEqual([nomAxes(de66)[0], nomAxes(points.filter((p) => p.dep === '11'))[0], ancienNumero(de66)], ['grands axes', 'autoroutes et voies express', ' D66 : l’ancienne N116.']);
+const col = bilanVent(de66.filter((p) => p.route === 'D66').map((p) => ({ ...p, travers: 90 })))!;
+assert.match(net(titreVent(col)), /^Vent de travers sur les routes D66/);
+assert.match(net(sujetVentRoutes(v.jour, col, 'sur les Pyrénées-Orientales')[0].titre), /sur la D66 vers/);
 assert.equal(carteVent(points, lieux, b).lignes!.length, points.length);
 console.log(net(texteVent(v, b, 'en France', lieux.slice(0, 8))), net(sujetVentRoutes(v.jour, b, 'en France')[0].titre));

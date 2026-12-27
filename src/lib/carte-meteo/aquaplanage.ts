@@ -3,7 +3,7 @@ import type { CarteAnnees, PointAnnee } from './carte-annees-dessin';
 import type { CasesClimat } from './fiche-climat';
 import { joursEnClair } from './soleil-week-end';
 import type { Sujet } from './studio-presse';
-import { cheminRoute, traceRoute, type Troncon } from './vent-routes';
+import { ancienNumero, cheminRoute, nomAxes, traceRoute, type Troncon } from './vent-routes';
 
 /**
  * Carte « Aquaplanage : où lever le pied ? » : pluie la plus forte prévue par Météo-France sur chaque tronçon d'autoroute ou de voie express
@@ -48,14 +48,14 @@ export function lieuxEau(points: PointEau[], ecart: number): PointEau[] {
   return choisis;
 }
 
-export interface BilanEau { km: number; risque: number; pire: PointEau; ville: PointEau | null; /** Heure où le plus de routes sont concernées. */ heure: number | null }
+export interface BilanEau { axes: [string, string]; km: number; risque: number; pire: PointEau; ville: PointEau | null; /** Heure où le plus de routes sont concernées. */ heure: number | null }
 export function bilanEau(points: PointEau[]): BilanEau | null {
   if (!points.length) return null;
   const km = (l: PointEau[]) => Math.round(l.reduce((s, p) => s + p.km, 0));
   const lieux = lieuxEau(points, 0.5);
   const risque = points.filter((p) => p.mm >= RISQUE);
   const heures = Array.from({ length: 24 }, (_, h) => risque.reduce((s, p) => s + (h >= p.de && h < p.a ? p.km : 0), 0));
-  return { km: km(points), risque: km(risque), pire: lieux[0], ville: lieux.find((p) => p.lieu === 'Perpignan') ?? null, heure: risque.length ? heures.indexOf(Math.max(...heures)) : null };
+  return { axes: nomAxes(points), km: km(points), risque: km(risque), pire: lieux[0], ville: lieux.find((p) => p.lieu === 'Perpignan') ?? null, heure: risque.length ? heures.indexOf(Math.max(...heures)) : null };
 }
 
 const ou = (lieu: string) => lieu.replace(/^sur (?=l)/, 'dans ');
@@ -84,9 +84,9 @@ export function casesEau(b: BilanEau): CasesClimat {
   };
 }
 const phrases = (b: BilanEau) => [
-  b.pire.mm < 0.2 ? 'Aucune pluie prévue sur les autoroutes et voies express.' : `Pluie la plus forte : ${ecrireMm(b.pire.mm)} mm en une heure sur ${article(b.pire.route)} vers ${b.pire.lieu} (${niveauEau(b.pire)}), avec une pluie ${b.pire.mm < SOUTENUE ? 'maximale' : 'soutenue'} ${quandEau(b.pire)}.`,
+  b.pire.mm < 0.2 ? `Aucune pluie prévue sur les ${b.axes[0]}.` : `Pluie la plus forte : ${ecrireMm(b.pire.mm)} mm en une heure sur ${article(b.pire.route)} vers ${b.pire.lieu} (${niveauEau(b.pire)}), avec une pluie ${b.pire.mm < SOUTENUE ? 'maximale' : 'soutenue'} ${quandEau(b.pire)}.`,
   b.ville && b.ville.lieu !== b.pire.lieu ? `Près de Perpignan, sur l’${b.ville.route} : ${b.ville.mm < 0.2 ? 'temps sec' : `${ecrireMm(b.ville.mm)} mm en une heure, ${niveauEau(b.ville)}`}.` : '',
-  b.risque ? `${milliers(b.risque)} km d’autoroutes et de voies express à risque, surtout vers ${b.heure} h.` : '',
+  b.risque ? `${milliers(b.risque)} km ${b.axes[1]} à risque, surtout vers ${b.heure} h.` : '',
 ].filter(Boolean).join(' ');
 export const texteEau = (v: AquaplanagePrevu, b: BilanEau, lieu: string, lieux: PointEau[]) => {
   const mouilles = lieux.filter((p) => p.mm >= 0.2);
@@ -94,7 +94,7 @@ export const texteEau = (v: AquaplanagePrevu, b: BilanEau, lieu: string, lieux: 
     `Risque d’aquaplanage ${ou(lieu)} : ${joursEnClair([v.jour]).toLowerCase()}, de ${v.de} h à ${v.a} h`, '', phrases(b),
     ...(mouilles.length ? ['', `Route par route : ${mouilles.map((p) => `${p.route} ${p.lieu}, ${ecrireMm(p.mm)} mm/h ${quandEau(p)}`).join(' ; ')}.`] : []),
     ...(b.pire.mm >= SOUTENUE ? ['', 'Par temps de pluie, la vitesse est limitée à 110 km/h sur autoroute et à 100 km/h sur les voies express à chaussées séparées (50 km/h si l’on voit à moins de 50 m). Doublez les distances. Si la voiture flotte : lâchez l’accélérateur en douceur, gardez le volant droit, ne freinez pas brusquement.'] : []),
-    '', 'Prévision Météo-France. La vigilance officielle reste la référence.',
+    '', `Prévision Météo-France. La vigilance officielle reste la référence.${ancienNumero(lieux)}`,
   ].join('\n'));
 };
 

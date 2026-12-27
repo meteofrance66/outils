@@ -63,7 +63,7 @@ export function visibiliteDepartement(f: FichierCommunes, dep: string): { points
     ],
   };
 }
-const lecteur = lecteurPrevisions<PointVisibilite, 'harmonie'>({ nom: 'brouillard', version: 2, ageMax: 30 * H, resumer: visibiliteDepartement });
+const lecteur = lecteurPrevisions<PointVisibilite, 'harmonie'>({ nom: 'brouillard', version: 3, ageMax: 30 * H, resumer: visibiliteDepartement });
 export const lireVisibilite = () => lecteur.lire('harmonie').catch((e: Error) => (console.error('Brouillard', e.message), null));
 const heure = (t: number) => Number(new Date(t * H).toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }));
 

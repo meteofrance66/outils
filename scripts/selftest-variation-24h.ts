@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { HourlyObs, ObsSnapshot, SixObs } from '../src/lib/obs/types';
 import { variation24h } from '../src/lib/carte-meteo/obs-variation';
 import { ecartMoyen } from '../src/lib/carte-meteo/ecart-normale';
-import { pastilleVariation, periodeCourte, periodeVariation, propositionsVariation, queLaVeille } from '../src/lib/carte-meteo/variation-24h';
+import { heuresVariation, pastilleVariation, periodeCourte, periodeVariation, propositionsVariation, queLaVeille } from '../src/lib/carte-meteo/variation-24h';
 import { verifierTextes } from '../src/lib/carte-meteo/affiche-controle';
 import { sujetsPresse, type DonneesPresse } from '../src/lib/carte-meteo/studio-presse';
 
@@ -66,4 +66,12 @@ assert.equal(simple(s.titre), '5,0°C de moins que mercredi à la même heure en
 assert.match(simple(s.texte), /Les plus fortes baisses : −6,0°C à Poste 1/);
 assert.equal(s.carte, 'variation');
 assert.ok(!sujetsPresse(base, [-1, 1, 2].map(st), [], 'en France', true).some((x) => x.id === 'variation'));
+// 48 et 72 heures : deux et trois jours plus tôt, avec le bon jour dans le titre.
+const long: ObsSnapshot = { ...snap, obs: Object.fromEntries(snap.stations.map((x) => [x.id, [obs('2026-12-21T13:00:00Z', 1), obs('2026-12-22T13:00:00Z', 12), obs(veille, 10), obs(h14, 6)]])) };
+const [q, w] = [variation24h(long, {}, 48)!, variation24h(long, {}, 72)!];
+assert.deepEqual([q.stations[0].v, w.stations[0].v, heuresVariation(q.variation!), heuresVariation(w.variation!)], [-6, 5, 48, 72]);
+assert.match(propositionsVariation(q.variation!, q.stations, 1000, 'en France', true)!.observees.titre, /^Plus froid que mardi à la même heure\n/);
+assert.match(propositionsVariation(w.variation!, w.stations, 1000, 'en France', true)!.observees.titre, /^Plus chaud que lundi à la même heure\n/);
+assert.equal(pastilleVariation(w.variation!)[0], 'EN 72 HEURES');
+assert.equal(variation24h(snap, {}, 72), null, 'sans relevé trois jours plus tôt, pas de carte');
 console.log('variation en 24 heures : ok');

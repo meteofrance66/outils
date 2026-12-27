@@ -9,7 +9,7 @@ import { useTerres } from './FondStyle';
 import { useZoneAffiche } from './useZoneAffiche';
 import { dessinateurAnnees } from '@/lib/carte-meteo/carte-annees-dessin';
 import { joursEnClair } from '@/lib/carte-meteo/soleil-week-end';
-import type { Troncon } from '@/lib/carte-meteo/vent-routes';
+import { ancienNumero, dansLaZone, type Troncon } from '@/lib/carte-meteo/vent-routes';
 import { bilanEau, carteEau, ecrireMm, lieuxEau, niveauEau, pointsEau, quandEau, sourceEau, sousEau, texteEau, titreEau, type AquaplanagePrevu, type PointEau } from '@/lib/carte-meteo/aquaplanage';
 
 interface Recu { prevue: AquaplanagePrevu; points: PointEau[] }
@@ -28,8 +28,8 @@ export function chargerEau(jour: string): Promise<Recu> {
   p.catch(() => recus.delete(jour));
   return p;
 }
-export function eauDeZone(r: Recu, dans: (dep: string) => boolean) {
-  const points = r.points.filter((p) => dans(p.dep));
+export function eauDeZone(r: Recu, dans: (dep: string) => boolean, france = false) {
+  const points = r.points.filter(dansLaZone(dans, france));
   return { points, bilan: bilanEau(points) };
 }
 
@@ -53,7 +53,7 @@ export default function Aquaplanage({ zone, logoId, miniature }: { zone: ReturnT
 
   const donnees = useMemo(() => {
     if (!recu) return null;
-    const z = eauDeZone(recu, (d) => selection.has(d));
+    const z = eauDeZone(recu, (d) => selection.has(d), niveau === 'france');
     return { ...z, lieux: lieuxEau(z.points, niveau === 'france' ? 0.5 : niveau === 'region' ? 0.2 : 0.06) };
   }, [recu, selection, niveau]);
   const bilan = donnees?.bilan;
@@ -70,7 +70,7 @@ export default function Aquaplanage({ zone, logoId, miniature }: { zone: ReturnT
       aJour={!!dessiner && recu?.cle === jour}
       titre={bilan ? titreEau(bilan) : ''}
       sous={prevue ? sousEau(prevue, lieu) : ''}
-      source={prevue ? sourceEau(prevue) : ''}
+      source={prevue ? sourceEau(prevue) + ancienNumero(donnees?.points ?? []) : ''}
       nom={prevue ? `aquaplanage ${niveau === 'france' ? 'france' : lieu} ${prevue.jour}` : ''}
       logoId={logoId}
       miniature={miniature}
@@ -109,7 +109,7 @@ export default function Aquaplanage({ zone, logoId, miniature }: { zone: ReturnT
       <p className="max-w-3xl text-sm text-muted">
         Comment lire la carte : l’aquaplanage arrive quand le pneu n’évacue plus l’eau et flotte. Ce qui compte, c’est la force de la pluie, pas le total de la journée : 10 mm en une heure sont bien plus dangereux que 10 mm en dix heures. Pour chaque tronçon d’environ 4 km, la carte garde l’heure où il pleut
         le plus fort, et indique les heures de pluie soutenue. Le risque augmente avec la vitesse, les pneus usés, les ornières et les creux où l’eau stagne : la carte ne peut pas les connaître. Sous un orage, il peut pleuvoir bien plus fort pendant quelques minutes. À partir du troisième jour, la prévision est moins
-        fine et peut lisser les averses. La neige n’est pas comptée. Les couleurs sont des repères de la carte, pas des seuils officiels. La Corse n’a pas d’autoroute.
+        fine et peut lisser les averses. La neige n’est pas comptée. Les couleurs sont des repères de la carte, pas des seuils officiels. La Corse n’a pas d’autoroute. Dans les Pyrénées-Orientales, la carte suit aussi la D66 (l’ancienne N116, jusqu’à Bourg-Madame) et la D914 (jusqu’à Cerbère), sauf sur la carte de France. En montagne, la prévision est celle du village le plus proche : la route peut être plus froide sur un col.
       </p>
     </AfficheFiche>
   );

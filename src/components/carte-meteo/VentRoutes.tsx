@@ -9,7 +9,7 @@ import { useTerres } from './FondStyle';
 import { useZoneAffiche } from './useZoneAffiche';
 import { dessinateurAnnees } from '@/lib/carte-meteo/carte-annees-dessin';
 import { joursEnClair } from '@/lib/carte-meteo/soleil-week-end';
-import { bilanVent, carteVent, lieuxVent, pointsRoutes, sourceVent, sousVent, texteVent, titreVent, ventEnClair, type PointRoute, type Troncon, type VentRoutesPrevu } from '@/lib/carte-meteo/vent-routes';
+import { ancienNumero, dansLaZone, bilanVent, carteVent, lieuxVent, pointsRoutes, sourceVent, sousVent, texteVent, titreVent, ventEnClair, type PointRoute, type Troncon, type VentRoutesPrevu } from '@/lib/carte-meteo/vent-routes';
 
 interface Recu { vent: VentRoutesPrevu; points: PointRoute[] }
 let routes: Promise<Troncon[]> | null = null;
@@ -27,8 +27,8 @@ export function chargerVentRoutes(jour: string): Promise<Recu> {
   p.catch(() => recus.delete(jour));
   return p;
 }
-export function ventDeZone(r: Recu, dans: (dep: string) => boolean) {
-  const points = r.points.filter((p) => dans(p.dep));
+export function ventDeZone(r: Recu, dans: (dep: string) => boolean, france = false) {
+  const points = r.points.filter(dansLaZone(dans, france));
   return { points, bilan: bilanVent(points) };
 }
 
@@ -52,7 +52,7 @@ export default function VentRoutes({ zone, logoId, miniature }: { zone: ReturnTy
 
   const donnees = useMemo(() => {
     if (!recu) return null;
-    const z = ventDeZone(recu, (d) => selection.has(d));
+    const z = ventDeZone(recu, (d) => selection.has(d), niveau === 'france');
     return { ...z, lieux: lieuxVent(z.points, niveau === 'france' ? 0.5 : niveau === 'region' ? 0.2 : 0.06) };
   }, [recu, selection, niveau]);
   const bilan = donnees?.bilan;
@@ -69,7 +69,7 @@ export default function VentRoutes({ zone, logoId, miniature }: { zone: ReturnTy
       aJour={!!dessiner && recu?.cle === jour}
       titre={bilan ? titreVent(bilan) : ''}
       sous={vent ? sousVent(vent, lieu) : ''}
-      source={vent ? sourceVent(vent) : ''}
+      source={vent ? sourceVent(vent) + ancienNumero(donnees?.points ?? []) : ''}
       nom={vent ? `vent de travers ${niveau === 'france' ? 'france' : lieu} ${vent.jour}` : ''}
       logoId={logoId}
       miniature={miniature}
@@ -106,7 +106,7 @@ export default function VentRoutes({ zone, logoId, miniature }: { zone: ReturnTy
       )}
       <p className="max-w-3xl text-sm text-muted">
         Comment lire la carte : un vent de face ou de dos gêne peu, un vent qui arrive de côté peut déporter le véhicule. Pour chaque tronçon d’environ 4 km, le calcul garde seulement la partie de la rafale qui pousse de côté, à l’heure la plus exposée. Exemple : 100 km/h de face donnent 0, 100 km/h
-        en plein travers donnent 100. Les ponts, les viaducs et les sorties de tunnel peuvent être plus exposés que la prévision, et les tronçons en tranchée ou en tunnel moins. Les couleurs sont des repères de la carte, pas des seuils officiels. La Corse n’a pas d’autoroute.
+        en plein travers donnent 100. Les ponts, les viaducs et les sorties de tunnel peuvent être plus exposés que la prévision, et les tronçons en tranchée ou en tunnel moins. Les couleurs sont des repères de la carte, pas des seuils officiels. La Corse n’a pas d’autoroute. Dans les Pyrénées-Orientales, la carte suit aussi la D66 (l’ancienne N116, jusqu’à Bourg-Madame) et la D914 (jusqu’à Cerbère), sauf sur la carte de France. En montagne, la prévision est celle du village le plus proche : la route peut être plus froide sur un col.
       </p>
     </AfficheFiche>
   );

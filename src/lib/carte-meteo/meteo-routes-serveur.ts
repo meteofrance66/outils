@@ -61,7 +61,7 @@ export function dangersDepartement(f: FichierCommunes, dep: string): { points: P
   });
   return { points, jours };
 }
-const lecteur = lecteurPrevisions<PointDangers, Modele>({ nom: 'meteo-routes', version: 1, ageMax: 36 * H, resumer: dangersDepartement });
+const lecteur = lecteurPrevisions<PointDangers, Modele>({ nom: 'meteo-routes', version: 2, ageMax: 36 * H, resumer: dangersDepartement });
 
 type Base<P> = Pick<BasePrevisions<P>, 'passage' | 'jours' | 'points'>;
 export function reponseRoutes(prets: { modele: Modele; base: Base<PointDangers> }[], brume: Base<PointVisibilite> | null, demande: string, periodeDemandee: string, maintenant: number): RoutesPrevues | null {

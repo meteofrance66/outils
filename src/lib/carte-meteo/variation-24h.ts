@@ -5,15 +5,19 @@ import { ecartMoyen, ecartSigne } from './ecart-normale';
 import { nomPropre } from './noms-stations';
 
 /**
- * Affiche de la variation de la température sur 24 heures : la dernière heure pleine relevée, comparée à la même heure la veille, station
+ * Affiche de la variation de la température sur 24, 48 ou 72 heures : la dernière heure pleine relevée, comparée à la même heure un, deux ou trois jours plus tôt, station
  * par station. Partagé par le serveur, l'affiche et le Studio Presse.
  */
 export interface Variation24h {
-  /** Relevé de départ, 24 heures plus tôt (ISO). */
+  /** Relevé de départ (ISO). */
   de: string;
   /** Relevé d'arrivée (ISO). */
   a: string;
 }
+
+export const DUREES_VARIATION = [24, 48, 72] as const;
+export type DureeVariation = (typeof DUREES_VARIATION)[number];
+export const heuresVariation = (v: Variation24h) => Math.round((Date.parse(v.a) - Date.parse(v.de)) / 3_600_000);
 
 const enParis = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString('fr-FR', { ...o, timeZone: 'Europe/Paris' });
 /** « mercredi ». */
@@ -32,7 +36,7 @@ export function periodeCourte(v: Variation24h): string {
   return `de ${jourMois(v.de).replace(` ${mois(v.de)}`, '')} à ${jourMois(v.a)}, à ${heureParis(v.a)}`;
 }
 
-export const pastilleVariation = (v: Variation24h): [string, string] => ['EN 24 HEURES', `${enParis(v.a, { weekday: 'short', day: 'numeric' }).toUpperCase()} À ${heureParis(v.a)}`];
+export const pastilleVariation = (v: Variation24h): [string, string] => [`EN ${heuresVariation(v)} HEURES`, `${enParis(v.a, { weekday: 'short', day: 'numeric' }).toUpperCase()} À ${heureParis(v.a)}`];
 
 /** Titre : plus chaud ou plus froid que la veille, la variation moyenne, puis la plus forte variation dans ce sens et son lieu. */
 export function propositionsVariation(v: Variation24h, stations: ReleveTemperature[], altMax: number, lieu: string, avecDep: boolean): Propositions | null {
@@ -45,13 +49,14 @@ export function propositionsVariation(v: Variation24h, stations: ReleveTemperatu
     const dep = DEPARTEMENTS_FR[r.dep];
     return `${r.v > 0 ? 'La plus forte hausse' : r.v < 0 ? 'La plus forte baisse' : 'Aucun changement'} : [${ecartSigne(r.v)}°C] ${aLieu(`${nomPropre(r.nom)}${avecDep && dep ? ` (${dep})` : ''}`)}`;
   };
+  const enHeures = `en ${heuresVariation(v)} heures`;
   const stable = Math.abs(moyenne) < 0.5;
   /** Moyenne proche de zéro parce que des hausses et des baisses nettes se compensent : « stable » serait trompeur. */
   const partage = stable && f.base.filter((s) => s.v >= 1.5).length >= f.base.length * 0.1 && f.base.filter((s) => s.v <= -1.5).length >= f.base.length * 0.1;
   const p = {
     titre: (partage
-      ? [`Hausses et baisses en 24 heures${ou}`, extreme(f.chaud), extreme(f.froid)]
-      : [stable ? `Température presque stable en 24 heures${ou}` : `${moyenne > 0 ? 'Plus chaud que' : 'Plus froid que'} ${queLaVeille(v)}${ou}`, `En moyenne : [${ecartSigne(moyenne)}°C]`, extreme(moyenne >= 0 ? f.chaud : f.froid)]
+      ? [`Hausses et baisses ${enHeures}${ou}`, extreme(f.chaud), extreme(f.froid)]
+      : [stable ? `Température presque stable ${enHeures}${ou}` : `${moyenne > 0 ? 'Plus chaud que' : 'Plus froid que'} ${queLaVeille(v)}${ou}`, `En moyenne : [${ecartSigne(moyenne)}°C]`, extreme(moyenne >= 0 ? f.chaud : f.froid)]
     ).join('\n'),
     sous: `Évolution ${periodeCourte(v)}`,
   };

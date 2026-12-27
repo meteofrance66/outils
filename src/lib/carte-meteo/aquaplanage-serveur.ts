@@ -36,7 +36,7 @@ export function eauDepartement(f: FichierCommunes, dep: string): { points: EauPo
   return { points, jours };
 }
 
-const lecteur = lecteurPrevisions<EauPoint, Modele>({ nom: 'aquaplanage', version: 1, ageMax: 36 * H, resumer: eauDepartement });
+const lecteur = lecteurPrevisions<EauPoint, Modele>({ nom: 'aquaplanage', version: 2, ageMax: 36 * H, resumer: eauDepartement });
 const heure = (t: number) => Number(new Date(t * H).toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }));
 
 /** Pluie la plus forte entre deux instants et heures de pluie soutenue autour ; nulle s'il manque plus d'un quart de la période. */

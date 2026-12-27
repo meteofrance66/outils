@@ -91,7 +91,7 @@ const LIGNES: Ligne[] = [
       { id: 'direct', type: 'jour', mode: 'direct', icone: '🌡️', libelle: 'En direct' },
       { id: 'maxi', type: 'jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi' },
       { id: 'mini', type: 'jour', mode: 'mini', icone: '❄️', libelle: 'Mini' },
-      { id: 'variation', type: 'variation', icone: '↕️', libelle: 'Variation en 24 h' },
+      { id: 'variation', type: 'variation', icone: '↕️', libelle: 'Variation en 24, 48, 72 h' },
       { id: 'pluie-jour', type: 'jour-obs', grandeur: 'pluie', icone: '💧', libelle: 'Pluie' },
       { id: 'rafales-jour', type: 'jour-obs', grandeur: 'rafales', icone: '💨', libelle: 'Rafales' },
     ],

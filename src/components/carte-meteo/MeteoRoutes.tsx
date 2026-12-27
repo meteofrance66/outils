@@ -10,7 +10,7 @@ import { useZoneAffiche } from './useZoneAffiche';
 import { dessinateurAnnees } from '@/lib/carte-meteo/carte-annees-dessin';
 import { bilanRoutes, carteRoutes, conditionEnClair, lieuxRoutes, PERIODES, pointsMeteoRoutes, sourceRoutes, sousRoutes, texteRoutes, titreRoutes, type Periode, type PointMeteoRoute, type RoutesPrevues } from '@/lib/carte-meteo/meteo-routes';
 import { joursEnClair } from '@/lib/carte-meteo/soleil-week-end';
-import type { Troncon } from '@/lib/carte-meteo/vent-routes';
+import { ancienNumero, dansLaZone, type Troncon } from '@/lib/carte-meteo/vent-routes';
 
 interface Recu { prevues: RoutesPrevues; points: PointMeteoRoute[] }
 let traces: Promise<Troncon[]> | null = null;
@@ -29,8 +29,8 @@ export function chargerRoutes(jour: string, periode: Periode = 'journee'): Promi
   p.catch(() => recus.delete(cle));
   return p;
 }
-export const routesDeZone = (r: Recu, dans: (dep: string) => boolean) => {
-  const points = r.points.filter((p) => dans(p.dep));
+export const routesDeZone = (r: Recu, dans: (dep: string) => boolean, france = false) => {
+  const points = r.points.filter(dansLaZone(dans, france));
   return { points, bilan: bilanRoutes(points) };
 };
 
@@ -56,7 +56,7 @@ export default function MeteoRoutes({ zone, logoId, miniature }: { zone: ReturnT
 
   const donnees = useMemo(() => {
     if (!recu) return null;
-    const z = routesDeZone(recu, (d) => selection.has(d));
+    const z = routesDeZone(recu, (d) => selection.has(d), niveau === 'france');
     return { ...z, lieux: lieuxRoutes(z.points, niveau === 'france' ? 0.5 : niveau === 'region' ? 0.2 : 0.06) };
   }, [recu, selection, niveau]);
   const bilan = donnees?.bilan;
@@ -73,7 +73,7 @@ export default function MeteoRoutes({ zone, logoId, miniature }: { zone: ReturnT
       aJour={!!dessiner && recu?.cle === cle}
       titre={bilan ? titreRoutes(bilan) : ''}
       sous={prevues ? sousRoutes(prevues, lieu) : ''}
-      source={prevues ? sourceRoutes(prevues) : ''}
+      source={prevues ? sourceRoutes(prevues) + ancienNumero(donnees?.points ?? []) : ''}
       nom={prevues ? `meteo des routes ${niveau === 'france' ? 'france' : lieu} ${prevues.jour} ${prevues.periode}` : ''}
       logoId={logoId}
       miniature={miniature}
@@ -112,7 +112,7 @@ export default function MeteoRoutes({ zone, logoId, miniature }: { zone: ReturnT
       )}
       <p className="max-w-3xl text-sm text-muted">
         Comment lire la carte : chaque tronçon d’environ 4 km prend la couleur du danger le plus gênant prévu dans la période, à son heure la plus défavorable. Le jaune veut dire « prudence », les autres couleurs un vrai risque : verglas au moins modéré, 0,5 cm de neige ou plus en une heure par 1°C ou moins, moins de 500 m de visibilité, 65 km/h ou plus
-        de vent de côté, 4 mm de pluie ou plus en une heure. Ce sont des repères de la carte, pas des seuils officiels. Le verglas est estimé : la température de la chaussée n’est pas mesurée. Le brouillard vient du modèle européen HARMONIE, qui s’arrête à deux jours et demi : au-delà, il n’est pas compté. La carte ne montre ni les bouchons ni les travaux. La Corse n’a pas d’autoroute.
+        de vent de côté, 4 mm de pluie ou plus en une heure. Ce sont des repères de la carte, pas des seuils officiels. Le verglas est estimé : la température de la chaussée n’est pas mesurée. Le brouillard vient du modèle européen HARMONIE, qui s’arrête à deux jours et demi : au-delà, il n’est pas compté. La carte ne montre ni les bouchons ni les travaux. La Corse n’a pas d’autoroute. Dans les Pyrénées-Orientales, la carte suit aussi la D66 (l’ancienne N116, jusqu’à Bourg-Madame) et la D914 (jusqu’à Cerbère), sauf sur la carte de France. En montagne, la prévision est celle du village le plus proche : la route peut être plus froide sur un col.
       </p>
     </AfficheFiche>
   );

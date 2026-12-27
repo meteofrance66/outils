@@ -2,6 +2,7 @@
 
 Tracé : OpenStreetMap (licence ODbL), par Overpass, enregistré dans r.json (highway=motorway avec ref, area FR) et t.json (highway=trunk, oneway=yes, avec ref).
 Une seule des deux chaussées est gardée. Usage, dans le dossier de ces deux fichiers : python autoroutes.py <dossier du site>  (écrit public/autoroutes.json)
+Puis relancer scripts/routes-66.py, qui ajoute la D66 (ancienne N116) et la D914.
 Tronçon : [route, département, direction (degrés, 0 à 179), latitude, longitude, commune proche, tracé en millièmes de degré (écarts)]
 """
 import sys
