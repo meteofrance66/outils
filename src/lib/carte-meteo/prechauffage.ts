@@ -1,6 +1,9 @@
 import { MODELES_MOYENNE_FRANCE, type ModeleSource } from './previsions-modeles';
 import { passageCourant, prechaufferModele } from './sources';
 import { preparerAquaplanage } from './aquaplanage-serveur';
+import { preparerBrouillard } from './brouillard-serveur';
+import { preparerDehors } from './dehors-serveur';
+import { preparerRoutes } from './meteo-routes-serveur';
 import { preparerMois } from './mois-annee-serveur';
 import { preparerReveillon } from './reveillon-serveur';
 import { preparerGivre } from './gelee-blanche-serveur';
@@ -52,6 +55,9 @@ export function demarrerPrechauffage(): void {
       await preparerCiel();
       await preparerVentRoutes();
       await preparerAquaplanage();
+      await preparerBrouillard();
+      await preparerRoutes();
+      await preparerDehors();
       await preparerLimite();
       await preparerGivre();
       await preparerReveillon();

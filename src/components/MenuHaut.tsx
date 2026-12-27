@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { GROUPES_DE_PAGES, TABLEAUX_JOURS } from './NavPagesDeTravail';
+import { CARTES_PRATIQUES, GROUPES_DE_PAGES, TABLEAUX_JOURS } from './NavPagesDeTravail';
 
 const LIBELLES = new Map(GROUPES_DE_PAGES.flatMap((g) => g.pages.map((x) => [x.href, x.libelle] as const)));
 const lien = (href: string) => ({ href, libelle: LIBELLES.get(href) ?? href });
@@ -51,6 +51,7 @@ const RUBRIQUES: Rubrique[] = [
       '/outils/neige-3d/',
       '/outils/ombres-europe/',
       '/outils/coefficients-maree/',
+      ...CARTES_PRATIQUES.map((c) => c.href),
       '/outils/previsions-saisonnieres/', '/outils/tendance-9-mois-france/',
     ].map(lien),
   },

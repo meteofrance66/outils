@@ -25,6 +25,14 @@ export const TABLEAUX_JOURS: { href: string; libelle: string; court: string; stu
   { href: '/outils/actu/?carte=tableau-j0-j1', libelle: '🌡️ T° J0 et J+1 (aujourd’hui et le jour suivant)', court: 'J0 et J+1 : aujourd’hui et le jour suivant', studio: 'deux-jours' },
 ];
 
+/** Cartes de prévision du Studio Presse, ouvertes directement depuis les menus. */
+export const CARTES_PRATIQUES: PageDeTravail[] = [
+  { href: '/outils/studio-presse/?carte=meteo-routes', libelle: '🚗 Météo des routes (verglas, brouillard, vent…)' },
+  { href: '/outils/studio-presse/?carte=brouillard', libelle: '🌫️ Brouillard : où verra-t-on mal ?' },
+  { href: '/outils/studio-presse/?carte=activites', libelle: '🥾 Activités dehors (randonnée, vélo, linge…)' },
+  { href: '/outils/studio-presse/?carte=abri-vent', libelle: '💨 Où s’abriter du vent ?' },
+];
+
 /** Pages de travail du site (outils de cartes, relevés et records), rangées en rubriques et sous-menus. */
 export const GROUPES_DE_PAGES: GroupeDePages[] = [
   { titre: 'T° J-1 / J0', rouge: true, pages: TABLEAUX_JOURS.map(({ href, libelle }) => ({ href, libelle })) },
@@ -72,6 +80,7 @@ export const GROUPES_DE_PAGES: GroupeDePages[] = [
       { href: '/outils/neige-3d/', libelle: '🏔️ Neige en 3D (PO, Aude, Ariège)' },
       { href: '/outils/ombres-europe/', libelle: '🧍 Longueur des ombres (Europe, France)' },
       { href: '/outils/coefficients-maree/', libelle: '🌊 Coefficients de marée' },
+      ...CARTES_PRATIQUES,
       { href: '/outils/previsions-saisonnieres/', libelle: 'Prévisions saisonnières' },
       { href: '/outils/tendance-9-mois-france/', libelle: 'Tendance à 9 mois : France' },
       { href: '/outils/carte-meteo/animations/', libelle: 'Animations GIF / MP4' },

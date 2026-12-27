@@ -222,8 +222,10 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
         const encre = sombre ? '#ffffff' : '#202020';
         const y0 = b.y + b.h - LEGENDE + 6;
         boite({ x: b.x + 8, y: y0, w: b.w - 16, h: LEGENDE - 14 }, sombre ? 'rgba(11,21,46,0.92)' : 'rgba(255,255,255,0.94)', null, 12);
+        // Quatre entrées : deux par rang, pour deux rangs pleins.
+        const parRang = c.legende.length === 4 ? 2 : 3;
         c.legende.forEach((k, i) => {
-          const [x, y] = [b.x + 26 + (i % 3) * ((b.w - 30) / 3), y0 + 16 + Math.floor(i / 3) * 20];
+          const [x, y] = [b.x + 26 + (i % parRang) * ((b.w - 30) / parRang), y0 + 16 + Math.floor(i / parRang) * 20];
           ctx.beginPath();
           ctx.arc(x, y, 6, 0, 2 * Math.PI);
           ctx.fillStyle = k.couleur;

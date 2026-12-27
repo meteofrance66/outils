@@ -22,7 +22,7 @@ const CONCURRENCE = 4;
  */
 const partage = ((globalThis as { __basesPrevisions?: unknown }).__basesPrevisions ??= new Map()) as Map<string, { bases: Map<string, unknown>; calculs: Map<string, unknown> }>;
 
-export function lecteurPrevisions<P, M extends 'arome' | 'arpege' | 'cep'>(o: {
+export function lecteurPrevisions<P, M extends 'arome' | 'arpege' | 'cep' | 'harmonie'>(o: {
   nom: string;
   version: number;
   /** Âge au-delà duquel un passage ne sert plus (ms). */
