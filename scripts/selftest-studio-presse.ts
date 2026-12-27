@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { THEMES_DES_CARTES, THEMES_PRESSE, themesDuSujet } from '../src/lib/carte-meteo/themes-presse';
 import { chiffresDuJour, ecartNormale, histoireDuJour, sujetsAVenir, sujetsPresse, type DonneesPresse, type RecordPresse, type StationPresse } from '../src/lib/carte-meteo/studio-presse';
 
 const st = (nom: string, x: Partial<StationPresse> = {}): StationPresse => ({ nom, dep: '66', lat: 42.7, lon: 2.9, alt: 40, ...x });
@@ -50,4 +51,8 @@ assert.ok(![...s, ...r, ...v].some((x) => /demain/i.test(x.titre + x.texte)));
 const h = histoireDuJour(stations, false)!;
 assert.match(simple(h.haut), /24,0°C à Perpignan, en 1997/);
 assert.match(simple(h.bas), /−9,0°C à Caixas, en 1970/);
+// Thèmes : chaque sujet en a un, et chaque thème mène à une carte (la mer n'a que ses grandes marées).
+assert.ok([...s, ...r, ...v].every((x) => themesDuSujet(x).length > 0));
+assert.ok(THEMES_PRESSE.every(([t]) => t === 'mer' || Object.values(THEMES_DES_CARTES).some((l) => l.includes(t))));
+assert.deepEqual(themesDuSujet({ id: 'records-battus-cold-2026-12-26' }), ['records', 'temperatures', 'froid']);
 console.log('ok');

@@ -80,6 +80,7 @@ export const mesuree = (d: DeuxJours, i: 0 | 1, m: Mesure2J) => d.jours[i] < d.a
 export function source2J(d: DeuxJours, m: Mesure2J): string {
   const [a, b] = [mesuree(d, 0, m), mesuree(d, 1, m)];
   if (!a && !b) return typographieFr(`Prévisions : moyenne ${listeEnClair(d.modeles)}. Écart entre les valeurs arrondies au degré.`);
+  if (a && b && d.jours[1] < d.aujourdhui) return typographieFr('Mesures de Météo-France. Écart entre les valeurs arrondies au degré.');
   const nature = ([0, 1] as const).map((i) => `${jourSemaine(d.jours[i])} : ${(i ? b : a) ? `mesures de Météo-France${d.jours[i] === d.aujourdhui ? `, provisoires à ${d.heure} h` : ''}` : 'prévision'}`);
   const prevu = !a || !b;
   return typographieFr(`${nature.join(' ; ')}.${prevu && d.modeles.length ? ` Prévision : moyenne ${listeEnClair(d.modeles)}.` : ''} Écart entre les valeurs arrondies au degré.`.replace(/^./, (c) => c.toUpperCase()));

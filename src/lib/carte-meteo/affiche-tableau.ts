@@ -1,3 +1,4 @@
+import { contraste } from './affiche-controle';
 import { avance, encreSur, type Bloc, type TextesFiche } from './affiche-fiche';
 import type { Habillage, IdFormat, Mise } from './affiche-style';
 import { degPalmares, quandPalmares, type LignePalmares, type SensPalmares } from './palmares';
@@ -181,9 +182,9 @@ export function dessinateurPalmares(lignes: LignePalmares[], hors: LignePalmares
       o.ecrire(quandPalmares(premier), x + w + 20, haut + h1 * 0.78, h1 * 0.21, 600, '#fff', reste);
     });
 
-    // La même encre dans toutes les pastilles du classement.
-    const encres = suite.map((l) => encreSur(rvbTemperature(l.v)));
-    const encreCommune = encres.every((c) => c === '#ffffff') ? '#ffffff' : '#202020';
+    // La même encre dans toutes les pastilles du classement quand elle se lit bien partout ; sinon, celle qui convient à chaque couleur.
+    const fonds = suite.map((l) => rvbTemperature(l.v));
+    const encreCommune = fonds.every((c) => contraste([32, 32, 32], c) >= 4.5) ? '#202020' : fonds.every((c) => contraste([255, 255, 255], c) >= 4) ? '#ffffff' : null;
     const ligne = (l: LignePalmares, b: Bloc, d: number, or: boolean) => entrer(o, d, () => {
       const rvb = rvbTemperature(l.v);
       o.boite(b, or ? OR : o.carte, or ? '#B87900' : o.bord, 12);
@@ -194,7 +195,7 @@ export function dessinateurPalmares(lignes: LignePalmares[], hors: LignePalmares
       const lv = tv * 4.5;
       const xv = b.x + b.h * 0.8;
       o.boite({ x: xv, y: b.y + b.h * 0.13, w: lv, h: b.h * 0.74 }, css3(rvb), null, 10);
-      o.ecrire(degPalmares(l.v), xv + lv / 2, y + tv * 0.36, tv, 900, l.rang ? encreCommune : encreSur(rvb), lv - 10, 'center');
+      o.ecrire(degPalmares(l.v), xv + lv / 2, y + tv * 0.36, tv, 900, (l.rang && encreCommune) || encreSur(rvb), lv - 10, 'center');
       const xt = xv + lv + 16;
       const w = o.ecrire(lieu(l), xt, y + tt * 0.36, tt, 800, encre, (b.x + b.w - 14 - xt) * 0.56);
       o.ecrire(quandPalmares(l), b.x + b.w - 14, y + tt * 0.36, tt * 0.86, 600, or ? encre : hab.secondaire, b.x + b.w - 14 - (xt + w + 12), 'right');

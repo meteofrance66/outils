@@ -14,6 +14,7 @@ import { sujetVerglas } from '@/lib/carte-meteo/verglas';
 import { bilanJamais, sujetJamais, type RapportJamais } from '@/lib/carte-meteo/jamais-vu';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { chiffresDuJour, histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type JourRecordsPresse, type Sujet } from '@/lib/carte-meteo/studio-presse';
+import { THEMES_DES_CARTES, THEMES_PRESSE, themesDuChiffre, themesDuSujet, type ThemePresse } from '@/lib/carte-meteo/themes-presse';
 import CarteObsTemperature from './CarteObsTemperature';
 import { codesDeLaZone, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import BilanDepartementFiche from './BilanDepartementFiche';
@@ -277,6 +278,8 @@ export default function StudioPresse() {
   const [logoId, setLogoId] = useState('aucun');
   const [ouverte, setOuverte] = useState<IdCarte | null>(null);
   const [tous, setTous] = useState(false);
+  /** Thème choisi : seuls ses sujets, ses chiffres et ses cartes sont montrés. */
+  const [theme, setTheme] = useState<ThemePresse | null>(null);
   /** Sujet de records dont la phrase est écrite sur l'affiche ouverte. */
   const [surAffiche, setSurAffiche] = useState<string | null>(null);
   const refCarte = useRef<HTMLElement>(null);
@@ -459,10 +462,17 @@ export default function StudioPresse() {
   }, [donnees, jamais, froid, solaire, ciel, noel, quarante, gelees, neige, duree, tempetes, risque, ventRoutes, limite, givre, soiree, eau, annee, douze, depsMois, nappes, solsPluie, dansZone, selection, lieu, niveau]);
   /** Une miniature par carte : un sujet dont la carte est déjà montrée plus haut garde seulement son bouton. */
   const dejaMontrees = new Set<IdCarte>();
-  const visibles = vue ? (tous ? vue.sujets : vue.sujets.slice(0, NB_UNE)) : [];
+  const duTheme = (t: readonly ThemePresse[]) => !theme || t.includes(theme);
+  const sujetsDuTheme = vue ? vue.sujets.filter((s) => duTheme(themesDuSujet(s))) : [];
+  const visibles = tous || theme ? sujetsDuTheme : sujetsDuTheme.slice(0, NB_UNE);
+  const chiffres = vue && { aujourdhui: vue.chiffres.aujourdhui.filter((c) => duTheme(themesDuChiffre(c))), hier: vue.chiffres.hier.filter((c) => duTheme(themesDuChiffre(c))) };
+  const aVenir = vue ? vue.aVenir.filter((s) => duTheme(themesDuSujet(s))) : [];
+  const nomTheme = THEMES_PRESSE.find(([t]) => t === theme)?.[2];
+  /** Nombre de sujets du moment par thème, sur les boutons. */
+  const nbSujets = (t: ThemePresse) => (vue ? [...vue.sujets, ...vue.aVenir].filter((s) => themesDuSujet(s).includes(t)).length : 0);
   /** Les sujets que raconte la carte ouverte : leur texte est montré avec elle. */
   const sujetsOuverts = vue && ouverte ? vue.sujets.filter((s) => s.carte === ouverte) : [];
-  const autres = (Object.keys(CARTES) as IdCarte[]).filter((c) => !visibles.some((s) => s.carte === c));
+  const autres = (Object.keys(CARTES) as IdCarte[]).filter((c) => duTheme(THEMES_DES_CARTES[c]) && !visibles.some((s) => s.carte === c));
 
   return (
     <div className="grid gap-8">
@@ -482,6 +492,19 @@ export default function StudioPresse() {
           Actualiser
         </button>
         {donnees && <p className="pb-1.5 text-sm text-muted">Relevés de {heureParis(donnees.jusqua)}, {jourEnClair(donnees.jour)}. Mise à jour automatique toutes les 10 minutes.</p>}
+        <div role="group" aria-label="Afficher par thème" className="flex w-full flex-wrap items-center gap-1.5 border-t border-border pt-3">
+          <span className="mr-1 text-sm font-bold">Afficher par thème</span>
+          {[null, ...THEMES_PRESSE].map((t) => {
+            const actif = theme === (t?.[0] ?? null);
+            const n = t ? nbSujets(t[0]) : 0;
+            return (
+              <button key={t?.[0] ?? 'tous'} type="button" aria-pressed={actif} onClick={() => setTheme(t?.[0] ?? null)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${actif ? 'border-red-600 bg-red-600 text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
+                {t ? <><span aria-hidden="true">{t[1]}</span> {t[2]}</> : 'Tous les thèmes'}
+                {n > 0 && <span className={`ml-1.5 text-xs font-bold ${actif ? '' : 'text-muted'}`} title={`${n} sujet${n > 1 ? 's' : ''} du moment`}>{n}</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {erreur && <p role="alert" className="rounded-lg border border-border bg-surface p-4 text-danger">{erreur}</p>}
@@ -520,8 +543,8 @@ export default function StudioPresse() {
           )}
 
           <section aria-label="À la une">
-            <h2 className="mb-3 text-2xl font-bold">À la une : {nomZone}</h2>
-            {visibles.length === 0 && <p className="text-muted">Aucun sujet marquant dans cette zone pour l’instant.</p>}
+            <h2 className="mb-3 text-2xl font-bold">{nomTheme ?? 'À la une'} : {nomZone}</h2>
+            {visibles.length === 0 && <p className="text-muted">{theme ? 'Pas de sujet du jour sur ce thème dans cette zone. Les cartes du thème sont plus bas.' : 'Aucun sujet marquant dans cette zone pour l’instant.'}</p>}
             <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visibles.map((s, i) => {
                 const montrer = s.carte && !dejaMontrees.has(s.carte);
@@ -533,20 +556,20 @@ export default function StudioPresse() {
                 );
               })}
             </ol>
-            {vue.sujets.length > NB_UNE && (
+            {!theme && vue.sujets.length > NB_UNE && (
               <button type="button" onClick={() => setTous((v) => !v)} className={`mt-4 ${boutonSimple}`}>
                 {tous ? 'Voir moins de sujets' : `Voir les ${vue.sujets.length} sujets`}
               </button>
             )}
           </section>
 
-          <section aria-label="Chiffres du jour" className="grid gap-4">
+          {chiffres!.aujourdhui.length + chiffres!.hier.length > 0 && <section aria-label="Chiffres du jour" className="grid gap-4">
             <h2 className="text-2xl font-bold">Les chiffres du jour</h2>
-            <Chiffres titre="Aujourd’hui (provisoire)" liste={vue.chiffres.aujourdhui} ouvrir={ouvrir} />
-            <Chiffres titre={`Dernière journée complète : ${jourEnClair(donnees!.hier)}`} liste={vue.chiffres.hier} ouvrir={ouvrir} />
-          </section>
+            <Chiffres titre="Aujourd’hui (provisoire)" liste={chiffres!.aujourdhui} ouvrir={ouvrir} />
+            <Chiffres titre={`Dernière journée complète : ${jourEnClair(donnees!.hier)}`} liste={chiffres!.hier} ouvrir={ouvrir} />
+          </section>}
 
-          {vue.histoire && (
+          {vue.histoire && (!theme || theme === 'records' || theme === 'temperatures') && (
             <section aria-label="Ce jour dans l’histoire" className="rounded-xl border border-border bg-surface p-4">
               <h2 className="text-2xl font-bold">Ce jour dans l’histoire</h2>
               <p className="mt-2">Un {jourEnClair(donnees!.jour).split(' ').slice(1).join(' ')}, les records de la zone :</p>
@@ -562,21 +585,21 @@ export default function StudioPresse() {
             </section>
           )}
 
-          <section aria-label="Prochains sujets">
+          {(!theme || aVenir.length > 0) && <section aria-label="Prochains sujets">
             <h2 className="mb-3 text-2xl font-bold">Prochains sujets à anticiper</h2>
-            {vue.aVenir.length ? (
+            {aVenir.length ? (
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {vue.aVenir.map((s) => (
+                {aVenir.map((s) => (
                   <CarteSujet key={s.id} sujet={s} ouvrir={ouvrir} />
                 ))}
               </ul>
             ) : (
               <p className="text-muted">Aucun record prévu ni grande marée dans les prochaines semaines.</p>
             )}
-          </section>
+          </section>}
 
-          <section aria-label="Autres cartes">
-            <h2 className="mb-3 text-2xl font-bold">Les autres cartes</h2>
+          {autres.length > 0 && <section aria-label="Autres cartes">
+            <h2 className="mb-3 text-2xl font-bold">{nomTheme ? `Les autres cartes : ${nomTheme}` : 'Les autres cartes'}</h2>
             <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
               {autres.map((c) => (
                 <li key={c}>
@@ -585,7 +608,7 @@ export default function StudioPresse() {
                 </li>
               ))}
             </ul>
-          </section>
+          </section>}
 
           <p className="max-w-3xl text-sm text-muted">
             {vue.n} stations Météo-France dans la zone. Les températures écartent les stations au-dessus de 1000 m, comme les cartes. Les records comptent les stations qui ont au moins 30 ans de températures ; ceux du

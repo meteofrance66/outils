@@ -58,13 +58,15 @@ export async function ecartsNormales(snap: ObsSnapshot, six: Record<string, SixO
   const stations = snap.stations.flatMap((s): ReleveTemperature[] => {
     if (s.lat == null || s.lon == null || s.kind === 'amateur') return [];
     let somme = 0;
+    const mesures: NonNullable<ReleveTemperature['mesures']> = {};
     for (const c of champs) {
       const v = valeurs.get(c)!.get(s.id);
       const n = normalePeriode(records[s.id]?.normals, dates, c);
       if (v == null || n == null) return [];
       somme += v - n;
+      mesures[c] = arrondi(v);
     }
-    return [{ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, secondaire: s.kind === 'secondaire', h: null, exacte: false, v: arrondi(somme / champs.length) }];
+    return [{ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat), lat: s.lat, lon: s.lon, alt: s.alt ?? null, secondaire: s.kind === 'secondaire', h: null, exacte: false, v: arrondi(somme / champs.length), mesures }];
   });
   if (stations.length < 200) return null;
   const [du, au] = [dates[0], dates[dates.length - 1]];

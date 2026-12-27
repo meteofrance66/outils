@@ -1,6 +1,8 @@
 import 'server-only';
 import { getSix, getSnapshot } from '@/lib/obs/store';
 import { cleVille as cle, mesureDeVille, type DeuxJours, type Ville2J } from './deux-jours';
+import { extremesQuotidiens } from './extremes-mois';
+import { depStation } from './stations-bilan';
 import { temperaturesObservees, type ReleveTemperature } from './obs-temperature';
 import { ajouterJours, aujourdhuiParis } from './previsions-modeles';
 import { modelesDuJour, moyenne, NOMS, villesDuPremier } from './semaine';
@@ -32,18 +34,28 @@ async function villesPrevues(dep: string, dates: string[], modeles: Set<string>)
   return [...villes.values()];
 }
 
-type LireMesures = (mode: 'maxi' | 'mini', date: string, jour: 0 | -1) => Promise<ReleveTemperature[]>;
+type LireMesures = (mode: 'maxi' | 'mini', date: string, jour: 0 | -1 | -2) => Promise<ReleveTemperature[]>;
 const mesuresDuDirect: LireMesures = async (mode, date, jour) => {
   const snap = await getSnapshot().catch(() => null);
-  const r = snap && temperaturesObservees(snap, getSix(), mode, jour);
+  if (!snap) return [];
+  if (jour === -2) {
+    // Les relevés en mémoire ne remontent pas à l'avant-veille : ses valeurs viennent de l'archive, stations complètes seulement.
+    const stations = snap.stations.filter((s) => s.lat != null && s.lon != null && s.kind !== 'amateur');
+    const [lu] = await extremesQuotidiens([date], Date.now(), stations.map((s) => ({ id: s.id, lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, dep: s.id.slice(0, 2) })), mode === 'maxi' ? 'tx' : 'tn', true);
+    return stations.flatMap((s): ReleveTemperature[] => {
+      const v = lu.valeurs?.get(s.id);
+      return v == null ? [] : [{ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, v, h: null, exacte: false }];
+    });
+  }
+  const r = temperaturesObservees(snap, getSix(), mode, jour);
   return r?.jour === date ? r.stations : [];
 };
 
 /**
- * Températures de deux jours qui se suivent, à partir du jour J + `decalage` (−1, 0 ou 1). Un jour passé : les mesures. Le jour même : la
+ * Températures de deux jours qui se suivent, à partir du jour J + `decalage` (de −2 à 1). Un jour passé : les mesures. Le jour même : la
  * mesure une fois l'heure de l'extrême passée (17 h pour la maximale, 9 h pour la minimale), avant, la plus forte de la mesure et de la prévision.
  */
-export async function deuxJours(deps: string[], decalage: -1 | 0 | 1, mesures: LireMesures = mesuresDuDirect): Promise<DeuxJours> {
+export async function deuxJours(deps: string[], decalage: -2 | -1 | 0 | 1, mesures: LireMesures = mesuresDuDirect): Promise<DeuxJours> {
   const aujourdhui = aujourdhuiParis();
   let heure = Number(new Date().toLocaleString('fr-FR', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }).replace(/\D/g, ''));
   const jours: [string, string] = [ajouterJours(aujourdhui, decalage), ajouterJours(aujourdhui, decalage + 1)];
@@ -54,8 +66,11 @@ export async function deuxJours(deps: string[], decalage: -1 | 0 | 1, mesures: L
   const modeles = new Set<string>();
   const parDep = new Map<string, Ville[]>();
   const file = [...voulus];
+  // Deux jours passés : la prévision du jour ne sert qu'à donner la liste des villes.
+  const prevus = jours.filter((j) => j >= aujourdhui);
+  if (!prevus.length) prevus.push(aujourdhui);
   await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let dep = file.shift(); dep; dep = file.shift()) parDep.set(dep, await villesPrevues(dep, jours.filter((j) => j >= aujourdhui), modeles).catch(() => []));
+    for (let dep = file.shift(); dep; dep = file.shift()) parDep.set(dep, await villesPrevues(dep, prevus, modeles).catch(() => []));
   }));
   // Un seul département : ses villes. Sinon : les grandes villes de la zone, puis quelques autres de chaque département d'une région.
   const villes: Ville[] = [];
@@ -74,7 +89,8 @@ export async function deuxJours(deps: string[], decalage: -1 | 0 | 1, mesures: L
 
   const obs = await Promise.all(jours.map(async (j) => {
     if (j > aujourdhui) return { x: [], n: [] };
-    const [x, n] = await Promise.all([mesures('maxi', j, j === aujourdhui ? 0 : -1), mesures('mini', j, j === aujourdhui ? 0 : -1)]);
+    const rang = j === aujourdhui ? 0 : j === ajouterJours(aujourdhui, -1) ? -1 : -2;
+    const [x, n] = await Promise.all([mesures('maxi', j, rang), mesures('mini', j, rang)]);
     // Relevés du jour en panne : la journée est annoncée comme une prévision, jamais comme une mesure.
     if (j === aujourdhui && (!x.length || !n.length)) heure = 0;
     return { x, n };
@@ -92,5 +108,5 @@ export async function deuxJours(deps: string[], decalage: -1 | 0 | 1, mesures: L
     noms.add(v.nom);
     return [{ nom: v.nom, dep: v.dep, x: [valeur(v, 0, 'x'), valeur(v, 1, 'x')], n: [valeur(v, 0, 'n'), valeur(v, 1, 'n')] }];
   });
-  return { jours, aujourdhui, heure, modeles: [...modeles], villes: liste };
+  return { jours, aujourdhui, heure, modeles: jours[1] < aujourdhui ? [] : [...modeles], villes: liste };
 }

@@ -59,7 +59,7 @@ export default function DeuxJours({ zone, logoId, miniature }: { zone: ReturnTyp
       texte={d && lignes.length ? texte2J(lignes, d, mesure, lieu) : ''}
       reglages={<>
         <div role="group" aria-label="Journées" className="flex flex-wrap gap-1.5">
-          {([[-1, 'Hier et aujourd’hui'], [0, 'Aujourd’hui et le jour suivant'], [1, 'Les deux jours suivants']] as const).map(([k, l]) => (
+          {([[-2, 'Avant-hier et hier'], [-1, 'Hier et aujourd’hui'], [0, 'Aujourd’hui et le jour suivant'], [1, 'Les deux jours suivants']] as const).map(([k, l]) => (
             <button key={k} type="button" className={boutonFiche(debut === k)} aria-pressed={debut === k} onClick={() => setDebut(k)}>{l}</button>
           ))}
         </div>

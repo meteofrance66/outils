@@ -2,8 +2,10 @@
 """Palmarès des températures par mois : les plus hautes maximales et les plus basses minimales mesurées en France, par département.
 
 Relevés quotidiens de Météo-France (fichiers QUOT, depuis les débuts de chaque station), lus au vol sans être gardés. Une valeur marquée
-douteuse (code 2) n'est pas reprise. Pour chaque département et chaque mois, les 60 premières valeurs, une par station et par jour, avec
-la médiane des autres stations du département ce jour-là, qui sert ensuite à écarter les valeurs isolées.
+douteuse (code 2) n'est pas reprise. Pour chaque département, mois, altitude au plus (ALTS) et année de départ (DEBUTS) : les N premières
+valeurs (x, n) et le record de chacune des S premières stations (xs, ns), avec la médiane des autres stations du département ce jour-là, qui
+sert ensuite à écarter les valeurs isolées. Sans ces tranches, un palmarès « sans la montagne » ou « depuis 2000 » serait vide ou incomplet.
+Fichiers : MM.json (toutes les stations, toutes les années) et MM-altitude-année.json pour les autres réglages.
 
 Usage : python3 palmares.py <dossier de sortie> [archives]
 « archives » relit tout (une fois par an) ; sinon seuls les deux derniers ans sont relus et ajoutés aux archives gardées.
@@ -12,11 +14,34 @@ import datetime as dt, json, os, re, statistics, subprocess, sys, time, urllib.r
 from multiprocessing import Pool
 
 MF = 'https://meteofrance.s3.sbg.io.cloud.ovh.net/'
-N = 60
+N, S = 60, 30
+# Au-dessus de 2 200 m, ce sont des sommets et non des lieux habités.
+ALTS = (2200, 1500, 800, 300)
+DEBUTS = (0, 1950, 1980, 2000, 2010)
 # mois, sens, valeur, station, nom, latitude, longitude, altitude, jour : seulement les valeurs assez fortes pour concourir, puis tri.
 AWK = r'''NR==1{for(i=1;i<=NF;i++)h[$i]=i;x=h["TX"];qx=h["QTX"];n=h["TN"];qn=h["QTN"];if(!x||!qx||!n||!qn)exit 3;next}
 $x!="" && $qx!="2"{print "x;" $x ";" $1 ";" $2 ";" $3 ";" $4 ";" $5 ";" $6}
 $n!="" && $qn!="2"{print "n;" $n ";" $1 ";" $2 ";" $3 ";" $4 ";" $5 ";" $6}'''
+
+
+def ordre(t):
+    return lambda e: (-e[0] if t == 'x' else e[0], e[1])
+
+
+def sure(e, t, alt):
+    """Écart accepté avec la médiane des autres stations, comme dans src/lib/carte-meteo/palmares.ts."""
+    return e[3] is not None and e[4] >= 2 and abs(e[0] - e[3]) <= (6 if t == 'x' else 18 if alt > 800 else 10)
+
+
+def couper(l, t, stations, alt, debut):
+    """Les N premières valeurs et le record de chacune des S premières stations, pour une altitude au plus et une année de départ ; `l` est triée."""
+    l = [e for e in l if stations[e[2]][3] <= alt and int(e[1][:4]) >= debut]
+    records, vues = [], set()
+    for e in l:
+        if e[2] not in vues and sure(e, t, stations[e[2]][3]):
+            vues.add(e[2])
+            records.append(e)
+    return l[:N], records[:S]
 
 
 def liste(dep):
@@ -45,22 +70,51 @@ def lire(travail):
                         fin = d
                 if p.wait():
                     raise RuntimeError(cle)
-            sortie = {}
-            par_mois = {}
+            sortie, par_mois, par_station = {}, {}, {}
             for (t, d), l in jours.items():
                 l.sort(reverse=t == 'x')
                 m = par_mois.setdefault((t, d[4:6]), [])
-                vals = [v for v, _ in l]
-                for i, (v, poste) in enumerate(l[:6]):
-                    autres = vals[:i] + vals[i + 1:]
-                    # Les stations proches en altitude (300 m) comptent seules quand il y en a assez.
-                    a = stations[poste][3]
-                    proches = [w for w, q in l if q != poste and abs(stations[q][3] - a) <= 300]
-                    ref = proches if len(proches) >= 2 else autres
-                    m.append((v, d, poste, round(statistics.median(ref), 1) if ref else None, len(ref)))
+                gardes = set()
+                for alt in ALTS:
+                    gardes.update([(v, q) for v, q in l if stations[q][3] <= alt][:6])
+                m.extend((v, d, q) for v, q in gardes)
+                for v, q in l:
+                    par_station.setdefault((t, d[4:6], q), []).append((v, d, q))
+
+            def situer(e, t):
+                # Les stations proches en altitude (300 m) comptent seules quand il y en a assez.
+                v, d, poste = e
+                a = stations[poste][3]
+                autres = [(w, q) for w, q in jours[t, d] if q != poste]
+                proches = [w for w, q in autres if abs(stations[q][3] - a) <= 300]
+                ref = proches if len(proches) >= 2 else [w for w, _ in autres]
+                return (v, d, poste, round(statistics.median(ref), 1) if ref else None, len(ref))
+
+            choix = {}
             for (t, mois), l in par_mois.items():
-                l.sort(key=lambda e: (-e[0] if t == 'x' else e[0], e[1]))
-                sortie.setdefault(t, {})[mois] = l[:N]
+                l.sort(key=ordre(t))
+                for alt in ALTS:
+                    for debut in DEBUTS:
+                        n = 0
+                        for e in l:
+                            if stations[e[2]][3] <= alt and int(e[1][:4]) >= debut:
+                                choix.setdefault((t, mois), {})[e[1], e[2]] = e
+                                n += 1
+                                if n == N:
+                                    break
+            for (t, mois, poste), l in par_station.items():
+                l.sort(key=ordre(t))
+                for debut in DEBUTS:
+                    essais = 0
+                    for e in l:
+                        if int(e[1][:4]) < debut:
+                            continue
+                        choix.setdefault((t, mois), {})[e[1], e[2]] = e
+                        essais += 1
+                        if essais == 8 or sure(situer(e, t), t, stations[poste][3]):
+                            break
+            for (t, mois), m in choix.items():
+                sortie.setdefault(t, {})[mois] = sorted((situer(e, t) for e in m.values()), key=ordre(t))
             gardees = {e[2] for s in sortie.values() for l in s.values() for e in l}
             return dep, sortie, {p: stations[p] for p in gardees}, fin
         except Exception as e:
@@ -103,16 +157,19 @@ def main():
         print('archives :', len(stations), 'stations', f'{time.time() - t0:.0f} s')
         return
     for mois in [f'{m:02d}' for m in range(1, 13)]:
-        r = {}
+        tous = {}
         for t in 'xn':
-            r[t] = {}
             for dep in archives['deps']:
                 l = [tuple(e) for e in archives['deps'][dep].get(t, {}).get(mois, [])] + [tuple(e) for e in vus.get(dep, {}).get(t, {}).get(mois, [])]
-                l = list({(e[1], e[2]): e for e in l}.values())
-                l.sort(key=lambda e: (-e[0] if t == 'x' else e[0], e[1]))
-                r[t][dep] = l[:N]
-        utiles = {e[2] for t in r.values() for l in t.values() for e in l}
-        ecrire(f'{mois}.json', {'maj': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'fin': f'{fin[:4]}-{fin[4:6]}-{fin[6:]}', 'stations': {p: stations[p] for p in sorted(utiles)}, 'x': r['x'], 'n': r['n']})
+                tous[t, dep] = sorted({(e[1], e[2]): e for e in l}.values(), key=ordre(t))
+        for alt in ALTS:
+            for debut in DEBUTS:
+                r = {'x': {}, 'n': {}, 'xs': {}, 'ns': {}}
+                for (t, dep), l in tous.items():
+                    r[t][dep], r[t + 's'][dep] = couper(l, t, stations, alt, debut)
+                utiles = {e[2] for q in r.values() for l in q.values() for e in l}
+                nom = f'{mois}.json' if alt == ALTS[0] and not debut else f'{mois}-{alt}-{debut}.json'
+                ecrire(nom, {'maj': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'fin': f'{fin[:4]}-{fin[4:6]}-{fin[6:]}', 'stations': {p: stations[p] for p in sorted(utiles)}, **r})
     print(len(stations), 'stations jusqu’au', fin, f'{len(manque)} département(s) manquant(s), en {time.time() - t0:.0f} s')
 
 

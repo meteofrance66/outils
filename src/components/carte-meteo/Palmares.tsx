@@ -10,7 +10,7 @@ import { useZoneAffiche } from './useZoneAffiche';
 import { dessinateurPalmares } from '@/lib/carte-meteo/affiche-tableau';
 import { MOIS_FR } from '@/lib/carte-meteo/bilans-temperature';
 import type { ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
-import { degPalmares, NB_PALMARES, nomPalmares, palmares, quandPalmares, sourcePalmares, sousPalmares, textePalmares, titrePalmares, type FichierPalmares, type LignePalmares, type SensPalmares } from '@/lib/carte-meteo/palmares';
+import { ALTITUDES_PALMARES, DEBUTS_PALMARES, degPalmares, NB_PALMARES, nomPalmares, palmares, quandPalmares, sourcePalmares, sousPalmares, textePalmares, titrePalmares, type FichierPalmares, type LignePalmares, type SensPalmares } from '@/lib/carte-meteo/palmares';
 
 const jourParis = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 const moisCourant = () => Number(jourParis(0).slice(5, 7));
@@ -23,23 +23,24 @@ export default function Palmares({ zone, logoId, miniature, sensDepart = 'x' }: 
   const [nb, setNb] = useState(12);
   const [unique, setUnique] = useState(sensDepart === 'n');
   const [depuis, setDepuis] = useState(0);
-  const [plaine, setPlaine] = useState(false);
+  const [alt, setAlt] = useState(ALTITUDES_PALMARES[0][0]);
   const [direct, setDirect] = useState(true);
-  const [recu, setRecu] = useState<{ mois: number; f: FichierPalmares } | null>(null);
+  const [recu, setRecu] = useState<{ cle: string; f: FichierPalmares } | null>(null);
   const [vives, setVives] = useState<{ sens: SensPalmares; lignes: LignePalmares[] } | null>(null);
   const [erreur, setErreur] = useState('');
   const contours = useContours(FICHIERS_CONTOURS.departements);
   const { selection, lieu: nomLieu, niveau } = useZoneAffiche(zone, contours);
   const lieu = dansLieu(nomLieu);
 
+  const cle = `mois=${mois}&alt=${alt}&depuis=${depuis}`;
   useEffect(() => {
     let actif = true;
     setErreur('');
-    lire<FichierPalmares>(`/api/palmares/?mois=${mois}`).then((f) => actif && setRecu({ mois, f }), (e: Error) => actif && setErreur(e.message));
+    lire<FichierPalmares>(`/api/palmares/?${cle}`).then((f) => actif && setRecu({ cle, f }), (e: Error) => actif && setErreur(e.message));
     return () => {
       actif = false;
     };
-  }, [mois]);
+  }, [cle]);
   // Mesures d'hier et du jour, pas encore dans les fichiers officiels : seulement pour le mois en cours.
   useEffect(() => {
     let actif = true;
@@ -58,10 +59,10 @@ export default function Palmares({ zone, logoId, miniature, sensDepart = 'x' }: 
     };
   }, [mois, sens]);
 
-  const pret = recu?.mois === mois && vives?.sens === sens;
+  const pret = recu?.cle === cle && vives?.sens === sens;
   const p = useMemo(
-    () => (pret && recu && vives && selection.size ? palmares(recu.f, { sens, nb, deps: niveau === 'france' ? null : selection, depuis, unique, altMax: plaine ? 800 : null }, direct ? vives.lignes : [], direct ? jourParis(-1) : undefined) : null),
-    [pret, recu, vives, sens, nb, niveau, selection, depuis, unique, plaine, direct],
+    () => (pret && recu && vives && selection.size ? palmares(recu.f, { sens, nb, deps: niveau === 'france' ? null : selection, depuis, unique, altMax: alt }, direct ? vives.lignes : [], direct ? jourParis(-1) : undefined) : null),
+    [pret, recu, vives, sens, nb, niveau, selection, depuis, unique, alt, direct],
   );
   const lignes = p?.lignes.length ? p.lignes : null;
   const dessiner = useMemo(() => (p && p.lignes.length ? dessinateurPalmares(p.lignes, p.hors, sens, `Mois de ${MOIS_FR[mois - 1]}`.replace(/de (?=[ao])/, 'd’')) : null), [p, sens, mois]);
@@ -74,7 +75,7 @@ export default function Palmares({ zone, logoId, miniature, sensDepart = 'x' }: 
       dessiner={dessiner}
       aJour={!!dessiner}
       titre={titrePalmares(sens, mois - 1, lieu)}
-      sous={lignes ? sousPalmares(lignes, depuis, unique, sens) : ''}
+      sous={lignes ? sousPalmares(lignes, depuis, unique, sens, alt) : ''}
       source={source}
       nom={`palmares ${sens === 'x' ? 'chaleur' : 'froid'} ${MOIS_FR[mois - 1]} ${niveau === 'france' ? 'france' : lieu}`}
       logoId={logoId}
@@ -103,12 +104,17 @@ export default function Palmares({ zone, logoId, miniature, sensDepart = 'x' }: 
           <span className="mb-1 block">Années</span>
           <select className={champFiche} value={depuis} onChange={(e) => setDepuis(Number(e.target.value))}>
             <option value={0}>Toutes</option>
-            {[1950, 1980, 2000, 2010].map((a) => <option key={a} value={a}>Depuis {a}</option>)}
+            {DEBUTS_PALMARES.filter(Boolean).map((a) => <option key={a} value={a}>Depuis {a}</option>)}
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <span className="mb-1 block">⛰️ Stations de montagne</span>
+          <select className={champFiche} value={alt} onChange={(e) => setAlt(Number(e.target.value))}>
+            {ALTITUDES_PALMARES.map(([a, l]) => <option key={a} value={a}>{l}</option>)}
           </select>
         </label>
         <div className="grid gap-1.5">
           <label className={choix}><input type="checkbox" checked={unique} onChange={(e) => setUnique(e.target.checked)} />Une seule ligne par ville</label>
-          <label className={choix}><input type="checkbox" checked={plaine} onChange={(e) => setPlaine(e.target.checked)} />Sans les stations de montagne (plus de 800 m)</label>
           <label className={choix}><input type="checkbox" checked={direct} onChange={(e) => setDirect(e.target.checked)} />Comparer avec hier et aujourd’hui (ligne dorée)</label>
         </div>
       </>}

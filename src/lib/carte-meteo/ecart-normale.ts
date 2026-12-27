@@ -56,6 +56,13 @@ export function normalePeriode(normales: Normales, dates: string[], champ: 'tx' 
 /** « +2,1 », « −0,4 » ou « 0,0 ». */
 export const ecartSigne = (v: number) => `${v >= 0.05 ? '+' : ''}${nombre(v)}`;
 
+/** Températures mesurées derrière un écart : « maxi 19,3°C, mini 6,0°C » ; en court, sous le nom d'une ville : « 19° / 6° ». */
+export function mesuresEcart(m: ReleveTemperature['mesures'], court = false): string {
+  const [x, n] = [m?.tx, m?.tn];
+  if (court) return [x, n].filter((v): v is number => v != null).map((v) => `${nombre(Math.round(v) + 0).replace(/,0$/, '')}°`).join(' / ');
+  return [x != null ? `maxi ${nombre(x)}°C` : '', n != null ? `mini ${nombre(n)}°C` : ''].filter(Boolean).join(', ');
+}
+
 /** Écart moyen des stations retenues sur l'affiche (celles de montagne écartées selon le réglage). */
 export function ecartMoyen(stations: ReleveTemperature[], altMax: number): number | null {
   const v = stations.filter((s) => (s.alt ?? 0) <= altMax).map((s) => s.v);

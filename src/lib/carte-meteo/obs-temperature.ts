@@ -54,6 +54,8 @@ export interface ReleveTemperature {
   moment?: string;
   /** Station secondaire (réseau « étendu » de Météo-France). */
   secondaire?: boolean;
+  /** Écart à la normale : les températures mesurées, maxi et mini (moyennes sur un mois). */
+  mesures?: { tx?: number; tn?: number };
 }
 
 export interface ReponseTemperature {

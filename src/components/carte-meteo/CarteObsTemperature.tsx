@@ -26,7 +26,7 @@ import { aLieu, compterMots, heureDe, heureParis, longueurTitreCorrecte, nombre,
 import { CATEGORIES, NOTE_OBJECTIF, contraste, noter, proportion, verifierDonnees, verifierTextes, type Verification } from '@/lib/carte-meteo/affiche-controle';
 import type { GrandeurVeille, JourneeTemperature, ModeTemperature, ReleveTemperature, ReponseTemperature } from '@/lib/carte-meteo/obs-temperature';
 import { MOIS_FR, legendeBilan, moisObserves, pastilleBilan, periodeEnLettres, propositionsBilan, type TypeBilan } from '@/lib/carte-meteo/bilans-temperature';
-import { ecartMoyen as moyenneDesEcarts, ecartSigne, MESURES_ECART, pastilleEcart, periodeEcart, propositionsEcart, type MesureEcart } from '@/lib/carte-meteo/ecart-normale';
+import { ecartMoyen as moyenneDesEcarts, ecartSigne, MESURES_ECART, mesuresEcart, pastilleEcart, periodeEcart, propositionsEcart, type MesureEcart } from '@/lib/carte-meteo/ecart-normale';
 import { ecrireGel, jourLong, pastilleGel, propositionsGel } from '@/lib/carte-meteo/dernier-gel';
 import { ecrireSec, pastilleSec, propositionsSec } from '@/lib/carte-meteo/sans-pluie';
 import { boutonSoleil, joursEnClair, pastilleSoleil, propositionsSoleil } from '@/lib/carte-meteo/soleil-week-end';
@@ -81,6 +81,8 @@ interface VilleChiffree {
   nom: string;
   pos: Position;
   valeur: number;
+  /** Températures relevées, à côté de l'écart à la normale. */
+  releves?: string;
   /** Heures à risque (verglas). */
   moment?: string;
   id: string;
@@ -891,6 +893,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Mois ou jour demandé ; vide : celui en cours. */
   const [periode, setPeriode] = useState(croise === 'sols' ? '3' : solaire ? 'janv' : croise || froid || nappes || jourPasse ? 'auto' : jamais ? periodeJamais : pluieTotale ? '30j' : pluieNormale ? (new Date().getDate() > 9 ? 'mois' : '30j') : ecart === 'mois' ? moisObserves(Date.now() - 86_400_000)[0].id : '');
   const [mesureEcart, setMesureEcart] = useState<MesureEcart>('moy');
+  /** Écart à la normale : les températures relevées sont écrites à côté des écarts. */
+  const [avecReleves, setAvecReleves] = useState(true);
   const infoVeille = grandeur ? INFOS_VEILLE[grandeur] : null;
   const unite = croise ? (croise === 'temps' ? '°C' : 'mm') : solaire ? (vueSolaire === 'ecart' ? '%' : 'kWh/m²') : nappes ? (vueNappes === 'mois' ? 'cm' : 'sur 100') : joursComptes ? 'jours' : eau ? 'mm' : jamais ? (mesureJamais !== 'pluie' ? '°C' : vueJamais === 'ecart' ? '%' : 'mm') : surGrille ? '%' : verglas ? 'sur 4' : soleilPrevu || froid ? 'h' : duree ? 'jours' : (infoVeille?.unite ?? '°C');
   /** Valeur affichée : une décimale (température, pluie, soleil), entière pour les rafales. */
@@ -1256,7 +1260,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const abrege = !!ville && `${normaliser(ville)} `.startsWith(`${normaliser(station)} `);
       const autreNom = !!ville && !abrege && !normaliser(station).includes(normaliser(ville));
       const nom = ville && (abrege || autreNom) ? typographieFr(ville) : station;
-      const heure = verglas ? [risqueVerglas(c.s.v), c.s.v >= 1 ? altitudeVerglas(c.s.alt) : ''].filter(Boolean).join(', ') : soleilPrevu ? (c.s.moment ?? '') : donnees.mode === 'direct' ? (c.s.moment ?? '') : momentExtreme(c.s);
+      const heure = verglas ? [risqueVerglas(c.s.v), c.s.v >= 1 ? altitudeVerglas(c.s.alt) : ''].filter(Boolean).join(', ') : soleilPrevu ? (c.s.moment ?? '') : ecart ? (avecReleves ? mesuresEcart(c.s.mesures) : '') : donnees.mode === 'direct' ? (c.s.moment ?? '') : momentExtreme(c.s);
       const moment = autreNom ? [`station : ${station}`, heure].filter(Boolean).join(' · ') : heure;
       const texteNom = moment ? `${nom} · ${moment}` : nom;
       const deuxLignes = autreNom || (!!moment && texteNom.length > 28);
@@ -1345,7 +1349,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     if (imposee) choisies.sort((a, b) => Number(normaliser(b.nom) === 'perpignan') - Number(normaliser(a.nom) === 'perpignan'));
     return choisies;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordsMontres, nbRecords, donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection, imposee, duree, vueFroid, vueNappes, vueSolaire, bilanCroiseZone]);
+  }, [recordsMontres, nbRecords, donnees, stationsEcran, altMax, extremesRetenus, vue, grandeur, choisiesZone, nbVilles, niveau, selection, imposee, duree, vueFroid, vueNappes, vueSolaire, bilanCroiseZone, avecReleves]);
 
   const placees = useMemo(() => {
     const centre = versEcran({ x: (boite.minX + boite.maxX) / 2, y: (boite.minY + boite.maxY) / 2 }, vue);
@@ -1400,7 +1404,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       pris.add(mieux.s.id);
       noms.add(n);
       return [{ nom: v.nom, // Énergie solaire : au point de la station, déjà marqué sur la carte.
-        pos: solaire ? versEcran(versMonde(mieux.s.lat, mieux.s.lon), vue) : versEcran(versMonde((v.point ?? v).lat, (v.point ?? v).lon), vue), valeur: mieux.s.v, moment: mieux.s.moment, id: mieux.s.id }];
+        pos: solaire ? versEcran(versMonde(mieux.s.lat, mieux.s.lon), vue) : versEcran(versMonde((v.point ?? v).lat, (v.point ?? v).lon), vue), valeur: mieux.s.v, releves: mesuresEcart(mieux.s.mesures, true), moment: mieux.s.moment, id: mieux.s.id }];
     });
     // Verglas : les villes où il y a un risque d'abord.
     return verglas ? villes.sort((a, b) => Number(b.valeur >= 1) - Number(a.valeur >= 1)) : villes;
@@ -1439,7 +1443,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           if ([...obstacles, ...posees.map((p) => p.rect)].some((o) => seTouchent(point, o, 1))) continue;
           // « 2015 » suffit sous le nom d'une ville : les bulles écrivent « depuis 2015 ».
           const [chiffre, suite] = ecrire(v.valeur, v.moment);
-          const valeur = seule ? `${chiffre}°` : croise ? etiquetteCroise(croise, v.valeur) : verglas || (jamais && vueJamais === 'depuis') ? chiffre : `${chiffre} ${suite}`.trim();
+          const valeur = seule ? `${chiffre}°` : croise ? etiquetteCroise(croise, v.valeur) : verglas || (jamais && vueJamais === 'depuis') ? chiffre : `${chiffre} ${suite}`.trim() + (avecReleves && v.releves ? ` · ${v.releves}` : '');
           // « mm » est plus large que les chiffres.
           const largeurValeur = valeur.length * 7.6 + (valeur.endsWith('mm') ? 21 : valeur.endsWith('cm') ? 16 : 10);
           const w = seule ? largeurValeur - 1 : Math.max(v.nom.length * 7.5 + 4, largeurValeur + 1);
@@ -1488,7 +1492,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     }
     return posees;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordsMontres, nbRecords, avecVilles, surTerre, placees, vue, mise, villesDeLaZone, niveau, choisiesZone, nbVilles, villesChiffrees, boite, solaireZone]);
+  }, [recordsMontres, nbRecords, avecVilles, surTerre, placees, vue, mise, villesDeLaZone, niveau, choisiesZone, nbVilles, villesChiffrees, boite, solaireZone, avecReleves]);
   const lieuxAffiches = etiquettes.length + placees.length;
 
   /** Heures de froid des stations de la zone, quelle que soit la vue. */
@@ -1598,7 +1602,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     : donnees.variation
     ? '°C, par rapport à la veille'
     : donnees.ecart
-    ? '°C, normale 1991-2020'
+    ? `°C, normale 1991-2020${avecReleves ? ` · relevé : ${donnees.ecart.mesure === 'moy' ? 'maxi / mini' : donnees.ecart.mesure}${donnees.ecart.type === 'mois' ? ' (moyenne)' : ''}` : ''}`
     : donnees.bilan
     ? legendeBilan(donnees.bilan)
     : grandeur
@@ -1778,7 +1782,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     v.push({ categorie: 'mobile', libelle: 'Titre compréhensible en 3 secondes (lignes courtes)', points: 4, obtenus: lisible3s, detail: `${mots} mots, ${lignes} ligne(s)` });
     return noter(v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordsZone, donnees, jour, maintenant, titreBrut, sousBrut, sousSujet, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal, choisiesZone, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, froidZone, nappesZone, vueNappes, solaireZone, vueSolaire, bilanCroiseZone]);
+  }, [recordsZone, donnees, jour, maintenant, titreBrut, sousBrut, sousSujet, pied, sousLegende, altMax, titreSaisi, sousSaisi, placees, bulles, etiquettes, champ, avecVilles, contoursDep.length, mise, mesures, couleurSurlignage, L, H, T.titre, titre, hab, stationsZone, niveau, villesDeLaZone, grandeur, pal, choisiesZone, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, froidZone, nappesZone, vueNappes, solaireZone, vueSolaire, bilanCroiseZone, avecReleves]);
   const bloque = (controle?.bloquants.length ?? 0) > 0;
 
   const nomExport = (m: Mise) => `${normaliser(nomFichier).replace(/ /g, '-')}-${croise ? (donnees?.croise?.type === 'sols' ? `sols-et-pluie-${donnees.croise.pluie.jours.length}-jours-${donnees.croise.pluie.jours[0]}` : `temperature-et-pluie-${rapportPeriode?.du ?? ''}-au-${rapportPeriode?.au ?? ''}`) : solaire ? `energie-solaire-${vueSolaire}-${donnees?.solaire?.du ?? ''}-au-${donnees?.solaire?.au ?? ''}` : nappes ? `nappes-${vueNappes}-${donnees?.nappes?.du ?? ''}-au-${donnees?.nappes?.au ?? ''}` : froid ? `heures-de-froid-${vueFroid}-${donnees?.froid?.du ?? ''}-au-${donnees?.froid?.au ?? ''}` : jamais ? joursComptes ? `jours-de-${chaleur ? 'chaleur' : 'gel'}-${vueJamais}` : eau ? `pluie-moins-evaporation-${vueJamais}` : `${bilanPasse ? 'bilan' : 'jamais-vu'}-${mesureJamais}-${vueJamais}` : sols ? `sols-${vueSols}` : pluieNormale ? 'pluie-normale' : verglas ? `verglas-nuit-${donnees?.jour ?? ''}` : soleilPrevu ? `soleil-${donnees?.soleil?.jours.join('-et-') ?? ''}` : sansPluie ? `sans-pluie-${donnees?.jour ?? ''}` : sansGel ? `sans-gel-${donnees?.jour ?? ''}` : variation ? `variation-24h-${(donnees?.jusqua ?? '').slice(0, 13)}` : ecart ? `ecart-normale-${mesureEcart}` : (grandeur ?? mode)}${parametreJournee ? '-6h-6h' : ''}${recordsZone ? '-records' : ''}${donnees?.passe ? `-${donnees.passe.jour}` : donnees?.cumul ? `-totale-${donnees.cumul.du}-au-${donnees.cumul.au}` : donnees?.sols ? `-${donnees.sols.jour}` : donnees?.jamais ?? donnees?.rapport ? `-${(donnees.jamais ?? donnees.rapport)!.du}-au-${(donnees.jamais ?? donnees.rapport)!.au}` : donnees?.ecart ? `-${donnees.ecart.type === 'mois' ? donnees.ecart.du.slice(0, 7) : donnees.ecart.au}` : mode === 'direct' || verglas || soleilPrevu || croise || nappes || solaire || froid ? '' : jour === 0 ? (bilan ? `-${donnees?.bilan ? `${donnees.bilan.type}-${donnees.bilan.periode}` : bilan.type}` : grandeur ? '-du-jour' : '') : '-hier'}-${m.id === 'print' ? 'imprime' : m.id}${niveau === 'france' ? '' : `-${zoneEtat.nomFichier}`}`;
@@ -2246,6 +2250,10 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                 </button>
               ))}
             </div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={avecReleves} onChange={(e) => setAvecReleves(e.target.checked)} />
+              Écrire les températures relevées
+            </label>
           </>
         )}
         {surGrille && (
@@ -2649,7 +2657,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                   >
                     <span>
                       {b.nom}
-                      {b.moment && (b.deuxLignes ? <><br /><span style={{ fontWeight: b.gros ? 700 : 500, opacity: b.gros ? 1 : 0.85 }}>{b.moment}</span></> : <span style={{ fontWeight: b.gros ? 700 : 500, opacity: b.gros ? 1 : 0.85 }}> · {b.moment}</span>)}
+                      {b.moment && (b.deuxLignes ? <><br /><span style={{ fontWeight: b.gros || ecart ? 700 : 500, opacity: b.gros || ecart ? 1 : 0.85 }}>{b.moment}</span></> : <span style={{ fontWeight: b.gros || ecart ? 700 : 500, opacity: b.gros || ecart ? 1 : 0.85 }}> · {b.moment}</span>)}
                     </span>
                   </div>
                 </div>
