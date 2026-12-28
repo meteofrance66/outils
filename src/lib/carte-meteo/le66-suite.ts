@@ -46,8 +46,8 @@ export const classesAltitude = (seuils: number[]) => [0, ...seuils].map((s) => n
 export type IdPeriode = '1j' | '7j' | '30j' | 'semaine' | 'mois' | 'moispasse' | 'annee' | 'anneepassee';
 export interface Periode { id: IdPeriode; nom: string; i0: number; i1: number; texte: string; texteCa: string; jours: number }
 const NOMS: Record<IdPeriode, string> = { '1j': 'Dernier jour', '7j': '7 derniers jours', '30j': '30 derniers jours', semaine: 'Semaine dernière', mois: 'Mois en cours', moispasse: 'Mois dernier', annee: 'Année en cours', anneepassee: 'Année dernière' };
-const mot = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', ...o }).replace(/^1 /, '1er ');
-const moisCa = (d: string) => jourCa(d).replace(/^\S+ \d+ /, '');
+export const mot = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { timeZone: 'UTC', ...o }).replace(/^1 /, '1er ');
+export const moisCa = (d: string) => jourCa(d).replace(/^\S+ \d+ /, '');
 const nombreCa = (d: string) => Number(d.slice(8));
 export function entre(a: string, b: string): [string, string] {
   if (a === b) return [jour66(a), jourCa(a)];
@@ -86,7 +86,7 @@ const enStation = (s: StationH, x: Partial<Station66> = {}): Station66 => ({ id:
 const court = (d: string) => mot(d, { day: 'numeric', month: 'short' });
 interface Pic { s: StationH; v: number; i: number }
 /** Valeur la plus forte (sens −1) ou la plus basse (1) de chaque station sur la période. */
-function pics(l: StationH[], c: 'tx' | 'tn' | 'raf' | 'rr', p: Periode, sens: 1 | -1): Pic[] {
+export function pics(l: StationH[], c: 'tx' | 'tn' | 'raf' | 'rr', p: Periode, sens: 1 | -1): Pic[] {
   return l.flatMap((s) => {
     let m: Pic | null = null;
     for (let i = p.i0; i <= p.i1; i++) { const v = s[c][i]; if (v != null && (!m || sens * (v - m.v) < 0)) m = { s, v, i }; }
@@ -95,10 +95,10 @@ function pics(l: StationH[], c: 'tx' | 'tn' | 'raf' | 'rr', p: Periode, sens: 1 
 }
 const mesures = (s: StationH, c: 'tx' | 'tn' | 'raf' | 'rr', p: Periode) => { let n = 0; for (let i = p.i0; i <= p.i1; i++) if (s[c][i] != null) n++; return n; };
 /** Une station compte pour un total si elle a mesuré au moins neuf jours sur dix. */
-const assez = (s: StationH, c: 'tx' | 'tn' | 'raf' | 'rr', p: Periode) => mesures(s, c, p) >= p.jours * 0.9;
+export const assez = (s: StationH, c: 'tx' | 'tn' | 'raf' | 'rr', p: Periode) => mesures(s, c, p) >= p.jours * 0.9;
 const rangs = <T,>(l: T[], v: (x: T) => number): number[] => { const r: number[] = []; l.forEach((x, i) => r.push(i && v(l[i - 1]) === v(x) ? r[i - 1] : i + 1)); return r; };
 const TAGS = '#MétéoPaysCatalan #PyrénéesOrientales';
-const BASE = { liste: [], provisoire: false, vent: 'vent' as Vent66, pastille: 'LE 66 EN CHIFFRES' };
+export const BASE = { liste: [], provisoire: false, vent: 'vent' as Vent66, pastille: 'LE 66 EN CHIFFRES' };
 const NOM_VENT: Record<Vent66, [string, string]> = { tramontane: ['La tramontane', 'La tramuntana'], marinade: ['La marinade', 'La marinada'], vent: ['Le vent', 'El vent'] };
 
 /* ---------- Tramontane en détail ---------- */

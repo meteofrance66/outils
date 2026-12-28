@@ -70,7 +70,7 @@ export default function PlanningPosts({ alerte }: { alerte?: boolean }) {
       <h2 className="text-2xl font-bold">📅 Le planning Facebook</h2>
       <p className="mt-1 text-sm text-muted">Les posts prévus à l’avance pour vos deux pages. {PAGES.map((p) => `${p.nom}, chaque jour : ${p.rendezVous}.`).join(' ')}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {([['semaine', '7 prochains jours'], ...MOIS_PLANNING.map((m) => [m, capitale(nomDuMois(m))]), ['reserve', 'En réserve']] as [VuePlanning, string][]).map(([id, nom]) => (
+        {([['semaine', '7 prochains jours'], ...MOIS_PLANNING.map((m) => [m, capitale(nomDuMois(m))]), ['quiz', '🎯 Les quiz du mois'], ['reserve', 'En réserve']] as [VuePlanning, string][]).map(([id, nom]) => (
           <button key={id} type="button" aria-pressed={vue === id} onClick={() => setVue(id)} className={bouton(vue === id)}>{nom}</button>
         ))}
       </div>
@@ -81,7 +81,8 @@ export default function PlanningPosts({ alerte }: { alerte?: boolean }) {
       </div>
       {alerte && <p role="status" className="mt-3 rounded-lg border-2 border-orange-500 p-3 text-sm font-semibold">Vigilance orange ou rouge dans le 66 : publiez l’affiche d’alerte, et laissez de côté les duels, les jeux et l’humour.</p>}
       {vue === 'reserve' && <p className="mt-3 text-sm">Des souvenirs de rechange, à sortir le jour de l’anniversaire si un post prévu tombe à l’eau.</p>}
-      {vue === '2027-02' && <p className="mt-3 text-sm">Pour février, seuls les souvenirs du 66 sont prêts.</p>}
+      {vue === 'quiz' && <p className="mt-3 text-sm">Un quiz à la fin de chaque mois : les questions à 10h00, les réponses à 19h00. Elles sont tirées des relevés du mois. Fin décembre, c’est le grand quiz de l’année.</p>}
+      {vue === '2027-02' && <p className="mt-3 text-sm">Pour février, seuls les souvenirs du 66 et le quiz sont prêts.</p>}
       {jours.map((j) => (
         <div key={j.date} className="mt-4">
           <h3 className="mb-2 font-extrabold">{capitale(jourEnClair(j.date))}{j.date === jour ? ', aujourd’hui' : ''}</h3>

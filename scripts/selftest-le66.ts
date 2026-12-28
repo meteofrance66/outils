@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ficheQuiz } from '../src/lib/carte-meteo/le66-quiz';
 import { calculer66 } from '../src/lib/carte-meteo/le66-serveur';
 import { classement, fiche66, lieu66, vent66, type Journee66, type Station66 } from '../src/lib/carte-meteo/le66';
 import type { HourlyObs, ObsSnapshot } from '../src/lib/obs/types';
@@ -102,4 +103,20 @@ assert.deepEqual([lireSeuils('800, 200 200'), lireSeuils('abc')], [[200, 800], [
 const of5 = { ...hb, stations: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((k) => [k, hb.stations.b])) };
 const jo = rafalesOfficielles(jour(['a', 'b', 'c', 'd', 'e', 'z'].map((id) => ({ ...st('CAIXAS', { raf: 79 }), id }))), of5);
 assert.deepEqual([jo.officielles, jo.stations[0].raf, jo.stations[5].raf, jo.stations[0].rafH], [true, 90, null, '2026-12-25T09:00:00.000Z']);
+// Quiz : mêmes choix à la question et à la réponse, une seule bonne réponse, chiffres justes.
+const lieuxQ = ['EUS', 'CERET', 'VINCA', 'CAIXAS', 'PERPIGNAN', 'TORREILLES'];
+const hq = preparerHisto({ ...hb, stations: Object.fromEntries(lieuxQ.map((nom, k) => [nom === 'PERPIGNAN' ? '66136001' : `q${k}`, brute(nom, 100, { tx: plein(20 + k), tn: plein(3 - k), rr: plein(1 + k), raf: plein(60 + k) })])) });
+const pq = periode(hq, 'mois')!;
+const [fq, rq] = (['question', 'reponse'] as const).map((m) => ficheQuiz(hq, pq, m)!);
+assert.equal(fq.quiz!.questions.length, 4);
+assert.deepEqual(fq.quiz!.questions, rq.quiz!.questions);
+const bonnes = fq.quiz!.questions.map((x) => x.choix[x.bonne]);
+assert.deepEqual(bonnes, ['Torreilles', '−2°C', '65 km/h', 'Torreilles']);
+for (const x of fq.quiz!.questions) assert.equal(new Set(x.choix).size, 3);
+assert.ok(!fq.texte.includes('✅') && rq.texte.includes('✅ ') && rq.quiz!.revele);
+assert.match(fq.titre, /^Le quiz du 66 : avez-vous suivi la météo de décembre \?$/);
+const pers = ficheQuiz(hq, pq, 'reponse', { q: 'Quelle tempête ?', choix: ['Un', 'Deux', 'Trois'], bonne: 1, detail: 'en mars' })!;
+assert.deepEqual([pers.quiz!.questions.length, pers.quiz!.questions[3].q, pers.texte.includes('✅ B. Deux (en mars)')], [4, 'Quelle tempête ?', true]);
+assert.equal(ficheQuiz(hq, pq, 'question', { q: 'Vide ?', choix: ['', '', ''], bonne: 0, detail: '' })!.quiz!.questions[3].q, fq.quiz!.questions[3].q);
+for (const x of [fq, rq, pers]) assert.ok(!/\*|demain|undefined|NaN|null/i.test(x.titre + x.sous + x.texte + x.texteCa));
 console.log('le66, suite : ok');

@@ -88,10 +88,10 @@ export type Vent66 = 'tramontane' | 'marinade' | 'vent';
 export const vent66 = (dir: number | null): Vent66 => (dir == null ? 'vent' : dir >= 270 || dir <= 20 ? 'tramontane' : dir >= 80 && dir <= 190 ? 'marinade' : 'vent');
 const SUJET_VENT: Record<Vent66, [string, string]> = { tramontane: ['La tramontane', 'La tramuntana'], marinade: ['La marinade', 'La marinada'], vent: ['Le vent', 'El vent'] };
 
-export type IdSujet66 = 'tramontane' | 'duel' | 'championnat' | 'records' | 'bilan' | 'extremes' | 'ecart' | 'reveil' | 'chaud' | 'froid' | 'vent' | 'pluie' | 'chauffe' | 'refroidit' | 'amplitude';
+export type IdSujet66 = 'quiz' | 'tramontane' | 'duel' | 'championnat' | 'records' | 'bilan' | 'extremes' | 'ecart' | 'reveil' | 'chaud' | 'froid' | 'vent' | 'pluie' | 'chauffe' | 'refroidit' | 'amplitude';
 /** Sujets qui portent sur une période, ou sur deux stations : calculés dans le66-suite.ts. */
 export const SUITE_66: { id: IdSujet66; nom: string }[] = [
-  { id: 'tramontane', nom: '🌬️ Tramontane en détail' }, { id: 'duel', nom: '⚔️ Duel catalan' }, { id: 'championnat', nom: '🥇 Championnat' }, { id: 'records', nom: '📊 Records' }, { id: 'bilan', nom: '🗓️ Bilans' },
+  { id: 'tramontane', nom: '🌬️ Tramontane en détail' }, { id: 'duel', nom: '⚔️ Duel catalan' }, { id: 'championnat', nom: '🥇 Championnat' }, { id: 'records', nom: '📊 Records' }, { id: 'bilan', nom: '🗓️ Bilans' }, { id: 'quiz', nom: '🎯 Quiz du mois' },
 ];
 export const SUJETS_66: { id: IdSujet66; nom: string; mesure?: Mesure66 }[] = [
   { id: 'extremes', nom: '🏆 Les extrêmes du 66' }, { id: 'vent', nom: '💨 Tramontane', mesure: 'raf' }, { id: 'chaud', nom: '☀️ Les plus chaudes', mesure: 'tx' }, { id: 'froid', nom: '❄️ Les plus froides', mesure: 'tn' },
@@ -108,6 +108,8 @@ export interface Fiche66 {
   liste: Rang66[];
   ecart?: { v: number; chaud: string; tChaud: number; froid: string; tFroid: number; quand: string };
   cases?: { titre: string; lieu: string; valeur: string; detail: string; ton: 'chaud' | 'froid' | 'vent' | 'pluie' }[];
+  /** Quiz : questions à trois choix ; `revele` montre la bonne réponse. */
+  quiz?: { questions: { q: string; choix: [string, string, string]; bonne: 0 | 1 | 2; detail: string }[]; revele: boolean };
   /** Commune en vedette, quand ce n'est pas la valeur du jour de la station. */
   heros?: { nom: string; valeur: string; droite: string[] };
   /** Classement déjà écrit ; `ton` donne la couleur, `part` la longueur de la barre (0 à 1). */

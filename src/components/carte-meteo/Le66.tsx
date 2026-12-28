@@ -6,10 +6,13 @@ import AfficheFiche, { boutonFiche, champFiche } from './AfficheFiche';
 import { lire } from './ChoixStation';
 import { classement, degres, ecrire66, fiche66, heure66, jour66, SUITE_66, SUJETS_66, type IdSujet66, type Jour66, type Journee66, type Mesure66, type Station66, type TypeEcart } from '@/lib/carte-meteo/le66';
 import { CATEGORIES, classesAltitude, EPREUVES_DUEL, ficheBilan, ficheChampionnat, ficheDuel, ficheRecords, ficheVent, lireSeuils, nomAltitude, periode, preparerHisto, SEUILS_ALTITUDE, type Categorie, type Histo66, type Histo66Brut, type IdPeriode, type MesureDuel } from '@/lib/carte-meteo/le66-suite';
+import { ficheQuiz, type MomentQuiz, type QuestionPerso } from '@/lib/carte-meteo/le66-quiz';
 import { dessinateur66, type Photo66 } from '@/lib/carte-meteo/le66-dessin';
 import { PHOTOS_66 } from '@/lib/carte-meteo/le66-photos';
 
 const CLE_PARTENAIRE = 'le66-partenaire';
+const CLE_QUIZ = 'le66-quiz-perso';
+const SANS_QUESTION: QuestionPerso = { q: '', choix: ['', '', ''], bonne: 0, detail: '' };
 const COLONNES: { mesure: Mesure66; nom: string }[] = [{ mesure: 'tx', nom: 'Maximale' }, { mesure: 'tn', nom: 'Minimale' }, { mesure: 'raf', nom: 'Rafale' }, { mesure: 'rr', nom: 'Pluie' }, { mesure: 'amplitude', nom: 'Amplitude' }];
 
 const HAUTE = 'Haute montagne';
@@ -18,6 +21,7 @@ const PERIODES: Partial<Record<IdSujet66, IdPeriode[]>> = {
   tramontane: ['7j', '1j', '30j', 'mois', 'moispasse', 'annee', 'anneepassee'],
   championnat: ['mois', 'semaine', 'moispasse', 'annee', 'anneepassee'],
   records: ['7j', '1j', '30j'],
+  quiz: ['mois', 'moispasse', 'annee', 'anneepassee'],
   bilan: ['semaine', '7j', 'mois', 'moispasse', 'annee', 'anneepassee'],
 };
 
@@ -49,6 +53,9 @@ export default function Le66() {
   const [stationVent, setStationVent] = useState('');
   const [duel, setDuel] = useState<{ a: string; b: string; mesure: MesureDuel; moment: 'matin' | 'soir' }>({ a: '66136001', b: '66049001', mesure: 'tx', moment: 'soir' });
   const [remarquables, setRemarquables] = useState(true);
+  const [momentQuiz, setMomentQuiz] = useState<MomentQuiz>('question');
+  /** Questions sur un évènement marquant, gardées dans ce navigateur : une par mois ou par année, pour ne pas revenir dans le quiz suivant. */
+  const [mesQuestions, setMesQuestions] = useState<Record<string, QuestionPerso>>({});
 
   // « ?sujet=duel&a=…&b=…&mesure=tx&moment=matin » ou « ?sujet=bilan&periode=semaine » : lien d'une idée de post.
   useEffect(() => {
@@ -58,11 +65,13 @@ export default function Le66() {
     setSujet(id);
     const p = q.get('periode') as IdPeriode | null;
     if (p && PERIODES[id]?.includes(p)) setPeriodes((x) => ({ ...x, [id]: p }));
+    if (q.get('moment') === 'reponse') setMomentQuiz('reponse');
     const [a, b, mesure] = [q.get('a'), q.get('b'), q.get('mesure')];
     if (id === 'duel' && a && b && (mesure === 'tx' || mesure === 'tn' || mesure === 'raf')) setDuel({ a, b, mesure, moment: q.get('moment') === 'soir' ? 'soir' : 'matin' });
   }, []);
   useEffect(() => {
     try { setPartenaire(localStorage.getItem(CLE_PARTENAIRE) ?? ''); } catch {}
+    try { const x: unknown = JSON.parse(localStorage.getItem(CLE_QUIZ) ?? '{}'); if (x && typeof x === 'object') setMesQuestions(Object.fromEntries(Object.entries(x as Record<string, QuestionPerso>).filter(([, q]) => Array.isArray(q?.choix) && q.choix.length === 3))); } catch {}
   }, []);
   // Le réveil, le réchauffement et le refroidissement se comparent aux relevés du moment : journée en cours.
   const direct = sujet === 'reveil' || sujet === 'chauffe' || sujet === 'refroidit';
@@ -91,12 +100,13 @@ export default function Le66() {
 
   // Pas de jeu pendant une vigilance orange ou rouge. Non définie : pas encore lue ; nulle : bulletin illisible.
   const [vigilance, setVigilance] = useState<Vigilance66 | null>();
+  const jeu = duelMatin || (sujet === 'quiz' && momentQuiz === 'question');
   useEffect(() => {
-    if (!duelMatin) return;
+    if (!jeu) return;
     let actif = true;
     lire<{ vigilance: Vigilance66 | null }>('/api/idees-posts/').then((r) => actif && setVigilance(r.vigilance ?? null), () => actif && setVigilance(null));
     return () => { actif = false; };
-  }, [duelMatin]);
+  }, [jeu]);
 
   const j = recu?.quand === voulu ? recu.j : null;
   const seuils = useMemo(() => lireSeuils(altitudes), [altitudes]);
@@ -113,11 +123,20 @@ export default function Le66() {
     return histo ? l.flatMap((id) => periode(histo, id) ?? []) : [];
   }, [histo, surPeriode, sujet, vueVent]);
   const per = choixPeriodes.find((p) => p.id === periodes[sujet]) ?? choixPeriodes[0] ?? null;
-  const avecFiltre = sujet !== 'duel';
+  const cleQuestion = histo && per ? histo.dates[per.i0].slice(0, per.id.startsWith('annee') ? 4 : 7) : '';
+  const question = mesQuestions[cleQuestion] ?? SANS_QUESTION;
+  const noterQuestion = (x: QuestionPerso) => {
+    const { [cleQuestion]: _, ...reste } = mesQuestions;
+    const suite = x === SANS_QUESTION ? reste : { ...reste, [cleQuestion]: x };
+    setMesQuestions(suite);
+    try { localStorage.setItem(CLE_QUIZ, JSON.stringify(suite)); } catch {}
+  };
+  const avecFiltre = sujet !== 'duel' && sujet !== 'quiz';
   const aMesure = SUJETS_66.find((s) => s.id === sujet)?.mesure;
   const fiche = useMemo(() => {
     if (surPeriode) {
       if (!histo || !per) return null;
+      if (sujet === 'quiz') return ficheQuiz(histo, per, momentQuiz, question);
       const l = histo.stations.filter(garder);
       const f = sujet === 'tramontane' ? ficheVent(histo, l, per, { n, vue: vueVent, station: stationVent }) : sujet === 'championnat' ? ficheChampionnat(l, per, categorie, n) : sujet === 'records' ? ficheRecords(histo, l, per, n, remarquables) : ficheBilan(histo, l, per);
       return f && nomFiltre ? { ...f, sous: `${f.sous} · ${nomFiltre}`, titre: f.titre.replace(/ dans le 66$/, '') } : f;
@@ -126,7 +145,7 @@ export default function Le66() {
     if (sujet === 'duel') return ficheDuel(j, duel.a, duel.b, duel.mesure, duel.moment, histo);
     const de = (s: Station66) => (groupes === 'secteurs' ? s.secteur : s.alt != null ? nomAltitude(s.alt, seuils) : '');
     return fiche66({ ...j, stations: j.stations.filter(garder), contraste: nomFiltre ? null : j.contraste }, sujet, { n, ecart, zone: nomFiltre || undefined, groupes: aMesure && groupes !== 'stations' ? { nom: groupes === 'secteurs' ? 'par secteur' : 'par altitude', de } : undefined });
-  }, [surPeriode, histo, per, garder, nomFiltre, sujet, n, vueVent, stationVent, categorie, remarquables, j, duel, groupes, seuils, ecart, aMesure]);
+  }, [surPeriode, histo, per, garder, nomFiltre, sujet, n, vueVent, stationVent, categorie, remarquables, momentQuiz, question, j, duel, groupes, seuils, ecart, aMesure]);
   const lieu = fiche?.vedette?.nom ?? '';
   const libre = PHOTOS_66[lieu];
   useEffect(() => {
@@ -156,7 +175,7 @@ export default function Le66() {
       titre={fiche?.titre ?? ''}
       sous={fiche?.sous ?? ''}
       source={fiche ? `Source : Météo-France, ${fiche.mesurees ? `${fiche.mesurees} stations du 66` : 'stations du 66'}. ${surPeriode ? `${fiche.provisoire ? 'Valeurs « à vérifier » pas encore contrôlées. ' : ''}Relevés quotidiens jusqu’au ${jour66(histo!.fin)}.` : fiche.provisoire ? 'Relevés provisoires, journée en cours.' : duelMatin ? (fiche.duel?.bande ? `Relevés quotidiens jusqu’au ${jour66(histo!.fin)}.` : '') : 'Relevés non encore validés, de 0 h à 24 h.'}` : ''}
-      nom={surPeriode ? `le 66 ${sujet} ${histo?.fin ?? ''}` : j ? `le 66 ${sujet} ${j.jour}` : ''}
+      nom={surPeriode ? `le 66 ${sujet} ${sujet === 'quiz' ? `${momentQuiz} ` : ''}${histo?.fin ?? ''}` : j ? `le 66 ${sujet} ${j.jour}` : ''}
       logoId=""
       sansHabillage
       erreur={(surPeriode ? erreurHisto : erreur) || vide || erreurPhoto}
@@ -193,6 +212,23 @@ export default function Le66() {
         {sujet === 'records' && (
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={remarquables} onChange={(e) => setRemarquables(e.target.checked)} />Montrer aussi les valeurs remarquables (2e et 3e du mois)</label>
         )}
+        {sujet === 'quiz' && <>
+          <div role="group" aria-label="Moment du quiz" className="flex flex-wrap gap-1.5">
+            {([['question', 'Les questions'], ['reponse', 'Les réponses']] as const).map(([id, nom]) => <button key={id} type="button" className={boutonFiche(momentQuiz === id)} aria-pressed={momentQuiz === id} onClick={() => setMomentQuiz(id)}>{nom}</button>)}
+          </div>
+          <details data-quiz className="w-full rounded-lg border border-border bg-bg p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">✍️ Ajouter votre question sur un évènement marquant (elle remplace la quatrième)</summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <label className="font-medium sm:col-span-3">Question<input className={`${champFiche} mt-1 w-full`} maxLength={70} value={question.q} placeholder="Quel jour a-t-il neigé sur la plage ?" onChange={(e) => noterQuestion({ ...question, q: e.target.value })} /></label>
+              {([0, 1, 2] as const).map((i) => <label key={i} className="font-medium">Réponse {'ABC'[i]}<input className={`${champFiche} mt-1 w-full`} maxLength={28} value={question.choix[i]} onChange={(e) => noterQuestion({ ...question, choix: question.choix.map((x, k) => (k === i ? e.target.value : x)) as QuestionPerso['choix'] })} /></label>)}
+              <label className="font-medium">Bonne réponse<select className={`${champFiche} mt-1 w-full`} value={question.bonne} onChange={(e) => noterQuestion({ ...question, bonne: Number(e.target.value) as QuestionPerso['bonne'] })}>{[0, 1, 2].map((i) => <option key={i} value={i}>{'ABC'[i]}</option>)}</select></label>
+              <label className="font-medium sm:col-span-2">Explication, montrée avec la réponse<input className={`${champFiche} mt-1 w-full`} maxLength={80} value={question.detail} onChange={(e) => noterQuestion({ ...question, detail: e.target.value })} /></label>
+            </div>
+            <button type="button" className={`${boutonFiche(false)} mt-3`} onClick={() => noterQuestion(SANS_QUESTION)}>Effacer ma question</button>
+          </details>
+          {jeu && (vigilance === null || (vigilance && vigilance.niveau >= 3)) && <p role="alert" className="w-full rounded-lg border-2 border-orange-500 bg-surface p-3 text-sm"><b>{vigilance ? `Le 66 est en vigilance ${vigilance.niveau === 4 ? 'rouge' : 'orange'}.` : 'Vigilance illisible.'}</b> {vigilance ? 'Ce n’est pas le moment d’un jeu.' : 'Vérifiez vigilance.meteofrance.fr avant de publier un jeu.'}</p>}
+          <p className="w-full text-sm text-muted">Exportez les questions et les réponses le même jour : elles viennent des mêmes relevés, donc elles correspondent.</p>
+        </>}
         {sujet === 'duel' && j && <>
           {duelMatin && vigilance === null && <p role="alert" className="w-full rounded-lg border-2 border-orange-500 bg-surface p-3 text-sm"><b>Vigilance illisible :</b> vérifiez <a href="https://vigilance.meteofrance.fr/" target="_blank" rel="noopener noreferrer" className="underline">vigilance.meteofrance.fr</a> avant de publier un duel.</p>}
           {duelMatin && vigilance && vigilance.niveau >= 3 && <p role="alert" className="w-full rounded-lg border-2 border-orange-500 bg-surface p-3 text-sm"><b>Le 66 est en vigilance {vigilance.niveau === 4 ? 'rouge' : 'orange'}.</b> Ce n’est pas le moment d’un jeu : l’affiche d’alerte est dans le Studio réseaux sociaux.</p>}

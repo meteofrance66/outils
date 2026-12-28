@@ -117,7 +117,44 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
     const marge = B.x + 40;
     const largeur = B.w - 80;
 
-    if (f.duel) {
+    if (f.quiz) {
+      // Quatre cartes, une par question : l'une sous l'autre, ou deux par deux au format large.
+      const { questions, revele } = f.quiz;
+      const large = plan === PLANS['16x9'];
+      const Q = { x: 40, y: B.y + 16, w: L - 80, h: plan.liste.y + plan.liste.h - B.y - 16 };
+      ctx.fillStyle = CREME; ctx.fillRect(0, B.y, L, Math.max(B.h, Q.h + 16)); canigo(-L * 0.1, H, L * 1.2, H * 0.13, '#FBE7B0');
+      const col = large ? 2 : 1, g = 12, w = (Q.w - g * (col - 1)) / col, h = (Q.h - g * (Math.ceil(questions.length / col) - 1)) / Math.ceil(questions.length / col);
+      const VERT = '#1E8449';
+      questions.forEach((x, i) => entrer(0.3 + i * 0.7, () => {
+        const b = { x: Q.x + (i % col) * (w + g), y: Q.y + Math.floor(i / col) * (h + g), w, h };
+        pave(b, '#fff', 16);
+        const r = 21, ty = b.y + h * (revele ? 0.22 : 0.27);
+        ctx.fillStyle = ROUGE; ctx.beginPath(); ctx.arc(b.x + 18 + r, ty, r, 0, 7); ctx.fill();
+        ecrire(String(i + 1), b.x + 18 + r, ty + 9, 26, OR, { a: 'center', g: 900, p: TITRE });
+        ecrire(x.q, b.x + 74, ty + 9, 27, BORDEAUX, { g: 800, max: w - 94 });
+        const pl = (w - 36 - 20) / 3, ph = Math.min(64, h * 0.36), py = b.y + h * (revele ? 0.4 : 0.52);
+        x.choix.forEach((c, k) => {
+          const bon = revele && k === x.bonne;
+          const px = b.x + 18 + k * (pl + 10);
+          ctx.save();
+          if (revele && !bon) ctx.globalAlpha *= 0.45;
+          pave({ x: px, y: py, w: pl, h: ph }, bon ? VERT : '#FFF1C2', 12);
+          ctx.fillStyle = bon ? '#fff' : ROUGE; ctx.beginPath(); ctx.arc(px + 26, py + ph / 2, 16, 0, 7); ctx.fill();
+          ecrire(bon ? '✓' : 'ABC'[k], px + 26, py + ph / 2 + 7, 20, bon ? VERT : '#fff', { a: 'center', g: 900 });
+          // Un nom trop long (Saint-Paul-de-Fenouillet) passe sur deux lignes, coupé à un tiret ou à un espace.
+          police(800, 23);
+          const encre = bon ? '#fff' : '#2b1a12', place = pl - 58;
+          const coupes = ctx.measureText(c).width > place * 1.15 ? [...c.matchAll(/[- ]/g)].map((m) => m.index + 1) : [];
+          if (coupes.length) {
+            const k2 = coupes.reduce((p, q) => (Math.abs(q - c.length / 2) < Math.abs(p - c.length / 2) ? q : p));
+            ecrire(c.slice(0, k2).trim(), px + 50, py + ph / 2 - 3, 18, encre, { g: 800, max: place });
+            ecrire(c.slice(k2), px + 50, py + ph / 2 + 17, 18, encre, { g: 800, max: place });
+          } else ecrire(c, px + 50, py + ph / 2 + 8, 23, encre, { g: 800, max: place });
+          ctx.restore();
+        });
+        if (revele && x.detail) ecrire(x.detail, b.x + 20, b.y + h * 0.92, 19, '#5e4a3c', { g: 700, max: w - 40 });
+      }));
+    } else if (f.duel) {
       const { a, b, gagnant, mot, lignes: tableau, bande, reponse } = f.duel;
       const m = B.w / 2;
       ctx.fillStyle = 'rgba(200,16,46,.9)'; ctx.fillRect(B.x, B.y, m, B.h);
@@ -236,7 +273,7 @@ export function dessinateur66(f: Fiche66, decor: Decor66) {
         if (info && gx + n + (x.groupe ? 20 + info.length * s * 0.38 : 90) < b.x + b.w - w - 24) ecrire(info, gx + n + 10, cy + s * 0.32, s * 0.68, '#7a6658', { g: 600 });
       }));
     };
-    if (f.duel) { /* tableau dessiné avec les deux communes */ }
+    if (f.duel || f.quiz) { /* déjà dessiné */ }
     else if (f.courbe && f.compteurs) {
       // Rafales heure par heure, puis heures passées au-dessus de chaque seuil.
       const P = f.courbe.points, hb = Math.min(82, Z.h * 0.25), G = { x: Z.x + 46, y: Z.y + 10, w: Z.w - 46, h: Z.h - hb - 66 };
