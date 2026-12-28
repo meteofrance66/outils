@@ -153,7 +153,7 @@ export function ConfortNuit({ zone, logoId, miniature }: PropsCarte) {
       texte={n && b ? texteNuit(n, b, lieu, d.villes.slice(0, nb)) : ''}
       reglages={n && <Reglages jours={n.jours} jour={n.jour} nom={nuitEnClair} choisir={setJour} nb={nb} setNb={setNb} lieux="Villes" />}
     >
-      {b && <Tableau tetes={['Ville', 'Au plus frais', 'Vers 23 h', 'Nuit', 'Pour dormir']} lignes={d.villes.slice(0, 40).map((v) => [`${v.nom} (${v.dep})`, degres(v.mini), degres(v.coucher), CLASSES_NUIT[classeNuit(v.mini)].mot, conseilNuit(v)])} />}
+      {b && <Tableau tetes={['Ville', 'Au plus frais', 'Vers 23 h', 'Nuit', 'Pour dormir']} lignes={d.villes.slice(0, 40).map((v) => [v.nom, degres(v.mini), degres(v.coucher), CLASSES_NUIT[classeNuit(v.mini)].mot, conseilNuit(v)])} />}
       <p className="max-w-3xl text-sm text-muted">
         Comment lire la carte : la couleur donne la température dehors au moment le plus frais, entre 22 h et 8 h. À partir de 20°C, on parle de « nuit tropicale » : le corps récupère mal, et le logement ne se rafraîchit presque plus. Les autres limites (0, 10, 16 et 24°C) sont des repères de la carte. « Air lourd » veut dire que l’air est très humide
         (point de rosée de 18°C ou plus en moyenne) : la chaleur est alors plus pénible. En centre-ville, les murs et le bitume rendent la chaleur la nuit : il peut y faire quelques degrés de plus. La carte ne remplace pas la vigilance canicule de Météo-France.

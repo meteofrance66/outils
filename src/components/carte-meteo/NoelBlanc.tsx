@@ -77,7 +77,7 @@ export default function NoelBlanc({ zone, logoId, miniature }: { zone: ReturnTyp
             <tbody>
               {donnees.villes.map((v) => (
                 <tr key={`${v.lat}|${v.lon}|${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep}){v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
+                  <td className="p-2">{v.nom}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
                   <td className="p-2 font-semibold">{v.annee ? `${v.annee} (${v.cm} cm)` : `aucun depuis ${v.debut}`}</td>
                   <td className="p-2">{v.blancs} sur {v.mesures}</td>
                 </tr>

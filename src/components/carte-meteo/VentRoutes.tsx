@@ -95,7 +95,7 @@ export default function VentRoutes({ zone, logoId, miniature }: { zone: ReturnTy
               {donnees.lieux.map((p) => (
                 <tr key={`${p.route}${p.lieu}`} className="border-t border-border">
                   <td className="p-2 font-semibold">{p.route}</td>
-                  <td className="p-2">{p.lieu} ({p.dep})</td>
+                  <td className="p-2">{p.lieu}</td>
                   <td className="p-2 font-semibold">{p.travers} km/h</td>
                   <td className="p-2">{ventEnClair(p)}</td>
                 </tr>

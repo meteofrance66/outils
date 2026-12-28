@@ -93,7 +93,7 @@ export default function Reveillon({ zone, logoId, miniature }: { zone: ReturnTyp
             <tbody>
               {donnees.villes.slice(0, 40).map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{CIELS_SOIR[v.ciel].nom}</td>
                   <td className="p-2">{degresSoir(v.minuit)}</td>
                   <td className="p-2">{degresSoir(ressentie(v.minuit, v.vent))}</td>

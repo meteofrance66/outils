@@ -16,7 +16,7 @@ function avecUnite(v: number, unite: string, ecart = false): string {
   return `${signe}${nombreFr(v)}${unite === '%' || unite.startsWith('°') ? '' : ' '}${unite}`;
 }
 
-const lieu = (l: RubriqueTexte['classement'][number]) => (l.departement ? `${l.lieu} (${l.departement})` : l.lieu);
+const lieu = (l: RubriqueTexte['classement'][number]) => l.lieu;
 
 function enumeration(elements: string[]): string {
   if (elements.length <= 1) return elements[0] ?? '';

@@ -96,7 +96,7 @@ export default function Aquaplanage({ zone, logoId, miniature }: { zone: ReturnT
               {donnees.lieux.map((p) => (
                 <tr key={`${p.route}${p.lieu}`} className="border-t border-border">
                   <td className="p-2 font-semibold">{p.route}</td>
-                  <td className="p-2">{p.lieu} ({p.dep})</td>
+                  <td className="p-2">{p.lieu}</td>
                   <td className="p-2 font-semibold">{p.mm < 0.2 ? 'sec' : `${ecrireMm(p.mm)} mm/h`}</td>
                   <td className="p-2">{quandEau(p) || '–'}</td>
                   <td className="p-2">{niveauEau(p)}</td>

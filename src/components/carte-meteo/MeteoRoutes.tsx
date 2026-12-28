@@ -103,7 +103,7 @@ export default function MeteoRoutes({ zone, logoId, miniature, vacances = false 
               {donnees.lieux.map((p) => (
                 <tr key={`${p.route}${p.lieu}`} className="border-t border-border">
                   <td className="p-2 font-semibold">{p.route}</td>
-                  <td className="p-2">{p.lieu} ({p.dep})</td>
+                  <td className="p-2">{p.lieu}</td>
                   <td className="p-2">{conditionEnClair(p)}</td>
                 </tr>
               ))}

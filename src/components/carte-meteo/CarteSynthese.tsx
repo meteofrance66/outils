@@ -252,7 +252,6 @@ export default function CarteSynthese({ titre, sousTitre, zone, rubriques, logoI
                     <li key={p.code}>
                       <span>
                         {rang + 1}. {p.nom.length > 19 ? `${p.nom.slice(0, 18)}…` : p.nom}
-                        {!enDepartement && <em> ({p.dep})</em>}
                       </span>
                       <strong className="cinfo-valeur-top" style={{ background: palier.fond, color: palier.texte }}>
                         {texteInfo(r.theme, p.valeur)}

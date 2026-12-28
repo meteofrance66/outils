@@ -93,7 +93,7 @@ export default function Brouillard({ zone, logoId, miniature }: { zone: ReturnTy
             <tbody>
               {donnees.villes.slice(0, 40).map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{nomBrouillard(v)}</td>
                   <td className="p-2">{ecrireVisibilite(v.metres)}</td>
                   <td className="p-2">{heuresBrouillard(v) || '–'}</td>

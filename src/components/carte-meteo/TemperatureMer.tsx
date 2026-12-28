@@ -98,7 +98,7 @@ export default function TemperatureMer({ zone, logoId, miniature }: Props) {
             <tbody>
               {[...donnees.points].sort((a, b) => b.t - a.t).map((p) => (
                 <tr key={p.nom} className="border-t border-border">
-                  <td className="p-2">{p.nom} ({p.dep})</td>
+                  <td className="p-2">{p.nom}</td>
                   <td className="p-2 font-semibold">{p.t.toLocaleString('fr-FR')}°C</td>
                   <td className="p-2">{p.ecart == null ? '–' : `${p.ecart > 0 ? '+' : ''}${p.ecart.toLocaleString('fr-FR')}°C`.replace('-', '−')}</td>
                 </tr>

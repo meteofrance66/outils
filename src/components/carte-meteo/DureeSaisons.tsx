@@ -87,7 +87,7 @@ export default function DureeSaisons({ zone, logoId, miniature }: { zone: Return
             <tbody>
               {donnees.villes.map((v) => (
                 <tr key={v.id} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep}){v.station !== v.nom ? `, station ${v.station}` : ''}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
+                  <td className="p-2">{v.nom}{v.station !== v.nom ? `, station ${v.station}` : ''}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
                   <td className="p-2"><strong>{duree(v.ete)} jours</strong>, {periodeEnClair(v.ete)}</td>
                   <td className="p-2">{duree(v.eteAvant)} jours, {periodeEnClair(v.eteAvant)}</td>
                   <td className="p-2"><strong>{hiverEnClair(v)}</strong>, contre {duree(v.hiverAvant)}</td>

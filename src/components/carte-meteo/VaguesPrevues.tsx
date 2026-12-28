@@ -107,7 +107,7 @@ export default function VaguesPrevues({ logoId, miniature }: Props) {
             <tbody>
               {zone.map((p) => (
                 <tr key={p.nom} className="border-t border-border">
-                  <td className="p-2">{p.nom} ({p.dep})</td>
+                  <td className="p-2">{p.nom}</td>
                   <td className="p-2 font-semibold">{hauteur(p.h)} vers {p.heure} h</td>
                   <td className="p-2">{hauteur(p.matin)}</td>
                   <td className="p-2">{hauteur(p.apresMidi)}</td>

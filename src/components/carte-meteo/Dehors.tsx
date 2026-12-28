@@ -112,7 +112,7 @@ export function Activites({ zone, logoId, miniature }: Props) {
             <tbody>
               {donnees.villes.slice(0, 40).map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{avisEnClair(v, activite)}</td>
                   <td className="p-2">{`${Math.round(v.temps[0]) || 0}°C`.replace('-', '−')}</td>
                   <td className="p-2">{v.temps[1].toLocaleString('fr-FR')} mm</td>
@@ -160,7 +160,7 @@ export function AbriVent({ zone, logoId, miniature }: Props) {
             <tbody>
               {calmes.map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{v.temps[2]} km/h</td>
                   <td className="p-2">{v.temps[3]} h</td>
                 </tr>

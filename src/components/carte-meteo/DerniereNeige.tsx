@@ -84,7 +84,7 @@ export default function DerniereNeige({ zone, logoId, miniature }: { zone: Retur
             <tbody>
               {donnees.villes.map((v) => (
                 <tr key={v.id} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep}){v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
+                  <td className="p-2">{v.nom}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
                   <td className="p-2 font-semibold">{neigeEnClair(v)}</td>
                   <td className="p-2">{grosEnClair(v)}</td>
                 </tr>

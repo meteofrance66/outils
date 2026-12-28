@@ -55,6 +55,6 @@ export async function texteReleves(releves: Releve[], unite: string, decimales: 
     })
   );
   const suffixe = unite === '°' ? '°C' : unite === '%' ? '%' : unite ? ` ${unite}` : '';
-  const lignes = retenus.map((r) => `➡️${signe && r.valeur > 0 ? '+' : ''}${r.valeur.toFixed(decimales)}${suffixe} à ${nomStation(r.nom, communes.get(r.dep) ?? [])} (${r.dep})`);
+  const lignes = retenus.map((r) => `➡️${signe && r.valeur > 0 ? '+' : ''}${r.valeur.toFixed(decimales)}${suffixe} à ${nomStation(r.nom, communes.get(r.dep) ?? [])}`);
   return ['On a pu relever :', ...lignes].join('\n');
 }

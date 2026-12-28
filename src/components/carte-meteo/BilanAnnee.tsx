@@ -111,7 +111,7 @@ export default function BilanAnnee({ zone, logoId, miniature }: { zone: ReturnTy
             <tbody>
               {donnees.villes.slice(0, 60).map((v) => (
                 <tr key={v.id} className="border-t border-border">
-                  <td className="p-2 font-semibold">{v.nom} ({v.dep}){v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
+                  <td className="p-2 font-semibold">{v.nom}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
                   {(['tx', 'tn', 'pj', 'raf'] as const).map((t) => <td key={t} className="p-2">{ecrireExtreme(t, v[t])}</td>)}
                   <td className="p-2">{v.pluie == null ? '–' : `${v.pluie} mm`}</td>
                   <td className="p-2">{v.gel ?? '–'}</td>

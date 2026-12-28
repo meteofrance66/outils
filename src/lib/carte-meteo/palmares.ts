@@ -120,9 +120,9 @@ export function textePalmares(l: LignePalmares[], hors: LignePalmares | null, s:
   const icone = s === 'x' ? '🔥' : '❄️';
   return typographieFr([
     `${icone} ${titrePalmares(s, mois, lieu)}`,
-    `🏆 ${degPalmares(l[0].v)} à ${l[0].nom} (${l[0].dep}), ${quandPalmares(l[0])}`,
-    l.slice(1).map((x) => `${x.rang}. ${degPalmares(x.v)} : ${x.nom} (${x.dep}), ${quandPalmares(x)}${x.recente ? ' 🆕 valeur provisoire' : ''}`).join('\n'),
-    hors ? `👉 À comparer : ${degPalmares(hors.v)} à ${hors.nom} (${hors.dep}), ${quandPalmares(hors)}, valeur provisoire.` : '',
+    `🏆 ${degPalmares(l[0].v)} à ${l[0].nom}, ${quandPalmares(l[0])}`,
+    l.slice(1).map((x) => `${x.rang}. ${degPalmares(x.v)} : ${x.nom}, ${quandPalmares(x)}${x.recente ? ' 🆕 valeur provisoire' : ''}`).join('\n'),
+    hors ? `👉 À comparer : ${degPalmares(hors.v)} à ${hors.nom}, ${quandPalmares(hors)}, valeur provisoire.` : '',
     source,
   ].filter(Boolean).join('\n\n'));
 }

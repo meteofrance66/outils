@@ -81,7 +81,7 @@ export default function NeigeStations({ logoId, miniature }: { logoId: string; m
             <tbody>
               {postes.map((p) => (
                 <tr key={`${p.nom}${p.alt}`} className="border-t border-border">
-                  <td className="p-2">{p.nom} ({p.dep}), {p.alt} m</td>
+                  <td className="p-2">{p.nom}, {p.alt} m</td>
                   <td className="p-2 font-semibold">{epaisseur(p.cm)}</td>
                   <td className="p-2">{p.fraiche == null ? '–' : `${p.fraiche} cm`}</td>
                   <td className="p-2">{signe(p.semaine)}</td>

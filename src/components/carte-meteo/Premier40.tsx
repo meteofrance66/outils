@@ -77,7 +77,7 @@ export default function Premier40({ zone, logoId, miniature }: { zone: ReturnTyp
             <tbody>
               {donnees.villes.map((v) => (
                 <tr key={`${v.lat}|${v.lon}|${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{v.premier ? v.premier.split('-').reverse().join('/') : `jamais depuis ${v.debut}`}</td>
                   <td className="p-2">{v.jours}</td>
                   <td className="p-2">{v.max != null ? degres(v.max) : '–'}</td>

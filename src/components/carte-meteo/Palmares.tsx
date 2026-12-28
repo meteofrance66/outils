@@ -128,7 +128,7 @@ export default function Palmares({ zone, logoId, miniature, sensDepart = 'x' }: 
                 <tr key={`${l.nom}${l.dep}${l.jour}`} className="border-t border-border">
                   <td className="p-2">{l.rang}</td>
                   <td className="p-2 font-semibold">{degPalmares(l.v)}</td>
-                  <td className="p-2">{l.nom} ({l.dep})</td>
+                  <td className="p-2">{l.nom}</td>
                   <td className="p-2">{quandPalmares(l).slice(3)}{l.recente ? ' (provisoire)' : ''}</td>
                   <td className="p-2">{l.alt} m</td>
                 </tr>

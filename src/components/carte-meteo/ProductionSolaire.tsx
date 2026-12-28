@@ -92,7 +92,7 @@ export default function ProductionSolaire({ zone, logoId, miniature }: Props) {
             <tbody>
               {donnees.villes.slice(0, 40).map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{(v.kwh * kwc).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kWh</td>
                   <td className="p-2">{v.sol.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kWh/m²</td>
                 </tr>

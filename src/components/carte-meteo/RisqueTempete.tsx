@@ -89,7 +89,7 @@ export default function RisqueTempete({ zone, logoId, miniature }: { zone: Retur
             <tbody>
               {lignes.map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2 font-semibold">{v.nom} ({v.dep})</td>
+                  <td className="p-2 font-semibold">{v.nom}</td>
                   <td className="p-2">{v.risque < 2 ? 'moins de 2 %' : `${v.risque} %`} ({niveauRisque(v.risque)})</td>
                   <td className="p-2 font-semibold">{v.mediane} km/h</td>
                   <td className="p-2">{v.haute} km/h</td>

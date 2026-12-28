@@ -87,7 +87,7 @@ export default function MoisAnnee({ zone, logoId, miniature }: { zone: ReturnTyp
             <tbody>
               {villes.slice(0, nbVilles).map((v) => (
                 <tr key={v.nom} className="border-t border-border">
-                  <td className="p-2 font-semibold">{v.nom} ({v.dep})</td>
+                  <td className="p-2 font-semibold">{v.nom}</td>
                   {f.mois.map((m, i) => (
                     <td key={m.du} className="whitespace-nowrap p-2" style={{ boxShadow: `inset 4px 0 ${couleurMois(vue, vue === 'pluie' ? v.p[i] : v.t[i])}` }}>{ecrireT(v.t[i])}<br />{ecrireP(v.p[i])}</td>
                   ))}

@@ -455,7 +455,6 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
                 >
                   <div style={{ flex: 1, minWidth: 0, fontSize: 22, fontWeight: st.typo?.nom ?? 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {l.nom}
-                    <span style={{ marginLeft: 8, fontSize: 17, fontWeight: st.typo ? 500 : 400, color: st.secondaire }}>({l.dep})</span>
                     {avecAltitude && l.alt != null ? <span style={{ marginLeft: 10, fontSize: 15, fontWeight: st.typo ? 500 : 400, color: st.secondaire }}>{l.alt} m</span> : null}
                   </div>
                   {colonnesChoisies.map(({ theme }, j) => (

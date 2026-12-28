@@ -82,7 +82,7 @@ export default function ProductionEolienne({ zone, logoId, miniature }: Props) {
             <tbody>
               {donnees.lieux.map((l) => (
                 <tr key={`${l.dep}${l.nom}`} className="border-t border-border">
-                  <td className="p-2">{l.nom} ({l.dep})</td>
+                  <td className="p-2">{l.nom}</td>
                   <td className="p-2 font-semibold">{Math.round(l.part)} %</td>
                   <td className="p-2">{Math.round(l.gwh * 1000).toLocaleString('fr-FR')} MWh</td>
                   <td className="p-2">{Math.round(l.mw).toLocaleString('fr-FR')} MW</td>

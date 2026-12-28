@@ -165,7 +165,7 @@ export function dessinateurPalmares(lignes: LignePalmares[], hors: LignePalmares
     const h = Math.min(large ? 62 : 74, (Z.h - rangs * ecart - 6) / (rangs + 1.45));
     const h1 = Math.min(h * 1.45, 104);
     const haut = Z.y + Math.max(0, (Z.h - h1 - rangs * (h + ecart)) / 3);
-    const lieu = (l: LignePalmares) => `${l.nom} (${l.dep})`;
+    const lieu = (l: LignePalmares) => l.nom;
     const debut = (i: number) => 0.9 + i * Math.min(0.32, 4 / lignes.length);
 
     entrer(o, 0.3, () => {

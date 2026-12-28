@@ -135,7 +135,7 @@ export function Fissures({ zone, logoId, miniature }: PropsCarte) {
         <ChoixNombre n={nb} choisir={setNb} />
       </>}
     >
-      {b && f && <Tableau tetes={['Ville', 'Risque estimé', 'Sol argileux autour', 'Eau dans le sol', 'Rang de sécheresse']} lignes={lieux!.villes.slice(0, 40).map((v) => [`${v.nom} (${v.dep})`, NOMS_FISSURES[fissureEn(recu.grille, f, v.i)], `${Math.min(100, recu.grille.forte[v.i] + recu.grille.moyenne[v.i])} %`, `${Math.max(0, Math.round(f.v[v.i] / 10))} %`, `${f.r[v.i] + 1}${f.r[v.i] ? 'e' : 'er'} sur ${f.n + 1}`])} />}
+      {b && f && <Tableau tetes={['Ville', 'Risque estimé', 'Sol argileux autour', 'Eau dans le sol', 'Rang de sécheresse']} lignes={lieux!.villes.slice(0, 40).map((v) => [v.nom, NOMS_FISSURES[fissureEn(recu.grille, f, v.i)], `${Math.min(100, recu.grille.forte[v.i] + recu.grille.moyenne[v.i])} %`, `${Math.max(0, Math.round(f.v[v.i] / 10))} %`, `${f.r[v.i] + 1}${f.r[v.i] ? 'e' : 'er'} sur ${f.n + 1}`])} />}
       <p className="max-w-3xl text-sm text-muted">
         Comment lire la carte : le risque monte quand deux choses se combinent, un sol argileux et une sécheresse rare. L’argile se rétracte en séchant, puis gonfle avec la pluie : le terrain bouge et les murs peuvent se fissurer. Un sol est
         compté comme argileux quand au moins 30 % du carré de 8 km est en exposition moyenne ou forte sur la carte officielle du BRGM, en vigueur depuis le 1er juillet 2026. La sécheresse est l’humidité du sol sur trois mois, comparée aux
@@ -202,8 +202,8 @@ export function Surchauffe({ zone, logoId, miniature }: PropsCarte) {
         )}
       </>}
     >
-      {c && lieux && <Tableau tetes={['Ville', 'Logement ordinaire', 'Sous un toit mal isolé', 'Année normale (ordinaire, toit)']} lignes={lieux.villes.slice(0, 40).map((v) => [`${v.nom} (${v.dep})`, `${c.b[v.i]} j`, `${c.a[v.i]} j`, `${Math.round(c.normale.b[v.i] / 10)} j, ${Math.round(c.normale.a[v.i] / 10)} j`])} />}
-      {p && lieux && <Tableau tetes={['Ville', 'Logement ordinaire', 'Sous un toit mal isolé']} lignes={lieux.villes.slice(0, 40).map((v) => [`${v.nom} (${v.dep})`, ...(['ordinaire', 'toit'] as const).map((l) => { const t = dedans(p.m[k][v.i], l); return t < 26 ? 'pas de surchauffe' : `${t}°C`; })])} />}
+      {c && lieux && <Tableau tetes={['Ville', 'Logement ordinaire', 'Sous un toit mal isolé', 'Année normale (ordinaire, toit)']} lignes={lieux.villes.slice(0, 40).map((v) => [v.nom, `${c.b[v.i]} j`, `${c.a[v.i]} j`, `${Math.round(c.normale.b[v.i] / 10)} j, ${Math.round(c.normale.a[v.i] / 10)} j`])} />}
+      {p && lieux && <Tableau tetes={['Ville', 'Logement ordinaire', 'Sous un toit mal isolé']} lignes={lieux.villes.slice(0, 40).map((v) => [v.nom, ...(['ordinaire', 'toit'] as const).map((l) => { const t = dedans(p.m[k][v.i], l); return t < 26 ? 'pas de surchauffe' : `${t}°C`; })])} />}
       <p className="max-w-3xl text-sm text-muted">
         Comment c’est calculé : les murs gardent la chaleur plusieurs jours. On prend donc la moyenne de la température dehors, jour et nuit, sur les derniers jours (méthode de la norme européenne EN 16798-1), puis on ajoute la chaleur du soleil,
         des appareils et des habitants : 2°C dans un logement ordinaire, 4°C sous un toit mal isolé. Ces deux nombres sont des hypothèses. Un jour est compté quand le résultat atteint 26°C, seuil au-dessus duquel on dort mal. C’est une

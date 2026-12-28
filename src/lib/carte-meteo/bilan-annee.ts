@@ -151,7 +151,7 @@ export const casesAnnee = (b: BilanAnnee): CasesClimat => ({
   jours: [], records: [],
 });
 
-const lieuRecord = (r: RecordAnnee, france: boolean) => `${r.s.nom}${france ? ` (${r.s.dep})` : ''}${r.s.alt >= PLAINE ? `, ${r.s.alt} m` : ''}, le ${jourCourt(r.jour)}${r.type === 'raf' && nomTempete(r.jour) ? `, tempête ${nomTempete(r.jour)}` : ''}`;
+const lieuRecord = (r: RecordAnnee) => `${r.s.nom}${r.s.alt >= PLAINE ? `, ${r.s.alt} m` : ''}, le ${jourCourt(r.jour)}${r.type === 'raf' && nomTempete(r.jour) ? `, tempête ${nomTempete(r.jour)}` : ''}`;
 const phrasesBilan = (b: BilanAnnee) => {
   const depuis = `depuis ${b.premiere}${b.entiere ? '' : ' à ces dates'}`;
   const suite = (r: string) => (r ? `, ${r} ${depuis}` : '');
@@ -165,7 +165,7 @@ export const texteAnnee = (b: BilanAnnee, lieu: string) => {
     `Le bilan de ${b.annee} ${ou(lieu)}${b.entiere ? '' : ` (provisoire, au ${jourCourt(b.au)})`}`, '', phrasesBilan(b), '',
     ...b.records.map((r) => {
       const haut = b.montagne.find((m) => m.type === r.type);
-      return `${NOMS_LONGS[r.type]}${r.plaine ? ' sous 500 m' : ''} : ${RECORDS[r.type].ecrire(r.v)}, ${lieuRecord(r, france)}${haut ? ` (en altitude : ${RECORDS[r.type].ecrire(haut.v)}, ${lieuRecord(haut, france)})` : ''}.`;
+      return `${NOMS_LONGS[r.type]}${r.plaine ? ' sous 500 m' : ''} : ${RECORDS[r.type].ecrire(r.v)}, ${lieuRecord(r)}${haut ? ` (en altitude : ${RECORDS[r.type].ecrire(haut.v)}, ${lieuRecord(haut)})` : ''}.`;
     }),
     ...(v ? ['', `À Perpignan : ${[v.tx && `maxi ${degres(v.tx[0])} le ${jourCourt(v.tx[1])}`, v.tn && `mini ${degres(v.tn[0])} le ${jourCourt(v.tn[1])}`, v.pj && `${Math.round(v.pj[0])} mm de pluie en un jour le ${jourCourt(v.pj[1])}`, v.raf && `rafale à ${v.raf[0]} km/h le ${jourCourt(v.raf[1])}`, v.pluie != null && `${milliers(v.pluie)} mm de pluie dans l’année`].filter(Boolean).join(', ')}.`] : []),
     '', `Mesures de Météo-France, extrêmes jusqu’au ${dateRecord(b.fin)}. Un record que les stations voisines ne confirment pas est écarté.`,
@@ -180,7 +180,7 @@ export function sujetAnnee(jour: string, b: BilanAnnee | null, lieu: string): Su
   return [{
     id: 'bilan-annee', note: jour.slice(5) >= '12-26' || jour.slice(5) <= '01-10' ? 92 : 78, rubrique: 'Bilan', couleur: '#b3122b', carte: 'bilan-annee',
     titre: typographieFr(`${b.annee} ${ou(lieu)} : ${r || `${ecartT(b.temperature)} par rapport à la normale`}${b.entiere ? '' : ' (provisoire)'}`),
-    texte: typographieFr(`${phrasesBilan(b)} ${b.records.slice(0, 1).map((x) => `Maximum de l’année : ${degres(x.v)}, ${lieuRecord(x, lieu === 'en France')}.`).join('')}`),
+    texte: typographieFr(`${phrasesBilan(b)} ${b.records.slice(0, 1).map((x) => `Maximum de l’année : ${degres(x.v)}, ${lieuRecord(x)}.`).join('')}`),
   }];
 }
 

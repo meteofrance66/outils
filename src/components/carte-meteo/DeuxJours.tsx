@@ -92,7 +92,7 @@ export default function DeuxJours({ zone, logoId, miniature, debutInitial = 0 }:
             <tbody>
               {lignes.map((l) => (
                 <tr key={l.nom} className="border-t border-border">
-                  <th scope="row" className="p-2 text-left font-semibold">{l.nom} ({l.dep})</th>
+                  <th scope="row" className="p-2 text-left font-semibold">{l.nom}</th>
                   <td className="p-2">{deg(l.a)}</td>
                   <td className="p-2">{deg(l.b)}</td>
                   <td className={`p-2 font-bold ${l.ecart > 0 ? 'text-[#c0321f]' : l.ecart < 0 ? 'text-[#1f66b8]' : ''}`}>{ecartTexte(l.ecart)}</td>

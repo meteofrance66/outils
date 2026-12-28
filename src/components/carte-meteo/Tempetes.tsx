@@ -94,7 +94,7 @@ export default function Tempetes({ zone, logoId, miniature }: { zone: ReturnType
             <tbody>
               {donnees.villes.map((v) => (
                 <tr key={v.id} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep}){v.station !== v.nom ? `, station ${v.station}` : ''}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
+                  <td className="p-2">{v.nom}{v.station !== v.nom ? `, station ${v.station}` : ''}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
                   <td className="p-2"><strong>{v.top[0][1]} km/h</strong>, {quandEnClair(v.top[0][0])}</td>
                   <td className="p-2">{v.top.slice(1).map(([j, k]) => `${k} km/h, ${quandEnClair(j)}`).join(' ; ') || '–'}</td>
                   <td className="p-2">depuis {v.debut}</td>

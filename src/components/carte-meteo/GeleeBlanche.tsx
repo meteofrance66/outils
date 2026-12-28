@@ -92,7 +92,7 @@ export default function GeleeBlanche({ zone, logoId, miniature }: { zone: Return
             <tbody>
               {donnees.villes.slice(0, 40).map((v) => (
                 <tr key={`${v.dep}${v.nom}`} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep})</td>
+                  <td className="p-2">{v.nom}</td>
                   <td className="p-2 font-semibold">{nomGivre(v)}</td>
                   <td className="p-2">{v.cielSeul ? '–' : `${Math.round(v.mini) || 0}°C`.replace('-', '−')}</td>
                 </tr>

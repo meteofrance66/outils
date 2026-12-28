@@ -84,7 +84,7 @@ export default function PremieresGelees({ zone, logoId, miniature }: { zone: Ret
             <tbody>
               {donnees.villes.map((v) => (
                 <tr key={v.id} className="border-t border-border">
-                  <td className="p-2">{v.nom} ({v.dep}){v.station !== v.nom ? `, station ${v.station}` : ''}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
+                  <td className="p-2">{v.nom}{v.station !== v.nom ? `, station ${v.station}` : ''}{v.alt >= 700 ? `, ${v.alt} m` : ''}</td>
                   <td className="p-2 font-semibold">{v.premier ? v.premier.split('-').reverse().join('/') : 'pas encore'}</td>
                   <td className="p-2">{ecartEnClair(v)}</td>
                 </tr>
