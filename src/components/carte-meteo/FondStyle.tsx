@@ -220,7 +220,12 @@ function surTerre(anneaux: Anneau[], x: number, y: number): boolean {
 }
 
 /** Point de la mer Méditerranée (pixels écran) le mieux centré dans la partie visible de la mer ; nul s'il n'y en a pas assez. */
-export function positionMer(terres: Terres, vue: Vue, largeur: number, hauteur: number, bassin: 'mediterranee' | 'atlantique' = 'mediterranee'): { x: number; y: number } | null {
+export type BassinMer = 'mediterranee' | 'atlantique' | 'manche' | 'nord';
+/** Clé d'un nom de mer dans les positions figées. */
+export type CleMer = 'med' | 'atl' | 'man' | 'nord';
+export type PositionsMers = Partial<Record<CleMer, { x: number; y: number }>>;
+const NOMS_MERS: Record<BassinMer, string[]> = { mediterranee: ['Mer', 'Méditerranée'], atlantique: ['Océan', 'Atlantique'], manche: ['La Manche'], nord: ['Mer du Nord'] };
+export function positionMer(terres: Terres, vue: Vue, largeur: number, hauteur: number, bassin: BassinMer = 'mediterranee'): { x: number; y: number } | null {
   if (!terres.anneaux.length) return null;
   const pas = 20;
   const colonnes = Math.floor(largeur / pas);
@@ -239,6 +244,10 @@ export function positionMer(terres: Terres, vue: Vue, largeur: number, hauteur: 
       // Méditerranée : ni golfe de Gascogne ni mer Noire.
       if (bassin === 'atlantique') {
         if (lon < -30 || lon > -1 || lat < 43.3 || lat > 48.5) continue;
+      } else if (bassin === 'manche') {
+        if (lon < -5.2 || lon > 1.6 || lat < 48.55 || lat > 50.95) continue;
+      } else if (bassin === 'nord') {
+        if (lon < 1.6 || lon > 9 || lat < 51 || lat > 58) continue;
       } else if (lon < -5.3 || lon > 36 || lat < 30 || lat > 46 || (lat > 43.3 && lon < 3) || (lon > 27.5 && lat > 40.5)) continue;
       mer[j * colonnes + i] = !surTerre(proches, mx, my);
     }
@@ -327,6 +336,18 @@ export function BandesCoin({ largeur, hauteur }: { largeur: number; hauteur: num
   );
 }
 
+/** « La Manche » ou « Mer du Nord » : une ligne ; des vagues sous la Manche seulement (la mer du Nord tient dans un coin de carte). */
+function EtiquetteCourte({ mer, couleur, bassin, echelle }: { mer: { x: number; y: number }; couleur: string; bassin: BassinMer; echelle: number }) {
+  const vagues = `M ${mer.x - 34} ${mer.y + 17} q 11 -9 22 0 t 22 0 t 22 0 M ${mer.x - 34} ${mer.y + 27} q 11 -9 22 0 t 22 0 t 22 0`;
+  return (
+    <g fill={couleur} fontFamily="Arial, Helvetica, sans-serif" fontStyle="italic" fontWeight={700} fontSize={16} textAnchor="middle" transform={`translate(${mer.x} ${mer.y}) scale(${echelle}) translate(${-mer.x} ${-mer.y})`}>
+      <text x={mer.x} y={mer.y} stroke="rgba(5,25,60,0.85)" strokeWidth={4} paintOrder="stroke" strokeLinejoin="round">{NOMS_MERS[bassin][0]}</text>
+      {bassin === 'manche' && <path d={vagues} fill="none" stroke="rgba(5,25,60,0.85)" strokeWidth={5.4} strokeLinecap="round" />}
+      {bassin === 'manche' && <path d={vagues} fill="none" stroke={couleur} strokeWidth={2.4} strokeLinecap="round" />}
+    </g>
+  );
+}
+
 /** « Mer Méditerranée » et deux vagues, centrés sur le point donné (pixels écran). Avec `contour`, un liseré sombre aide la lecture sur photos. */
 function EtiquetteMer({ mer, couleur, contour = false, atlantique = false, echelle = 1 }: { mer: { x: number; y: number }; couleur: string; contour?: boolean; atlantique?: boolean; echelle?: number }) {
   const halo = contour ? { stroke: 'rgba(5,25,60,0.85)', strokeWidth: 4, paintOrder: 'stroke' as const, strokeLinejoin: 'round' as const } : {};
@@ -341,7 +362,7 @@ function EtiquetteMer({ mer, couleur, contour = false, atlantique = false, echel
 }
 
 /** Nom de la mer seul, sur une carte à fond photo (sans style de fond). */
-export function DecorMer({ largeur, hauteur, mer: merAuto, atlantique = false, deplacable = false, couleur = '#ffffff', echelle = 1, figee = null, onPosition, onDeplacerFigee }: { largeur: number; hauteur: number; mer: { x: number; y: number } | null; atlantique?: boolean; deplacable?: boolean; couleur?: string; echelle?: number; /** Position figée (pixels de la carte) : remplace la position automatique, quel que soit le cadrage. */ figee?: { x: number; y: number } | null; /** Appelée avec la position réelle du nom (position de base + déplacement), et avec null quand le nom disparaît. */ onPosition?: (p: { x: number; y: number } | null) => void; /** Nom figé déplacé à la main : nouvelle position figée (fin du geste). */ onDeplacerFigee?: (p: { x: number; y: number }) => void }) {
+export function DecorMer({ largeur, hauteur, mer: merAuto, bassin = 'mediterranee', deplacable = false, couleur = '#ffffff', echelle = 1, figee = null, onPosition, onDeplacerFigee }: { largeur: number; hauteur: number; mer: { x: number; y: number } | null; bassin?: BassinMer; deplacable?: boolean; couleur?: string; echelle?: number; /** Position figée (pixels de la carte) : remplace la position automatique, quel que soit le cadrage. */ figee?: { x: number; y: number } | null; /** Appelée avec la position réelle du nom (position de base + déplacement), et avec null quand le nom disparaît. */ onPosition?: (p: { x: number; y: number } | null) => void; /** Nom figé déplacé à la main : nouvelle position figée (fin du geste). */ onDeplacerFigee?: (p: { x: number; y: number }) => void }) {
   // Deux décalages : celui du nom libre (relatif à sa place automatique) et celui du geste en cours sur un nom figé (versé dans la
   // position figée en fin de geste). Un seul décalage ajouterait une seconde fois le déplacement déjà compris dans la position figée.
   const [decalageLibre, setDecalageLibre] = useState({ x: 0, y: 0 });
@@ -350,6 +371,7 @@ export function DecorMer({ largeur, hauteur, mer: merAuto, atlantique = false, d
   const setDecalage = figee ? setDecalageFige : setDecalageLibre;
   const glissement = useRef<{ x: number; y: number; dx: number; dy: number; facteur: number } | null>(null);
   const mer = figee ?? merAuto;
+  const court = NOMS_MERS[bassin].length === 1;
   const rapport = useRef(onPosition);
   rapport.current = onPosition;
   const posX = mer ? mer.x + decalage.x : null;
@@ -380,7 +402,7 @@ export function DecorMer({ largeur, hauteur, mer: merAuto, atlantique = false, d
           e.stopPropagation();
           setDecalage({
             x: Math.max(75 - mer.x, Math.min(largeur - 75 - mer.x, g.dx + (e.clientX - g.x) * g.facteur)),
-            y: Math.max(30 - mer.y, Math.min(hauteur - 55 - mer.y, g.dy + (e.clientY - g.y) * g.facteur)),
+            y: Math.max((court ? 16 : 30) - mer.y, Math.min(hauteur - 55 - mer.y, g.dy + (e.clientY - g.y) * g.facteur)),
           });
         }}
         onPointerUp={(e) => {
@@ -400,8 +422,8 @@ export function DecorMer({ largeur, hauteur, mer: merAuto, atlantique = false, d
         }}
         onClick={(e) => { if (deplacable) e.stopPropagation(); }}
       >
-        {deplacable && <rect x={mer.x - 72} y={mer.y - 28} width={144} height={78} rx={8} fill="rgba(255,255,255,0.12)" stroke="#fff" strokeDasharray="4 3" />}
-        <EtiquetteMer mer={mer} couleur={couleur} contour atlantique={atlantique} echelle={echelle} />
+        {deplacable && <rect x={mer.x - 72} y={mer.y - (court ? 18 : 28)} width={144} height={bassin === 'nord' ? 26 : court ? 52 : 78} rx={8} fill="rgba(255,255,255,0.12)" stroke="#fff" strokeDasharray="4 3" />}
+        {court ? <EtiquetteCourte mer={mer} couleur={couleur} bassin={bassin} echelle={echelle} /> : <EtiquetteMer mer={mer} couleur={couleur} contour atlantique={bassin === 'atlantique'} echelle={echelle} />}
       </g>
     </svg>
   );

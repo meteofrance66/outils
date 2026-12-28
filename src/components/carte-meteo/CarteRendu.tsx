@@ -2,13 +2,13 @@
 
 import { estThemeDessine, themeCarte } from '@/lib/carte-meteo/themes-carte';
 import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent as MouseEventReact, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
-import type { Vue } from '@/lib/carte-meteo/projection-france';
+import { versEcran, versMonde, type Vue } from '@/lib/carte-meteo/projection-france';
 import { MATRICE_RELIEF, TAILLE_TUILE_VIDE, coucheParDefaut, tuileParente, tuilesVisibles, type Couche, type Tuile } from '@/lib/carte-meteo/tuiles';
 import { PICTOS_DEFAUT_IMAGES, estPictoImage, cheminPictoImage, altitudeDuPicto, type PictoMeteo } from '@/lib/carte-meteo/pictos';
 import { ChoixPicto, FenetrePicto } from './ChoixPicto';
 import { EchelleApercu } from './FormatExport';
 import DecorThemeIllustration from './DecorThemeIllustration';
-import { BandesCoin, DecorMer, DecorStyle, FondStyleSvg, positionMer, useTerres } from './FondStyle';
+import { BandesCoin, DecorMer, DecorStyle, FondStyleSvg, positionMer, useTerres, type CleMer, type PositionsMers } from './FondStyle';
 import { STYLES_FOND, type StyleFond } from '@/lib/carte-meteo/styles-fond';
 import { DIRECTIONS_VENT, angleFleche, couleurRafale } from '@/lib/carte-meteo/vent';
 
@@ -59,6 +59,8 @@ export function TuileFond({ t, couche }: { t: Tuile; couche: Couche }) {
 export const LARGEUR_CARTE = 1280;
 export const HAUTEUR_CARTE = 720;
 /** Carte de France : noms des mers à leur place fixe (pixels d'une carte de 960 × 720) : Atlantique à gauche dans l'océan, Méditerranée en bas sous le Languedoc. */
+/** La Manche (au large de la Bretagne) et la mer du Nord (devant la Belgique) : latitude, longitude ; hors du cadre, la place est cherchée dans la mer visible. */
+const MERS_NORD = [{ cle: 'man', bassin: 'manche', lat: 49.72, lon: -3.4 }, { cle: 'nord', bassin: 'nord', lat: 51.95, lon: 2.85 }] as const;
 const MER_FRANCE = { atlantique: { x: 88, y: 417 }, mediterranee: { x: 632, y: 672 } };
 
 export interface Contour {
@@ -321,11 +323,13 @@ interface Props {
   etiquetteMer?: boolean;
   deplacerMers?: boolean;
   /** Noms des mers figés (positions en pixels de la carte) : ils ne bougent plus quand le cadrage change. */
-  mersFigees?: { med?: { x: number; y: number }; atl?: { x: number; y: number } } | null;
+  mersFigees?: PositionsMers | null;
+  /** « La Manche » et « Mer du Nord », en plus de l'Atlantique et de la Méditerranée. */
+  mersNord?: boolean;
   /** Position réelle d'un nom de mer (« med » ou « atl »), pour la figer. */
-  onPositionMer?: (cle: 'med' | 'atl', p: { x: number; y: number } | null) => void;
+  onPositionMer?: (cle: CleMer, p: { x: number; y: number } | null) => void;
   /** Nom de mer figé déplacé à la main : nouvelle position figée. */
-  onDeplacerMerFigee?: (cle: 'med' | 'atl', p: { x: number; y: number }) => void;
+  onDeplacerMerFigee?: (cle: CleMer, p: { x: number; y: number }) => void;
   resetMers?: number;
   /** Pictos plus grands (vue département). */
   grosPictos?: boolean;
@@ -564,6 +568,7 @@ export default function CarteRendu({
   etiquetteMer = false,
   deplacerMers = false,
   mersFigees = null,
+  mersNord = true,
   onPositionMer,
   onDeplacerMerFigee,
   resetMers = 0,
@@ -644,6 +649,16 @@ export default function CarteRendu({
   const terresEurope = useTerres(styleFond != null || nomMer);
   const merVisible = useMemo(() => (styleFond || nomMer ? positionMer(terresEurope, vue, largeur, hauteur) : null), [styleFond, nomMer, terresEurope, vue, largeur]);
   const atlantiqueVisible = useMemo(() => (etiquetteMer && !theme ? positionMer(terresEurope, vue, largeur, hauteur, 'atlantique') : null), [etiquetteMer, theme, terresEurope, vue, largeur]);
+  const placesNord = useMemo(
+    () =>
+      etiquetteMer && mersNord && !theme
+        ? MERS_NORD.map(({ bassin, lat, lon }) => {
+            const p = versEcran(versMonde(lat, lon), vue);
+            return p.x > 60 && p.x < largeur - 60 && p.y > 16 && p.y < hauteur - 45 ? p : positionMer(terresEurope, vue, largeur, hauteur, bassin);
+          })
+        : [],
+    [etiquetteMer, mersNord, theme, terresEurope, vue, largeur, hauteur]
+  );
   const defStyle = styleFond ? STYLES_FOND[styleFond] : null;
   // Style de fond : territoire plein (contour du style), voisins en simple trait ; sinon les traits habituels.
   const traitSelectionStyle = defStyle ? { ...TRAIT_SELECTION, fill: defStyle.territoire, fillOpacity: 1, stroke: defStyle.contour, strokeOpacity: 1, strokeWidth: defStyle.epaisseurContour ?? 1.6 } : null;
@@ -842,7 +857,10 @@ export default function CarteRendu({
 
         {etiquetteMer && !theme && <DecorMer figee={mersFigees?.med ?? null} onPosition={(p) => onPositionMer?.('med', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('med', p)} key={`med-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? { x: MER_FRANCE.mediterranee.x + decalMersFrance, y: MER_FRANCE.mediterranee.y } : merVisible ?? null} echelle={logoEnBas ? 1 : 0.85} deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
         {/* Atlantique figé : affiché à sa place mémorisée même si le cadrage ne montre plus l'océan (comme la Méditerranée). */}
-        {(atlantiqueVisible || moyennesGauche != null || mersFigees?.atl) && etiquetteMer && !theme && <DecorMer figee={mersFigees?.atl ?? null} onPosition={(p) => onPositionMer?.('atl', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('atl', p)} key={`atl-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? { x: MER_FRANCE.atlantique.x + decalMersFrance, y: MER_FRANCE.atlantique.y } : atlantiqueVisible ? { ...atlantiqueVisible, x: Math.max(75, atlantiqueVisible.x - 90) } : null} atlantique deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
+        {(atlantiqueVisible || moyennesGauche != null || mersFigees?.atl) && etiquetteMer && !theme && <DecorMer figee={mersFigees?.atl ?? null} onPosition={(p) => onPositionMer?.('atl', p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.('atl', p)} key={`atl-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} largeur={largeur} hauteur={hauteur} mer={moyennesGauche != null ? { x: MER_FRANCE.atlantique.x + decalMersFrance, y: MER_FRANCE.atlantique.y } : atlantiqueVisible ? { ...atlantiqueVisible, x: Math.max(75, atlantiqueVisible.x - 90) } : null} bassin="atlantique" deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />}
+        {etiquetteMer && mersNord && !theme && MERS_NORD.map(({ cle, bassin }, i) => (placesNord[i] || mersFigees?.[cle]) && (
+          <DecorMer key={`${cle}-${vue.tx}-${vue.ty}-${vue.echelle}-${resetMers}`} bassin={bassin} figee={mersFigees?.[cle] ?? null} onPosition={(p) => onPositionMer?.(cle, p)} onDeplacerFigee={(p) => onDeplacerMerFigee?.(cle, p)} largeur={largeur} hauteur={hauteur} mer={placesNord[i] ?? null} echelle={logoEnBas ? 1 : 0.85} deplacable={deplacerMers} couleur={defStyle?.texteMer ?? '#ffffff'} />
+        ))}
 
         {logoUrl && (
           <img

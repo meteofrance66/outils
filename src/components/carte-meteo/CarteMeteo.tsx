@@ -33,6 +33,7 @@ import {
   type Boite,
   type Zone,
 } from '@/lib/carte-meteo/projection-france';
+import type { PositionsMers } from './FondStyle';
 import TexteSurCarte from './TexteSurCarte';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { CODES_DEPARTEMENTS, ECHEANCE_MAX, MODELES, ajouterJours, modeleDisponible, modeleParDefautJ0, type ModeleMeteo, type PointCarte } from '@/lib/carte-meteo/previsions-modeles';
@@ -590,9 +591,11 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const [dateGauche, setDateGauche] = useState(habillage === 'catalan');
   const [deplacerMers, setDeplacerMers] = useState(false);
   const [resetMers, setResetMers] = useState(0);
+  /** « La Manche » et « Mer du Nord » écrites sur la carte. */
+  const [mersNord, setMersNord] = useState(true);
   /** Noms des mers figés : positions mémorisées au moment où l'on coche, puis fixes quel que soit le cadrage. */
-  const [mersFigees, setMersFigees] = useState<{ med?: { x: number; y: number }; atl?: { x: number; y: number } } | null>(null);
-  const positionsMers = useRef<{ med?: { x: number; y: number }; atl?: { x: number; y: number } }>({});
+  const [mersFigees, setMersFigees] = useState<PositionsMers | null>(null);
+  const positionsMers = useRef<PositionsMers>({});
   /** « Réinitialiser » avec des noms figés : les noms reprennent leur place automatique (rapportée par leurs effets, qui passent
    *  avant celui-ci), puis sont figés de nouveau à cette place. */
   const refigerMers = useRef(false);
@@ -639,7 +642,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   // et rétablis à la prochaine ouverture. Pas les prévisions ni les retouches faites sur la carte (voir « Figer la carte »).
   const [memoriser, setMemoriser] = useState(false);
   const [erreurMemo, setErreurMemo] = useState<string | null>(null);
-  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees });
+  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees, mersNord });
   useEffect(() => {
     if (compact) return;
     try {
@@ -685,8 +688,9 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('iconeNouvelle' in e) setIconeNouvelle(e.iconeNouvelle as never);
       if ('rafaleNouvelle' in e) setRafaleNouvelle(e.rafaleNouvelle as never);
       if ('provenanceNouvelle' in e) setProvenanceNouvelle(e.provenanceNouvelle as never);
+      if ('mersNord' in e) setMersNord(e.mersNord as never);
       if ('mersFigees' in e) {
-        const f = e.mersFigees as { med?: { x: number; y: number }; atl?: { x: number; y: number } } | null;
+        const f = e.mersFigees as PositionsMers | null;
         setMersFigees(f);
         if (f) positionsMers.current = { ...f };
       }
@@ -776,6 +780,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('afficherRelief' in e) setAfficherRelief(e.afficherRelief as never);
       if ('reliefPourcent' in e) setReliefPourcent(e.reliefPourcent as never);
       if ('fondChoisi' in e) setFondChoisi(e.fondChoisi as never);
+      if ('mersNord' in e) setMersNord(e.mersNord as never);
       if ('styleFond' in e) setStyleFond(estStyleFond(e.styleFond) ? e.styleFond : null);
       if (Array.isArray(e.rafalesRetirees)) setRafalesRetirees(new Set(e.rafalesRetirees as string[]));
       if (Array.isArray(e.pictosRetires)) setPictosRetires(new Set(e.pictosRetires as string[]));
@@ -791,7 +796,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     if (!figee || compact) return;
     const minuteur = setTimeout(() => {
       try {
-        localStorage.setItem(cleCarteFigee(reglages), JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees: [...rafalesRetirees], pictosRetires: [...pictosRetires], dateISO, figeeLe }));
+        localStorage.setItem(cleCarteFigee(reglages), JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, mersNord, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees: [...rafalesRetirees], pictosRetires: [...pictosRetires], dateISO, figeeLe }));
         setErreurFiger(null);
       } catch {
         setErreurFiger('Sauvegarde impossible dans ce navigateur (navigation privée ou stockage plein, logo importé trop lourd ?).');
@@ -799,7 +804,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     }, 400);
     return () => clearTimeout(minuteur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees, pictosRetires, dateISO, figee, compact, figeeLe]);
+  }, [modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, mersNord, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees, pictosRetires, dateISO, figee, compact, figeeLe]);
   function basculerFiger() {
     if (figee) {
       setFigee(false);
@@ -1829,6 +1834,10 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
         <input type="checkbox" checked={mersFigees != null} onChange={(e) => setMersFigees(e.target.checked ? { ...positionsMers.current } : null)} />
         Figer les noms des mers
       </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={mersNord} onChange={(e) => setMersNord(e.target.checked)} />
+        La Manche et Mer du Nord
+      </label>
       {deplacerMers && (
         <button
           type="button"
@@ -1944,6 +1953,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       titreADroite={!enFrance && !dateGauche}
       logoEnBas={!enFrance}
       etiquetteMer
+      mersNord={mersNord}
       deplacerMers={deplacerMers && !enExport}
       mersFigees={mersFigees}
       onPositionMer={(cle, p) => {
