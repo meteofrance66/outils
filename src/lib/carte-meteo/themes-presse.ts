@@ -62,6 +62,8 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'jamais-pluie-annee': ['pluie', 'secheresse', 'climat', 'records'],
   'sans-pluie': ['secheresse', 'pluie'],
   sols: ['secheresse'],
+  fissures: ['secheresse', 'climat'],
+  surchauffe: ['chaleur', 'temperatures', 'previsions', 'climat'],
   eau: ['secheresse', 'climat'],
   nappes: ['secheresse'],
   'croise-sols': ['secheresse', 'pluie', 'previsions'],

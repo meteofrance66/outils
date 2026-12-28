@@ -36,6 +36,8 @@ export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=neige-stations', libelle: '⛷️ Neige dans les stations de ski' },
   { href: '/outils/studio-presse/?carte=production-solaire', libelle: '☀️ Production solaire prévue' },
   { href: '/outils/studio-presse/?carte=production-eolienne', libelle: '⚡ Production éolienne prévue' },
+  { href: '/outils/studio-presse/?carte=fissures', libelle: '🏚️ Fissures des maisons (sols argileux)' },
+  { href: '/outils/studio-presse/?carte=surchauffe', libelle: '🥵 Surchauffe des logements' },
 ];
 
 /** Pages de travail du site (outils de cartes, relevés et records), rangées en rubriques et sous-menus. */
