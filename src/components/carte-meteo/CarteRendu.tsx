@@ -1,7 +1,7 @@
 'use client';
 
 import { estThemeDessine, themeCarte } from '@/lib/carte-meteo/themes-carte';
-import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent as MouseEventReact, type PointerEvent as PointerEventReact, type ReactNode, type RefObject } from 'react';
 import type { Vue } from '@/lib/carte-meteo/projection-france';
 import { MATRICE_RELIEF, TAILLE_TUILE_VIDE, coucheParDefaut, tuileParente, tuilesVisibles, type Couche, type Tuile } from '@/lib/carte-meteo/tuiles';
 import { PICTOS_DEFAUT_IMAGES, estPictoImage, cheminPictoImage, altitudeDuPicto, type PictoMeteo } from '@/lib/carte-meteo/pictos';
@@ -208,7 +208,7 @@ function BadgeVent({
       <>
       <div className="cmap-vent" style={{ background: fond, color: texte }} title="Rafales maximales (km/h)">
         {direction != null && (
-          <svg viewBox="-12 -12 24 24" style={flecheGrande ? { width: '1.5em', height: '1.5em', margin: '-0.07em 0', flex: 'none' } : { width: '1.15em', height: '1.15em', flex: 'none' }} aria-hidden>
+          <svg className="cmap-vent-fleche" viewBox="-12 -12 24 24" style={flecheGrande ? { width: '1.5em', height: '1.5em', margin: '-0.07em 0', flex: 'none' } : { width: '1.15em', height: '1.15em', flex: 'none' }} aria-hidden>
             <path d="M0 -11 L8.5 0 L3.4 0 L3.4 11 L-3.4 11 L-3.4 0 L-8.5 0 Z" fill={texte} stroke={texte} strokeWidth={1} strokeLinejoin="round" transform={`rotate(${direction})`} />
           </svg>
         )}
@@ -667,8 +667,23 @@ export default function CarteRendu({
   const decalMersFrance = Math.max(0, ((largeur ?? 960) - 960) / 2);
   const glisser = useRef<{ sx: number; sy: number; x0: number; y0: number; bouge: boolean; champ: HTMLInputElement | null; deplacer: (x: number, y: number) => void } | null>(null);
   const vientDeGlisser = useRef(false);
+  /** Où le bouton a été enfoncé : le pointeur retenu fait croire que le clic vise toute la pastille, même sur le nombre. */
+  const appui = useRef<{ cible: HTMLElement; x: number } | null>(null);
+  /** Clic simple sur une rafale : la flèche ouvre le choix de la direction (vrai) ; le nombre et le reste donnent la main à la valeur (faux). */
+  const clicVersDirection = (e: MouseEventReact<HTMLDivElement>): boolean => {
+    const { cible, x } = appui.current ?? { cible: e.target as HTMLElement, x: e.clientX };
+    appui.current = null;
+    if (cible.closest('input')) return false;
+    const champ = e.currentTarget.querySelector('input');
+    // Sans flèche (ou vent en rond) : la direction se choisit à côté du nombre.
+    if (!champ || !e.currentTarget.querySelector('.cmap-vent-fleche') || x < champ.getBoundingClientRect().left) return true;
+    champ.focus();
+    champ.select();
+    return false;
+  };
   const debutGlisser = (e: PointerEventReact<HTMLDivElement>, x0: number, y0: number, deplacer?: (x: number, y: number) => void) => {
     // Le nombre (champ de saisie) sert aussi de prise : sans mouvement, on lui rend la main pour le modifier (voir finGlisser).
+    appui.current = { cible: e.target as HTMLElement, x: e.clientX };
     if (!deplacer || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
     e.preventDefault(); // pas de sélection de texte pendant le geste
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -883,7 +898,7 @@ export default function CarteRendu({
               <div
                 className={`cmap-vent-place ${onDeplacerRafaleAjoutee ? 'cmap-vent-mobile' : ''}`}
                 style={(valeur < SEUIL_VENT_REDUIT ? ECHELLE_VENT_REDUIT : 1) * echelleVent !== 1 ? { fontSize: `${(valeur < SEUIL_VENT_REDUIT ? ECHELLE_VENT_REDUIT : 1) * echelleVent}em` } : undefined}
-                title="Clic : changer la direction du vent · glisser : déplacer"
+                title="Clic sur le nombre : changer la valeur · sur la flèche : changer la direction · glisser : déplacer"
                 onPointerDown={(e) => debutGlisser(e, r.x, r.y, onDeplacerRafaleAjoutee && ((x, y) => onDeplacerRafaleAjoutee(r.code, x, y)))}
                 onPointerMove={pendantGlisser}
                 onPointerUp={finGlisser}
@@ -894,8 +909,9 @@ export default function CarteRendu({
                     vientDeGlisser.current = false;
                     return;
                   }
-                  if ((e.target as HTMLElement).closest('input, button')) return;
-                  setDirectionOuvertePour((c) => (c === r.code ? null : r.code));
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  const versDirection = clicVersDirection(e);
+                  setDirectionOuvertePour((c) => (versDirection && c !== r.code ? r.code : null));
                 }}
               >
                 {onSupprimerRafaleAjoutee && (
@@ -1015,7 +1031,7 @@ export default function CarteRendu({
                   top: `calc(50% + ${m.vent?.dy ?? 0}px)`,
                   ...((m.ventReduit ? ECHELLE_VENT_REDUIT : 1) * echelleVent !== 1 ? { fontSize: `${(m.ventReduit ? ECHELLE_VENT_REDUIT : 1) * echelleVent}em` } : {}),
                 }}
-                title={onDeplacerRafale ? 'Clic : changer la direction du vent · glisser : déplacer la rafale' : 'Clic : changer la direction du vent'}
+                title={`Clic sur le nombre : changer la valeur · ${m.direction == null || styleVent === 'rond' ? 'à côté du nombre' : 'sur la flèche'} : changer la direction${onDeplacerRafale ? ' · glisser : déplacer la rafale' : ''}`}
                 onPointerDown={(e) => debutGlisser(e, m.vent?.dx ?? 0, m.vent?.dy ?? 0, onDeplacerRafale && ((dx, dy) => onDeplacerRafale(m.code, dx, dy)))}
                 onPointerMove={pendantGlisser}
                 onPointerUp={finGlisser}
@@ -1026,8 +1042,9 @@ export default function CarteRendu({
                     vientDeGlisser.current = false;
                     return;
                   }
-                  if ((e.target as HTMLElement).closest('input, button')) return;
-                  setDirectionOuvertePour((c) => (c === `m:${m.code}` ? null : `m:${m.code}`));
+                  if ((e.target as HTMLElement).closest('button')) return;
+                  const versDirection = clicVersDirection(e);
+                  setDirectionOuvertePour((c) => (versDirection && c !== `m:${m.code}` ? `m:${m.code}` : null));
                 }}
               >
               {onSupprimerRafale && (
