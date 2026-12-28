@@ -2,6 +2,7 @@
 
 import { rangGrandeVille } from '@/lib/carte-meteo/grandes-villes';
 import type { CSSProperties } from 'react';
+import { REGION_PAR_DEPARTEMENT } from '@/lib/carte-meteo/regions-fr';
 import { cellulesProximite } from '@/lib/carte-meteo/zonage-fin';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -130,6 +131,8 @@ export interface PointInfo {
 
 interface Props {
   zonageFin?: boolean;
+  /** Une teinte et une valeur par région (France entière) au lieu d'une par département. */
+  zonageRegion?: boolean;
   theme: ThemeInfo;
   zone: string;
   points: PointInfo[];
@@ -274,10 +277,10 @@ function titreEnMinuscules(titre: string): string {
 /** Valeur d'une pastille dans son champ de saisie : nombre arrondi comme à l'affichage, virgule décimale, sans unité. */
 const saisieDe = (theme: ThemeInfo, v: number) => (theme.decimales ? v.toFixed(theme.decimales) : String(Math.round(v))).replace('.', ',').replace(/,0+$/, '');
 
-export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos: decalagesPictosPage, onPictoMove: onPictoMovePage, decalagesValeurs: decalagesValeursPage, onValeurMove: onValeurMovePage, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, surAfficherTout, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
+export default function CarteInfo({ zonageRegion = false, listeReleves, plafondSurCarte, sansDoublons, valeurMax, theme, zone, points, sousTitre, dateCarte, run, modelePrevision, periodePrevision, logoId, prefixeFichier, valeursDepartements, parRegion = false, contexte = '', mention = '', legendeAltitude = '', bandeau = '', echelleTop = 1, topRouge = false, titreDroite = false, echelleValeurs = 1, pictos, onPictoClick, decalagesPictos: decalagesPictosPage, onPictoMove: onPictoMovePage, decalagesValeurs: decalagesValeursPage, onValeurMove: onValeurMovePage, zonesParDepartement = 1, partValeurs = 1, valeursEnMer = false, altitudeMaxTableau, valeurMin, surAfficherTout, reperes, policeValeurs, tailleNoms, sansTableau = false, sansLegende = false, zonageFin = false, styleFond: styleFondCarte, sansBandes = false, retouchesInitiales, onRetouches, carre = false }: Props) {
   const affichage = useContext(AffichageContexte);
   const fleuves = useFleuves(affichage?.fleuves !== 'aucun');
-  const contoursReg = useContours(zonageFin || affichage?.contours === 'regions' ? FICHIERS_CONTOURS.regions : null);
+  const contoursReg = useContours(zonageFin || zonageRegion || affichage?.contours === 'regions' ? FICHIERS_CONTOURS.regions : null);
   const carteRef = useRef<HTMLDivElement>(null);
   const emplacementTexte = useRef<HTMLDivElement>(null);
   const colonneRef = useRef<HTMLDivElement>(null);
@@ -365,7 +368,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   }, [corrections, retires, titreSaisi, sousTitreSaisi, titreTopSaisi]);
   // Style « zones et fourchettes » : départements regroupés en zones de même classe de valeurs, une fourchette par zone.
   // Projections par région (valeurs des départements fournies) et zonage fin : restent en valeurs.
-  const enZones = (affichage?.styleCarte === 'zones' || affichage?.styleCarte === 'pluie-pro') && accepteZones(theme) && !valeursDepartements && !zonageFin;
+  const enZones = (affichage?.styleCarte === 'zones' || affichage?.styleCarte === 'pluie-pro') && accepteZones(theme) && !valeursDepartements && !zonageFin && !zonageRegion;
   const pluiePro = enZones && affichage?.styleCarte === 'pluie-pro' && estPluiePro(theme);
   const policeZones = pluiePro ? POLICE_PLUIE_PRO : POLICE_ZONES;
   // Minimales, maximales, matin : titre = jour prévu, sous-titre = nature des valeurs ; les autres : nom de la carte et date / période.
@@ -444,12 +447,12 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   const departements = useMemo(() => (enFrance || styleFond ? contoursDep : contoursDep.filter((c) => selection.has(c.code))), [contoursDep, selection, enFrance, styleFond]);
   // Contours : « Aucun » = liste vide (seul le remplissage trace les départements) ; « Régions » = leurs contours ; sinon, réglage habituel.
   const regionsAffichees = useMemo(() => {
-    if (zonageFin) return contoursReg;
+    if (zonageFin || zonageRegion) return contoursReg;
     if (affichage?.contours === 'aucun') return [];
     if (affichage?.contours !== 'regions' || enDepartement) return null;
     return zone.startsWith('reg:') ? contoursReg.filter((c) => normaliser(c.nom) === normaliser(zone.slice(4))) : contoursReg;
-  }, [affichage?.contours, enDepartement, zone, contoursReg, zonageFin]);
-  const vue = useMemo(() => {
+  }, [affichage?.contours, enDepartement, zone, contoursReg, zonageFin, zonageRegion]);
+  const vueCentree = useMemo(() => {
     const boite = unirBoites(contoursDep.filter((c) => selection.has(c.code)).map((c) => c.boite)) ?? BOITE_FRANCE;
     // Régions et départements : la colonne de gauche reste libre pour le classement et la légende.
     // Zones et fourchettes, France : la colonne de gauche reste libre pour le grand thermomètre, le haut pour le titre.
@@ -498,6 +501,26 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     },
     [dansZone, theme, zone]
   );
+  /**
+   * Zonage par région : le point qui représente chaque région. C'est toujours une vraie valeur (jamais un calcul) : la plus
+   * marquante de la région, ou celle du milieu pour les écarts, les nuages et les températures à une heure donnée.
+   */
+  const pointsRegions = useMemo(() => {
+    if (!zonageRegion) return null;
+    const parRegions = new Map<string, PointInfo[]>();
+    for (const p of tries) {
+      const nom = REGION_PAR_DEPARTEMENT[p.dep];
+      if (nom) parRegions.set(nom, [...(parRegions.get(nom) ?? []), p]);
+    }
+    const auMilieu = theme.signe || theme.id === 'nuages' || theme.id === 't';
+    return new Map([...parRegions].map(([nom, liste]) => {
+      const sansNeige = liste.filter((p) => !p.neige);
+      const choix = sansNeige.length ? sansNeige : liste;
+      return [nom, choix[auMilieu ? Math.floor((choix.length - 1) / 2) : 0]] as const;
+    }));
+  }, [zonageRegion, tries, theme]);
+  /** L'image exportée dit elle-même comment lire une carte par région. */
+  const mentionCarte = [mention, zonageRegion ? (theme.signe || theme.id === 'nuages' || theme.id === 't' ? 'Par région : valeur du département du milieu' : 'Par région : valeur du département le plus marquant') : ''].filter(Boolean).join(' · ');
   // Cartes froid et gel en chiffres : les 3 températures les plus élevées passent en rouge.
   const codesRouges = useMemo(() => {
     if (!(theme.id.startsWith('risque-froid') || theme.id.startsWith('risque-gel')) || theme.texteValeur) return new Set<string>();
@@ -541,9 +564,9 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     if (!enZones || arrondiZones <= 0 || contoursDep.length === 0) return departements;
     const zoneDe = new Map<string, string>();
     for (const z of zonesTemp) for (const dep of z.departements) zoneDe.set(dep, z.cle);
-    const lisses = lisserContoursZones(contoursDep, (code) => (selection.has(code) ? zoneDe.get(code) ?? 'gris' : null), arrondiZones / vue.echelle);
+    const lisses = lisserContoursZones(contoursDep, (code) => (selection.has(code) ? zoneDe.get(code) ?? 'gris' : null), arrondiZones / vueCentree.echelle);
     return departements.map((c) => (lisses.has(c.code) ? { ...c, d: lisses.get(c.code)! } : c));
-  }, [enZones, arrondiZones, zonesTemp, contoursDep, departements, selection, vue.echelle]);
+  }, [enZones, arrondiZones, zonesTemp, contoursDep, departements, selection, vueCentree.echelle]);
 
   /** Teinte des départements : valeur la plus marquante du département (moyenne pour les écarts et les nuages). */
   const remplissages = useMemo(() => {
@@ -557,6 +580,13 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
       return Object.fromEntries(Object.entries(valeursDepartements).map(([dep, v]) => [dep, palierDe(theme.paliers, v).fond]));
     }
     if (enDepartement || theme.sansTeinte) return undefined;
+    if (pointsRegions) {
+      return Object.fromEntries(codes.flatMap((dep) => {
+        const p = pointsRegions.get(REGION_PAR_DEPARTEMENT[dep]);
+        const palier = p && palierDe(p.neige ? PALIERS_NEIGE : theme.paliers, p.valeur);
+        return palier && !(theme.neutresVisibles && palier.neutre) ? [[dep, palier.fond]] : [];
+      }));
+    }
     const parDep = new Map<string, number[]>();
     for (const p of dansZone) {
       // Palier neutre affiché (« 0 cm » en montagne) : pas de teinte pour autant.
@@ -572,7 +602,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
       resultat[dep] = palierDe(theme.paliers, v).fond;
     }
     return resultat;
-  }, [dansZone, enDepartement, theme, valeursDepartements, enZones, zonesTemp, codes]);
+  }, [dansZone, enDepartement, theme, valeursDepartements, enZones, zonesTemp, codes, pointsRegions]);
 
   const cellules = useMemo(() => {
     if (!zonageFin || theme.sansTeinte) return undefined;
@@ -589,11 +619,11 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
 
   // Paliers de la légende : seulement ceux qui couvrent les valeurs de la carte (une échelle de 12 couleurs pour 3 utilisées encombre).
   const legende = useMemo(() => {
-    const valeurs = cellules ? pointsCorriges.filter((p) => selection.has(p.dep) && Number.isFinite(p.valeur) && valeurPlausible(theme, p.valeur)) : dansZone;
+    const valeurs = cellules ? pointsCorriges.filter((p) => selection.has(p.dep) && Number.isFinite(p.valeur) && valeurPlausible(theme, p.valeur)) : pointsRegions ? [...pointsRegions.values()].filter((p) => !p.neige) : dansZone;
     if (valeurs.length === 0) return theme.paliers;
     const indices = valeurs.map((p) => theme.paliers.indexOf(palierDe(theme.paliers, p.valeur)));
     return theme.paliers.slice(Math.min(...indices), Math.max(...indices) + 1);
-  }, [dansZone, theme, cellules, pointsCorriges, selection]);
+  }, [dansZone, theme, cellules, pointsCorriges, selection, pointsRegions]);
 
   // Carte mixte pluie + neige : les points de neige ont leur légende (cm) sous celle de la pluie.
   const legendeNeige = useMemo(() => {
@@ -617,8 +647,8 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
   // Titre de l'encadré sur deux lignes s'il dépasse la largeur (≈ 9 px par lettre en 16 px condensé).
   const hauteurTop0 = top.length && !(theme.sansTop || sansTableau || enZones) ? 38 + top.length * 24 + (titreTop.length * 9 > largeurTop0 - 18 ? 18 : 0) : 0;
   // Agrandi (échelle du tableau) : l'encadré garde sa mise en page et est mis à l'échelle depuis son coin haut-gauche.
-  const largeurTop = Math.round(largeurTop0 * echelleTop);
-  const hauteurTop = Math.round(hauteurTop0 * echelleTop);
+  const largeurTopVoulue = Math.round(largeurTop0 * echelleTop);
+  const hauteurTopVoulue = Math.round(hauteurTop0 * echelleTop);
   // Sans logo, le titre prend le coin en haut à gauche (sinon : à droite en France, centré en région et en département).
   const titreAGauche = !logoUrl && !titreDroite;
   // Bandeau du titre : Impact 32 px (≈ 15,5 px par lettre) et sous-titre 19 px (≈ 10 px par lettre), plus les marges.
@@ -633,19 +663,49 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     : enFrance
       ? { x: largeur - 28 - 430, y: 6, w: 430, h: 76 }
       : { x: largeur / 2 - 320, y: 6, w: 640, h: 76 };
-  const rectTop: Rect = enFrance
-    ? { x: largeur - MARGE_COLONNE - largeurTop, y: titreAGauche && rectTitre.x + rectTitre.w + 16 <= largeur - MARGE_COLONNE - largeurTop ? 24 : rectTitre.y + rectTitre.h + 14, w: largeurTop, h: hauteurTop }
-    : { x: MARGE_COLONNE, y: logoUrl ? 21 + hauteurLogo + 14 : titreDroite ? 24 : rectTitre.y + rectTitre.h + 14, w: largeurTop, h: hauteurTop };
+  const rectTopVoulu: Rect = enFrance
+    ? { x: largeur - MARGE_COLONNE - largeurTopVoulue, y: titreAGauche && rectTitre.x + rectTitre.w + 16 <= largeur - MARGE_COLONNE - largeurTopVoulue ? 24 : rectTitre.y + rectTitre.h + 14, w: largeurTopVoulue, h: hauteurTopVoulue }
+    : { x: MARGE_COLONNE, y: logoUrl ? 21 + hauteurLogo + 14 : titreDroite ? 24 : rectTitre.y + rectTitre.h + 14, w: largeurTopVoulue, h: hauteurTopVoulue };
   // Seuils comptés (chaleur) : un encadré sous le classement, « N sur M ont atteint ou dépassé … ».
   const comptes = enZones ? [] : theme.seuils?.map((s) => ({ ...s, n: dansZone.filter((p) => p.valeur >= s.valeur).length })) ?? [];
   const hauteurSeuils = comptes.length ? 30 + comptes.length * 36 : 0;
   const largeurSeuils = 250;
-  const rectSeuils: Rect = enFrance
-    ? { x: largeur - MARGE_COLONNE - largeurSeuils, y: rectTop.y + (hauteurTop ? hauteurTop + 10 : 0), w: largeurSeuils, h: hauteurSeuils }
-    : { x: MARGE_COLONNE, y: rectTop.y + (hauteurTop ? hauteurTop + 10 : 0), w: largeurSeuils, h: hauteurSeuils };
   // Légende ajustée à son plus long libellé (pastille de couleur + texte en 13 px).
   const largeurLegende = Math.max(118, Math.round(48 + Math.max(...legende.map((x) => x.libelle.length), legendeAltitude.length) * 6.7));
   const rectLegende: Rect = { x: MARGE_COLONNE, y: hauteurCarte - 44 - hauteurLegende, w: largeurLegende, h: hauteurLegende };
+  // France : le classement ne cache jamais la carte. Elle glisse d'abord vers la gauche (jusqu'au bord, sans toucher la légende) ;
+  // si la place manque encore, le tableau est un peu réduit.
+  const { decalageCarte, reductionTop } = (() => {
+    const aucun = { decalageCarte: 0, reductionTop: 1 };
+    if (!enFrance || enZones || (!hauteurTopVoulue && !hauteurSeuils)) return aucun;
+    const boites = contoursDep.filter((c) => selection.has(c.code)).map(({ boite: b }) => ({
+      gauche: b.minX * vueCentree.echelle + vueCentree.tx,
+      droite: b.maxX * vueCentree.echelle + vueCentree.tx,
+      haut: b.minY * vueCentree.echelle + vueCentree.ty,
+      bas: b.maxY * vueCentree.echelle + vueCentree.ty,
+    }));
+    if (!boites.length) return aucun;
+    const bordDroit = (haut: number, bas: number) => Math.max(-Infinity, ...boites.filter((b) => b.bas > haut - 6 && b.haut < bas + 6).map((b) => b.droite));
+    const basTop = rectTopVoulu.y + hauteurTopVoulue;
+    const terreTop = hauteurTopVoulue ? bordDroit(rectTopVoulu.y, basTop) : -Infinity;
+    const terreSeuils = hauteurSeuils ? bordDroit(basTop, basTop + 10 + hauteurSeuils) : -Infinity;
+    const voulu = Math.max(0, terreTop + 12 - rectTopVoulu.x, terreSeuils + 12 - (largeur - MARGE_COLONNE - largeurSeuils));
+    const possible = Math.max(0, Math.min(
+      ...boites.map((b) => b.gauche - 12),
+      ...(sansLegende ? [] : boites.filter((b) => b.bas > rectLegende.y - 6).map((b) => b.gauche - rectLegende.x - rectLegende.w - 10))
+    ));
+    const glisse = Math.round(Math.min(voulu, possible));
+    const place = largeur - MARGE_COLONNE - (terreTop - glisse + 12);
+    return { decalageCarte: glisse, reductionTop: hauteurTopVoulue ? Math.max(0.35, Math.min(1, place / largeurTopVoulue)) : 1 };
+  })();
+  const vue = useMemo(() => (decalageCarte ? { ...vueCentree, tx: vueCentree.tx - decalageCarte } : vueCentree), [vueCentree, decalageCarte]);
+  const echelleTopFinale = echelleTop * reductionTop;
+  const largeurTop = Math.round(largeurTop0 * echelleTopFinale);
+  const hauteurTop = Math.round(hauteurTop0 * echelleTopFinale);
+  const rectTop: Rect = { ...rectTopVoulu, x: enFrance ? largeur - MARGE_COLONNE - largeurTop : rectTopVoulu.x, w: largeurTop, h: hauteurTop };
+  const rectSeuils: Rect = enFrance
+    ? { x: largeur - MARGE_COLONNE - largeurSeuils, y: rectTop.y + (hauteurTop ? hauteurTop + 10 : 0), w: largeurSeuils, h: hauteurSeuils }
+    : { x: MARGE_COLONNE, y: rectTop.y + (hauteurTop ? hauteurTop + 10 : 0), w: largeurSeuils, h: hauteurSeuils };
 
   // Texte IA (à la demande) : posé en bas, à droite de la légende.
   const nomZone = enFrance ? 'France métropolitaine' : enDepartement ? `${DEPARTEMENTS_FR[zone.slice(4)]} (${zone.slice(4)})` : zone.startsWith('gz:') ? grandeZone(zone.slice(3))?.nom ?? zone.slice(3) : zone.slice(4);
@@ -702,7 +762,9 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     const ordre = grandesVilles.size ? [...tries].sort((a, b) => Number(grandesVilles.has(b.code)) - Number(grandesVilles.has(a.code))) : tries;
     // Candidats : les plus marquants de chaque département (un seul en vue France), et les extrêmes de la zone.
     const parDep = new Map<string, number>();
+    const representants = pointsRegions && new Set(pointsRegions.values());
     const candidats = ordre.filter((p) => {
+      if (representants && !representants.has(p)) return false;
       if (palierDe(p.neige ? PALIERS_NEIGE : theme.paliers, p.valeur).neutre && !theme.neutresVisibles) return false;
       const n = parDep.get(p.dep) ?? 0;
       parDep.set(p.dep, n + 1);
@@ -711,7 +773,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
     // Valeurs marquantes : jamais écartées et placées avant les autres. Les 5 du classement ; sur les cartes de toutes les stations
     // (minimales, maximales, pluie, rafales…), les valeurs extrêmes de la zone (les plus froides, les plus fortes…), sinon elles
     // se perdaient derrière les grandes villes et les stations bien réparties sur la carte.
-    const marquantes = theme.toutes ? extremesToutes(theme, triesClassement, partValeurs) : top;
+    const marquantes = representants ? candidats : theme.toutes ? extremesToutes(theme, triesClassement, partValeurs) : top;
     for (const p of marquantes) if (!candidats.includes(p)) candidats.push(p);
     const ecran = candidats.map((p) => ({ p, ...versEcran(versMonde(p.lat, p.lon), vue) })).filter((e) => e.x > 0 && e.x < largeur && e.y > 0 && e.y < hauteurCarte);
     const codesTop = new Set(marquantes.map((p) => p.code));
@@ -840,7 +902,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
       .filter((e) => horsDensite(e) || restantes-- > 0)
       .map((e) => ({ p: parCode.get(e.code)!, ...positions.get(e.code)!, ...origine.get(e.code)! }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tries, top, triesClassement, vue, contoursDep.length, theme, niveau, largeur, taille, hauteurTop, hauteurLegende, logoUrl, hauteurLogo, enDepartement, enFrance, avecNoms, avecReperes, echNoms, cleTexte, largeurTitre, hauteurSeuils, plafond, parDepartementMax, pictos, enZones, valeursEnMer, partValeurs, sansDoublons]);
+  }, [tries, top, triesClassement, vue, contoursDep.length, theme, niveau, largeur, taille, hauteurTop, hauteurLegende, logoUrl, hauteurLogo, enDepartement, enFrance, avecNoms, avecReperes, echNoms, cleTexte, largeurTitre, hauteurSeuils, plafond, parDepartementMax, pictos, enZones, valeursEnMer, partValeurs, sansDoublons, pointsRegions]);
 
   // Zones et fourchettes : une étiquette par zone (fourchette, avec un petit picto sur les grandes zones) et une par valeur
   // locale, posées au centre de leur zone puis écartées au besoin pour ne pas se chevaucher.
@@ -1219,7 +1281,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
         {texteIA.calque}
 
         {hauteurTop > 0 && (
-          <div className={`cinfo-encadre cinfo-classement ${topRouge ? 'cinfo-top-rouge' : ''}`} style={{ left: rectTop.x, top: rectTop.y, width: largeurTop0, ...(echelleTop !== 1 ? { transform: `scale(${echelleTop})`, transformOrigin: '0 0' } : {}) }}>
+          <div className={`cinfo-encadre cinfo-classement ${topRouge ? 'cinfo-top-rouge' : ''}`} style={{ left: rectTop.x, top: rectTop.y, width: largeurTop0, ...(echelleTopFinale !== 1 ? { transform: `scale(${echelleTopFinale})`, transformOrigin: '0 0' } : {}) }}>
             <div className="cinfo-encadre-titre">{titreTop}</div>
             <ol>
               {top.map((p, i) => (
@@ -1249,7 +1311,7 @@ export default function CarteInfo({ listeReleves, plafondSurCarte, sansDoublons,
           </div>
         )}
 
-        {mention && <div className="cinfo-mention" style={pluiePro ? { bottom: 42, color: '#456078', textShadow: 'none', fontFamily: policeZones, fontSize: 12, fontWeight: 500 } : undefined}>{mention}</div>}
+        {mentionCarte && <div className="cinfo-mention" style={pluiePro ? { bottom: 42, color: '#456078', textShadow: 'none', fontFamily: policeZones, fontSize: 12, fontWeight: 500 } : zonageRegion ? { fontSize: 14, bottom: 8, color: '#fff' } : undefined}>{mentionCarte}</div>}
         {bandeau && (
           <div className="cinfo-bandeau" style={{ left: MARGE_COLONNE, top: logoUrl ? 21 + hauteurLogo + 8 : rectTitre.y + rectTitre.h + 6 }}>
             {bandeau}

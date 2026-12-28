@@ -324,6 +324,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     [chiffres, reliefAlt, uneCarte, modele, affichage.styleCarte]
   );
   const [zonageFin, setZonageFin] = useState(false);
+  const [zonageRegion, setZonageRegion] = useState(false);
   const echelleValeurs = tailleValeurs / 100;
   const echelleTableau = tailleTableau / 100;
   const [horizon, setHorizon] = useState<Horizon>(2050);
@@ -354,7 +355,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   const regler = (changement: Partial<AffichageCarte>) => setAffichage((a) => ({ ...a, ...changement }));
   const choisirStyleCarte = (valeur: string) => {
     regler({ styleCarte: valeur === 'pluie-pro' ? 'pluie-pro' : valeur === 'zones' ? 'zones' : 'valeurs' });
-    if (valeur === 'pluie-pro') setZonageFin(false);
+    if (valeur === 'pluie-pro') { setZonageFin(false); setZonageRegion(false); }
   };
   const [filtreGroupe, setFiltreGroupe] = useState('');
   const [climatDeps, setClimatDeps] = useState<ClimatDepartements | null>(null);
@@ -873,6 +874,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
         prendre<0 | 300 | 500 | 1000 | 2000>('pluieAlt', setPluieAlt);
         prendre<'jour' | 'periode' | '24h'>('dureeRisque', setDureeRisque);
         prendre<boolean>('zonageFin', setZonageFin);
+        prendre<boolean>('zonageRegion', setZonageRegion);
         prendre<Horizon>('horizon', setHorizon);
         prendre<number>('altitudeMax', setAltitudeMax);
         prendre<string>('groupeChoisi', setGroupeChoisi);
@@ -910,7 +912,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
       try {
         (figee ? localStorage : sessionStorage).setItem(
           figee ? CLE_CARTE_FIGEE : CLE_CARTE_EN_COURS,
-          JSON.stringify({ aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans: mode === 'bilan' ? bilans : null, retouches: retouchesCartes, figeeLe })
+          JSON.stringify({ aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, zonageRegion, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans: mode === 'bilan' ? bilans : null, retouches: retouchesCartes, figeeLe })
         );
         setErreurFiger(null);
       } catch {
@@ -919,7 +921,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     }, 400);
     return () => clearTimeout(minuteur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [figee, restaure, aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans, retouchesCartes, figeeLe]);
+  }, [figee, restaure, aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, zonageRegion, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan, runModele, previsions, cumuls, montagne, pluiePeriode, montagnePeriode, bilans, retouchesCartes, figeeLe]);
   // ── Choix gardés d'une visite à l'autre (pages à plusieurs cartes) ────────────────────────────────────────────────────
   // Sans ça, revenir sur la page (retour arrière, autre onglet du menu puis retour) remettait tous les choix à zéro : danger, zone, modèle, jour…
   // Gardés dans l'onglet (sessionStorage), par page : ?cartes=alertes, ?cartes=europe… ont chacune leurs choix. Le lien du menu garde la main
@@ -954,6 +956,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
         if (!alertesDemandees) {
           prendre<boolean>('chiffres', setChiffres);
           prendre<boolean>('zonageFin', setZonageFin);
+          prendre<boolean>('zonageRegion', setZonageRegion);
         }
       }
     } catch {
@@ -966,11 +969,11 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     // Rien n'est écrit avant la lecture : sinon les valeurs par défaut écraseraient les choix gardés.
     if (uneCarte || !selectionLue) return;
     try {
-      sessionStorage.setItem(cleSelection, JSON.stringify({ mode, groupeChoisi, dangerChoisi, niveau, region, departement, modele, jour, sansTableau, pluieAlt, dureeRisque, horizon, chiffres, zonageFin }));
+      sessionStorage.setItem(cleSelection, JSON.stringify({ mode, groupeChoisi, dangerChoisi, niveau, region, departement, modele, jour, sansTableau, pluieAlt, dureeRisque, horizon, chiffres, zonageFin, zonageRegion }));
     } catch {
       // Stockage bloqué (navigation privée) : les choix restent valables tant que la page est ouverte.
     }
-  }, [uneCarte, selectionLue, cleSelection, mode, groupeChoisi, dangerChoisi, niveau, region, departement, modele, jour, sansTableau, pluieAlt, dureeRisque, horizon, chiffres, zonageFin]);
+  }, [uneCarte, selectionLue, cleSelection, mode, groupeChoisi, dangerChoisi, niveau, region, departement, modele, jour, sansTableau, pluieAlt, dureeRisque, horizon, chiffres, zonageFin, zonageRegion]);
   /** La carte affichée a toutes ses données : seule une carte complète peut être figée. */
   const peutFiger = uneCarte && !chargement && !erreurAffichee && (mode !== 'prevision' || (!!carteEffective && !!pointsPrevision[carteEffective.id]));
   /** Instant où la carte a été figée : « Carte élaborée le » et les fenêtres « depuis maintenant » le gardent au lieu de suivre l'horloge. */
@@ -1244,7 +1247,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
             </div>
           </fieldset>
           {mode === 'prevision' && niveau === 'france' && (
-            <SelecteurZonage fin={zonageFin} onChange={(fin) => { setZonageFin(fin); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (864 zones)' : 'Zonage de la France (carte fine, 864 zones)'} className={uneCarte ? 'lg:col-span-2' : ''} classeLibelle={`${legende} !text-orange-500`} />
+            <SelecteurZonage fin={zonageFin} region={zonageRegion} onChange={(fin, parRegion) => { setZonageFin(fin); setZonageRegion(parRegion); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (région, dép., 864 zones)' : undefined} className={uneCarte ? 'lg:col-span-2' : ''} grand={!uneCarte} classeLibelle={uneCarte ? `${legende} !text-orange-500` : 'mb-2 block text-xl font-bold leading-tight text-orange-500'} />
           )}
           {mode === 'prevision' && (
             <>
@@ -1758,7 +1761,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
                         </p>
                       ) : (
                         <CarteInfo
-                          zonageFin={zonageFin && niveau === 'france'} sansTableau={sansTableau} sansLegende={sansLegende} echelleValeurs={echelleValeurs} echelleTop={echelleTableau}
+                          zonageFin={zonageFin && niveau === 'france'} zonageRegion={zonageRegion && niveau === 'france'} sansTableau={sansTableau} sansLegende={sansLegende} echelleValeurs={echelleValeurs} echelleTop={echelleTableau}
                           {...retouchesDe(theme.id)}
                           theme={theme}
                           zone={zone}
@@ -1817,7 +1820,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
                     ) : mode === 'prevision' ? (
                       <>
                       <CarteInfo
-                          zonageFin={zonageFin && niveau === 'france'} sansTableau={sansTableau} sansLegende={sansLegende} echelleValeurs={echelleValeurs} echelleTop={echelleTableau}
+                          zonageFin={zonageFin && niveau === 'france'} zonageRegion={zonageRegion && niveau === 'france'} sansTableau={sansTableau} sansLegende={sansLegende} echelleValeurs={echelleValeurs} echelleTop={echelleTableau}
                         {...retouchesDe(theme.id)}
                         theme={themeAffiche(theme as ThemePrevision)}
                         zone={zone}

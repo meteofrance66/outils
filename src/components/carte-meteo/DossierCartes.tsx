@@ -66,6 +66,7 @@ const FIN_CEP_EUROPE = 10;
 export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const [zone, setZone] = useState('france');
   const [zonageFin, setZonageFin] = useState(false);
+  const [zonageRegion, setZonageRegion] = useState(false);
   const [themeId, setThemeId] = useState('tempete');
   const [date, setDate] = useState(aujourdhui);
   const [debut, setDebut] = useState(aujourdhui);
@@ -335,6 +336,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
         theme={theme}
         zone={zone}
         zonageFin={zonesFines}
+        zonageRegion={zonageRegion && zone === 'france'}
         points={valeurs}
         sousTitre={sousTitrePeriode}
         logoId={logoId}
@@ -366,7 +368,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
       </div>
       <div className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-4">
         <SelecteurZone valeur={zone} onChange={setZone} />
-        {zone === 'france' && <SelecteurZonage fin={zonageFin} onChange={setZonageFin} />}
+        {zone === 'france' && <SelecteurZonage fin={zonageFin} region={zonageRegion} onChange={(f, r) => { setZonageFin(f); setZonageRegion(r); }} />}
         <label className="text-sm font-medium">
           <span className="mb-1 block">Date (jet stream, isobares)</span>
           <input type="date" value={date} min={aujourdhui} max={limite} onChange={(e) => valide(e.target.value) && setDate(e.target.value)} className={champ} data-dossier="date" />
