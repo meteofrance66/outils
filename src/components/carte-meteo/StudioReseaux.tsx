@@ -9,6 +9,8 @@ import type { ReponseIdees } from '@/lib/carte-meteo/idees-posts-serveur';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { jourEnClair } from '@/lib/carte-meteo/studio-presse';
 import AfficheFiche, { champFiche } from './AfficheFiche';
+import Copier, { simple } from './Copier';
+import PlanningPosts from './PlanningPosts';
 import { lire } from './ChoixStation';
 import Vigilance66 from './Vigilance66';
 
@@ -21,23 +23,6 @@ const LOGO: Record<ZoneIdee, string> = { '66': 'aucun', france: 'aucun', monde: 
 const zoneDe = (z: ZoneIdee) => ZONES.find((x) => x.id === z)!;
 const CLE = 'mo:posts-publies';
 const MOMENTS = { matin: '🌅 Matin', midi: '☀️ Midi', soir: '🌙 Soir' };
-const simple = 'inline-block rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-red-600';
-const rouge = 'inline-block rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700';
-
-function Copier({ texte, nom, fort }: { texte: string; nom: string; fort?: boolean }) {
-  const [etat, setEtat] = useState('');
-  return (
-    <button
-      type="button"
-      className={fort ? rouge : simple}
-      onClick={() => {
-        navigator.clipboard.writeText(texte).then(() => setEtat('Copié ✓'), () => setEtat('Copie impossible')).then(() => setTimeout(() => setEtat(''), 2000));
-      }}
-    >
-      <span aria-live="polite">{etat || nom}</span>
-    </button>
-  );
-}
 
 /** Visuel simple, aux couleurs d'Alertes-Météo : JPG, vidéo MP4 ou GIF. */
 function Visuel({ idee, jour }: { idee: Idee; jour: string }) {
@@ -132,7 +117,14 @@ export default function StudioReseaux() {
     setTimeout(() => document.getElementById(i.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
-  if (!recu) return erreur ? <p role="alert" className="rounded-lg border border-border bg-surface p-4 text-danger">{erreur}</p> : <p className="text-muted">Recherche des idées du jour…</p>;
+  if (!recu) {
+    return (
+      <div className="grid grid-cols-1 gap-8">
+        {erreur ? <p role="alert" className="rounded-lg border border-border bg-surface p-4 text-danger">{erreur}</p> : <p className="text-muted">Recherche des idées du jour…</p>}
+        <PlanningPosts />
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-1 gap-8">
       <Vigilance66 v={recu.vigilance} />
@@ -154,6 +146,8 @@ export default function StudioReseaux() {
         </ol>
         <p className="mt-3 text-sm text-muted">Après la publication, cliquez sur « C’est publié » : l’idée suivante prend la place, et le même format revient moins souvent les deux jours d’après.</p>
       </section>
+
+      <PlanningPosts alerte={(recu.vigilance?.niveau ?? 0) >= 3} />
 
       <section ref={liste} aria-label="Toutes les idées">
         <div className="mb-3 flex flex-wrap items-center gap-2">

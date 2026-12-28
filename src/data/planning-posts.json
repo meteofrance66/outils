@@ -1,0 +1,661 @@
+[
+ {
+  "date": "2026-12-28",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Reel",
+  "titre": "Les extrêmes du 66",
+  "outil": "Le 66 en chiffres → Les extrêmes du 66, version animée",
+  "lien": "/outils/le-66-en-chiffres/?sujet=extremes"
+ },
+ {
+  "date": "2026-12-29",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : la question",
+  "outil": "Le 66 en chiffres → Duel catalan, version du matin",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Choisis un duel serré. Rien si le 66 est en orange ou en rouge."
+ },
+ {
+  "date": "2026-12-29",
+  "page": "66",
+  "heure": "20h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : le résultat",
+  "outil": "Le 66 en chiffres → Duel catalan, version du soir",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Cite le pronostic le plus proche."
+ },
+ {
+  "date": "2026-12-30",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Prévision",
+  "titre": "Quel temps pour le réveillon dans le 66 ?",
+  "outil": "Studio Presse → Quel temps pour le réveillon ?, zone 66",
+  "lien": "/outils/studio-presse/?carte=reveillon"
+ },
+ {
+  "date": "2026-12-31",
+  "page": "66",
+  "heure": "8h30",
+  "genre": "Classement",
+  "titre": "Le réveil du 66",
+  "outil": "Le 66 en chiffres → Le réveil du 66",
+  "lien": "/outils/le-66-en-chiffres/?sujet=reveil",
+  "note": "Dernier post de l’année : souhaite un bon réveillon."
+ },
+ {
+  "date": "2026-12-31",
+  "page": "france",
+  "heure": "12h00",
+  "genre": "Prévision",
+  "titre": "Le réveillon, dernière prévision",
+  "outil": "Studio Presse → Quel temps pour le réveillon ?",
+  "lien": "/outils/studio-presse/?carte=reveillon",
+  "note": "Refais l’image le matin même."
+ },
+ {
+  "date": "2027-01-01",
+  "page": "66",
+  "heure": "11h00",
+  "genre": "Question",
+  "titre": "Bonne année, Bon any nou !",
+  "outil": "Une de tes photos du 66",
+  "texte": "🎉 Bon any nou ! Bonne année à tous !\n\nVotre plus beau souvenir de météo de 2026 dans le 66 : un orage, une neige, un coucher de soleil ?\n\nRacontez-nous, et mettez la photo si vous l’avez 👇"
+ },
+ {
+  "date": "2027-01-01",
+  "page": "france",
+  "heure": "12h00",
+  "genre": "Question",
+  "titre": "Votre moment météo de 2026",
+  "outil": "Une de tes photos, ou une carte de 2026",
+  "texte": "🎉 Bonne année à tous !\n\nCanicule, orage, neige, tempête : quel moment météo de 2026 vous a le plus marqué ?\n\nEt c’était où ? 👇"
+ },
+ {
+  "date": "2027-01-02",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Ciel",
+  "titre": "Demain, la Terre au plus près du Soleil",
+  "outil": "Une de tes photos du Canigou",
+  "texte": "🌍 Demain, dimanche 3 janvier, la Terre est au plus près du Soleil. Et pourtant, c’est l’hiver sur le Canigou !\n\nLes saisons viennent de l’inclinaison de la Terre, pas de la distance.\n\nVous le saviez ? 👇"
+ },
+ {
+  "date": "2027-01-02",
+  "page": "france",
+  "heure": "17h00",
+  "genre": "Ciel",
+  "titre": "Demain, la Terre au plus près du Soleil",
+  "outil": "Image à choisir",
+  "texte": "🌍 Demain, dimanche 3 janvier à 3h33, la Terre passe au plus près du Soleil… en plein hiver !\n\nLes saisons ne viennent pas de la distance au Soleil, mais de l’inclinaison de la Terre.\n\nVous le saviez ? 👇"
+ },
+ {
+  "date": "2027-01-03",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Reel",
+  "titre": "Le bilan 2026 du 66",
+  "outil": "Le 66 en chiffres → Bilans, année passée, version animée",
+  "lien": "/outils/le-66-en-chiffres/?sujet=bilan&periode=anneepassee"
+ },
+ {
+  "date": "2027-01-03",
+  "page": "france",
+  "heure": "19h00",
+  "genre": "Reel",
+  "titre": "Le bilan météo de 2026",
+  "outil": "Studio Presse → Le bilan de l’année, version animée",
+  "lien": "/outils/studio-presse/?carte=bilan-annee"
+ },
+ {
+  "date": "2027-01-04",
+  "page": "66",
+  "heure": "8h30",
+  "genre": "Classement",
+  "titre": "Le réveil du 66, jour de rentrée",
+  "outil": "Le 66 en chiffres → Le réveil du 66",
+  "lien": "/outils/le-66-en-chiffres/?sujet=reveil",
+  "note": "Si une route est verglacée, dis-le en premier."
+ },
+ {
+  "date": "2027-01-05",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : la question",
+  "outil": "Le 66 en chiffres → Duel catalan, version du matin",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Choisis un duel serré. Rien si le 66 est en orange ou en rouge."
+ },
+ {
+  "date": "2027-01-05",
+  "page": "66",
+  "heure": "20h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : le résultat",
+  "outil": "Le 66 en chiffres → Duel catalan, version du soir",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Cite le pronostic le plus proche."
+ },
+ {
+  "date": "2027-01-06",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Question",
+  "titre": "Galette ou tortell ?",
+  "outil": "Une de tes photos",
+  "texte": "👑 C’est l’Épiphanie !\n\nChez vous, c’est plutôt galette, brioche ou tortell ?\n\nEt qui a eu la fève ? 👇"
+ },
+ {
+  "date": "2027-01-06",
+  "page": "france",
+  "heure": "18h30",
+  "genre": "Monde",
+  "titre": "Le plus chaud et le plus froid du monde",
+  "outil": "Studio réseaux sociaux → idée « monde » du jour"
+ },
+ {
+  "date": "2027-01-07",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Il y a 50 ans : le déluge de janvier 1977",
+  "outil": "Une photo d’archives dont tu as les droits",
+  "texte": "🌧️ CE JOUR DANS L’HISTOIRE\n\nIl y a 50 ans, les 6 et 7 janvier 1977, un déluge s’abat sur la plaine et la côte.\n\nEn 24 heures, il tombe 140 mm à Latour-Bas-Elne, 133 mm à Canet-en-Roussillon et 104,5 mm à Banyuls-sur-Mer.\n\nVous étiez là ? Racontez-nous 👇\n\nSource : relevés Météo-France",
+  "note": "Je n’ai trouvé aucun récit des dégâts : ne parle que de la pluie."
+ },
+ {
+  "date": "2027-01-08",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Utile",
+  "titre": "Que faire dehors ce week-end ?",
+  "outil": "Studio Presse → Activités dehors, ou Où s’abriter du vent ?, zone 66",
+  "lien": "/outils/studio-presse/?carte=activites"
+ },
+ {
+  "date": "2027-01-09",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Devinette",
+  "titre": "Où a été prise cette photo ?",
+  "outil": "Une de tes photos du 66",
+  "texte": "📍 Vous connaissez vraiment le 66 ?\n\nOù a été prise cette photo ? Premier indice en commentaire à midi.\n\nVotre réponse 👇",
+  "note": "N’utilise que tes photos. Donne la réponse en commentaire le soir."
+ },
+ {
+  "date": "2027-01-09",
+  "page": "france",
+  "heure": "10h00",
+  "genre": "Question",
+  "titre": "Froid sec ou pluie douce ?",
+  "outil": "Image à choisir",
+  "texte": "🧣 Pour un mois de janvier, vous préférez :\n\n❄️ Grand froid et ciel bleu\n🌧️ Douceur et pluie\n\nEt chez vous, c’est lequel en ce moment ? 👇"
+ },
+ {
+  "date": "2027-01-10",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Classement",
+  "titre": "Le championnat des communes",
+  "outil": "Le 66 en chiffres → Championnat",
+  "lien": "/outils/le-66-en-chiffres/?sujet=championnat"
+ },
+ {
+  "date": "2027-01-10",
+  "page": "france",
+  "heure": "19h00",
+  "genre": "Reel",
+  "titre": "La dernière neige au sol",
+  "outil": "Studio Presse → La dernière neige au sol, version animée",
+  "lien": "/outils/studio-presse/?carte=derniere-neige"
+ },
+ {
+  "date": "2027-01-11",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Reel",
+  "titre": "Les extrêmes du 66",
+  "outil": "Le 66 en chiffres → Les extrêmes du 66, version animée",
+  "lien": "/outils/le-66-en-chiffres/?sujet=extremes"
+ },
+ {
+  "date": "2027-01-12",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : la question",
+  "outil": "Le 66 en chiffres → Duel catalan, version du matin",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Choisis un duel serré. Rien si le 66 est en orange ou en rouge."
+ },
+ {
+  "date": "2027-01-12",
+  "page": "66",
+  "heure": "20h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : le résultat",
+  "outil": "Le 66 en chiffres → Duel catalan, version du soir",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Cite le pronostic le plus proche."
+ },
+ {
+  "date": "2027-01-13",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Question",
+  "titre": "Team tramontane ou team marinade ?",
+  "outil": "Une de tes photos de vent",
+  "texte": "🌬️ Il faut choisir son camp !\n\nTeam tramontane : ciel bleu, mais on s’accroche.\nTeam marinade : plus doux, mais humide et gris.\n\nVous êtes de quelle équipe ? 👇",
+  "note": "À éviter un jour de vent violent."
+ },
+ {
+  "date": "2027-01-14",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Reel",
+  "titre": "Pendant ce temps, ailleurs…",
+  "outil": "Une vidéo spectaculaire du moment",
+  "note": "Tes plus grosses audiences. Vérifie le lieu, la date et ton droit de la reprendre."
+ },
+ {
+  "date": "2027-01-15",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "La grande vague de froid",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "🥶 CE JOUR DANS L’HISTOIRE\n\nLe 15 janvier 1985, il fait -7,6°C à Perpignan et -22°C à Font-Romeu !\n\nAvez-vous connu ce froid ? 👇\n\nSource : relevés Météo-France",
+  "reserve": true
+ },
+ {
+  "date": "2027-01-15",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Utile",
+  "titre": "Que faire dehors ce week-end ?",
+  "outil": "Studio Presse → Activités dehors, ou Où s’abriter du vent ?, zone 66",
+  "lien": "/outils/studio-presse/?carte=activites"
+ },
+ {
+  "date": "2027-01-16",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Ciel",
+  "titre": "Les jours rallongent",
+  "outil": "Une de tes photos de coucher de soleil",
+  "texte": "🌅 Bonne nouvelle : à Perpignan, on a déjà gagné 23 minutes de jour depuis le 22 décembre !\n\nCe soir, le Soleil se couche à 17h41.\n\nÇa se voit, chez vous ? 👇"
+ },
+ {
+  "date": "2027-01-16",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Trois jours de déluge",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "🌧️ CE JOUR DANS L’HISTOIRE\n\nIl y a 45 ans, du 15 au 17 janvier 1982, le Vallespir et les Aspres reçoivent des pluies exceptionnelles.\n\n212 mm en une seule journée au Tech, et 364 mm en trois jours à La Bastide !\n\nQui s’en souvient ? 👇\n\nSource : relevés Météo-France",
+  "reserve": true
+ },
+ {
+  "date": "2027-01-16",
+  "page": "france",
+  "heure": "11h00",
+  "genre": "Ciel",
+  "titre": "Les jours rallongent",
+  "outil": "Image à choisir",
+  "texte": "🌅 Bonne nouvelle : on a déjà gagné 30 minutes de jour à Paris depuis le 22 décembre, 32 à Lille et 23 à Marseille !\n\nPlus on est au nord, plus ça va vite.\n\nVous le voyez, chez vous ? 👇"
+ },
+ {
+  "date": "2027-01-17",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Reel",
+  "titre": "La tramontane en détail",
+  "outil": "Le 66 en chiffres → Tramontane en détail, version animée",
+  "lien": "/outils/le-66-en-chiffres/?sujet=tramontane"
+ },
+ {
+  "date": "2027-01-17",
+  "page": "france",
+  "heure": "19h00",
+  "genre": "Reel",
+  "titre": "La durée des étés et des hivers",
+  "outil": "Studio Presse → La durée des étés et des hivers, version animée",
+  "lien": "/outils/studio-presse/?carte=duree-saisons"
+ },
+ {
+  "date": "2027-01-18",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Reel",
+  "titre": "Les extrêmes du 66",
+  "outil": "Le 66 en chiffres → Les extrêmes du 66, version animée",
+  "lien": "/outils/le-66-en-chiffres/?sujet=extremes"
+ },
+ {
+  "date": "2027-01-19",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Ciel",
+  "titre": "La plus grande pleine Lune de 2027",
+  "outil": "Image prête",
+  "lien": "/planning/lune-66-2027-01-22.png",
+  "texte": "🌕 La plus grande pleine Lune de 2027, c’est ce vendredi 22 janvier ! Elle sera à environ 357 600 km de la Terre.\n\nElle est exactement pleine à 13h18. Dans les Pyrénées-Orientales, elle se lève vendredi 22 janvier à 17h54, côté mer. Derrière une montagne, elle apparaît plus tard.\n\nVotre meilleur coin pour la photo ? 👇"
+ },
+ {
+  "date": "2027-01-19",
+  "page": "france",
+  "heure": "18h00",
+  "genre": "Ciel",
+  "titre": "La plus grande pleine Lune de 2027",
+  "outil": "Image prête",
+  "lien": "/planning/lune-france-2027-01-22.png",
+  "texte": "🌕 La plus grande pleine Lune de 2027, c’est ce vendredi 22 janvier ! Elle sera à environ 357 600 km de la Terre.\n\nElle est exactement pleine à 13h18. Regardez vers le nord-est vendredi 22 janvier au soir : elle se lève à 17h34 à Paris, 17h13 à Strasbourg, 17h35 à Lyon, 18h02 à Bordeaux et 17h41 à Marseille.\n\nD’où allez-vous la regarder ? 👇"
+ },
+ {
+  "date": "2027-01-20",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Tempête Gloria, janvier 2020",
+  "outil": "Une photo dont tu as les droits",
+  "texte": "🌧️ C’était il y a sept ans : la tempête Gloria.\n\nLe 21 janvier 2020, il tombe 184 mm en 24 heures à Amélie-les-Bains. Le lendemain, l’Agly est en vigilance rouge et environ 1 500 habitants sont évacués dans les Pyrénées-Orientales.\n\nOù étiez-vous ce jour-là ? 👇",
+  "note": "Ton sobre. Rien si une crue est annoncée."
+ },
+ {
+  "date": "2027-01-21",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : la question",
+  "outil": "Le 66 en chiffres → Duel catalan, version du matin",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Choisis un duel serré. Rien si le 66 est en orange ou en rouge."
+ },
+ {
+  "date": "2027-01-21",
+  "page": "66",
+  "heure": "20h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : le résultat",
+  "outil": "Le 66 en chiffres → Duel catalan, version du soir",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Cite le pronostic le plus proche."
+ },
+ {
+  "date": "2027-01-22",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Ciel",
+  "titre": "Ce soir, la pleine Lune à 17h54",
+  "outil": "Même image, avec le ciel prévu ce soir",
+  "texte": "🌕 C’est ce soir ! La plus grande pleine Lune de 2027 se lève à 17h54 dans le 66, côté mer.\n\nCiel prévu : [à compléter le matin même]\n\nVous serez où pour la voir ? 👇",
+  "note": "Remplis le ciel prévu avant de publier."
+ },
+ {
+  "date": "2027-01-22",
+  "page": "france",
+  "heure": "11h00",
+  "genre": "Ciel",
+  "titre": "Ce soir, la pleine Lune",
+  "outil": "Même image, avec le ciel prévu ce soir",
+  "texte": "🌕 C’est ce soir ! La plus grande pleine Lune de 2027 se lève entre 17h13 à Strasbourg et 18h05 à Brest.\n\nOù le ciel sera dégagé : [à compléter le matin même]\n\nVous la verrez d’où ? 👇",
+  "note": "Remplis le ciel prévu avant de publier."
+ },
+ {
+  "date": "2027-01-23",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Question",
+  "titre": "Vos photos de la Lune",
+  "outil": "La plus belle photo reçue",
+  "texte": "📸 Vous l’avez vue, cette Lune ?\n\nMettez votre plus belle photo en commentaire, avec le nom de la commune 👇",
+  "note": "Demande l’accord avant de repartager une photo."
+ },
+ {
+  "date": "2027-01-23",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Souvenir",
+  "titre": "Janvier 1992 : plus de 40 cm de neige à Perpignan",
+  "outil": "Une photo d’archives dont tu as les droits",
+  "texte": "❄️ CE JOUR DANS L’HISTOIRE\n\nIl y a 35 ans, les 22 et 23 janvier 1992, Perpignan disparaît sous plus de 40 cm de neige !\n\nDans le Conflent, on mesure 1,10 m à Py.\n\nVous étiez à l’école, au travail, bloqués ? Racontez, et montrez vos photos 👇\n\nSource : relevés Météo-France"
+ },
+ {
+  "date": "2027-01-23",
+  "page": "france",
+  "heure": "11h00",
+  "genre": "Question",
+  "titre": "Vos photos de la Lune",
+  "outil": "La plus belle photo reçue",
+  "texte": "📸 Vous avez vu la Lune hier soir ?\n\nMettez votre photo en commentaire, avec la ville 👇",
+  "note": "Demande l’accord avant de repartager une photo."
+ },
+ {
+  "date": "2027-01-24",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Tempête Klaus, 24 janvier 2009",
+  "outil": "Une photo dont tu as les droits",
+  "texte": "💨 Il y a dix-huit ans, jour pour jour : la tempête Klaus.\n\nLe 24 janvier 2009, une rafale à 184 km/h est mesurée à Perpignan.\n\nQue faisiez-vous ce jour-là ? 👇",
+  "note": "Ton sobre : cette tempête a fait des morts."
+ },
+ {
+  "date": "2027-01-24",
+  "page": "france",
+  "heure": "18h00",
+  "genre": "Souvenir",
+  "titre": "Les tempêtes depuis 1950",
+  "outil": "Studio Presse → Les tempêtes depuis 1950",
+  "lien": "/outils/studio-presse/?carte=tempetes",
+  "texte": "💨 Il y a dix-huit ans, le 24 janvier 2009, la tempête Klaus traversait le Sud-Ouest. Une rafale à 184 km/h est mesurée à Perpignan.\n\nQuelle tempête vous a le plus marqué ? 👇",
+  "note": "Ton sobre : cette tempête a fait des morts."
+ },
+ {
+  "date": "2027-01-25",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Reel",
+  "titre": "Les extrêmes du 66",
+  "outil": "Le 66 en chiffres → Les extrêmes du 66, version animée",
+  "lien": "/outils/le-66-en-chiffres/?sujet=extremes"
+ },
+ {
+  "date": "2027-01-26",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : la question",
+  "outil": "Le 66 en chiffres → Duel catalan, version du matin",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Choisis un duel serré. Rien si le 66 est en orange ou en rouge."
+ },
+ {
+  "date": "2027-01-26",
+  "page": "66",
+  "heure": "20h00",
+  "genre": "Duel",
+  "titre": "Duel catalan : le résultat",
+  "outil": "Le 66 en chiffres → Duel catalan, version du soir",
+  "lien": "/outils/le-66-en-chiffres/?sujet=duel",
+  "note": "Cite le pronostic le plus proche."
+ },
+ {
+  "date": "2027-01-27",
+  "page": "66",
+  "heure": "18h00",
+  "genre": "Question",
+  "titre": "Le coin le plus froid du 66 ?",
+  "outil": "Une de tes photos de neige ou de gel",
+  "texte": "🥶 À votre avis, quel est le coin le plus froid du 66 ?\n\nCapcir, Cerdagne, un fond de vallée que personne ne connaît ?\n\nVotre plus basse température chez vous, et dans quelle commune ? 👇"
+ },
+ {
+  "date": "2027-01-27",
+  "page": "france",
+  "heure": "18h30",
+  "genre": "Monde",
+  "titre": "Le plus chaud et le plus froid du monde",
+  "outil": "Studio réseaux sociaux → idée « monde » du jour"
+ },
+ {
+  "date": "2027-01-28",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Il y a 10 ans : 168,5 mm à Canet-en-Roussillon",
+  "outil": "Une photo d’archives dont tu as les droits",
+  "texte": "⛈️ CE JOUR DANS L’HISTOIRE\n\nIl y a 10 ans, les 27 et 28 janvier 2017, la pluie noie le littoral et les Corbières.\n\nEn 24 heures, il tombe 169 mm à Opoul-Périllos, 168,5 mm à Canet-en-Roussillon et 137,7 mm à Torreilles… mais seulement 40 mm à Perpignan !\n\nVous vous en souvenez ? 👇\n\nSource : relevés Météo-France"
+ },
+ {
+  "date": "2027-01-29",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "123,6 mm à Perpignan en 24 heures",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "🌧️ CE JOUR DANS L’HISTOIRE\n\nLe 29 janvier 2006, il tombe 123,6 mm de pluie en 24 heures à Perpignan, et 151 mm à Argelès-sur-Mer.\n\nVous vous en souvenez ? 👇\n\nSource : relevés Météo-France",
+  "reserve": true
+ },
+ {
+  "date": "2027-01-29",
+  "page": "66",
+  "heure": "12h00",
+  "genre": "Utile",
+  "titre": "Que faire dehors ce week-end ?",
+  "outil": "Studio Presse → Activités dehors, ou Où s’abriter du vent ?, zone 66",
+  "lien": "/outils/studio-presse/?carte=activites"
+ },
+ {
+  "date": "2027-01-30",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Janvier 1986 : 1,60 m de neige à Baillestavy",
+  "outil": "Une photo d’archives dont tu as les droits",
+  "texte": "❄️ CE JOUR DANS L’HISTOIRE\n\nLes 30 et 31 janvier 1986, une tempête de neige hors norme ensevelit le Conflent.\n\n1,60 m de neige à Baillestavy, à 585 m d’altitude seulement, et 2 m à Mantet ! À Perpignan, à peine quelques centimètres.\n\nQui a une photo de ces journées ? 👇\n\nSource : Météo-France",
+  "note": "Le plus fort du mois : ne le déplace pas."
+ },
+ {
+  "date": "2027-01-30",
+  "page": "france",
+  "heure": "10h00",
+  "genre": "Question",
+  "titre": "Il fait combien chez vous ?",
+  "outil": "Studio Presse → Températures en direct",
+  "lien": "/outils/studio-presse/?carte=direct",
+  "texte": "🌡️ Il fait combien chez vous, là, maintenant ?\n\nLa température, et la ville 👇"
+ },
+ {
+  "date": "2027-01-31",
+  "page": "66",
+  "heure": "16h00",
+  "genre": "Ciel",
+  "titre": "Le Soleil se couche à 18h00",
+  "outil": "Une de tes photos de coucher de soleil",
+  "texte": "🌅 Ce soir à Perpignan, le Soleil se couche à 18h00. Le 22 décembre, c’était à 17h18.\n\nÇa fait du bien, non ?\n\nVotre plus beau coucher de soleil du mois 👇"
+ },
+ {
+  "date": "2027-01-31",
+  "page": "france",
+  "heure": "19h00",
+  "genre": "Reel",
+  "titre": "Le climat change-t-il en hiver ?",
+  "outil": "Studio Presse → Évolution du climat par saison, version animée",
+  "lien": "/outils/studio-presse/?carte=evolution-saisons"
+ },
+ {
+  "date": "2027-02-02",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Février 1963 : 20 cm de neige à Perpignan",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "❄️ CE JOUR DANS L’HISTOIRE\n\nLe 2 février 1963, il y a 20 cm de neige au sol à Perpignan, et 35 cm au cap Béar, au bord de la mer !\n\nQui a une photo de famille de ce jour-là ? 👇\n\nSource : relevés Météo-France",
+  "reserve": true
+ },
+ {
+  "date": "2027-02-03",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Février 1959 : 188 mm en deux jours à Perpignan",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "🌧️ CE JOUR DANS L’HISTOIRE\n\nLes 3 et 4 février 1959, il tombe 188 mm d’eau en deux jours à Perpignan, et jusqu’à 259 mm à Prats-de-Mollo.\n\nQui s’en souvient ? 👇\n\nSource : relevés Météo-France",
+  "reserve": true
+ },
+ {
+  "date": "2027-02-05",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Février 1954 : 85 cm de neige à Perpignan",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "❄️ CE JOUR DANS L’HISTOIRE\n\nLes 5 et 6 février 1954, Perpignan est ensevelie sous 85 cm de neige !\n\nC’est la plus forte épaisseur mesurée à la station depuis 1952, début des relevés de neige disponibles. Même au cap Béar, au bord de la mer, il y en a 55 cm.\n\nVos parents ou vos grands-parents vous en ont parlé ? Montrez-nous leurs photos 👇\n\nSource : relevés Météo-France",
+  "note": "Le plus fort du mois : ne le déplace pas."
+ },
+ {
+  "date": "2027-02-10",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Février 1956 : -11°C à Perpignan",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "🥶 CE JOUR DANS L’HISTOIRE\n\nLe 10 février 1956, il fait -11°C à Perpignan. C’est la température la plus basse mesurée à la station depuis 1924 !\n\nCe jour-là, il ne fait pas plus de -7,2°C au meilleur de la journée. Et le 16 février, on relève -27°C à Matemale, dans le Capcir.\n\nQui a connu ce froid, ou en a entendu parler ? 👇\n\nSource : relevés Météo-France",
+  "note": "Ne parle pas des oliviers gelés : je n’ai trouvé aucune source pour le 66."
+ },
+ {
+  "date": "2027-02-12",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Il y a un an : la tempête Nils",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "💨 Il y a un an, jour pour jour : la tempête Nils.\n\nLe 12 février 2026, le département passe en vigilance rouge. Les rafales atteignent 180 km/h à Caixas, 164 km/h à Saint-Paul-de-Fenouillet et 149 km/h à Perpignan. Les écoles sont fermées.\n\nQu’avez-vous vu ce jour-là, dans votre commune ? 👇\n\nSource : relevés Météo-France",
+  "note": "Ton sobre : la tempête a fait un mort dans les Landes. Rien si du vent violent est annoncé."
+ },
+ {
+  "date": "2027-02-14",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Il y a 60 ans : deux jours de déluge",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "🌧️ CE JOUR DANS L’HISTOIRE\n\nIl y a 60 ans, les 13 et 14 février 1967, des pluies diluviennes s’abattent sur le 66.\n\nEn deux jours, il tombe 226 mm à Latour-de-France, 199 mm à Canohès et 195 mm à Millas… mais seulement 86 mm à Perpignan !\n\nQui s’en souvient ? 👇\n\nSource : relevés Météo-France",
+  "note": "Aucun récit des dégâts trouvé : ne parle que de la pluie. C’est aussi la Saint-Valentin."
+ },
+ {
+  "date": "2027-02-16",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Il y a 45 ans : 178 mm de pluie en un jour à Perpignan",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "⛈️ CE JOUR DANS L’HISTOIRE\n\nIl y a 45 ans, le 16 février 1982, il tombe 178 mm de pluie en 24 heures à Perpignan. Jamais un jour de février n’y a été aussi arrosé depuis 1924 !\n\nOn mesure aussi 192,5 mm au Boulou, 188 mm à Rivesaltes et 183 mm à Opoul-Périllos.\n\nVous étiez là ? Racontez-nous 👇\n\nSource : relevés Météo-France",
+  "note": "Aucun récit des dégâts trouvé : ne parle que de la pluie. Rien si une crue est annoncée."
+ },
+ {
+  "date": "2027-02-27",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Février 2019 : 28,8°C à Amélie-les-Bains",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "☀️ CE JOUR DANS L’HISTOIRE\n\nLe 27 février 2019, en plein hiver, il fait 28,8°C à Amélie-les-Bains et 27,7°C à Eus !\n\nÀ Perpignan, le même jour, on ne dépasse pas 18,9°C.\n\nEt vous, votre premier jour en tee-shirt de l’année, c’est quand d’habitude ? 👇\n\nSource : relevés Météo-France"
+ },
+ {
+  "date": "2027-02-28",
+  "page": "66",
+  "heure": "10h00",
+  "genre": "Souvenir",
+  "titre": "Février 1958 : une rafale à 166 km/h à Perpignan",
+  "outil": "Une photo d’archive dont tu as les droits",
+  "texte": "💨 CE JOUR DANS L’HISTOIRE\n\nLe 28 février 1958, une rafale à 166 km/h est mesurée à Perpignan !\n\nLe plus fort coup de vent dont vous vous souvenez, c’était quand ? 👇\n\nSource : relevés Météo-France",
+  "note": "Rien si du vent violent est annoncé.",
+  "reserve": true
+ }
+]
