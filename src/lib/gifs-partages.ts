@@ -1,5 +1,5 @@
 import 'server-only';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFile, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -7,7 +7,9 @@ import path from 'node:path';
  * GIF partagés par un lien (« 🔗 Lien du GIF »), servis par /gif/<nom>-<code>.gif, sans mot de passe. Le navigateur les envoie par morceaux :
  * nginx refuse les requêtes de plus de 1 Mo.
  */
-export const MORCEAU_MAX = 1_000_000;
+export const MORCEAU_MAX = 700_000;
+/** Le morceau voyage en base64, dans du JSON : un tiers plus lourd. */
+export const CORPS_MAX = 1_000_000;
 export const POIDS_MAX = 25_000_000;
 /** Place réservée sur le disque : au-delà, les plus anciens sont effacés. */
 const PLACE = 3_000_000_000;
@@ -29,6 +31,18 @@ async function menage(): Promise<void> {
     total += f.taille;
     if (total > PLACE || (f.n.endsWith('.part') && Date.now() - f.a > HEURE)) await rm(path.join(d, f.n), { force: true });
   }
+}
+
+/** Octets d'un morceau reçu en texte ; une empreinte différente veut dire qu'il a été modifié en route. */
+export function lireCorps(corps: unknown): Uint8Array {
+  const { octets, empreinte } = (corps ?? {}) as { octets?: unknown; empreinte?: unknown };
+  if (typeof octets !== 'string' || typeof empreinte !== 'string') throw new ErreurGif('Envoi du GIF incorrect.');
+  const lus = Buffer.from(octets, 'base64');
+  if (createHash('sha256').update(lus).digest('hex') !== empreinte) {
+    console.warn(`[gif] morceau modifié en route : ${lus.length} octets, début ${lus.subarray(0, 12).toString('hex')}`);
+    throw new ErreurGif('Le GIF a été abîmé pendant l’envoi (antivirus ou module du navigateur ?). Utilisez « GIF animé » pour le télécharger.');
+  }
+  return lus;
 }
 
 export interface Morceau { /** Vide pour le premier morceau. */ code: string; /** Octets déjà envoyés. */ debut: number; total: number; nom: string; octets: Uint8Array }

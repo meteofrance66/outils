@@ -2,24 +2,30 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { attendreGif, gifAttendu } from '../src/lib/carte-meteo/lien-gif';
-import { nomValide, ouvrirGif, recevoirMorceau } from '../src/lib/gifs-partages';
+import { attendreGif, corpsMorceau, gifAttendu } from '../src/lib/carte-meteo/lien-gif';
+import { CORPS_MAX, lireCorps, nomValide, ouvrirGif, recevoirMorceau } from '../src/lib/gifs-partages';
 
 async function main() {
   const d = await mkdtemp(path.join(tmpdir(), 'gifs-'));
   process.env.GIFS_DIR = d;
   try {
-    const gif = new Uint8Array(1_500_000).fill(7);
+    const gif = new Uint8Array(1_300_000).fill(7);
     gif.set(Buffer.from('GIF89a'));
     gif[gif.length - 1] = 0x3b;
+    // Même contenu après le voyage en texte, sous la limite du serveur ; un octet changé est refusé.
+    const corps = await corpsMorceau(gif.slice(0, 690_000));
+    assert.ok(corps.length < CORPS_MAX);
+    assert.ok(Buffer.from(gif.subarray(0, 690_000)).equals(lireCorps(JSON.parse(corps))));
+    assert.throws(() => lireCorps({ ...JSON.parse(corps), octets: `R0lGOD${'A'.repeat(20)}` }), /abîmé/);
+    assert.throws(() => lireCorps(null), /incorrect/);
     const base = { total: gif.length, nom: 'Été à Perpignan 9:16.gif' };
     await writeFile(path.join(d, 'vieux.part'), 'x');
     await utimes(path.join(d, 'vieux.part'), 1, 1);
-    const un = await recevoirMorceau({ ...base, code: '', debut: 0, octets: gif.subarray(0, 900_000) });
+    const un = await recevoirMorceau({ ...base, code: '', debut: 0, octets: gif.subarray(0, 690_000) });
     assert.equal(un.fichier, undefined);
     assert.ok(!(await readdir(d)).includes('vieux.part'), 'envoi abandonné effacé');
     await assert.rejects(recevoirMorceau({ ...base, code: un.code, debut: 5, octets: gif.subarray(5, 50) }), /interrompu/);
-    const deux = await recevoirMorceau({ ...base, code: un.code, debut: 900_000, octets: gif.subarray(900_000) });
+    const deux = await recevoirMorceau({ ...base, code: un.code, debut: 690_000, octets: gif.subarray(690_000) });
     assert.match(deux.fichier!, /^ete-a-perpignan-9-16-[0-9a-f]{10}\.gif$/);
     assert.ok(nomValide(deux.fichier!));
     assert.ok(Buffer.from(gif).equals(await readFile(path.join(d, deux.fichier!))), 'mêmes octets');
