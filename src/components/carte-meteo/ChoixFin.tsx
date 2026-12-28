@@ -36,10 +36,11 @@ export function useEcranFin(titre: string, logoId: string) {
 export const policesFin = () => Promise.all(POLICES_FICHE.map((p) => document.fonts.load(p).catch(() => [])));
 
 /** Bloc « Texte de fin » : case à cocher, annonce, texte et aperçu animé. */
-export default function ChoixFin({ etat, mise }: { etat: ReturnType<typeof useEcranFin>; mise: Mise }) {
+export default function ChoixFin({ etat, mise }: { etat: ReturnType<typeof useEcranFin>; mise: Pick<Mise, 'L' | 'H'> }) {
   const { actif, annonce, texte, fin, propose, saisi } = etat;
   const toile = useRef<HTMLCanvasElement>(null);
-  const ratio = 360 / Math.max(mise.L, mise.H);
+  const { L, H } = mise;
+  const ratio = 360 / Math.max(L, H);
   useEffect(() => {
     const ctx = toile.current?.getContext('2d');
     if (!ctx || !fin) return;
@@ -53,7 +54,7 @@ export default function ChoixFin({ etat, mise }: { etat: ReturnType<typeof useEc
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#cfd6e2';
       ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      dessinerFin(ctx, mise.L, mise.H, ratio * 2, fin, t);
+      dessinerFin(ctx, L, H, ratio * 2, fin, t);
       if (!fixe) image = requestAnimationFrame(boucle);
     };
     void policesFin().then(() => {
@@ -63,7 +64,7 @@ export default function ChoixFin({ etat, mise }: { etat: ReturnType<typeof useEc
       vivant = false;
       cancelAnimationFrame(image);
     };
-  }, [fin, mise, ratio]);
+  }, [fin, L, H, ratio]);
 
   return (
     <fieldset className="w-full rounded-xl border border-border bg-surface p-3">
@@ -93,7 +94,7 @@ export default function ChoixFin({ etat, mise }: { etat: ReturnType<typeof useEc
             {saisi !== null && propose && saisi !== propose && <button type="button" className={`${puce(false)} w-fit`} onClick={() => etat.setSaisi(null)}>↺ Reprendre le texte proposé</button>}
             {!fin && <p role="status" className="text-sm font-medium text-danger">Écrivez le texte de fin : sans lui, rien n’est ajouté à la vidéo.</p>}
           </div>
-          {fin && <canvas ref={toile} width={Math.round(mise.L * ratio * 2)} height={Math.round(mise.H * ratio * 2)} role="img" aria-label={`Aperçu de la fin : ${annonce} ${texte}`} className="block max-w-full rounded-lg border border-border" style={{ width: mise.L * ratio }} />}
+          {fin && <canvas ref={toile} width={Math.round(L * ratio * 2)} height={Math.round(H * ratio * 2)} role="img" aria-label={`Aperçu de la fin : ${annonce} ${texte}`} className="block max-w-full rounded-lg border border-border" style={{ width: L * ratio }} />}
         </div>
       )}
     </fieldset>

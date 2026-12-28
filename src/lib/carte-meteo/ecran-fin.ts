@@ -5,6 +5,8 @@ export interface EcranFin { annonce: string; texte: string; logo: HTMLImageEleme
 
 /** Durée ajoutée à la vidéo (s). */
 export const DUREE_FIN = 5;
+/** Plus rien ne bouge après ce temps. */
+const IMMOBILE = 3;
 /** Le panneau couvre toute l'affiche après ce temps. */
 const PANNEAU = 0.6;
 const POLICE = "'Inter Meteo', Inter, 'Segoe UI', system-ui, Arial, sans-serif";
@@ -70,6 +72,9 @@ export function equilibrer(texte: string, max: number, mesurer: (s: string) => n
   });
 }
 
+/** Haut du panneau qui monte ; `t` : secondes depuis le début de l'écran de fin. */
+const hautPanneau = (H: number, t: number) => H * (1 - avance(t, 0, PANNEAU));
+
 /** Dessine l'écran de fin par-dessus l'affiche ; `t` : secondes depuis le début de cet écran, `ratio` : pixels par unité de l'affiche (L × H). */
 export function dessinerFin(ctx: CanvasRenderingContext2D, L: number, H: number, ratio: number, fin: EcranFin, t: number): void {
   ctx.save();
@@ -80,7 +85,7 @@ export function dessinerFin(ctx: CanvasRenderingContext2D, L: number, H: number,
   const cx = L / 2;
 
   // Le panneau monte, précédé d'un liseré rouge.
-  const bord = H * (1 - avance(t, 0, PANNEAU));
+  const bord = hautPanneau(H, t);
   const g = ctx.createLinearGradient(0, bord, L, bord + H);
   g.addColorStop(0, '#16244a');
   g.addColorStop(1, '#070d20');
@@ -174,6 +179,26 @@ export function dessinerFin(ctx: CanvasRenderingContext2D, L: number, H: number,
     ctx.fillText('lertes-meteo.com', x + a, bas);
   }
   ctx.restore();
+}
+
+/** Écran de fin ajouté après une suite d'images fixes (radar) : `dessiner` peint par-dessus la dernière. */
+export interface SuiteAnimee { duree: number; immobile: number; dessiner: (ctx: CanvasRenderingContext2D, t: number) => void }
+export const suiteFin = (fin: EcranFin | null, L: number, H: number, ratio: number): SuiteAnimee | undefined =>
+  fin ? { duree: DUREE_FIN, immobile: IMMOBILE, dessiner: (ctx, t) => dessinerFin(ctx, L, H, ratio, fin, t) } : undefined;
+
+/** Neige, pluie, confettis… devant l'affiche : le panneau de fin les recouvre en montant, le texte reste lisible. */
+export function sousPanneau(surcouche: ((ctx: CanvasRenderingContext2D, t: number) => void) | undefined, duree: number, L: number, H: number) {
+  if (!surcouche) return undefined;
+  return (ctx: CanvasRenderingContext2D, t: number) => {
+    if (t < duree) return surcouche(ctx, t);
+    if (t >= duree + PANNEAU) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, L, Math.max(0, hautPanneau(H, t - duree) - 10 * (Math.min(L, H) / 720)));
+    ctx.clip();
+    surcouche(ctx, t);
+    ctx.restore();
+  };
 }
 
 type Dessiner = (ctx: CanvasRenderingContext2D, t: number) => void | Promise<void>;

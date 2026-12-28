@@ -1,3 +1,4 @@
+import type { SuiteAnimee } from './ecran-fin';
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
 import { gifAttendu } from './lien-gif';
 import { preparerPisteSon, type MusiqueChoisie } from './video-musique';
@@ -55,7 +56,7 @@ export interface OptionsVideo {
  * Vidéo MP4 (H.264, 30 images par seconde constantes) faite d'une suite d'images fixes : chacune reste affichée `duree` secondes, avec un
  * fondu enchaîné vers la suivante. Les images sont mises à la taille `largeur` × `hauteur` (nombres pairs) sans déformation.
  */
-export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur: number, options: OptionsVideo = {}): Promise<Blob> {
+export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur: number, options: OptionsVideo & { suite?: SuiteAnimee } = {}): Promise<Blob> {
   if (images.length === 0) throw new Error('Aucune image pour la vidéo.');
   const total = images.reduce((s, i) => s + i.duree, 0);
   const fondu = Math.min(options.fondu ?? 0.35, Math.min(...images.map((i) => i.duree)) / 2);
@@ -68,7 +69,7 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
   let image = 0;
   let debutImage = 0;
   return encoderMp4Anime(
-    total,
+    total + (options.suite?.duree ?? 0),
     largeur,
     hauteur,
     async (ctx, t) => {
@@ -80,6 +81,7 @@ export async function encoderMp4(images: ImageVideo[], largeur: number, hauteur:
       dessiner(ctx, await lire(image), 1);
       // Fondu vers l'image suivante pendant la fin de celle-ci.
       if (image < images.length - 1 && reste < fondu) dessiner(ctx, await lire(image + 1), 1 - reste / fondu);
+      if (t >= total) options.suite?.dessiner(ctx, t - total);
     },
     options,
   );

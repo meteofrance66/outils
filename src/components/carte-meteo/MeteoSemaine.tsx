@@ -15,6 +15,8 @@ import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type 
 import { PARTICULES, preparerParticules, type TypeParticule } from '@/lib/carte-meteo/particules-video';
 import { aPicto3d, dessinerPicto3d, imagePicto3d } from '@/lib/carte-meteo/pictos-3d';
 import BoutonGif from './BoutonGif';
+import ChoixFin, { policesFin, useEcranFin } from './ChoixFin';
+import { DUREE_FIN, avecFin, sousPanneau } from '@/lib/carte-meteo/ecran-fin';
 import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
@@ -411,6 +413,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const propositions = themeId === 'noel' ? titresDeNoel(tousJours, dep, secteur) : [];
   const { L, H } = format;
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
+  const final = useEcranFin(titre, logoId);
   const logoUrl = voir.logo ? logo?.fichier ?? null : null;
   const m = miseEnPage(L, H, !!logoUrl, tiktok, theme.id === 'noel' && voir.deco && !calquesCoupes.has('noel:sapins'));
   const zone: ZoneLibre = { L, H, jours: m.jours, titre: m.titre, club, catalan: dep === '66', vent: ventMax };
@@ -435,6 +438,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const dureeBoucle = enBoucle ? entree.total + dureeFin : dureeChoisie;
   const nbBoucles = enBoucle ? boucles : 1;
   const dureeTotale = dureeBoucle * nbBoucles;
+  const dureeVideo = dureeTotale + (final.fin ? DUREE_FIN : 0);
   const facteur = Math.min(1, largeurDispo / L, (m.vertical ? 760 : 620) / H);
 
   // Aperçu animé : les éléments de la vidéo passent devant l'affiche (calque à part, jamais pris dans les images JPEG, PNG, WEBP).
@@ -567,12 +571,11 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
         const decor = voir.deco ? await preparerDecor(theme, zone, calquesCoupes, L, H) : null;
         const vent = preparerVent(particules, L, H, intensite);
         const surcouche = particules.length ? preparerDevant(particules, L, H, intensite, palette, zone) : undefined;
-        const blob = await encoderAnime(
-          type,
-          // Le GIF tourne en boucle tout seul : une seule fois l'animation suffit.
-          type === 'gif' ? dureeBoucle : dureeTotale,
-          L,
-          H,
+        if (final.fin) await policesFin();
+        // Le GIF tourne en boucle tout seul : une seule fois l'animation suffit.
+        const dureeAffiche = type === 'gif' ? dureeBoucle : dureeTotale;
+        const anime = avecFin(
+          dureeAffiche,
           async (ctx, t) => {
             // `tb` : instant dans la boucle en cours ; décorations et pictos suivent `t`, sans à-coup d'une boucle à l'autre.
             const boucle = Math.min(nbBoucles - 1, Math.floor(t / dureeBoucle + 1e-6));
@@ -671,9 +674,20 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             });
             ctx.globalAlpha = 1;
           },
+          final.fin,
+          L,
+          H,
+          1,
+        );
+        const blob = await encoderAnime(
+          type,
+          anime.duree,
+          L,
+          H,
+          anime.dessiner,
           {
             musique: type === 'mp4' ? await musique.prete() : null,
-            surcouche,
+            surcouche: final.fin ? sousPanneau(surcouche, dureeAffiche, L, H) : surcouche,
             fonduNoir: fonduNoir ? 0.8 : 0,
             progres: (p) => setExport(avancementVideo(type, p)),
           },
@@ -921,7 +935,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               )}
             </div>
             <span className="text-muted">
-              Durée totale : {dureeTotale >= 60 ? `${Math.floor(Math.round(dureeTotale) / 60)} min ${String(Math.round(dureeTotale) % 60).padStart(2, '0')} s` : `${Math.round(dureeTotale)} s`}
+              Durée totale : {dureeVideo >= 60 ? `${Math.floor(Math.round(dureeVideo) / 60)} min ${String(Math.round(dureeVideo) % 60).padStart(2, '0')} s` : `${Math.round(dureeVideo)} s`}
             </span>
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={fonduNoir} onChange={(e) => setFonduNoir(e.target.checked)} />
@@ -933,6 +947,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             </label>
           </div>
           <ChoixVitesse etat={allure} />
+          <ChoixFin etat={final} mise={{ L, H }} />
           <ChoixMusique etat={musique} />
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">

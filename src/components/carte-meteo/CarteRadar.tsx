@@ -13,6 +13,8 @@ import type { CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
 import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
+import ChoixFin, { policesFin, useEcranFin } from './ChoixFin';
+import { suiteFin } from '@/lib/carte-meteo/ecran-fin';
 import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import {
@@ -469,6 +471,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     return textesRadar({ zone: lieu, niveau, analyse, legende: index.legend, nature: image.kind, echeanceMin: image.lead_minutes, villeMax });
   }, [index, image, analyse, niveau, nomZone, periode, lieu, duree.heures, prevision, neigePrevue]);
   const titre = typographieFr(titreSaisi ?? textes.titre);
+  const final = useEcranFin(titre, logoId);
   const sousTitre = typographieFr(sousSaisi ?? textes.sous);
   const morceauxTitre = titre.split(/(\[[^\]]*\])/).filter((m) => m !== '');
 
@@ -615,11 +618,13 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         prises.push(longue ? { fichier: await enFichier(c, type === 'gif' ? 'image/png' : 'image/jpeg'), duree: dureeImage } : { canevas: c, duree: dureeImage });
       }
       const nom = `${nomExport}-${instant.slice(0, 10)}-${longue ? `${duree.heures}h-` : ''}${nPrevues ? `prevision-${suite}h-` : ''}${idFormatVideo}`;
+      if (final.fin) await policesFin();
+      const suiteDuFilm = suiteFin(final.fin, L, H, ratio);
       if (type === 'gif') {
-        const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
+        const blob = await encoderGif(prises, tg.largeur, tg.hauteur, { suite: suiteDuFilm, progres: (p) => setEtat(`Création du GIF… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.gif`);
       } else {
-        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { musique: await musique.prete(), progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
+        const blob = await encoderMp4(prises, t.largeur, t.hauteur, { suite: suiteDuFilm, musique: await musique.prete(), progres: (p) => setEtat(`Encodage de la vidéo… ${Math.round(p * 100)} %`) });
         telechargerBlob(blob, `${nom}.mp4`);
       }
     } catch (e) {
@@ -719,6 +724,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
           )}
         </div>
         <ChoixVitesse etat={allure} />
+        <ChoixFin etat={final} mise={mise} />
         <ChoixMusique etat={musique} />
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesTexte} redacteur={redigerRadar} margeBas={mise.pied.bas + 125} />

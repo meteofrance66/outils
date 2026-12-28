@@ -1,4 +1,5 @@
 import { encoderMp4Anime, lecteurImagesVideo, type ImageVideo, type OptionsVideo } from './video-mp4';
+import type { SuiteAnimee } from './ecran-fin';
 import { COULEURS_GIF, FichierGif, reglageSuivant, type ReglageGif } from './gif-images';
 
 export interface OptionsGif {
@@ -27,7 +28,7 @@ function toile(largeur: number, hauteur: number, relue: boolean): CanvasRenderin
  * GIF animé (boucle sans fin) fait d'une suite d'images fixes ; chacune reste affichée `duree` secondes.
  * Une seule palette pour toutes les images, calculée sur un échantillon de chacune : les couleurs ne scintillent pas d'une image à l'autre.
  */
-export async function encoderGif(images: ImageVideo[], largeur: number, hauteur: number, options: OptionsGif = {}): Promise<Blob> {
+export async function encoderGif(images: ImageVideo[], largeur: number, hauteur: number, options: OptionsGif & { suite?: SuiteAnimee } = {}): Promise<Blob> {
   if (images.length === 0) throw new Error('Aucune image pour le GIF.');
   const { GIFEncoder, quantize } = await import('gifenc');
   const ctx = toile(largeur, hauteur, true);
@@ -37,20 +38,30 @@ export async function encoderGif(images: ImageVideo[], largeur: number, hauteur:
     return ctx.getImageData(0, 0, largeur, hauteur).data;
   };
 
+  // Écran de fin, par-dessus la dernière image : dix images par seconde, puis une seule quand plus rien ne bouge.
+  const { suite } = options;
+  const instants = suite ? Array.from({ length: Math.round(suite.immobile * 10) }, (_, k) => k / 10) : [];
+  const pixelsSuite = async (t: number) => {
+    ctx.drawImage(await lire(images.length - 1), 0, 0, largeur, hauteur);
+    suite!.dessiner(ctx, t);
+    return ctx.getImageData(0, 0, largeur, hauteur).data;
+  };
+
   // 1) Palette commune : un pixel sur trois de chaque image.
   const pas = 3;
   const part = Math.ceil((largeur * hauteur) / pas);
-  const echantillon = new Uint8Array(part * 4 * images.length);
+  const vues = images.length + (suite ? 1 : 0);
+  const echantillon = new Uint8Array(part * 4 * vues);
   let ecrit = 0;
-  for (let k = 0; k < images.length; k++) {
-    const d = pixelsDe(await lire(k));
+  for (let k = 0; k < vues; k++) {
+    const d = k < images.length ? pixelsDe(await lire(k)) : await pixelsSuite(suite!.immobile);
     for (let p = 0; p < largeur * hauteur; p += pas) {
       echantillon[ecrit++] = d[p * 4];
       echantillon[ecrit++] = d[p * 4 + 1];
       echantillon[ecrit++] = d[p * 4 + 2];
       echantillon[ecrit++] = 255;
     }
-    options.progres?.((k + 1) / images.length / 3);
+    options.progres?.((k + 1) / vues / 3);
     await souffler();
   }
   const palette = quantize(echantillon.subarray(0, ecrit), COULEURS_GIF);
@@ -59,9 +70,15 @@ export async function encoderGif(images: ImageVideo[], largeur: number, hauteur:
   const gif = new FichierGif(GIFEncoder, palette, largeur, hauteur);
   for (let k = 0; k < images.length; k++) {
     gif.ajouter(pixelsDe(await lire(k)), images[k].duree);
-    options.progres?.(1 / 3 + ((k + 1) / images.length) * (2 / 3));
+    options.progres?.(1 / 3 + ((k + 1) / (images.length + instants.length)) * (2 / 3));
     await souffler();
   }
+  for (let k = 0; k < instants.length; k++) {
+    gif.ajouter(await pixelsSuite(instants[k]), 0.1);
+    options.progres?.(1 / 3 + ((images.length + k + 1) / (images.length + instants.length)) * (2 / 3));
+    await souffler();
+  }
+  if (suite) gif.ajouter(await pixelsSuite(suite.immobile), suite.duree - suite.immobile);
   return new Blob([gif.finir() as BlobPart], { type: 'image/gif' });
 }
 

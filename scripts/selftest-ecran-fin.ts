@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DUREE_FIN, annonces, avecFin, couper, equilibrer, suiteProposee } from '../src/lib/carte-meteo/ecran-fin';
+import { DUREE_FIN, annonces, avecFin, couper, equilibrer, sousPanneau, suiteFin, suiteProposee } from '../src/lib/carte-meteo/ecran-fin';
 import { aVitesse } from '../src/lib/carte-meteo/vitesse-video';
 
 const vus: number[] = [];
@@ -31,3 +31,12 @@ const dessin = () => {};
 assert.deepEqual(avecFin(9, dessin, null, 800, 1000, 1), { duree: 9, dessiner: dessin });
 assert.equal(avecFin(9, dessin, { annonce: 'Demain', texte: 'x', logo: null }, 800, 1000, 1).duree, 9 + DUREE_FIN);
 console.log('écran de fin : OK');
+
+assert.equal(suiteFin(null, 800, 1000, 1), undefined);
+assert.equal(suiteFin({ annonce: 'Demain', texte: 'x', logo: null }, 800, 1000, 1)?.duree, DUREE_FIN);
+const flocons: number[] = [];
+const faux = { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} } as never;
+const neige = sousPanneau((_, t) => void flocons.push(t), 10, 800, 1000)!;
+for (const t of [9.9, 10.3, 10.6, 14]) neige(faux, t);
+assert.deepEqual(flocons, [9.9, 10.3], 'plus rien devant le texte de fin');
+assert.equal(sousPanneau(undefined, 10, 800, 1000), undefined);
