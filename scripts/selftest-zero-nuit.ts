@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { bilanZero, carteZero, gelAuSommet, lieuxZero, sourceZero, sousZero, sujetZero, texteZero, titreZero, type PointZero, type ZeroPrevu } from '../src/lib/carte-meteo/altitude-zero';
+import { arrondiNuit, bilanNuit, carteNuit, classeNuit, nuitEnClair, sourceNuit, sousNuit, sujetNuit, texteNuit, titreNuit, type NuitPrevue, type PointNuit } from '../src/lib/carte-meteo/confort-nuit';
+import { pointsNuit, reponseNuit } from '../src/lib/carte-meteo/confort-nuit-serveur';
+import { instantParis } from '../src/lib/carte-meteo/obs-pictos';
+import { pointsLimite } from '../src/lib/carte-meteo/pluie-neige-serveur';
+
+const net = (s: string) => s.replace(/\s/g, ' ');
+const interdit = /undefined|NaN|null|Infinity|demain/;
+const H = 3_600_000;
+// Altitude du 0°C.
+const z = (nom: string, dep: string, lat: number, lon: number, midi: number, min = midi, max = midi): PointZero => ({ nom, dep, lat, lon, alt: 30, hab: 100, midi, min, max });
+const pz = [z('Toulouse', '31', 43.6, 1.44, 3180), z('Perpignan', '66', 42.7, 2.89, 3220, 1400, 3400), z('Vernet', '66', 42.55, 2.4, 2600, 2500, 3000), z('Lille', '59', 50.63, 3.06, 900)];
+const lz = lieuxZero(pz, pz, () => true);
+assert.deepEqual([lz[0].nom, lz[1].nom, lz[1].sommet], ['Perpignan', 'Canigó', 2784]);
+assert.ok(!lz.some((l) => l.nom === 'Mont Blanc'), 'pas de valeur prise trop loin');
+assert.equal(gelAuSommet(lz[1]), 'gel par moments');
+assert.equal(gelAuSommet({ ...lz[1], max: 2700 }), 'gel toute la journée');
+assert.equal(gelAuSommet({ ...lz[1], min: 2800, max: 3000 }), 'pas de gel');
+const bz = bilanZero(pz, lz)!;
+assert.match(net(titreZero(bz)), /Entre 900 m et 3200 m selon les secteurs/);
+const zero: ZeroPrevu = { jour: '2026-12-29', jours: ['2026-12-29'], passage: '2026-12-28T06:00:00Z', modele: 'ARPEGE 0,1°', points: pz };
+const haut = bilanZero([pz[0], pz[1]], lz)!;
+assert.match(net(titreZero(haut)), /Vers 3200 m$/);
+assert.equal(sujetZero('2026-12-29', haut, 'en France').length, 1, 'douceur en hiver');
+assert.equal(sujetZero('2026-07-29', haut, 'en France').length, 0);
+assert.doesNotMatch([texteZero(zero, bz, 'en France', lz), sousZero(zero, 'en France'), sourceZero(zero), JSON.stringify(carteZero(pz, lz, bz))].join(), interdit);
+const t0 = instantParis('2026-12-29', 0);
+const f = { columns: { values: ['freezing_level_m', 'precipitation_mm', 'snow_phase_code'] }, communes: [['66136', 'Perpignan', [], 1000, 42.7, 2.89, 0]], points: [[0, 42.7, 2.89, 30]], forecast: Array.from({ length: 25 }, (_, h) => [new Date(t0 + h * H).toISOString(), [[1000 + h * 100, 0, 0]]]) } as never;
+assert.deepEqual(pointsLimite(f, '66').points[0].jours['2026-12-29']!.slice(4), [2300, 1100, 3400]);
+
+// Nuit.
+assert.deepEqual([-0.1, 0, 9.9, 10, 16, 19.9, 20, 24].map(classeNuit), [0, 1, 1, 2, 3, 3, 4, 5]);
+assert.deepEqual([19.7, 20, -0.3, -2.6, 9.6, 12.5].map(arrondiNuit), [19, 20, -1, -3, 9, 13]);
+assert.equal(net(nuitEnClair('2026-12-28')), 'Nuit du lundi 28 au mardi 29 décembre');
+assert.equal(net(nuitEnClair('2026-12-31')), 'Nuit du jeudi 31 décembre au vendredi 1er janvier');
+const n = (nom: string, mini: number, lourde = false): PointNuit => ({ nom, dep: '66', lat: 42.7, lon: 2.9, alt: 30, hab: 100, coucher: mini + 4, mini, lourde });
+const pn = [n('Perpignan', 22.4, true), n('Prades', 17), n('Mont-Louis', 9), n('Elne', 24.2)];
+const bn = bilanNuit(pn, pn)!;
+assert.deepEqual([bn.tropicales, bn.lourdes, bn.chaude.nom, bn.froide.nom], [50, 25, 'Elne', 'Mont-Louis']);
+assert.match(net(titreNuit(bn, 'en France')), /Nuit trop chaude sur 50 % de la France/);
+const hiver = bilanNuit([n('Perpignan', 4.2)], [n('Perpignan', 4.2)])!;
+assert.match(net(titreNuit(hiver, 'en France')), /Nuit froide à Perpignan : 4°C/);
+assert.deepEqual([sujetNuit('2026-07-10', bn, 'en France').length, sujetNuit('2026-12-28', hiver, 'en France').length], [1, 0]);
+const nuit: NuitPrevue = { jour: '2026-07-10', jours: ['2026-07-10'], passage: '2026-07-10T03:00:00Z', modele: 'AROME 0,01°', points: pn };
+for (const b of [bn, hiver]) assert.doesNotMatch([texteNuit(nuit, b, 'dans les Pyrénées-Orientales', pn), sousNuit(nuit, 'en France'), sourceNuit(nuit), JSON.stringify(carteNuit(pn, pn, b, 'en France'))].join(), interdit);
+const s0 = instantParis('2026-07-10', 12);
+const fichier = (heures: number) => ({ columns: { values: ['temperature_c', 'dewpoint_c'] }, communes: [['66136', 'Perpignan', [], 1000, 42.7, 2.89, 0]], points: [[0, 42.7, 2.89, 30]], forecast: Array.from({ length: heures }, (_, h) => [new Date(s0 + h * H).toISOString(), [[h === 18 ? 21.3 : 27, 19]]]) }) as never;
+assert.deepEqual(pointsNuit(fichier(24), '66'), { points: [{ nom: 'Perpignan', dep: '66', lat: 42.7, lon: 2.89, alt: 30, hab: 1000, nuits: { '2026-07-10': [27, 21.3, 1] } }], jours: ['2026-07-10'] });
+assert.deepEqual(pointsNuit(fichier(15), '66').jours, [], 'nuit coupée');
+const base = { passage: '2026-07-10T03:00:00Z|', jours: ['2026-07-10', '2026-07-11'], points: Array.from({ length: 1100 }, () => ({ nom: 'V', dep: '66', lat: 42, lon: 2, alt: 0, hab: 1, nuits: { '2026-07-10': [25, 21, 0] as [number, number, 0], '2026-07-11': [22, 18, 0] as [number, number, 0] } })) };
+assert.equal(reponseNuit([{ modele: 'arome', base }], '', instantParis('2026-07-11', 2))?.jour, '2026-07-10', 'nuit en cours');
+assert.equal(reponseNuit([{ modele: 'arome', base }], '', instantParis('2026-07-11', 6))?.jour, '2026-07-11');
+console.log('Zéro et nuit : OK');

@@ -817,6 +817,8 @@ interface Props {
   bilan?: { type: TypeBilan; mode: 'maxi' | 'mini' };
   /** Pluie additionnée entre deux dates (Actu) : la période se choisit au-dessus de l'affiche. */
   pluieTotale?: boolean;
+  /** Pluie totale : durée montrée d'abord (« 30j » sinon). */
+  dureePluie?: string;
   /** Écart à la normale 1991-2020 (Actu) : la veille ou le mois en cours pour commencer, la période et la mesure se choisissent au-dessus. */
   ecart?: 'hier' | 'mois';
   /** Variation de la température sur 24 heures (Actu) : la dernière heure relevée comparée à la même heure la veille. */
@@ -865,7 +867,7 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, ecart, variation, sansGel, sansPluie, froid, nappes, solaire, jourPasse, croise, verglas, soleilPrevu, pluieNormale, sols, jamais, periodeJamais = 'auto', bilanPasse, sousSujet, recordsCoches, zoneCommune, miniature }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, dureePluie = '30j', ecart, variation, sansGel, sansPluie, froid, nappes, solaire, jourPasse, croise, verglas, soleilPrevu, pluieNormale, sols, jamais, periodeJamais = 'auto', bilanPasse, sousSujet, recordsCoches, zoneCommune, miniature }: Props) {
   const [mesurePasse, setMesurePasse] = useState<MesurePasse>('tx');
   /** Pluie, rafales ou soleil de la veille, ou pluie et rafales du jour ; nul pour la température. */
   const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : pluieTotale || (jourPasse && mesurePasse === 'rr') ? 'pluie' : jourPasse && mesurePasse === 'sol' ? 'soleil' : (grandeurDuJour ?? null);
@@ -891,7 +893,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   /** Valeurs signées (« +12 »). */
   const signe = !!(ecart || variation || pluieNormale || (sols && vueSols === 'ecart') || (froid && vueFroid === 'ecart') || (nappes && vueNappes === 'mois') || (solaire && vueSolaire === 'ecart') || (jamais && vueJamais === 'ecart') || (eau && vueJamais === 'nombre'));
   /** Mois ou jour demandé ; vide : celui en cours. */
-  const [periode, setPeriode] = useState(variation ? '24h' : croise === 'sols' ? '3' : solaire ? 'janv' : croise || froid || nappes || jourPasse ? 'auto' : jamais ? periodeJamais : pluieTotale ? '30j' : pluieNormale ? (new Date().getDate() > 9 ? 'mois' : '30j') : ecart === 'mois' ? moisObserves(Date.now() - 86_400_000)[0].id : '');
+  const [periode, setPeriode] = useState(variation ? '24h' : croise === 'sols' ? '3' : solaire ? 'janv' : croise || froid || nappes || jourPasse ? 'auto' : jamais ? periodeJamais : pluieTotale ? dureePluie : pluieNormale ? (new Date().getDate() > 9 ? 'mois' : '30j') : ecart === 'mois' ? moisObserves(Date.now() - 86_400_000)[0].id : '');
   const [mesureEcart, setMesureEcart] = useState<MesureEcart>('moy');
   /** Écart à la normale : les températures relevées sont écrites à côté des écarts. */
   const [avecReleves, setAvecReleves] = useState(true);

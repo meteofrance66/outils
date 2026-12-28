@@ -39,6 +39,9 @@ export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=production-eolienne', libelle: '⚡ Production éolienne prévue' },
   { href: '/outils/studio-presse/?carte=fissures', libelle: '🏚️ Fissures des maisons (sols argileux)' },
   { href: '/outils/studio-presse/?carte=surchauffe', libelle: '🥵 Surchauffe des logements' },
+  { href: '/outils/studio-presse/?carte=confort-nuit', libelle: '😴 Dormir fenêtre ouverte ? Le confort de la nuit' },
+  { href: '/outils/studio-presse/?carte=altitude-zero', libelle: '🏔️ À quelle altitude gèle-t-il ?' },
+  { href: '/outils/studio-presse/?carte=pluie-365', libelle: '🌧️ Pluie totale en 365 jours' },
 ];
 
 /** Pages de travail du site (outils de cartes, relevés et records), rangées en rubriques et sous-menus. */

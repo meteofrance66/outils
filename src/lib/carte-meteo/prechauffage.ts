@@ -5,6 +5,7 @@ import { preparerBrouillard } from './brouillard-serveur';
 import { preparerDehors } from './dehors-serveur';
 import { preparerRoutes } from './meteo-routes-serveur';
 import { preparerMois } from './mois-annee-serveur';
+import { preparerNuit } from './confort-nuit-serveur';
 import { preparerReveillon } from './reveillon-serveur';
 import { preparerGivre } from './gelee-blanche-serveur';
 import { preparerLimite } from './pluie-neige-serveur';
@@ -60,6 +61,7 @@ export function demarrerPrechauffage(): void {
       await preparerDehors();
       await preparerLimite();
       await preparerGivre();
+      await preparerNuit();
       await preparerReveillon();
       await preparerMois();
     } catch (e) {
