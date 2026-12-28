@@ -24,6 +24,7 @@ import { DESCENTE, jouerEnBoucle, MONTEE } from '@/lib/carte-meteo/video-musique
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { avancementVideo, encoderGifAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import BoutonGif from './BoutonGif';
+import { gifAttendu } from '@/lib/carte-meteo/lien-gif';
 
 /** Tracé de la côte, tel que le rend `chargerCote`. */
 type SecteurCote = Awaited<ReturnType<typeof chargerCote>>;
@@ -2752,6 +2753,7 @@ export default function VideoWeekEnd({
               ? `tendance-${dep}-${format.id}-${aujourdhui}.${ext}`
             : `meteo-${special === 'auto' ? '' : `${special}-`}${mode === 'weekend' ? 'weekend' : 'jour'}-${dep}-${format.id}-${jours[0]}.${ext}`;
       const telecharger = (blob: Blob, ext: string) => {
+        if (gifAttendu(blob, nomFichier(ext))) return;
         const url = URL.createObjectURL(blob);
         const lien = document.createElement('a');
         lien.href = url;

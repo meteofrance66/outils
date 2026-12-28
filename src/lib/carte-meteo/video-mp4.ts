@@ -1,4 +1,5 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
+import { gifAttendu } from './lien-gif';
 import { preparerPisteSon, type MusiqueChoisie } from './video-musique';
 
 /**
@@ -139,6 +140,8 @@ export async function encoderMp4Anime(
 
 /** Téléchargement d'un fichier (MP4…) par un objet Blob. */
 export function telechargerBlob(blob: Blob, nomFichier: string): void {
+  // « Lien du GIF » : mis en ligne au lieu d'être téléchargé.
+  if (gifAttendu(blob, nomFichier)) return;
   const url = URL.createObjectURL(blob);
   const lien = document.createElement('a');
   lien.href = url;
