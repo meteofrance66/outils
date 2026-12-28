@@ -14,6 +14,7 @@ export default function SelecteurZonage({
   className = '',
   classeLibelle = 'mb-1 block text-orange-500',
   grand = false,
+  aideRegion = 'Une couleur par région : celle de son département le plus marquant (le plus venté, le plus arrosé, le plus froid…), dont la valeur est écrite sur la carte. Écarts, nuages et températures à une heure donnée : département du milieu.',
 }: {
   fin: boolean;
   onChange: (fin: boolean, region: boolean) => void;
@@ -24,12 +25,20 @@ export default function SelecteurZonage({
   classeLibelle?: string;
   /** Titre et menu en gros caractères, bien visibles. */
   grand?: boolean;
+  /** Explication affichée sous le menu quand « Par région » est choisi. */
+  aideRegion?: string;
 }) {
+  const choix = fin ? 'fin' : region ? 'regions' : 'departements';
+  const aides = [
+    ...(region !== undefined ? [{ id: 'regions', texte: aideRegion }] : []),
+    { id: 'departements', texte: 'Une couleur par département.' },
+    { id: 'fin', texte: 'Jusqu’à 9 zones par département, colorées selon la commune de référence. Limites régionales visibles ; les données manquantes peuvent réduire le nombre de zones.' },
+  ];
   return (
-    <label className={`text-sm font-medium ${className}`}>
+    <label className={`block w-full max-w-[34rem] text-sm font-medium ${className}`}>
       <span className={classeLibelle}>{libelle}</span>
       <select
-        value={fin ? 'fin' : region ? 'regions' : 'departements'}
+        value={choix}
         onChange={(e) => onChange(e.target.value === 'fin', e.target.value === 'regions')}
         className={`${selectBarre} ${grand ? 'p-3 text-xl' : 'p-1.5 text-sm'} w-full !border-orange-500 !bg-orange-500/15 font-semibold ring-2 ring-orange-500`}
       >
@@ -37,8 +46,12 @@ export default function SelecteurZonage({
         <option value="departements">Par département</option>
         <option value="fin">Fin : jusqu’à 864 zones · régions</option>
       </select>
-      {region && !fin && <span className={`mt-1 block ${grand ? 'text-sm' : 'text-xs'} font-normal text-muted`}>Une couleur par région : celle de son département le plus marquant (le plus venté, le plus arrosé, le plus froid…), dont la valeur est écrite sur la carte. Écarts, nuages et températures à une heure donnée : département du milieu.</span>}
-      {fin && <span className={`mt-1 block ${grand ? 'text-sm' : 'text-xs'} font-normal text-muted`}>Jusqu’à 9 zones par département, colorées selon la commune de référence. Limites régionales visibles ; les données manquantes peuvent réduire le nombre de zones.</span>}
+      {/* Les explications sont superposées au même endroit : la place est toujours celle de la plus longue, le menu ne bouge jamais. */}
+      <span className={`mt-1 grid ${grand ? 'text-sm' : 'text-xs'} font-normal text-muted`}>
+        {aides.map(({ id, texte }) => (
+          <span key={id} aria-hidden={id !== choix} className={`[grid-area:1/1] ${id === choix ? '' : 'invisible'}`}>{texte}</span>
+        ))}
+      </span>
     </label>
   );
 }

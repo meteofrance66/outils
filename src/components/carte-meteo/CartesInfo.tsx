@@ -355,7 +355,8 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   const regler = (changement: Partial<AffichageCarte>) => setAffichage((a) => ({ ...a, ...changement }));
   const choisirStyleCarte = (valeur: string) => {
     regler({ styleCarte: valeur === 'pluie-pro' ? 'pluie-pro' : valeur === 'zones' ? 'zones' : 'valeurs' });
-    if (valeur === 'pluie-pro') { setZonageFin(false); setZonageRegion(false); }
+    // Les fourchettes regroupent des départements : elles remplacent le zonage par région ou en 864 zones.
+    if (valeur !== 'valeurs') { setZonageFin(false); setZonageRegion(false); }
   };
   const [filtreGroupe, setFiltreGroupe] = useState('');
   const [climatDeps, setClimatDeps] = useState<ClimatDepartements | null>(null);
@@ -1246,9 +1247,31 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
               )}
             </div>
           </fieldset>
+          <div className={uneCarte ? 'contents' : 'flex w-full flex-wrap items-start gap-x-8 gap-y-3'}>
           {mode === 'prevision' && niveau === 'france' && (
-            <SelecteurZonage fin={zonageFin} region={zonageRegion} onChange={(fin, parRegion) => { setZonageFin(fin); setZonageRegion(parRegion); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (région, dép., 864 zones)' : undefined} className={uneCarte ? 'lg:col-span-2' : ''} grand={!uneCarte} classeLibelle={uneCarte ? `${legende} !text-orange-500` : 'mb-2 block text-xl font-bold leading-tight text-orange-500'} />
+            <SelecteurZonage fin={zonageFin} region={zonageRegion} onChange={(fin, parRegion) => { setZonageFin(fin); setZonageRegion(parRegion); if (fin || parRegion) regler({ styleCarte: 'valeurs' }); setErreur(null); setErreurCumuls(null); }} libelle={uneCarte ? 'Zonage (région, dép., 864 zones)' : undefined} className={uneCarte ? 'lg:col-span-2' : ''} grand={!uneCarte} classeLibelle={uneCarte ? `${legende} !text-orange-500` : 'mb-2 block text-xl font-bold leading-tight text-orange-500'} />
           )}
+          {!uneCarte && (
+            <fieldset className="w-full max-w-[34rem]">
+              <legend className="mb-2 block text-xl font-bold leading-tight text-orange-500">🗺️ Style de carte</legend>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'valeurs', nom: 'Valeurs' },
+                  { id: 'zones', nom: 'Zones fourchettes' },
+                  ...(mode === 'prevision' ? [{ id: 'pluie-pro', nom: 'Fourchettes pluie Pro' }] : []),
+                ].map(({ id, nom: libelle }) => {
+                  const actif = (affichage.styleCarte ?? 'valeurs') === id;
+                  return (
+                    <button key={id} type="button" aria-pressed={actif} onClick={() => choisirStyleCarte(id)} className={`rounded-lg border-2 border-orange-500 px-4 py-3 text-lg font-semibold ${actif ? 'bg-orange-500 text-white' : 'bg-orange-500/15'}`}>
+                      {libelle}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1 text-sm text-muted">Fourchettes : les départements proches sont regroupés en zones, avec une seule étiquette par zone (exemple : « 60 à 80 km/h »).</p>
+            </fieldset>
+          )}
+          </div>
           {mode === 'prevision' && (
             <>
               <fieldset className={uneCarte ? 'lg:col-span-5' : undefined}>
@@ -1496,11 +1519,11 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
               </select>
             </label>
           )}
-          {mode === 'prevision' && (niveau === 'france' || (niveau === 'region' && region.startsWith('gz:'))) && !zonageFin &&
+          {mode === 'prevision' && (niveau === 'france' || (niveau === 'region' && region.startsWith('gz:'))) &&
             (groupeChoisi === 'Pluie' || groupeChoisi === ESSENTIEL || (groupeChoisi === GROUPE_RISQUES && dangerChoisi === 'risque-pluie') || (uneCarte && carteEffective?.groupe === 'Pluie')) && (
             <label className={`text-sm font-medium ${uneCarte ? 'lg:col-span-2' : ''}`} title="Les cumuls de la carte de France sont ceux de la commune la plus arrosée de chaque département : ce menu écarte les communes de montagne (et la neige d'altitude comptée en eau)">
               <span className={legende}>🌧️ Pluie : altitude des communes</span>
-              <select value={pluieAlt} onChange={(e) => { setPluieAlt(Number(e.target.value) as 0 | 300 | 500 | 1000 | 2000); setErreur(null); }} className={`${selectBarre} font-semibold ${uneCarte ? 'w-full' : ''}`}>
+              <select disabled={zonageFin && niveau === 'france'} value={pluieAlt} onChange={(e) => { setPluieAlt(Number(e.target.value) as 0 | 300 | 500 | 1000 | 2000); setErreur(null); }} className={`${selectBarre} font-semibold ${uneCarte ? 'w-full' : ''}`}>
                 <option value={0}>Toutes les communes (par défaut)</option>
                 <option value={300}>Communes à 300 m et moins</option>
                 <option value={500}>Communes à 500 m et moins</option>
@@ -1511,18 +1534,9 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
           )}
           {!uneCarte && (
             <>
-              <label className="text-sm font-medium" title="Zones et fourchettes : départements regroupés en zones de même niveau, une fourchette de valeurs par zone">
-                <span className={legende}>🗺️ Style de carte</span>
-                <select value={affichage.styleCarte ?? 'valeurs'} onChange={(e) => choisirStyleCarte(e.target.value)} className={`${selectBarre} !border-orange-500 !bg-orange-500/15 font-semibold ring-2 ring-orange-500`}>
-                  <option value="valeurs">Valeurs (habituel)</option>
-                  <option value="zones">Zones et fourchettes</option>
-                  {mode === 'prevision' && <option value="pluie-pro">Zones et fourchettes : pluie Pro (4 couleurs)</option>}
-                </select>
-              </label>
-              {affichage.styleCarte === 'zones' && (
-                <label className="text-sm font-medium" title="Adoucit les limites des zones : les angles vifs des contours de départements s'arrondissent (la silhouette de la France ne change pas)">
+                <label className={`text-sm font-medium ${affichage.styleCarte === 'zones' ? '' : 'opacity-50'}`} title="Adoucit les limites des zones : les angles vifs des contours de départements s'arrondissent (la silhouette de la France ne change pas)">
                   <span className={legende}>〰️ Arrondi des zones</span>
-                  <select value={affichage.arrondiZones ?? ARRONDI_ZONES_DEFAUT} onChange={(e) => regler({ arrondiZones: Number(e.target.value) })} className={`${selectBarre} font-semibold`}>
+                  <select disabled={affichage.styleCarte !== 'zones'} value={affichage.arrondiZones ?? ARRONDI_ZONES_DEFAUT} onChange={(e) => regler({ arrondiZones: Number(e.target.value) })} className={`${selectBarre} font-semibold`}>
                     {ARRONDIS_ZONES.map((a) => (
                       <option key={a.valeur} value={a.valeur}>
                         {a.libelle}
@@ -1530,7 +1544,6 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
                     ))}
                   </select>
                 </label>
-              )}
               <label className="text-sm font-medium">
                 <span className={legende}>🖼️ Style de fond</span>
                 <select value={affichage.styleFond ?? ''} onChange={(e) => regler({ styleFond: estStyleFond(e.target.value) ? e.target.value : null })} className={selectBarre}>

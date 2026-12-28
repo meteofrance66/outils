@@ -1,4 +1,5 @@
 import { pictoDepuisPrevision } from './pictos';
+import { REGIONS_FR, REGION_PAR_DEPARTEMENT } from './regions-fr';
 import type { PointCarte } from './previsions-modeles';
 
 /** Ce qu'une planche « jours » retient d'un point de prévision (léger, pour passer du serveur au navigateur). */
@@ -105,45 +106,123 @@ export const pictoDuJour = (p: PointJour): string =>
 export const QUARTS = ['NO', 'NE', 'SO', 'SE'] as const;
 const quartDe = (p: PointJour) => `${p.lat >= 46.6 ? 'N' : 'S'}${p.lon >= 2.5 ? 'E' : 'O'}`;
 
-/** Un point par quart : température moyenne (maxi et mini), un seul picto (le temps le plus fréquent), au centre des départements du quart. */
 const milieu = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
 
+/** Un point pour un groupe de départements : températures moyennes, temps le plus fréquent, rafale la plus forte. */
+function resumeGroupe(groupe: PointJour[], code: string, lat: number, lon: number): PointJour {
+  const moyenne = (v: (number | null)[]) => {
+    const n = v.filter((x): x is number => x != null);
+    return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null;
+  };
+  const comptes = new Map<string, number>();
+  for (const p of groupe) {
+    if (p.nuagesJournee == null && p.pluieJournee == null) continue;
+    const pic = pictoDuJour(p);
+    comptes.set(pic, (comptes.get(pic) ?? 0) + 1);
+  }
+  let picto: string | undefined;
+  for (const [pic, n] of comptes) if (picto == null || n > (comptes.get(picto) ?? 0)) picto = pic;
+  return {
+    code,
+    nom: code,
+    lat,
+    lon,
+    maxi: moyenne(groupe.map((p) => p.maxi)),
+    mini: moyenne(groupe.map((p) => p.mini)),
+    codeJournee: null,
+    nuagesJournee: null,
+    pluieJournee: null,
+    picto,
+    orage: Math.max(0, ...groupe.map((p) => p.orage ?? 0)) || null,
+    neige: Math.max(0, ...groupe.map((p) => p.neige ?? 0)) || null,
+    // Le groupe gèle quand le gel touche au moins un tiers de ses départements.
+    gel: groupe.filter((p) => p.gel).length * 3 >= groupe.length,
+    rafale: Math.max(...groupe.map((p) => p.rafale ?? 0)) || null,
+    direction: groupe.reduce<PointJour | null>((m, p) => ((p.rafale ?? 0) > (m?.rafale ?? 0) ? p : m), null)?.direction ?? null,
+  };
+}
+
+/** Un point par quart, au milieu de l'étendue de ses départements (Corse exclue). */
 export function pointsParQuart(points: PointJour[]): PointJour[] {
   return QUARTS.flatMap((q) => {
     const groupe = points.filter((p) => quartDe(p) === q);
     if (!groupe.length) return [];
-    const moyenne = (v: (number | null)[]) => {
-      const n = v.filter((x): x is number => x != null);
-      return n.length ? n.reduce((a, b) => a + b, 0) / n.length : null;
-    };
-    const comptes = new Map<string, number>();
-    for (const p of groupe) {
-      if (p.nuagesJournee == null && p.pluieJournee == null) continue;
-      const pic = pictoDuJour(p);
-      comptes.set(pic, (comptes.get(pic) ?? 0) + 1);
-    }
-    let picto: string | undefined;
-    for (const [pic, n] of comptes) if (picto == null || n > (comptes.get(picto) ?? 0)) picto = pic;
-    return [
-      {
-        code: q,
-        nom: q,
-        // Picto au milieu du quart : centre de l'étendue des départements du quart (Corse exclue).
-        lat: milieu(groupe.map((p) => p.lat)),
-        lon: milieu(groupe.filter((p) => !(p.lon > 8.3 && p.lat < 43.3)).map((p) => p.lon)),
-        maxi: moyenne(groupe.map((p) => p.maxi)),
-        mini: moyenne(groupe.map((p) => p.mini)),
-        codeJournee: null,
-        nuagesJournee: null,
-        pluieJournee: null,
-        picto,
-        orage: Math.max(0, ...groupe.map((p) => p.orage ?? 0)) || null,
-        neige: Math.max(0, ...groupe.map((p) => p.neige ?? 0)) || null,
-        // Le quart gèle quand le gel touche au moins un tiers de ses départements.
-        gel: groupe.filter((p) => p.gel).length * 3 >= groupe.length,
-        rafale: Math.max(...groupe.map((p) => p.rafale ?? 0)) || null,
-        direction: groupe.reduce<PointJour | null>((m, p) => ((p.rafale ?? 0) > (m?.rafale ?? 0) ? p : m), null)?.direction ?? null,
-      },
-    ];
+    return [resumeGroupe(groupe, q, milieu(groupe.map((p) => p.lat)), milieu(groupe.filter((p) => !(p.lon > 8.3 && p.lat < 43.3)).map((p) => p.lon)))];
   });
+}
+
+/** Un point par région (code = nom de la région), au milieu de l'étendue de ses départements : mêmes valeurs que le tableau sous la planche. */
+export function pointsParRegion(points: PointJour[]): PointJour[] {
+  return REGIONS_FR.flatMap((r) => {
+    const groupe = points.filter((p) => REGION_PAR_DEPARTEMENT[p.code] === r);
+    return groupe.length ? [resumeGroupe(groupe, r, milieu(groupe.map((p) => p.lat)), milieu(groupe.map((p) => p.lon)))] : [];
+  });
+}
+
+/** Boîte d'un picto et de ses étiquettes : point d'ancrage, demi-largeur, hauteur au-dessus et au-dessous de ce point. */
+export interface BoitePicto {
+  code: string;
+  x: number;
+  y: number;
+  demi: number;
+  haut: number;
+  bas: number;
+}
+
+/**
+ * Écarte les boîtes qui se recouvrent, du strict nécessaire, sans sortir du cadre. Rien n'est retiré.
+ * Le résultat ne dépend que des boîtes données : mêmes boîtes, mêmes places d'un jour à l'autre.
+ */
+export function ecarterBoites(boites: BoitePicto[], cadre: { gauche: number; haut: number; droite: number; bas: number }): Map<string, { x: number; y: number }> {
+  const b = boites.map((e) => ({ ...e }));
+  const borner = (e: BoitePicto) => {
+    e.x = Math.min(Math.max(e.x, cadre.gauche + e.demi), cadre.droite - e.demi);
+    e.y = Math.min(Math.max(e.y, cadre.haut + e.haut), cadre.bas - e.bas);
+  };
+  b.forEach(borner);
+  for (let tour = 0; tour < 400; tour++) {
+    let bouge = false;
+    for (let i = 0; i < b.length; i++) {
+      for (let j = i + 1; j < b.length; j++) {
+        const [p, q] = [b[i], b[j]];
+        const dx = p.demi + q.demi - Math.abs(p.x - q.x);
+        const [cp, cq] = [p.y + (p.bas - p.haut) / 2, q.y + (q.bas - q.haut) / 2];
+        const dy = (p.haut + p.bas + q.haut + q.bas) / 2 - Math.abs(cp - cq);
+        if (dx <= 0.5 || dy <= 0.5) continue;
+        bouge = true;
+        // Séparation par le chemin le plus court, moitié chacun.
+        if (dx < dy) {
+          const s = (p.x <= q.x ? -1 : 1) * (dx / 2) * 0.6;
+          p.x += s;
+          q.x -= s;
+        } else {
+          const s = (cp <= cq ? -1 : 1) * (dy / 2) * 0.6;
+          p.y += s;
+          q.y -= s;
+        }
+        borner(p);
+        borner(q);
+      }
+    }
+    if (!bouge) break;
+  }
+  return new Map(b.map((e) => [e.code, { x: e.x, y: e.y }]));
+}
+
+/** Déplacement maximal d'un picto de région, en part de la largeur de la France. */
+export const ECART_MAX_REGION = 0.085;
+
+/**
+ * Places sans recouvrement ET sans éloigner un picto de sa région : si la place manque, tous les pictos rétrécissent ensemble
+ * jusqu'à ce qu'aucun ne soit déplacé de plus de `ecartMax` pixels (une valeur posée sur la région voisine serait fausse).
+ */
+export function placerPres(boitesA: (echelle: number) => BoitePicto[], cadre: Parameters<typeof ecarterBoites>[1], ecartMax: number): { echelle: number; places: Map<string, { x: number; y: number }> } {
+  let echelle = 1;
+  for (;;) {
+    const boites = boitesA(echelle);
+    const places = ecarterBoites(boites, cadre);
+    const pire = Math.max(0, ...boites.map((b) => Math.hypot(places.get(b.code)!.x - b.x, places.get(b.code)!.y - b.y)));
+    if (pire <= ecartMax || echelle <= 0.4) return { echelle, places };
+    echelle = Math.round((echelle - 0.05) * 100) / 100;
+  }
 }

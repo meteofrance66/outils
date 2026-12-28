@@ -20,7 +20,7 @@ import { DUREES_TENDANCES, ECHEANCE_MAX, MODELES, ajouterJours, type ModeleMeteo
 import { MATRICE_RELIEF, CREDITS_COUCHES, LIBELLES_COUCHES, coucheParDefaut, tuilesVisibles, type Couche } from '@/lib/carte-meteo/tuiles';
 import { ajusterVue, unirBoites, versEcran, versMonde } from '@/lib/carte-meteo/projection-france';
 import { cellulesProximite } from '@/lib/carte-meteo/zonage-fin';
-import { PERIODES_PLANCHE, pictoDuJour, pointDeLaPeriode, pointsParQuart, versPointJour, type PeriodePlanche, type PointJour } from '@/lib/carte-meteo/planches-jours';
+import { PERIODES_PLANCHE, ECART_MAX_REGION, placerPres, pictoDuJour, pointDeLaPeriode, pointsParQuart, pointsParRegion, versPointJour, type PeriodePlanche, type BoitePicto, type PointJour } from '@/lib/carte-meteo/planches-jours';
 import { ChoixPicto, FenetrePicto } from './ChoixPicto';
 import { TuileFond } from './CarteRendu';
 import { DecorStyle, FondStyleSvg, positionMer, useTerres } from './FondStyle';
@@ -319,7 +319,10 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
 
   const contours = useContours(FICHIERS_CONTOURS.departements);
   /** Fond des autres cartes : frontières des régions (et non des départements). */
-  const contoursRegions = useContours(fondCarteMeteo ? FICHIERS_CONTOURS.regions : null);
+  const [zonageRegion, setZonageRegion] = useState(false);
+  /** Une teinte et un picto par région (France entière), aux valeurs du tableau ; Perpignan garde en plus son propre picto. */
+  const parRegion = zonageRegion && zone === 'france' && !parQuarts;
+  const contoursRegions = useContours(fondCarteMeteo || parRegion ? FICHIERS_CONTOURS.regions : null);
   const codes = useMemo(() => new Set(codesDeLaZone(zoneCarte)), [zoneCarte]);
   // Zonage fin (jusqu'à 864 zones) : une teinte par zone au lieu d'une par département, pour la France entière.
   const [zonageFin, setZonageFin] = useState(false);
@@ -421,46 +424,55 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
   const couche: Couche | null = styleFond ? null : fondChoisi === 'uni' ? null : fondChoisi === 'auto' ? (zoneCarte === 'france' ? null : coucheParDefaut(vue)) : fondChoisi;
   const merVisible = useMemo(() => (styleFond ? positionMer(terresEurope, vue, largeurCarte, hauteurCarte) : null), [styleFond, terresEurope, vue, largeurCarte, hauteurCarte]);
 
-  const partDetail = niveauDetail === NIVEAU_QUATRE_PICTOS ? 0.22 : (NIVEAUX_DETAIL.find((n) => n.id === niveauDetail)?.part ?? 1);
+  // Par région : toujours un picto par région, à une taille qui les laisse tenir tous (le niveau de détail ne joue pas).
+  const partDetail = parRegion ? 1 : niveauDetail === NIVEAU_QUATRE_PICTOS ? 0.22 : (NIVEAUX_DETAIL.find((n) => n.id === niveauDetail)?.part ?? 1);
   // Format imposé : la carte du territoire garde ses proportions dans le cadre et n'en occupe qu'une partie ; pictos et nombre de points suivent
   // la largeur réellement utilisée par le territoire (même proportion que la planche paysage), sinon ils se chevauchent et cachent les températures.
   const largeurUtile = format.h === 0 ? largeurCarte : Math.min(largeurCarte, (hauteurCarte - hauteurJour) * rapportCarte);
   // Format imposé : même proportion que la planche paysage, grossie par `ech` (téléphone), sans plafond.
   const tailleBase = (format.h === 0 ? Math.max(24, Math.min(54, Math.round(largeurCarte * 0.09))) : Math.max(20, Math.round(largeurUtile * 0.07)) * format.ech) * (parQuarts ? 2.6 : 1) * (tailleIcones / 100);
   // Moins il y a de points, plus les pictos grossissent (jusqu'à environ deux fois au niveau 4).
-  const taillePicto = tailleBase * (parQuarts ? 1 : 1 / Math.sqrt(partDetail));
-  // Planche paysage de 2 ou 4 jours : pictos doublés (le grossissement des formats imposés tient déjà ce rôle).
-  const tailleImagePicto = taillePicto * (format.h === 0 && zoneCarte === 'dep:66' && !weekEnd && (duree === 2 || duree === 4) ? 2 : 1);
+  const tailleVoulue = tailleBase * (parQuarts ? 1 : 1 / Math.sqrt(partDetail));
   /** Nombre de points affichés par carte : ce que la carte peut porter sans chevauchement. */
   const nombreMax = Math.max(3, Math.floor((largeurUtile / (tailleBase * 1.7)) ** 2 * (zone === 'france' ? 0.55 : enDepartement ? 0.14 : 0.3)));
 
   /** Points de chaque jour, dans la zone, répartis sur la carte (les premiers sont toujours bien espacés). */
-  const cartes = useMemo(() => {
+  const { cartes, echelleRegions } = useMemo(() => {
     // Hauteur des pastilles sous le picto (rafale, gel, orage, neige) : le point est décalé vers le haut pour que tout tienne dans la carte,
     // avec la même marge d'un jour à l'autre (le maximum de la période) pour que le picto reste au même endroit.
-    const hauteurPastilles = (p: PointJour) =>
-      (p.rafale != null && p.rafale >= seuilRafale ? taillePicto * 0.42 * (tailleRafale / 100) * 1.3 + 6 : 0) +
-      (risques ? ((p.orage != null && p.orage >= SEUIL_ORAGE ? 1 : 0) + (p.neige != null && p.neige >= SEUIL_NEIGE ? 1 : 0) + (p.gel ? 1 : 0)) * (taillePicto * 0.36 + 10) : 0);
+    const hauteurPastilles = (p: PointJour, taille = tailleVoulue) =>
+      (p.rafale != null && p.rafale >= seuilRafale ? taille * 0.42 * (tailleRafale / 100) * 1.3 + 6 : 0) +
+      (risques ? ((p.orage != null && p.orage >= SEUIL_ORAGE ? 1 : 0) + (p.neige != null && p.neige >= SEUIL_NEIGE ? 1 : 0) + (p.gel ? 1 : 0)) * (taille * 0.36 + 10) : 0);
     const margesBas = new Map<string, number>();
     if (format.h !== 0) {
       for (const date of dates) {
         for (const p of (enDepartement ? donneesDep[`${modeleActif.id}|${zone.slice(4)}|${date}`] : jours[date]) ?? []) margesBas.set(p.code, Math.max(margesBas.get(p.code) ?? 0, hauteurPastilles(p)));
       }
     }
+    // Par région : une seule pastille par picto, la plus importante (sinon neige, gel et rafale de régions voisines se recouvrent).
+    const unSeulRisque = (p: PointJour): PointJour => {
+      const rafale = p.rafale != null && p.rafale >= seuilRafale;
+      const sans = { ...p, rafale: null, orage: null, neige: null, gel: false };
+      if (rafale && (!risques || p.rafale! >= 100)) return { ...sans, rafale: p.rafale };
+      if (p.orage != null && p.orage >= SEUIL_ORAGE) return { ...sans, orage: p.orage };
+      if (p.neige != null && p.neige >= SEUIL_NEIGE) return { ...sans, neige: p.neige };
+      return rafale ? { ...sans, rafale: p.rafale } : { ...sans, gel: p.gel };
+    };
+    const enRegions = (liste: PointJour[]) => [...pointsParRegion(liste), ...liste.filter((p) => p.code === '66')].map(unSeulRisque);
     const jourCarte = dates.map((date) => {
       const brut = enDepartement ? donneesDep[`${modeleActif.id}|${zone.slice(4)}|${date}`] : jours[date];
-      const dansZone = parQuarts ? pointsParQuart(brut ?? []) : (brut ?? []).filter((p) => enDepartement || codes.has(p.code));
+      const dansZone = parQuarts ? pointsParQuart(brut ?? []) : parRegion ? enRegions(brut ?? []) : (brut ?? []).filter((p) => enDepartement || codes.has(p.code));
       // 4 zones : les quatre pictos sont toujours gardés (le Sud-Est, près du bord, était écarté quand les pictos sont gros).
       const enEcran = dansZone.map((p) => ({ p, ...versEcran(versMonde(p.lat, p.lon), vue) }));
       // Le picto, ses températures et la pastille de rafale doivent tenir dans la carte. Planche paysage : les villes trop près du bord sont écartées.
       // Format imposé (pictos bien plus grands) : elles sont décalées vers l'intérieur de quelques pixels, sinon les villes du sud et des bords
       // (Font-Romeu, Banyuls…) disparaîtraient et les pictos restants se chevaucheraient.
-      const ecran = format.h === 0
-        ? enEcran.filter((e) => parQuarts || (e.x > taillePicto * 0.95 && e.x < largeurCarte - taillePicto * 0.95 && e.y > hauteurJour + taillePicto * 0.7 && e.y < hauteurCarte - taillePicto * 1.3))
+      const ecran = format.h === 0 || parRegion
+        ? enEcran.filter((e) => parQuarts || parRegion || (e.x > tailleVoulue * 0.95 && e.x < largeurCarte - tailleVoulue * 0.95 && e.y > hauteurJour + tailleVoulue * 0.7 && e.y < hauteurCarte - tailleVoulue * 1.3))
         : enEcran.map((e) => {
-            const [xMin, xMax] = [taillePicto * 0.6, largeurCarte - taillePicto * 0.6];
-            const haut = hauteurJour + taillePicto * 0.5 + 6;
-            const bas = hauteurCarte - taillePicto * 0.9 - (margesBas.get(e.p.code) ?? 0) - 6;
+            const [xMin, xMax] = [tailleVoulue * 0.6, largeurCarte - tailleVoulue * 0.6];
+            const haut = hauteurJour + tailleVoulue * 0.5 + 6;
+            const bas = hauteurCarte - tailleVoulue * 0.9 - (margesBas.get(e.p.code) ?? 0) - 6;
             return { ...e, x: Math.min(Math.max(e.x, xMin), Math.max(xMin, xMax)), y: Math.min(Math.max(e.y, haut), Math.max(haut, bas)) };
           });
       return { date, brut, ecran };
@@ -470,14 +482,42 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
     const union = new Map<string, { code: string; x: number; y: number }>();
     for (const j of jourCarte) for (const e of j.ecran) if (!union.has(e.p.code)) union.set(e.p.code, { code: e.p.code, x: e.x, y: e.y });
     const rang = new Map(ordreRepartition([...union.values()]).map((c, i) => [c, i]));
-    const nombre = parQuarts ? 4 : Math.max(3, Math.round(Math.min(nombreMax, union.size) * partDetail));
-    return jourCarte.map(({ date, brut, ecran }) => ({
+    const nombre = parQuarts ? 4 : parRegion ? union.size : Math.max(3, Math.round(Math.min(nombreMax, union.size) * partDetail));
+    // Par région : Perpignan passe en premier, il reste affiché quand on réduit le nombre de pictos.
+    let echelleRegions = 1;
+    if (parRegion) {
+      rang.set('66', -1);
+      // Une seule place par région pour toute la planche : la boîte la plus haute de la période (avec sa pastille s'il y en a une) sert à l'écartement.
+      const boitesA = (echelle: number) => {
+        const t = tailleVoulue * echelle;
+        const boites = new Map<string, BoitePicto>();
+        for (const j of jourCarte) {
+          for (const { p, x, y } of j.ecran) {
+            const pastille = hauteurPastilles(p, t);
+            const b = boites.get(p.code) ?? { code: p.code, x, y, demi: 0, haut: t * 0.5, bas: 0 };
+            b.demi = Math.max(b.demi, t * (p.rafale != null ? 0.9 : pastille ? 0.8 : 0.7));
+            b.bas = Math.max(b.bas, t * 0.95 + pastille);
+            boites.set(p.code, b);
+          }
+        }
+        return [...boites.values()];
+      };
+      const { echelle, places } = placerPres(boitesA, { gauche: 4, haut: hauteurJour + 4, droite: largeurCarte - 4, bas: hauteurCarte - 4 }, largeurUtile * ECART_MAX_REGION);
+      echelleRegions = echelle;
+      for (const j of jourCarte) j.ecran = j.ecran.map((e) => ({ ...e, ...places.get(e.p.code)! }));
+    }
+    const cartes = jourCarte.map(({ date, brut, ecran }) => ({
       date,
       charge: brut !== undefined,
       vide: brut === null,
       points: [...ecran].sort((a, b) => (rang.get(a.p.code) ?? 0) - (rang.get(b.p.code) ?? 0)).slice(0, nombre),
     }));
-  }, [dates, jours, donneesDep, enDepartement, parQuarts, zone, codes, vue, largeurCarte, hauteurCarte, nombreMax, partDetail, taillePicto, modeleActif.id, format.h, hauteurJour, risques, seuilRafale, tailleRafale]);
+    return { cartes, echelleRegions };
+  }, [dates, jours, donneesDep, enDepartement, parQuarts, parRegion, zone, codes, vue, largeurCarte, hauteurCarte, largeurUtile, nombreMax, partDetail, tailleVoulue, modeleActif.id, format.h, hauteurJour, risques, seuilRafale, tailleRafale]);
+  /** Taille réelle : réduite par région quand la place manque. */
+  const taillePicto = tailleVoulue * echelleRegions;
+  // Planche paysage de 2 ou 4 jours : pictos doublés (le grossissement des formats imposés tient déjà ce rôle).
+  const tailleImagePicto = taillePicto * (format.h === 0 && zoneCarte === 'dep:66' && !weekEnd && (duree === 2 || duree === 4) ? 2 : 1);
 
   /** Fichier image du picto d'un point (surcharge manuelle, jeu choisi, version « sauge ») ; undefined : pas de picto. */
   const sourceImagePicto = (cle: string, p: PointJour): string | undefined => {
@@ -753,7 +793,15 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
           </label>
         )}
         {zone === 'france' && niveauDetail !== NIVEAU_QUATRE_PICTOS && (
-          <SelecteurZonage fin={zonageFin} onChange={setZonageFin} />
+          <SelecteurZonage
+            fin={zonageFin}
+            region={zonageRegion}
+            aideRegion="Une couleur et un picto par région : moyenne des températures et temps le plus fréquent de ses départements, rafale et neige les plus fortes. Une seule alerte par région, la plus importante. Perpignan garde son picto."
+            onChange={(f, r) => {
+              setZonageFin(f);
+              setZonageRegion(r);
+            }}
+          />
         )}
         <label className="text-sm font-medium">
           <span className="mb-1 block">Style de fond</span>
@@ -888,7 +936,16 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
                           if (couche) return <path key={c.code} d={c.d} fill={dedans ? fond : '#061428'} fillOpacity={dedans ? 0.5 : 0.55} stroke="#fff" strokeOpacity={dedans ? 0.9 : 0.25} strokeWidth={(dedans ? 1.4 : 0.7) / vue.echelle} />;
                           return <path key={c.code} d={c.d} fill={fond} fillOpacity={dedans ? 0.88 : 0.4} stroke="#fff" strokeOpacity={dedans ? 0.55 : 0.2} strokeWidth={0.7 / vue.echelle} />;
                         })}
-                        {fondCarteMeteo && couche && contoursRegions.map((c) => (
+                        {parRegion && (() => {
+                          const teintes = new Map(pointsParRegion(jours[date] ?? []).map((p) => [p.code, p.maxi]));
+                          return contours.filter((c) => codes.has(c.code)).map((c) => {
+                            const maxi = teintes.get(REGION_PAR_DEPARTEMENT[c.code]);
+                            if (maxi == null) return null;
+                            const teinte = palierDe(PALIERS_TEMPERATURE, maxi).fond;
+                            return <path key={`tr-${c.code}`} d={c.d} fill={teinte} stroke={teinte} strokeWidth={0.8 / vue.echelle} />;
+                          });
+                        })()}
+                        {(parRegion || (fondCarteMeteo && couche)) && contoursRegions.map((c) => (
                           <path key={`reg-${c.code}`} d={c.d} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={1.5 / vue.echelle} strokeLinejoin="round" />
                         ))}
                         {fin && cellulesJours[date] && (
@@ -959,7 +1016,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
                       const sourcePicto = sourceImagePicto(cle, p);
                       const dec = decalages[cle];
                       // Température collée au dessin : on retire le vide transparent sous le picto et l'interligne du texte, en gardant un petit espace.
-                      const tailleTemp = Math.round(taillePicto * 0.36 * (fb && !etroit ? 0.9 : 1));
+                      const tailleTemp = Math.round(taillePicto * (parRegion ? 0.48 : 0.36) * (fb && !etroit ? 0.9 : 1));
                       const remontee = pictoId && sourcePicto ? Math.max(0, Math.round(basTransparent(sourcePicto) * tailleImagePicto + tailleTemp * 0.12 - tailleImagePicto * 0.05)) : 0;
                       const avecLpn = !!(pictoId && estPictoNeige(pictoId) && lpns[cle]);
                       return (
@@ -1016,7 +1073,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
                               {p.orage != null && p.orage >= SEUIL_ORAGE &&
                                 pastille('#ffd400', '#111', <path d="M3 -11 L-7 2 L-1 2 L-4 11 L8 -3 L1 -3 Z" fill="#111" />, `ORAGE ${NIVEAUX_ORAGE[Math.min(4, Math.round(p.orage))]}`)}
                               {p.neige != null && p.neige >= SEUIL_NEIGE &&
-                                pastille('#e6f1ff', '#0b2a4a', <g stroke="#0b2a4a" strokeWidth={2.4} strokeLinecap="round"><path d="M0 -10V10M-8.7 -5L8.7 5M-8.7 5L8.7 -5" /></g>, `NEIGE ${Math.round(p.neige)} cm`)}
+                                pastille('#e6f1ff', '#0b2a4a', <g stroke="#0b2a4a" strokeWidth={2.4} strokeLinecap="round"><path d="M0 -10V10M-8.7 -5L8.7 5M-8.7 5L8.7 -5" /></g>, `${parRegion ? '' : 'NEIGE '}${Math.round(p.neige)} cm`)}
                               {p.gel &&
                                 pastille('#1f6fe0', '#fff', <g stroke="#fff" strokeWidth={2.4} strokeLinecap="round"><path d="M0 -10V10M-8.7 -5L8.7 5M-8.7 5L8.7 -5" /></g>, 'GEL')}
                             </>
@@ -1048,7 +1105,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
 
             <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: hauteurPied, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `0 ${MARGE}px`, gap: 16, fontSize: tx.pied, lineHeight: etroit ? 1.25 : undefined, color: '#cfe3fa' }}>
               <span style={{ minWidth: 0, fontWeight: fb ? GRAISSES_PLANCHE.source : undefined }}>
-                Prévisions {modeleActif.libelle} ({modeleActif.fournisseur}){runTexte ? ` · modèle du ${runTexte}` : ''}{couche ? ` · Fond : ${CREDITS_COUCHES[couche]}` : ''}
+                Prévisions {modeleActif.libelle} ({modeleActif.fournisseur}){runTexte ? ` · modèle du ${runTexte}` : ''}{parRegion ? ' · T° moyennes par région, neige et vent au plus fort' : ''}{couche ? ` · Fond : ${CREDITS_COUCHES[couche]}` : ''}
               </span>
               <span style={{ fontWeight: fb ? GRAISSES_PLANCHE.elaboration : 700, color: '#fff', whiteSpace: 'nowrap' }}>Carte élaborée le : {dateElaboree}</span>
             </div>
