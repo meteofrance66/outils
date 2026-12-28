@@ -3,6 +3,7 @@ import type { CarteAnnees, PointAnnee } from './carte-annees-dessin';
 import type { CasesClimat } from './fiche-climat';
 import { joursEnClair } from './soleil-week-end';
 import type { Sujet } from './studio-presse';
+import type { GrandJour } from './vacances';
 import { ancienNumero, cheminRoute, nomAxes, traceRoute, type Troncon } from './vent-routes';
 
 /**
@@ -27,7 +28,12 @@ export interface RoutesPrevues {
   /** Faux au-delà des deux jours et demi du modèle qui donne la visibilité. */
   brouillard: boolean;
   troncons: (DangerPrevu[] | null)[];
+  /** Carte « Départs et retours de vacances » seulement. */
+  vacances?: GrandJour;
 }
+/** Au-delà de quatre jours, le Centre européen prend le relais : une tendance, pas encore une prévision heure par heure. */
+export const tendance = (r: RoutesPrevues) => r.modele === 'CEP';
+const origine = (r: RoutesPrevues) => (tendance(r) ? 'du Centre européen' : 'de Météo-France');
 
 /** Repères de la carte, pas des seuils officiels ; vent et pluie : les mêmes que les cartes « Vent de travers » et « Aquaplanage ». */
 const palier = (v: number, [a, b, c]: [number, number, number]) => (v >= c ? 3 : v >= b ? 2 : v >= a ? 1 : 0);
@@ -115,13 +121,13 @@ const milliers = (n: number) => n.toLocaleString('fr-FR');
 const article = (route: string) => (route[0] === 'A' ? `l’${route}` : `la ${route}`);
 const AU: Record<Danger, string> = { verglas: 'au verglas', neige: 'à la neige', brouillard: 'au brouillard', vent: 'au vent de côté', pluie: 'à la forte pluie' };
 const LE: Record<Danger, string> = { verglas: 'verglas', neige: 'neige', brouillard: 'brouillard', vent: 'vent de côté', pluie: 'forte pluie' };
-export const titreRoutes = (b: BilanRoutes) =>
-  typographieFr(`Météo des routes\n${b.parDanger.length ? `Attention ${b.parDanger.slice(0, 2).map((x) => AU[x.danger]).join(' et ')}` : b.prudence > 0 ? 'Un peu de prudence par endroits' : 'Pas de gêne prévue'}`);
-export const sousRoutes = (r: RoutesPrevues, lieu: string) => typographieFr(`${joursEnClair([r.jour])}, de ${r.de} h à ${r.a} h, ${ou(lieu)}`);
+export const titreRoutes = (b: BilanRoutes, vacances?: GrandJour) =>
+  typographieFr(`${vacances?.nom ?? 'Météo des routes'}\n${b.parDanger.length ? `Attention ${b.parDanger.slice(0, 2).map((x) => AU[x.danger]).join(' et ')}` : b.prudence > 0 ? 'Un peu de prudence par endroits' : 'Pas de gêne prévue'}`);
+export const sousRoutes = (r: RoutesPrevues, lieu: string) => typographieFr(`${joursEnClair([r.jour])}, de ${r.de} h à ${r.a} h, ${ou(lieu)}${r.vacances?.zones ? ` : ${r.vacances.zones}` : ''}${tendance(r) ? ' (tendance, à confirmer)' : ''}`);
 export const sourceRoutes = (r: RoutesPrevues) => {
   const p = new Date(r.passage);
   const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
-  return typographieFr(`Prévision Météo-France (${r.modele}${quand})${r.brouillard ? ' ; brouillard : HARMONIE (KNMI)' : ' ; brouillard non calculé pour ce jour'}. Routes : © OpenStreetMap. Estimation, pas la vigilance officielle.`);
+  return typographieFr(`Prévision ${tendance(r) ? 'du Centre européen' : 'Météo-France'} (${r.modele}${quand})${r.brouillard ? ' ; brouillard : HARMONIE (KNMI)' : ' ; brouillard non calculé pour ce jour'}. Routes : © OpenStreetMap. Estimation, pas la vigilance officielle.`);
 };
 export function casesRoutes(b: BilanRoutes): CasesClimat {
   const ville = b.ville && b.ville.lieu !== b.pire.lieu ? b.ville : null;
@@ -152,10 +158,11 @@ const CONSEILS: Record<Danger, string> = {
 export const texteRoutes = (r: RoutesPrevues, b: BilanRoutes, lieu: string, lieux: PointMeteoRoute[]) => {
   const genes = lieux.filter((p) => p.dangers.length);
   return typographieFr([
-    `Météo des routes ${ou(lieu)} : ${joursEnClair([r.jour]).toLowerCase()}, de ${r.de} h à ${r.a} h`, '', phrases(b),
+    `${r.vacances ? `${r.vacances.nom} : la météo des routes` : 'Météo des routes'} ${ou(lieu)}, ${joursEnClair([r.jour]).toLowerCase()}, de ${r.de} h à ${r.a} h`, '', phrases(b),
+    ...(tendance(r) ? ['', 'C’est une tendance : à cette échéance, l’heure et l’endroit exacts peuvent encore changer. À vérifier la veille du départ.'] : []),
     ...(genes.length ? ['', 'Route par route :', ...genes.map((p) => `${p.route}, ${p.lieu} : ${conditionEnClair(p)}.`)] : []),
     ...(b.parDanger.length ? ['', ...b.parDanger.slice(0, 3).map((x) => CONSEILS[x.danger])] : []),
-    '', `Estimation d’après les prévisions de Météo-France${r.brouillard ? ' et, pour le brouillard, du modèle européen HARMONIE' : ' ; le brouillard n’est pas calculé pour ce jour'}. La vigilance officielle et Bison Futé restent la référence.${ancienNumero(lieux)}`,
+    '', `Estimation d’après les prévisions ${origine(r)}${r.brouillard ? ' et, pour le brouillard, du modèle européen HARMONIE' : ' ; le brouillard n’est pas calculé pour ce jour'}. La vigilance officielle et Bison Futé restent la référence.${ancienNumero(lieux)}`,
   ].join('\n'));
 };
 
@@ -169,9 +176,19 @@ export function sujetRoutes(jour: string, b: BilanRoutes | null, lieu: string): 
   }];
 }
 
+/** Studio Presse : toujours un sujet à l'approche d'un grand week-end, plus haut quand la route est gênée. */
+export function sujetVacances(r: RoutesPrevues, b: BilanRoutes | null, lieu: string): Sujet[] {
+  if (!b || !r.vacances) return [];
+  return [{
+    id: 'vacances-routes', note: Math.round(Math.min(86, 62 + Math.min(24, b.risque / 60))), rubrique: 'Routes', couleur: '#d9480f', carte: 'vacances-routes',
+    titre: typographieFr(`${r.vacances.nom} : ${b.parDanger.length ? `attention ${b.parDanger.slice(0, 2).map((x) => AU[x.danger]).join(' et ')}` : b.prudence ? 'un peu de prudence par endroits' : 'pas de gêne prévue'} ${ou(lieu)}`),
+    texte: typographieFr(`${joursEnClair([r.jour])}${tendance(r) ? ', tendance à confirmer' : ''}. ${phrases(b)}`),
+  }];
+}
+
 const etiquette = (p: PointMeteoRoute): PointAnnee => ({ nom: `${p.route} ${p.lieu}`, lat: p.lat, lon: p.lon, alt: 0, couleur: couleur(p), grand: p.dangers[0] ? NOMS[DANGERS[p.dangers[0][0]]] : 'Correct', petit: p.dangers[0] ? mesure(p.dangers[0]) : '' });
 /** Les tronçons sans gêne d'abord : les plus gênés restent au-dessus. */
-export const carteRoutes = (points: PointMeteoRoute[], lieux: PointMeteoRoute[], b: BilanRoutes): Omit<CarteAnnees, 'nbVilles' | 'fond'> => ({
-  points: [], villes: lieux.map(etiquette), cases: casesRoutes(b), legende: LEGENDE_ROUTES, pastille: 'ROUTES',
+export const carteRoutes = (points: PointMeteoRoute[], lieux: PointMeteoRoute[], b: BilanRoutes, pastille = 'ROUTES'): Omit<CarteAnnees, 'nbVilles' | 'fond'> => ({
+  points: [], villes: lieux.map(etiquette), cases: casesRoutes(b), legende: LEGENDE_ROUTES, pastille,
   lignes: [...points].sort((a, c) => niveau(a) - niveau(c)).map((p) => ({ d: cheminRoute(p.trace), couleur: couleur(p) })),
 });

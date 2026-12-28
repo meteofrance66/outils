@@ -28,6 +28,7 @@ export const TABLEAUX_JOURS: { href: string; libelle: string; court: string; stu
 /** Cartes de prévision du Studio Presse, ouvertes directement depuis les menus. */
 export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=meteo-routes', libelle: '🚗 Météo des routes (verglas, brouillard, vent…)' },
+  { href: '/outils/studio-presse/?carte=vacances-routes', libelle: '🧳 Départs et retours de vacances : la météo des routes' },
   { href: '/outils/studio-presse/?carte=brouillard', libelle: '🌫️ Brouillard : où verra-t-on mal ?' },
   { href: '/outils/studio-presse/?carte=activites', libelle: '🥾 Activités dehors (randonnée, vélo, linge…)' },
   { href: '/outils/studio-presse/?carte=abri-vent', libelle: '💨 Où s’abriter du vent ?' },
