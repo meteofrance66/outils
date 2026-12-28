@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { DUREE_FIN, annonces, avecFin, couper, equilibrer, suiteProposee } from '../src/lib/carte-meteo/ecran-fin';
+import { aVitesse } from '../src/lib/carte-meteo/vitesse-video';
+
+const vus: number[] = [];
+const lente = aVitesse(9, (_, t) => void vus.push(t), 0.5);
+void lente.dessiner(null as never, 18);
+assert.deepEqual([lente.duree, ...vus], [18, 9], 'deux fois plus long, mêmes images');
 
 const decembre = 'Les températures les plus élevées dans les Pyrénées-Orientales en décembre';
 assert.equal(suiteProposee(decembre), 'Les températures les plus basses dans les Pyrénées-Orientales en décembre');

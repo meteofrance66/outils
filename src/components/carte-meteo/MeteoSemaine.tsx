@@ -15,6 +15,7 @@ import { GROUPES_THEMES, PALETTES_CLUB, THEMES_SEMAINE, type CouleursClub, type 
 import { PARTICULES, preparerParticules, type TypeParticule } from '@/lib/carte-meteo/particules-video';
 import { aPicto3d, dessinerPicto3d, imagePicto3d } from '@/lib/carte-meteo/pictos-3d';
 import BoutonGif from './BoutonGif';
+import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import type { CarteTexte, RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 import { typographieFr } from '@/lib/carte-meteo/affiche-textes';
@@ -139,10 +140,11 @@ async function preparerDecor(theme: ThemeSemaine, zone: ZoneLibre, coupes: Set<s
 const ENTREE = { titre: 0.6, premierJour: 0.45, pas: 0.32, jour: 0.7 };
 /** TikTok : le titre s'écrit mot par mot, le chiffre fort arrive en zoom, puis les jours entrent par la gauche et par la droite. */
 const MOT = { pas: 0.13, duree: 0.28, zoom: 0.45 };
-function calendrier(n: number, tiktok: boolean, mots: number) {
+function calendrier(n: number, tiktok: boolean, mots: number, vitesse: number) {
   const e = tiktok ? { titre: 0, premierJour: Math.min(1.7, 0.25 + mots * MOT.pas + 0.3), pas: n <= 3 ? 0.6 : 0.34, jour: 0.75 } : ENTREE;
   // Les chiffres finissent de défiler 1,2 s après l'arrivée du dernier jour.
-  return { ...e, total: e.premierJour + Math.max(0, n - 1) * e.pas + (tiktok ? 1.2 : e.jour) };
+  const total = e.premierJour + Math.max(0, n - 1) * e.pas + (tiktok ? 1.2 : e.jour);
+  return { premierJour: e.premierJour / vitesse, pas: e.pas / vitesse, jour: e.jour / vitesse, total: total / vitesse };
 }
 /** Rectangle source d'un calque (repère de l'affiche → pixels du calque). */
 const source = (c: HTMLCanvasElement, x: number, y: number, w: number, h: number, L = 1080): [number, number, number, number] => [(x * c.width) / L, (y * c.width) / L, (w * c.width) / L, (h * c.width) / L];
@@ -403,7 +405,9 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
   const ventMax = Math.max(0, ...jours.map((j) => j.rafale ?? 0));
   const particules = particulesSaisies ?? (tiktok && ventMax >= 50 && !theme.particules.includes('vent') ? [...theme.particules, 'vent' as const] : theme.particules);
   const nbMots = morceaux(titre).length;
-  const entree = calendrier(jours.length, tiktok, nbMots);
+  const allure = useVitesse();
+  const { vitesse } = allure;
+  const entree = calendrier(jours.length, tiktok, nbMots, vitesse);
   const propositions = themeId === 'noel' ? titresDeNoel(tousJours, dep, secteur) : [];
   const { L, H } = format;
   const logo = LOGOS_PRESETS.find((l) => l.id === logoId);
@@ -579,7 +583,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
             // Le vent passe derrière tous les textes : titre, jours et pied sont dessinés ensuite.
             vent?.(ctx, t);
             ctx.drawImage(pied, 0, 0, L, H);
-            const pt = borne((tiktok ? t : tb) / ENTREE.titre);
+            const pt = borne(((tiktok ? t : tb) * vitesse) / ENTREE.titre);
             if (tiktok) {
               // Mot par mot, le premier visible dès la première image ; le chiffre fort arrive en zoom rapide, puis bat de temps en temps.
               // D'une boucle à l'autre, le titre reste en place.
@@ -587,7 +591,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               const u = t > debutBattement ? (t - debutBattement) % 3.5 : 9;
               const battement = u < 0.5 ? 0.07 * Math.sin((u / 0.5) * Math.PI) : 0;
               mots.forEach((w, i) => {
-                const p = borne((t - (i ? i - 0.6 : -3) * MOT.pas) / (w.fort ? MOT.zoom : MOT.duree));
+                const p = borne((t * vitesse - (i ? i - 0.6 : -3) * MOT.pas) / (w.fort ? MOT.zoom : MOT.duree));
                 if (p <= 0) return;
                 const z = w.fort ? 1 + 1.3 * (1 - sortieDouce(p)) + battement : 1;
                 const cx = w.x + (w.fort ? (w.w * w.x) / L : 0); // le zoom ne sort pas de l'image
@@ -646,7 +650,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
                   ctx.drawImage(a.image, a.x + dx + (a.w - w) / 2, a.y + (a.h - h) / 2 + flotte, w, h);
                   ctx.restore();
                 } else if (a.compteur) {
-                  const q = sortieDouce(borne((tb - debutJour - 0.1) / 1.1));
+                  const q = sortieDouce(borne(((tb - debutJour) * vitesse - 0.1) / 1.1));
                   ctx.save();
                   ctx.font = a.compteur.police;
                   ctx.fillStyle = a.compteur.couleur;
@@ -928,6 +932,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
               Aperçu animé (cliquez sur l’affiche pour la mettre en pause)
             </label>
           </div>
+          <ChoixVitesse etat={allure} />
           <ChoixMusique etat={musique} />
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">

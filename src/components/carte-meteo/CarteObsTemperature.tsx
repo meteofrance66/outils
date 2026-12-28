@@ -5,11 +5,13 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 
 import { flushSync } from 'react-dom';
 import { ajusterVue, versEcran, versMonde, type Vue, type Zone } from '@/lib/carte-meteo/projection-france';
 import { capturerCanevas, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
-import { dessinateurAffiche } from '@/lib/carte-meteo/affiche-animee';
-import { avecFin } from '@/lib/carte-meteo/ecran-fin';
+import { dessinateurAffiche, etapesAffiche } from '@/lib/carte-meteo/affiche-animee';
+import { aVitesse } from '@/lib/carte-meteo/vitesse-video';
+import { DUREE_FIN, avecFin } from '@/lib/carte-meteo/ecran-fin';
 import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import BoutonGif from './BoutonGif';
+import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixFin, { policesFin, useEcranFin } from './ChoixFin';
 import { DPI_IMPRESSION } from '@/lib/carte-meteo/formats-export';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
@@ -1630,6 +1632,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const capitale = (s: string) => s.replace(/^(\[?)(\p{Ll})/u, (_, a: string, b: string) => a + b.toUpperCase());
   const titre = capitale(typographieFr(titreBrut).replace(/\.$/, ''));
   const final = useEcranFin(titre, logoId);
+  const allure = useVitesse();
   const sousTitre = capitale(typographieFr(sousBrut));
   const piedAffiche = typographieFr(pied);
   const legendeAffichee = typographieFr(sousLegende);
@@ -1842,7 +1845,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       avancer(0.2);
       const { duree, dessiner } = dessinateurAffiche({ fond, couleurs, villes, complet }, placees, ratio, etiquettes.length > 0);
       if (final.fin) await policesFin();
-      const anime = avecFin(duree, dessiner, final.fin, mise.L, mise.H, ratio);
+      const ralenti = aVitesse(duree, dessiner, allure.vitesse);
+      const anime = avecFin(ralenti.duree, ralenti.dessiner, final.fin, mise.L, mise.H, ratio);
       const blob = await encoderAnime(sortie, anime.duree, complet.width, complet.height, anime.dessiner, { progres: (p) => avancer(0.2 + 0.8 * p) });
       telechargerBlob(blob, `${nomExport(mise)}.${sortie}`);
     } catch (e) {
@@ -2433,6 +2437,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         </div>
         {/* Un relevé amateur est une température, pas un écart : pas d'ajout sur cette carte. */}
         {!relatif && !jourPasse && <PostesManquants etat={postes} departements={niveau === 'france' ? null : selection} nomZone={nomZone || 'France'} unite={unite} />}
+        {formatId !== 'print' && <ChoixVitesse etat={allure} duree={etapesAffiche(placees.length, etiquettes.length > 0).duree / allure.vitesse + (final.fin ? DUREE_FIN : 0)} />}
         {formatId !== 'print' && <ChoixFin etat={final} mise={mise} />}
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesTexte} />

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import BoutonGif from './BoutonGif';
 import ChoixFin, { policesFin, useEcranFin } from './ChoixFin';
+import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import { DUREE_FICHE, POLICES_FICHE, type TextesFiche } from '@/lib/carte-meteo/affiche-fiche';
 import { HABILLAGES, MISES, tailleSortie, type Habillage, type IdFormat, type IdHabillage, type Mise } from '@/lib/carte-meteo/affiche-style';
@@ -11,6 +12,7 @@ import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
 import { FONDS_ANIMES, lecteurFond } from '@/lib/carte-meteo/fonds-animes';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
+import { aVitesse } from '@/lib/carte-meteo/vitesse-video';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 
 export const boutonFiche = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-surface hover:border-[#e00020]'}`;
@@ -121,6 +123,9 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
   const textes = useMemo(() => ({ titre, sous, source, logo, fond: fondVideo }), [titre, sous, source, logo, fondVideo]);
   const final = useEcranFin(titre, logoId);
   const fin = final.fin;
+  const allure = useVitesse();
+  const { vitesse } = allure;
+  const dureeAffiche = DUREE_FICHE / vitesse;
   const occupe = etat !== '';
   const pret = !!dessiner && aJour && polices && !occupe && (!fond || !!fondVideo);
 
@@ -131,15 +136,15 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
     const t0 = performance.now();
     const boucle = () => {
       const t = lecture ? (performance.now() - t0) / 1000 : Infinity;
-      if (!lecture || !fin || t < DUREE_FICHE + 0.6) dessiner(ctx, mise, hab, textes, RATIO_APERCU, t);
+      if (!lecture || !fin || t < dureeAffiche + 0.6) dessiner(ctx, mise, hab, textes, RATIO_APERCU, t * vitesse);
       if (!lecture) return;
-      if (fin && t >= DUREE_FICHE) dessinerFin(ctx, mise.L, mise.H, RATIO_APERCU, fin, t - DUREE_FICHE);
-      if (t >= DUREE_FICHE + (fin ? DUREE_FIN : 0)) setLecture(false);
+      if (fin && t >= dureeAffiche) dessinerFin(ctx, mise.L, mise.H, RATIO_APERCU, fin, t - dureeAffiche);
+      if (t >= dureeAffiche + (fin ? DUREE_FIN : 0)) setLecture(false);
       else image = requestAnimationFrame(boucle);
     };
     image = requestAnimationFrame(boucle);
     return () => cancelAnimationFrame(image);
-  }, [dessiner, mise, hab, textes, lecture, occupe, polices, fin]);
+  }, [dessiner, mise, hab, textes, lecture, occupe, polices, fin, vitesse, dureeAffiche]);
 
   const apercu = (
     <canvas
@@ -175,7 +180,8 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
         const son = type === 'mp4' ? await musique.prete() : null;
         lecteur = fond ? await lecteurFond(fond.fichier) : null;
         if (fin) await policesFin();
-        const anime = avecFin(DUREE_FICHE, async (ctx, s) => dessiner(ctx, m, hab, lecteur ? { ...textes, fond: await lecteur.image(s) } : textes, t.ratio, s), fin, m.L, m.H, t.ratio);
+        const ralenti = aVitesse(DUREE_FICHE, async (ctx, s) => dessiner(ctx, m, hab, lecteur ? { ...textes, fond: await lecteur.image(s / vitesse) } : textes, t.ratio, s), vitesse);
+        const anime = avecFin(ralenti.duree, ralenti.dessiner, fin, m.L, m.H, t.ratio);
         const blob = await encoderAnime(type, anime.duree, t.largeur, t.hauteur, anime.dessiner, { musique: son, progres: (p) => setEtat(avancementVideo(type, p)) });
         telechargerBlob(blob, `${fichier}.${type}`);
       }
@@ -234,6 +240,7 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
         {etat && <span role="status" className="text-sm font-medium">{etat}</span>}
         {erreurExport && <span role="alert" className="text-sm text-danger">{erreurExport}</span>}
       </div>
+      <ChoixVitesse etat={allure} duree={dureeAffiche + (fin ? DUREE_FIN : 0)} />
       <ChoixFin etat={final} mise={mise} />
       <ChoixMusique etat={musique} />
 

@@ -13,6 +13,7 @@ import type { CarteTexte } from '@/lib/carte-meteo/texte-ia';
 import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { encoderMp4, telechargerBlob, type ImageVideo } from '@/lib/carte-meteo/video-mp4';
 import { encoderGif, tailleGif } from '@/lib/carte-meteo/video-gif';
+import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixMusique, { useMusique } from './ChoixMusique';
 import {
   APERCU_IMAGE_PREVUE,
@@ -185,6 +186,8 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   const hab = HABILLAGES[habillageId];
   const [dureeId, setDureeId] = useState<IdDureeRadar>('direct');
   const duree = DUREES_RADAR.find((d) => d.id === dureeId)!;
+  const allure = useVitesse();
+  const { vitesse } = allure;
   /** Après le radar des dernières heures : extrapolation, ou prévision des modèles (heures). */
   const [suite, setSuite] = useState<SuiteRadar>('extrapolation');
   /** Prévision montrée : légende de la neige, modèles, neige sur toute l'image et cases de 0,5° où elle tombe (pour une région ou un département). */
@@ -351,11 +354,11 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
   // Aperçu animé : l'image suivante quand la précédente est affichée ; la dernière reste un peu plus.
   useEffect(() => {
     if (!lecture || !serie || !affiche || affiche.i !== numero) return;
-    const pas = serie.frames[numero]?.kind === 'prevision' ? APERCU_IMAGE_PREVUE : duree.apercu;
+    const pas = serie.frames[numero]?.kind === 'prevision' ? APERCU_IMAGE_PREVUE / vitesse : duree.apercu / vitesse;
     const pause = numero === serie.frames.length - 1 ? Math.max(1500, pas) : pas;
     const id = setTimeout(() => setNumero((n) => (n + 1) % serie.frames.length), pause);
     return () => clearTimeout(id);
-  }, [lecture, serie, affiche, numero, duree.apercu]);
+  }, [lecture, serie, affiche, numero, duree.apercu, vitesse]);
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
@@ -607,7 +610,8 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
         const derniere = k === rangs.length - 1;
         // Longue animation : chaque image dure peu, la dernière observée un peu plus (avant l'extrapolation ou la prévision), la toute dernière encore plus.
         const base = frames[i].kind === 'prevision' ? DUREE_IMAGE_PREVUE * (type === 'gif' ? pasPrev : 1) : longue ? (type === 'gif' ? Math.max(0.2, duree.image * pasObs) : duree.image) : type === 'gif' ? 0.9 : 1.4;
-        const dureeImage = derniere ? (type === 'gif' ? 2.2 : 2.4) : longue && i === dernierObs && i < frames.length - 1 ? Math.max(1, base) : base;
+        const dureeNormale = derniere ? (type === 'gif' ? 2.2 : 2.4) : longue && i === dernierObs && i < frames.length - 1 ? Math.max(1, base) : base;
+        const dureeImage = dureeNormale / vitesse;
         prises.push(longue ? { fichier: await enFichier(c, type === 'gif' ? 'image/png' : 'image/jpeg'), duree: dureeImage } : { canevas: c, duree: dureeImage });
       }
       const nom = `${nomExport}-${instant.slice(0, 10)}-${longue ? `${duree.heures}h-` : ''}${nPrevues ? `prevision-${suite}h-` : ''}${idFormatVideo}`;
@@ -714,6 +718,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
             </button>
           )}
         </div>
+        <ChoixVitesse etat={allure} />
         <ChoixMusique etat={musique} />
         <div className="w-full">
           <TexteSurCarte cible={carteRef} donnees={donneesTexte} redacteur={redigerRadar} margeBas={mise.pied.bas + 125} />
