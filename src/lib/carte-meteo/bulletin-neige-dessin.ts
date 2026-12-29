@@ -3,7 +3,7 @@ import { avance, dessinerCadre, type TextesFiche } from './affiche-fiche';
 import { casesBulletin, nombre, type Bulletin, type TypeZone } from './bulletin-neige';
 import { CARTES_CIEL } from './ciel-gris-dessin';
 import { dessinerPictoAnime, type PictoAnime } from './pictos-animes';
-import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
+import { ajusterVue, MONDE_PX, versEcran, versMonde, type Boite, type Vue } from './projection-france';
 
 /**
  * Dessin du bulletin « Neige possible » : départements teintés par zone, étiquettes reliées aux pictos, flèche du flux d'air, dépression
@@ -11,7 +11,7 @@ import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projec
  * sur les zones de neige ; l'image fixe montre tout.
  */
 export interface FondBulletin { france: { code: string; d: string }[]; terres: string[]; frontieres: string[]; boite: Boite }
-export interface MasquesBulletin { neige: boolean; pluie: boolean; verglas: boolean; fleches: boolean; centres: boolean }
+export interface MasquesBulletin { neige: boolean; pluie: boolean; verglas: boolean; fleches: boolean; centres: boolean; vent: boolean; tombe: boolean }
 /** Textes retouchés : par clé « zone-0 », « fleche-0 » ; [titre, détail]. */
 export type Retouches = Record<string, [string, string]>;
 type Ctx = CanvasRenderingContext2D;
@@ -30,7 +30,18 @@ export const VILLES_BULLETIN: [string, number, number, 'g'?][] = [
 const POLICE = "'Inter Meteo', Inter, sans-serif";
 const LEGENDE = 46;
 
-interface Prepare { vue: Vue; deps: Map<string, Path2D>; france: Path2D; terres: Path2D; frontieres: Path2D }
+/** Secondes réelles par seconde d'animation : un vent de 15 m/s parcourt 90 km par seconde de vidéo. */
+const ACCELERE = 6000;
+const PAS_VENT = 14;
+/** Hasard reproductible : la même image pour le même instant, à l'aperçu comme à l'export. */
+const hasard = (n: number) => {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** Vent en pixels par seconde d'animation, sur une grille d'écran (tous les PAS_VENT pixels du cadre). */
+interface VentEcran { x0: number; y0: number; nx: number; ny: number; dx: number[]; dy: number[]; moyen: [number, number] }
+interface Prepare { vue: Vue; deps: Map<string, Path2D>; france: Path2D; terres: Path2D; frontieres: Path2D; vent: VentEcran | null; tombe: { type: 'neige' | 'pluie'; force: number; zone: Path2D }[] }
 
 export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: MasquesBulletin, retouches: Retouches, pictos: Map<string, PictoAnime | HTMLImageElement>) {
   const prets = new Map<string, Prepare>();
@@ -45,10 +56,53 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
     const c = CARTES_CIEL[format];
     const vue = ajusterVue(fond.boite, { gauche: c.x, haut: c.y, droite: c.x + c.w, bas: c.y + c.h - LEGENDE }, 0.04);
     const deps = new Map(fond.france.map((d) => [d.code, new Path2D(d.d)]));
-    const pret = { vue, deps, france: new Path2D(fond.france.map((d) => d.d).join('')), terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')) };
+    const tombe: Prepare['tombe'] = [];
+    for (const type of ['pluie', 'neige'] as const)
+      for (const force of [1, 2, 3]) {
+        const l = b.pluies.filter((p) => p.type === type && p.force === force);
+        if (!l.length) continue;
+        const zone = new Path2D();
+        for (const p of l) {
+          const d = deps.get(p.dep);
+          if (d) zone.addPath(d);
+        }
+        tombe.push({ type, force, zone });
+      }
+    const pret = { vue, deps, france: new Path2D(fond.france.map((d) => d.d).join('')), terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), vent: ventEcran(vue, c), tombe };
     prets.set(format, pret);
     return pret;
   };
+
+  /** Vent du CEP ramené à l'écran : la carte est en Mercator, donc l'est est à droite et le nord en haut partout. */
+  function ventEcran(vue: Vue, c: { x: number; y: number; w: number; h: number }): VentEcran | null {
+    const g = b.vent;
+    if (!g) return null;
+    const nx = Math.ceil(c.w / PAS_VENT) + 1;
+    const ny = Math.ceil(c.h / PAS_VENT) + 1;
+    const dx: number[] = [];
+    const dy: number[] = [];
+    let [sx, sy] = [0, 0];
+    for (let i = 0; i < ny; i++)
+      for (let j = 0; j < nx; j++) {
+        const wx = (c.x + j * PAS_VENT - vue.tx) / vue.echelle;
+        const wy = (c.y + i * PAS_VENT - vue.ty) / vue.echelle;
+        const lon = (wx / MONDE_PX) * 360 - 180;
+        const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * wy) / MONDE_PX))) * 180) / Math.PI;
+        const fi = Math.max(0, Math.min(g.nLat - 1.001, (lat - g.lat0) / g.pas));
+        const fj = Math.max(0, Math.min(g.nLon - 1.001, (lon - g.lon0) / g.pas));
+        const [a, bb] = [Math.floor(fi), Math.floor(fj)];
+        const [p, q] = [fi - a, fj - bb];
+        const lire = (t: number[]) => (1 - p) * ((1 - q) * t[a * g.nLon + bb] + q * t[a * g.nLon + bb + 1]) + p * ((1 - q) * t[(a + 1) * g.nLon + bb] + q * t[(a + 1) * g.nLon + bb + 1]);
+        // Pixels par mètre à cette latitude.
+        const pxm = (vue.echelle * MONDE_PX) / 360 / (111_320 * Math.cos((lat * Math.PI) / 180));
+        const [u, v] = [lire(g.u) * ACCELERE * pxm, -lire(g.v) * ACCELERE * pxm];
+        dx.push(u);
+        dy.push(v);
+        sx += u;
+        sy += v;
+      }
+    return { x0: c.x, y0: c.y, nx, ny, dx, dy, moyen: [sx / dx.length, sy / dx.length] };
+  }
 
   return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity) => {
     const format = mise.id === 'print' ? '4x5' : mise.id;
@@ -125,24 +179,106 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
           ctx.restore();
         });
 
-        // Flocons qui tombent sur les zones de neige (vidéo).
-        const zonesNeige = zones.filter(({ z }) => z.type === 'neige');
-        if (zonesNeige.length && Number.isFinite(t)) {
+        // Pluie et neige qui tombent, là où le modèle en prévoit ; l'image fixe les montre figées.
+        const prepare = preparer(format);
+        const tt = Number.isFinite(t) ? t : 4.1;
+        if (masques.tombe && prepare.tombe.length) {
+          const apparu = Number.isFinite(t) ? avance(t, 0.3, 0.8) : 1;
+          // Dérive horizontale avec le vent moyen, bornée pour rester lisible.
+          const derive = prepare.vent ? Math.max(-90, Math.min(90, prepare.vent.moyen[0] * 1.5)) : 0;
+          for (const { type, force, zone } of prepare.tombe) {
+            ctx.save();
+            // Découpe aux départements : posée hors de monde(), dont le restore l'annulerait.
+            const m = ctx.getTransform();
+            ctx.translate(vue.tx, vue.ty);
+            ctx.scale(vue.echelle, vue.echelle);
+            ctx.clip(zone);
+            ctx.setTransform(m);
+            ctx.globalAlpha = apparu;
+            const n = Math.round((type === 'pluie' ? [0, 300, 520, 800] : [0, 260, 420, 620])[force] * (cadre.w * cadre.h) / 300_000);
+            if (type === 'pluie') {
+              const vy = 430;
+              const vx = derive * 1.4;
+              const l = 9 + force * 3;
+              ctx.strokeStyle = sombre ? 'rgba(165,205,255,0.85)' : 'rgba(29,78,216,0.62)';
+              ctx.lineWidth = 1.8;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              for (let i = 0; i < n; i++) {
+                const k = i * 7.13 + force * 1000;
+                const v = vy * (0.85 + 0.3 * hasard(k + 3));
+                const y = cadre.y + ((hasard(k) * cadre.h + tt * v) % cadre.h);
+                const x = cadre.x + ((((hasard(k + 1) * cadre.w + tt * vx) % cadre.w) + cadre.w) % cadre.w);
+                ctx.moveTo(x, y);
+                ctx.lineTo(x - (vx / v) * l, y - l);
+              }
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = '#ffffff';
+              ctx.strokeStyle = 'rgba(59,143,214,0.75)';
+              ctx.lineWidth = 1;
+              for (let i = 0; i < n; i++) {
+                const k = i * 5.71 + force * 2000;
+                const v = 26 + 22 * hasard(k + 3);
+                const y = cadre.y + ((hasard(k) * cadre.h + tt * v) % cadre.h);
+                const x = cadre.x + ((((hasard(k + 1) * cadre.w + tt * derive * 0.6 + 7 * Math.sin(tt * 1.4 + i)) % cadre.w) + cadre.w) % cadre.w);
+                ctx.beginPath();
+                ctx.arc(x, y, 2 + force * 0.5 + hasard(k + 5) * 1.4, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+        }
+
+        // Vent à 1 500 m : des traits qui filent dans le sens du vent, plus vite là où il souffle fort.
+        const ve = prepare.vent;
+        if (masques.vent && ve) {
+          const apparu = Number.isFinite(t) ? avance(t, 0.2, 1) : 1;
+          const lire = (x: number, y: number): [number, number] => {
+            const fj = Math.max(0, Math.min(ve.nx - 1.001, (x - ve.x0) / PAS_VENT));
+            const fi = Math.max(0, Math.min(ve.ny - 1.001, (y - ve.y0) / PAS_VENT));
+            const [a, c] = [Math.floor(fi), Math.floor(fj)];
+            const [p, q] = [fi - a, fj - c];
+            const m = (tab: number[]) => (1 - p) * ((1 - q) * tab[a * ve.nx + c] + q * tab[a * ve.nx + c + 1]) + p * ((1 - q) * tab[(a + 1) * ve.nx + c] + q * tab[(a + 1) * ve.nx + c + 1]);
+            return [m(ve.dx), m(ve.dy)];
+          };
+          const VIE = 2.4;
+          const DT = 1 / 12;
+          const TRAINE = 8;
+          const n = Math.round((cadre.w * cadre.h) / 900);
           ctx.save();
-          monde(() => {
-            const union = new Path2D();
-            for (const { z } of zonesNeige) for (const d of z.deps) { const p = deps.get(d); if (p) union.addPath(p); }
-            ctx.clip(union);
-          });
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = 'rgba(90,169,230,0.6)';
-          for (let i = 0; i < 160; i++) {
-            const x = cadre.x + ((i * 97.3) % cadre.w) + 5 * Math.sin(t * 1.3 + i);
-            const y = cadre.y + ((i * 61.7 + t * (22 + (i % 5) * 7)) % cadre.h);
-            ctx.beginPath();
-            ctx.arc(x, y, 1.6 + (i % 3) * 0.6, 0, 2 * Math.PI);
-            ctx.fill();
-            ctx.stroke();
+          ctx.lineCap = 'round';
+          ctx.lineWidth = 1.8;
+          const teinte = sombre ? '255,255,255' : '23,48,110';
+          for (let i = 0; i < n; i++) {
+            const phase = hasard(i * 3.7) * VIE;
+            const cycle = Math.floor((tt + phase) / VIE);
+            const age = tt + phase - cycle * VIE;
+            let x = cadre.x + hasard(i * 1.3 + cycle * 91.7) * cadre.w;
+            let y = cadre.y + hasard(i * 2.9 + cycle * 53.1) * cadre.h;
+            const pts: [number, number][] = [[x, y]];
+            const pas = Math.floor(age / DT);
+            for (let k = 0; k < pas; k++) {
+              const [u, v] = lire(x, y);
+              x += u * DT;
+              y += v * DT;
+              pts.push([x, y]);
+            }
+            const [u, v] = lire(x, y);
+            pts.push([x + u * (age - pas * DT), y + v * (age - pas * DT)]);
+            const vus = pts.slice(-TRAINE);
+            if (vus.length < 2) continue;
+            // Apparaît et s'efface en douceur sur sa vie.
+            const vie = Math.sin((Math.PI * age) / VIE);
+            for (let k = 1; k < vus.length; k++) {
+              ctx.strokeStyle = `rgba(${teinte},${(apparu * vie * (sombre ? 0.7 : 0.42) * k) / (vus.length - 1)})`;
+              ctx.beginPath();
+              ctx.moveTo(vus[k - 1][0], vus[k - 1][1]);
+              ctx.lineTo(vus[k][0], vus[k][1]);
+              ctx.stroke();
+            }
           }
           ctx.restore();
         }
@@ -163,6 +299,17 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
             ctx.strokeStyle = coul;
             ctx.lineWidth = l;
             ctx.stroke();
+          }
+          // Une fois la flèche posée, des tirets blancs y coulent dans le sens du flux (vidéo).
+          if (Number.isFinite(t) && a >= 1) {
+            ctx.beginPath();
+            vus.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+            ctx.setLineDash([10, 22]);
+            ctx.lineDashOffset = -t * 70;
+            ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.setLineDash([]);
           }
           const [p1, p2] = [vus[vus.length - 2], vus[vus.length - 1]];
           const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
@@ -281,6 +428,7 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
               boite({ x: x - 9, y: y - 8, w: 18, h: 14 }, STYLE_ZONES[ty].fond, STYLE_ZONES[ty].trait, 3);
             },
           })),
+          ...(!fleches.length && masques.vent && b.vent ? [{ nom: 'Vent à 1 500 m', dessin: (x: number, y: number) => { ctx.strokeStyle = sombre ? '#ffffff' : '#17306e'; ctx.lineWidth = 2; ctx.lineCap = 'round'; for (const d of [-4, 4]) { ctx.beginPath(); ctx.moveTo(x - 10, y + d); ctx.lineTo(x + 8, y + d); ctx.stroke(); } } }] : []),
           ...(fleches.length ? [{ nom: 'Flux d’air à 1 500 m', dessin: (x: number, y: number) => { ctx.fillStyle = '#38bdf8'; ctx.fillRect(x - 10, y - 3, 16, 6); ctx.beginPath(); ctx.moveTo(x + 11, y); ctx.lineTo(x + 4, y - 7); ctx.lineTo(x + 4, y + 7); ctx.fill(); } }] : []),
         ];
         const y0 = cadre.y + cadre.h - LEGENDE + 6;

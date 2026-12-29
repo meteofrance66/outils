@@ -69,4 +69,13 @@ const texte = texteBulletin(b);
 assert.doesNotMatch(texte, /undefined|NaN|null|demain|\b(21|25|70)\b/);
 assert.match(texte, /Côte-d’Or|Côte-d'Or/);
 assert.match(sourceBulletin(l, true), /calcul du 28\/12 à 19h00/);
+// Animation : vent d'ouest sur la France, pluie ou neige selon le département.
+assert.ok(b.vent, 'champ de vent à 1 500 m');
+const centre = b.vent!.u[Math.floor(b.vent!.nLat / 2) * b.vent!.nLon + Math.floor(b.vent!.nLon / 2)];
+assert.ok(centre > 5, `vent d'ouest au centre : ${centre}`);
+assert.ok(b.vent!.u.every((u, i) => Math.hypot(u, b.vent!.v[i]) <= 45.1), 'vent borné à 45 m/s');
+assert.equal(b.pluies.find((p) => p.dep === '21')?.type, 'neige');
+assert.equal(b.pluies.find((p) => p.dep === '64')?.type, 'pluie');
+assert.equal(b.pluies.find((p) => p.dep === '64')?.force, 3);
+assert.equal(bulletin(l, null, null, { seuilPluie: 20 }).vent, null, 'sans CEP, pas de vent');
 console.log('bulletin neige : OK', titreBulletin(b).replace('\n', ' '), '|', sousBulletin(b));

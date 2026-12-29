@@ -27,6 +27,10 @@ export interface ZoneBulletin {
 }
 export interface Fleche { points: { lat: number; lon: number }[]; titre: string; detail: string }
 export interface Centre { type: 'D' | 'A'; lat: number; lon: number; hpa: number }
+/** Vent à 1 500 m sur une grille régulière (m/s vers l'est et vers le nord), pour l'animation du flux. */
+export interface ChampVent { lat0: number; lon0: number; pas: number; nLat: number; nLon: number; u: number[]; v: number[] }
+/** Ce qui tombe sur un département dans la journée : force 1 (un peu), 2 (modéré), 3 (beaucoup). */
+export interface PluieDep { dep: string; type: 'neige' | 'pluie'; force: 1 | 2 | 3 }
 export interface Bulletin {
   jour: string;
   zones: ZoneBulletin[];
@@ -36,6 +40,10 @@ export interface Bulletin {
   neigeBasse: { alt: number; nom: string } | null;
   pluieMax: { mm: number; nom: string } | null;
   depsVerglas: number;
+  /** Vent à 1 500 m autour de la France (CEP), null sans données. */
+  vent: ChampVent | null;
+  /** Départements où il pleut ou neige (au moins 2 mm sur un point sur dix). */
+  pluies: PluieDep[];
 }
 export interface ReglagesBulletin { seuilPluie: number }
 
@@ -192,6 +200,33 @@ export function flecheVers(air: NonNullable<GrilleEurope['air']>, g: Pick<Grille
   return { points: aller, titre, detail: `${degres(ta)} à 1 500 m` };
 }
 
+/** Vent géostrophique à 1 500 m tous les 0,25° sur la France et ses abords ; null si la grille ne couvre pas la France. */
+export function champVent(air: NonNullable<GrilleEurope['air']>, g: Pick<GrilleEurope, 'lat0' | 'lon0'>, cadre = { sud: 40, nord: 52.5, ouest: -7, est: 11.5 }, pas = 0.25): ChampVent | null {
+  const z = lecteur({ lat0: g.lat0, lon0: g.lon0, pas: air.pas, nLat: air.nLat, nLon: air.nLon }, air.z);
+  const [nLat, nLon] = [Math.round((cadre.nord - cadre.sud) / pas) + 1, Math.round((cadre.est - cadre.ouest) / pas) + 1];
+  const u: number[] = [];
+  const v: number[] = [];
+  let manque = 0;
+  for (let i = 0; i < nLat; i++)
+    for (let j = 0; j < nLon; j++) {
+      const w = ventGeostrophique(z, cadre.sud + i * pas, cadre.ouest + j * pas);
+      if (!w) manque++;
+      // Le vent géostrophique s'emballe dans les creux très serrés : borné à 45 m/s.
+      const n = w ? Math.hypot(w[0], w[1]) : 0;
+      const k = n > 45 ? 45 / n : 1;
+      u.push(w ? Math.round(w[0] * k * 10) / 10 : 0);
+      v.push(w ? Math.round(w[1] * k * 10) / 10 : 0);
+    }
+  return manque > (nLat * nLon) / 4 ? null : { lat0: cadre.sud, lon0: cadre.ouest, pas, nLat, nLon, u, v };
+}
+
+/** Pluie ou neige par département : neige si la zone de neige le retient (un point sur cinq), sinon pluie ; force selon l'eau d'un point sur dix. */
+export function pluiesDepartements(stats: StatsDep[]): PluieDep[] {
+  return stats
+    .filter((d) => d.eau90 >= 2)
+    .map((d) => ({ dep: d.dep, type: d.neige >= 0.2 ? ('neige' as const) : ('pluie' as const), force: d.eau90 >= 20 ? (3 as const) : d.eau90 >= 8 ? (2 as const) : (1 as const) }));
+}
+
 /** Dépression (au plus 1 008 hPa) et anticyclone (au moins 1 025 hPa) les plus marqués autour de la France, s'ils sont dans le cadre. */
 export function centresPression(g: GrilleEurope, cadre = { sud: 39, nord: 55, ouest: -10, est: 14 }): Centre[] {
   const p = (i: number, j: number) => g.p[i * g.nLon + j];
@@ -236,6 +271,8 @@ export function bulletin(l: LimitePrevue, verglas: PointVerglasBulletin[] | null
     neigeBasse: bas ? { alt: arrondi(Math.max(0, bas.limite ?? bas.alt), 100), nom: bas.nom } : null,
     pluieMax: mouille && mouille.eau >= 5 ? { mm: Math.round(mouille.eau), nom: mouille.nom } : null,
     depsVerglas: stats.filter((d) => d.verglas >= 0.2).length,
+    vent: air?.air ? champVent(air.air, air) : null,
+    pluies: pluiesDepartements(stats),
   };
 }
 

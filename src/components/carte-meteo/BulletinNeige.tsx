@@ -49,7 +49,7 @@ export default function BulletinNeige({ logoId, miniature, jourInitial = '' }: {
   const [air, setAir] = useState<GrilleEurope | null>(null);
   const [erreur, setErreur] = useState('');
   const [seuilPluie, setSeuilPluie] = useState(20);
-  const [masques, setMasques] = useState<MasquesBulletin>({ neige: true, pluie: true, verglas: true, fleches: true, centres: true });
+  const [masques, setMasques] = useState<MasquesBulletin>({ neige: true, pluie: true, verglas: true, fleches: true, centres: true, vent: true, tombe: true });
   const [retouches, setRetouches] = useState<Retouches>({});
   const [pictos, setPictos] = useState<Map<string, PictoAnime | HTMLImageElement>>(new Map());
   const contours = useContours(FICHIERS_CONTOURS.departements);
@@ -138,6 +138,8 @@ export default function BulletinNeige({ logoId, miniature, jourInitial = '' }: {
               {bascule('verglas', '🧊 Verglas')}
               {bascule('fleches', '➜ Flux d’air')}
               {bascule('centres', '🌀 Dépression')}
+              {bascule('vent', '💨 Vent animé')}
+              {bascule('tombe', '🌨️ Pluie et neige qui tombent')}
             </div>
             {elements.length > 0 && (
               <details className="w-full text-sm">
@@ -161,8 +163,8 @@ export default function BulletinNeige({ logoId, miniature, jourInitial = '' }: {
       }
     >
       <p className="max-w-3xl text-sm text-muted">
-        Tout est calculé à partir des modèles. Neige : départements où ARPEGE voit de la neige sur au moins un point sur cinq, soit au sol, soit avec une limite pluie-neige sous le relief ; l’altitude indiquée va de la limite basse à la limite haute de la zone. Pluie abondante : un point sur dix reçoit au moins le seuil choisi dans la journée. Verglas : nuit qui précède, de 18h à midi (AROME, puis ARPEGE). La flèche suit le vent à 1 500 m du CEP en remontant 600 km depuis la zone ; « air polaire » à −5°C et moins à cette altitude. Les étiquettes se retouchent avant l’export ; un élément peut être caché.
-        {limite && !air && ' Pression et air à 1 500 m pas encore disponibles pour ce jour : ni flèche ni dépression.'}
+        Tout est calculé à partir des modèles. Neige : départements où ARPEGE voit de la neige sur au moins un point sur cinq, soit au sol, soit avec une limite pluie-neige sous le relief ; l’altitude indiquée va de la limite basse à la limite haute de la zone. Pluie abondante : un point sur dix reçoit au moins le seuil choisi dans la journée. Verglas : nuit qui précède, de 18h à midi (AROME, puis ARPEGE). La flèche suit le vent à 1 500 m du CEP en remontant 600 km depuis la zone ; « air polaire » à −5°C et moins à cette altitude. En vidéo, le vent à 1 500 m (CEP) file sur la carte, plus vite là où il souffle fort, et la pluie ou la neige tombe sur les départements où ARPEGE en prévoit (au moins 2 mm sur un point sur dix), plus dense là où il en tombe beaucoup ; l’image fixe les montre figés. Les étiquettes se retouchent avant l’export ; un élément peut être caché.
+        {limite && !air && ' Pression et air à 1 500 m pas encore disponibles pour ce jour : ni flèche, ni vent, ni dépression.'}
         {limite && !verglas && ' Verglas de la nuit pas disponible pour ce jour.'}
       </p>
     </AfficheFiche>
