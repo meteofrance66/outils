@@ -30,6 +30,8 @@ export interface GrilleEurope {
    * vers l'est (u) et vers le nord (w), en km/h × 10.
    */
   jet?: { pas: number; nLat: number; nLon: number; v: (number | null)[]; u?: (number | null)[]; w?: (number | null)[] };
+  /** Air à 850 hPa (?air=1, CEP et GFS) : température (°C × 10) et géopotentiel (m × 10), grille au pas `pas` (même origine que p). */
+  air?: { pas: number; nLat: number; nLon: number; t: (number | null)[]; z: (number | null)[] };
 }
 
 /** Grandes villes dont la température est affichée (style « pluie et températures »). */

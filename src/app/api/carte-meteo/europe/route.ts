@@ -18,6 +18,7 @@ export const dynamic = 'force-dynamic';
  *   GET /api/carte-meteo/europe/?modele=cep|gfs|arpege|aifs|iconeu|icon|ukmo                  → passage et échéances disponibles
  *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1][&jet=1] → grilles (× 10, régulières en latitude et longitude) ;
  *   ?jet=1 : vent à 300 hPa (jet stream, km/h), et pour le GFS ses composantes (flèches de direction).
+ *   ?air=1 : température (°C) et géopotentiel (m) à 850 hPa, grille de 0,5° (flux d'air froid du bulletin « Neige possible »).
  */
 type Modele = 'cep' | 'gfs' | 'arpege' | 'aifs' | 'iconeu' | 'icon' | 'ukmo';
 const SOURCES: Record<Modele, string> = {
@@ -158,22 +159,23 @@ const temperaturesVilles = (lecteur: (lon: number, lat: number) => number | null
     return t == null ? [] : [{ nom, lat, lon, t: Math.round(t) }];
   });
 
-async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean, avecJet: boolean, france = false): Promise<GrilleEurope> {
+async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: boolean, avecFronts: boolean, avecJet: boolean, france = false, avecAir = false): Promise<GrilleEurope> {
   const bornes = idx.bornes!;
   const charger = async (f: string) => lecteurCep(Buffer.from(await (await lire(`${SOURCES[modele]}/${f}`)).arrayBuffer()), bornes);
   const pas = 0.25;
   const nLat = Math.round((bornes.north - bornes.south) / pas) + 1;
   const nLon = Math.round((bornes.east - bornes.west) / pas) + 1;
   const frontsPossibles = avecFronts && cheminSur(e.t850) && cheminSur(e.hr850) && cheminSur(e.z850);
+  const airPossible = avecAir && cheminSur(e.t850) && cheminSur(e.z850);
   const jetPossible = avecJet && cheminSur(e.jet);
   const flechesJet = jetPossible && cheminSur(e.jetU) && cheminSur(e.jetV);
   const [pression, pluie, temperature, t850, hr850, z850, jet, jetU, jetV] = await Promise.all([
     charger(e.fichier),
     complet && cheminSur(e.pluie) ? charger(e.pluie!) : null,
     complet && cheminSur(e.temperature) ? charger(e.temperature!) : null,
-    frontsPossibles ? charger(e.t850!) : null,
+    frontsPossibles || airPossible ? charger(e.t850!) : null,
     frontsPossibles ? charger(e.hr850!) : null,
-    frontsPossibles ? charger(e.z850!) : null,
+    frontsPossibles || airPossible ? charger(e.z850!) : null,
     jetPossible ? charger(e.jet!) : null,
     flechesJet ? charger(e.jetU!) : null,
     flechesJet ? charger(e.jetV!) : null,
@@ -194,6 +196,7 @@ async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: bo
     nLon,
     p: echantillonner(pression, bornes.south, bornes.west, pas, nLat, nLon),
     ...(fronts ? { fronts } : {}),
+    ...(airPossible && t850 && z850 ? { air: { pas: pasJet, nLat: nLatJet, nLon: nLonJet, t: echantillonner(t850, bornes.south, bornes.west, pasJet, nLatJet, nLonJet), z: echantillonner(z850, bornes.south, bornes.west, pasJet, nLatJet, nLonJet) } } : {}),
     ...(jet
       ? {
           jet: {
@@ -228,6 +231,7 @@ export async function GET(req: Request) {
   // Fronts : champs à 850 hPa (CEP et GFS).
   const avecFronts = url.searchParams.get('fronts') === '1';
   const avecJet = url.searchParams.get('jet') === '1';
+  const avecAir = url.searchParams.get('air') === '1';
   // Page « France isobares » : mêmes grilles, températures des villes françaises.
   const france = url.searchParams.get('zone') === 'france';
   try {
@@ -242,10 +246,10 @@ export async function GET(req: Request) {
     const e = idx.echeances.find((x) => String(x.h) === h);
     if (!e || !cheminSur(e.fichier)) return NextResponse.json({ erreur: 'Échéance inconnue.' }, { status: 404 });
 
-    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}|${france ? 'france' : ''}`;
+    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}|${france ? 'france' : ''}|${avecAir ? 'air' : ''}`;
     let grille = grilles.get(cle);
     if (!grille) {
-      grille = await grilleModele(modele, idx, e, complet, avecFronts, avecJet, france);
+      grille = await grilleModele(modele, idx, e, complet, avecFronts, avecJet, france, avecAir);
       grilles.set(cle, grille);
       if (grilles.size > 40) grilles.delete(grilles.keys().next().value!);
     }
