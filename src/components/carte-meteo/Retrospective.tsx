@@ -59,25 +59,38 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
       reglages={
         <div className="flex w-full flex-col gap-2">
           {ZONES_RETRO.map(([zc, nomZone]) => (
-            <div key={zc} role="group" aria-label={`Épisodes célèbres : ${nomZone}`} className="flex w-full flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-bold text-muted">{nomZone} :</span>
-              {EPISODES_CELEBRES.filter((e) => e.zone === zc).map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  className={boutonFiche(celebre?.id === e.id)}
-                  aria-pressed={celebre?.id === e.id}
-                  onClick={() => {
-                    setType(e.type);
-                    setDu(e.du);
-                    setAu(e.au);
-                    setZone(e.zone);
-                  }}
-                >
-                  {e.nom.charAt(0).toUpperCase() + e.nom.slice(1)}
-                </button>
-              ))}
-            </div>
+            <section key={zc} aria-label={`Épisodes célèbres : ${nomZone}`} className="w-full rounded-lg border border-border/60 p-2">
+              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted">{nomZone}</p>
+              <div className="flex flex-col gap-1.5">
+                {TYPES_RETRO.map(([tc, nomType]) => {
+                  const liste = EPISODES_CELEBRES.filter((e) => e.zone === zc && e.type === tc).sort((a, b) => a.du.localeCompare(b.du));
+                  if (!liste.length) return null;
+                  return (
+                    <div key={tc} role="group" aria-label={`${nomZone}, ${nomType}`} className="flex items-start gap-1.5">
+                      <span className="w-24 shrink-0 pt-1.5 text-xs font-semibold text-muted">{nomType}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                      {liste.map((e) => (
+                        <button
+                          key={e.id}
+                          type="button"
+                          className={boutonFiche(celebre?.id === e.id)}
+                          aria-pressed={celebre?.id === e.id}
+                          onClick={() => {
+                            setType(e.type);
+                            setDu(e.du);
+                            setAu(e.au);
+                            setZone(e.zone);
+                          }}
+                        >
+                          {e.nom.charAt(0).toUpperCase() + e.nom.slice(1)}
+                        </button>
+                      ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           ))}
           <p className="mt-1 text-xs font-bold text-muted">Ou un épisode au choix :</p>
           <div role="group" aria-label="Zone" className="flex w-full flex-wrap gap-1.5">
