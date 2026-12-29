@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { ansDepuis, casesRetro, echelleRetro, faitsRetro, pointsRetro, sousRetro, texteRetro, titreRetro, type DonneesRetro, type StationRetro } from '../src/lib/carte-meteo/retro';
+import { donneesArchive } from '../src/lib/carte-meteo/retro-archives';
+import { ansDepuis, EPISODES_CELEBRES, casesRetro, echelleRetro, faitsRetro, pointsRetro, sousRetro, texteRetro, titreRetro, type DonneesRetro, type StationRetro } from '../src/lib/carte-meteo/retro';
 
 // Rétrospective : une vague de froid fictive, trois stations, la grille réduite à deux carrés.
 const st = (nom: string, lat: number, lon: number, alt: number, tn: number, sansDegel: number): StationRetro => ({
@@ -44,4 +45,15 @@ assert.equal(casesRetro(dn, fn).annee[0].valeur, '23\u00a0cm');
 assert.match(sousRetro(dn, fn), /jusqu’à 23\u00a0cm de neige à Font-Romeu$/);
 assert.deepEqual(pointsRetro(dn).map((x) => `${x.nom} ${x.valeur}`), ['Perpignan 4\u00a0cm', 'Prades 13\u00a0cm', 'Font-Romeu 23\u00a0cm', 'Rivesaltes 4\u00a0cm']);
 assert.equal(echelleRetro(dn).titre, 'Neige au sol (cm)');
-console.log('rétrospective : OK', sousRetro(d, f), '|', sousRetro(dn, fn));
+
+// Pluies d'après les cartes Météo-France « Pluies extrêmes » : l'Aïguat de 1940.
+const da = donneesArchive('pe-1940')!;
+const fa = faitsRetro(da);
+assert.match(sousRetro(da, fa), /jusqu’à 1\s?930\u00a0mm à Saint-Laurent-de-Cerdans$/);
+assert.equal(da.archive!.film.jours.length, 6, 'rien, puis la fin de chacun des 5 jours');
+assert.deepEqual(da.archive!.film.jours[0].h.every((x) => x === 0), true);
+assert.ok(pointsRetro(da).some((p) => p.nom === 'Les Cortalets'), 'les noms de la carte, sans renommage par la grande ville voisine');
+assert.ok(!pointsRetro(da).some((p) => p.nom === 'Prades'));
+assert.ok(EPISODES_CELEBRES.filter((e) => e.archive).length === 15);
+assert.doesNotMatch(texteRetro(da, fa, 'Titre'), /undefined|NaN|null/);
+console.log('rétrospective : OK', sousRetro(d, f), '|', sousRetro(dn, fn), '|', sousRetro(da, fa));

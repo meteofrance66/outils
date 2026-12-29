@@ -2,6 +2,7 @@ import { typographieFr } from './affiche-textes';
 import type { EchelleSim, PointSim } from './carte-sim-dessin';
 import type { CaseClimat, CasesClimat } from './fiche-climat';
 import { periodePluie } from './pluie-totale';
+import { EPISODES_ARCHIVES } from './retro-archives';
 
 /**
  * Rétrospective météo : un épisode marquant du passé (vague de froid, canicule, pluies, neige) en France, en Occitanie ou dans les
@@ -16,7 +17,8 @@ export const DEBUT_RETRO = '1959-01-01';
 export const JOURS_MAX_RETRO = 62;
 
 /** Épisodes célèbres, prêts à choisir (dates de l'épisode, zone la plus parlante). */
-export interface EpisodeCelebre { id: string; nom: string; type: TypeRetro; du: string; au: string; zone: ZoneRetro }
+/** `archive` : épisode refait d'après une carte Météo-France « Pluies extrêmes » (retro-archives), et non d'après la grille SIM2. */
+export interface EpisodeCelebre { id: string; nom: string; type: TypeRetro; du: string; au: string; zone: ZoneRetro; archive?: string }
 export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'froid-1985', nom: 'la vague de froid de janvier 1985', type: 'froid', du: '1985-01-03', au: '1985-01-17', zone: 'france' },
   { id: 'froid-1987', nom: 'la vague de froid de janvier 1987', type: 'froid', du: '1987-01-09', au: '1987-01-20', zone: 'france' },
@@ -28,15 +30,13 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'pluie-1999', nom: 'les inondations de l’Aude en 1999', type: 'pluie', du: '1999-11-12', au: '1999-11-13', zone: 'occitanie' },
   { id: 'pluie-2002', nom: 'les inondations du Gard en 2002', type: 'pluie', du: '2002-09-08', au: '2002-09-09', zone: 'occitanie' },
   { id: 'pluie-2018', nom: 'les inondations de l’Aude en 2018', type: 'pluie', du: '2018-10-14', au: '2018-10-15', zone: 'occitanie' },
-  { id: 'pluie-2020', nom: 'la tempête Gloria', type: 'pluie', du: '2020-01-19', au: '2020-01-23', zone: 'po' },
   { id: 'neige-2010', nom: 'la neige du 8 mars 2010', type: 'neige', du: '2010-03-07', au: '2010-03-09', zone: 'po' },
-  // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959.
+  // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959 ; pour la pluie, surtout les
+  // cartes Météo-France « Pluies extrêmes » (dès 1915), et la grille SIM2 pour les épisodes qu'elles n'ont pas.
+  ...EPISODES_ARCHIVES.map((e): EpisodeCelebre => ({ ...e, id: e.id, type: 'pluie', zone: 'po', archive: e.id })),
   { id: 'po-pluie-1963', nom: 'les pluies de septembre 1963', type: 'pluie', du: '1963-09-11', au: '1963-09-13', zone: 'po' },
   { id: 'po-pluie-1970', nom: 'les pluies d’octobre 1970', type: 'pluie', du: '1970-10-09', au: '1970-10-11', zone: 'po' },
   { id: 'po-pluie-1996', nom: 'les pluies de décembre 1996', type: 'pluie', du: '1996-12-07', au: '1996-12-09', zone: 'po' },
-  { id: 'po-pluie-1999', nom: 'les pluies de novembre 1999', type: 'pluie', du: '1999-11-11', au: '1999-11-13', zone: 'po' },
-  { id: 'po-pluie-2010', nom: 'les pluies d’octobre 2010', type: 'pluie', du: '2010-10-09', au: '2010-10-11', zone: 'po' },
-  { id: 'po-pluie-2014', nom: 'les pluies de fin novembre 2014', type: 'pluie', du: '2014-11-28', au: '2014-11-30', zone: 'po' },
   { id: 'po-froid-1963', nom: 'le grand froid de l’hiver 1963', type: 'froid', du: '1963-01-12', au: '1963-02-05', zone: 'po' },
   { id: 'po-froid-1985', nom: 'le grand froid de janvier 1985', type: 'froid', du: '1985-01-13', au: '1985-01-17', zone: 'po' },
   { id: 'po-froid-2010', nom: 'le froid de février 2010', type: 'froid', du: '2010-02-12', au: '2010-02-16', zone: 'po' },
@@ -89,6 +89,8 @@ export interface DonneesRetro {
    * dans la grille). Avec elle, `v` donne la plus grande hauteur de la période ; sans elle (données absentes), les jours de neige au sol.
    */
   neigeH?: { idx: number[]; jours: { date: string; h: number[] }[] } | null;
+  /** Épisode refait d'après une carte Météo-France « Pluies extrêmes » : titre et date d'édition de la carte, relevés, film du cumul. */
+  archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] } } | null;
 }
 
 /** Cadre de chaque zone (degrés) : sud, nord, ouest, est ; null : toute la France. */
@@ -177,7 +179,7 @@ export function faitsRetro(d: DonneesRetro): FaitsRetro {
   if (d.type === 'pluie') {
     let j: { v: number; nom: string; date: string } | null = null;
     for (const s of st) if (s.rrMax && (!j || s.rrMax[0] > j.v)) j = { v: s.rrMax[0], nom: s.nom, date: s.rrMax[1] };
-    const m = moyenneZone(d);
+    const m = d.archive ? null : moyenneZone(d);
     const n = d.normale ? moyenneZone(d, d.normale) : null;
     pluie = { moyenne: m, pct: m != null && n ? (m / n) * 100 : null, jour: j };
   }
@@ -225,6 +227,12 @@ export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
     if (plus) c.push({ nom: 'Le plus arrosé', valeur: mm(plus.rr!), detail: plus.nom, ton: 'pluie' });
     if (p.jour && dureeRetro(d) > 1) c.push({ nom: 'En un jour', valeur: mm(p.jour.v), detail: `${p.jour.nom}, ${court(p.jour.date)}`, ton: 'pluie' });
     if (p.moyenne != null) c.push({ nom: 'Pluie', valeur: mm(p.moyenne), detail: ou, ton: 'pluie' });
+    if (d.archive) {
+      const perpi = d.stations.find((s) => s.nom === 'Perpignan');
+      if (perpi && perpi !== plus) c.push({ nom: 'Perpignan', valeur: mm(perpi.rr!), detail: 'cumul de l’épisode', ton: 'pluie' });
+      const n = d.stations.filter((s) => s.rr! >= 200).length;
+      c.push({ nom: '200\u00a0mm ou plus', valeur: `${n}`, detail: `relevé${n > 1 ? 's' : ''} sur ${d.archive.releves}`, ton: 'pluie' });
+    }
     if (p.pct != null) c.push({ nom: 'Normale', valeur: `${Math.round(p.pct / 100) >= 2 ? `×${Math.round(p.pct / 100)}` : `${Math.round(p.pct)}\u00a0%`}`, detail: 'par rapport aux mêmes dates', ton: 'pluie' });
   } else if (d.type === 'neige' && f.neige) {
     if (f.neige.ville) c.push({ nom: 'En ville', valeur: cm(f.neige.ville.cm), detail: `${f.neige.ville.nom}, ${court(f.neige.ville.date)}`, ton: 'gel' });
@@ -258,6 +266,10 @@ export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
 }
 export function sourceRetro(d: DonneesRetro): string {
   const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort' : 'jours avec au moins 1 cm de neige au sol';
+  if (d.archive)
+    return typographieFr(
+      `Source : Météo-France, Pluies extrêmes (pluiesextremes.meteo.fr), carte « Cumuls pluviométriques »${d.archive.edite ? ` éditée le ${d.archive.edite}` : ''}. Carte refaite par Alertes-meteo.com à partir de ses ${d.archive.releves} relevés (couleurs interpolées entre eux).`
+    );
   return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2 (carrés de 8 km), ${carte} sur la période. Valeurs : relevés quotidiens des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
 }
 
@@ -283,7 +295,7 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
     const seuils = max > 40 ? [1, 5, 10, 20, 40, 60, 80] : max > 14 ? [1, 3, 5, 10, 15, 20, 30] : [1, 2, 3, 5, 7, 10, 14];
     return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Jours de neige au sol' };
   }
-  const seuils = max > 400 ? [1, 25, 50, 100, 200, 300, 400, 500] : max > 150 ? [1, 10, 25, 50, 100, 150, 200, 300] : max > 60 ? [1, 5, 10, 20, 40, 60, 100, 150] : [1, 2, 5, 10, 20, 30, 50, 75];
+  const seuils = max > 800 ? [10, 50, 100, 200, 400, 600, 1000, 1500] : max > 400 ? [1, 25, 50, 100, 200, 300, 400, 500] : max > 150 ? [1, 10, 25, 50, 100, 150, 200, 300] : max > 60 ? [1, 5, 10, 20, 40, 60, 100, 150] : [1, 2, 5, 10, 20, 30, 50, 75];
   return { seuils, couleurs: ['#e0f3f8', '#c6e3f5', '#9ecae1', '#6baed6', '#3182bd', '#08519c', '#54278f', '#3f007d'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Pluie (mm)' };
 }
 
@@ -296,7 +308,8 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
   const points: PointSim[] = [];
   const vus = new Set<string>();
   // À moins de 12 km d'une grande ville, la station prend son nom (« Paris » plutôt que « Luxembourg »).
-  const nomDe = (s: StationRetro) => VILLES_RETRO[d.zone].find(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 12)?.[0] ?? s.nom;
+  // Épisode d'archive : les noms de la carte Météo-France sont exacts, sans renommage.
+  const nomDe = (s: StationRetro) => d.archive ? s.nom : VILLES_RETRO[d.zone].find(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 12)?.[0] ?? s.nom;
   const ajouter = (s: StationRetro, fort: boolean) => {
     const v = valeur(s);
     const nom = nomDe(s);

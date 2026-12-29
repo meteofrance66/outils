@@ -6,6 +6,7 @@ import { BOITE_FRANCE, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { lire } from './ChoixStation';
 import { useTerres } from './FondStyle';
 import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
+import { donneesArchive } from '@/lib/carte-meteo/retro-archives';
 import { dessinateurRetro } from '@/lib/carte-meteo/retro-dessin';
 
 /** Rétrospective météo : un épisode célèbre ou des dates au choix, en France, en Occitanie ou dans les Pyrénées-Orientales (JPG, MP4, GIF). */
@@ -21,8 +22,11 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
   const jours = (Date.parse(au) - Date.parse(du)) / 86_400_000 + 1;
   const valide = du >= DEBUT_RETRO && au <= aujourdhui && jours >= 1 && jours <= JOURS_MAX_RETRO;
   const cle = `${type}|${du}|${au}|${zone}`;
+  const celebre = EPISODES_CELEBRES.find((e) => e.type === type && e.du === du && e.au === au && e.zone === zone) ?? null;
+  // Épisode d'après une carte Météo-France « Pluies extrêmes » : tout est dans le site, sans appel au serveur.
+  const archive = useMemo(() => (celebre?.archive ? donneesArchive(celebre.archive) : null), [celebre]);
   useEffect(() => {
-    if (!valide || donnees[cle]) return;
+    if (archive || !valide || donnees[cle]) return;
     let actif = true;
     setErreur('');
     lire<DonneesRetro>(`/api/retro/?type=${type}&du=${du}&au=${au}&zone=${zone}`).then(
@@ -32,11 +36,10 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
     return () => {
       actif = false;
     };
-  }, [valide, cle, donnees, type, du, au, zone]);
+  }, [archive, valide, cle, donnees, type, du, au, zone]);
   const contours = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
-  const d = valide ? (donnees[cle] ?? null) : null;
-  const celebre = EPISODES_CELEBRES.find((e) => e.type === type && e.du === du && e.au === au && e.zone === zone) ?? null;
+  const d = archive ?? (valide ? (donnees[cle] ?? null) : null);
   const faits = useMemo(() => (d ? faitsRetro(d) : null), [d]);
   const dessiner = useMemo(
     () => (d && contours.length && terres.anneaux.length ? dessinateurRetro(d, { france: contours, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite: BOITE_FRANCE }) : null),
@@ -54,7 +57,7 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
       nom={`retro ${type} ${du} ${zone}`}
       logoId={logoId}
       miniature={miniature}
-      erreur={!valide ? `Dates depuis le 1er janvier 1959, ${JOURS_MAX_RETRO} jours au plus.` : erreur}
+      erreur={archive ? '' : !valide ? `Dates depuis le 1er janvier 1959, ${JOURS_MAX_RETRO} jours au plus.` : erreur}
       texte={d && faits ? texteRetro(d, faits, titre) : ''}
       reglages={
         <div className="flex w-full flex-col gap-2">
@@ -121,7 +124,7 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
       }
     >
       <p className="max-w-3xl text-sm text-muted">
-        Un épisode du passé, au choix parmi les épisodes célèbres ou à vos dates (depuis 1959, {JOURS_MAX_RETRO} jours au plus). Carte : réanalyse SIM2 de Météo-France, carrés de 8 km ; pour le froid et la chaleur, écart à la normale 1991-2020 des minimales ou des maximales moyennes de la période ; pour la pluie, cumul tombé ; pour la neige, hauteur au sol jour par jour (l’animation la montre s’accumuler puis fondre), puis au plus fort de l’épisode. Valeurs écrites : relevés quotidiens des stations de Météo-France (les plus fortes, puis celles des grandes villes ; sans les sommets au-dessus de 1 000 m, sauf dans les Pyrénées-Orientales). Les quatre cases sont calculées à partir de ces relevés. Le premier chargement d’un épisode peut prendre une vingtaine de secondes.
+        Un épisode du passé, au choix parmi les épisodes célèbres ou à vos dates (depuis 1959, {JOURS_MAX_RETRO} jours au plus). Carte : réanalyse SIM2 de Météo-France, carrés de 8 km ; pour le froid et la chaleur, écart à la normale 1991-2020 des minimales ou des maximales moyennes de la période ; pour la pluie, cumul tombé ; pour la neige, hauteur au sol jour par jour (l’animation la montre s’accumuler puis fondre), puis au plus fort de l’épisode. Valeurs écrites : relevés quotidiens des stations de Météo-France (les plus fortes, puis celles des grandes villes ; sans les sommets au-dessus de 1 000 m, sauf dans les Pyrénées-Orientales). Les quatre cases sont calculées à partir de ces relevés. Pluies des Pyrénées-Orientales (1915 à 2020) : relevés des cartes Météo-France « Pluies extrêmes » (pluiesextremes.meteo.fr), carte refaite en interpolant les couleurs entre eux, et cumul jour par jour dans l’animation. Le premier chargement d’un épisode peut prendre une vingtaine de secondes.
       </p>
     </AfficheFiche>
   );

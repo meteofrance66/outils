@@ -45,6 +45,8 @@ export interface CarteSimPrete {
   classes: Path2D[];
   boite: Boite;
   france: Path2D;
+  /** Les carrés ne sont dessinés que dans ces départements (null : toute la France). */
+  coupe: Path2D | null;
   deps: Path2D[];
   terres: Path2D;
   frontieres: Path2D;
@@ -53,9 +55,10 @@ export interface CarteSimPrete {
   vues: Map<string, Vue>;
 }
 /** Cadre en degrés [sud, nord, ouest, est] ; null : toute la France. */
-export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number | null)[], echelle: EchelleSim, fond: FondSim, cadre: [number, number, number, number] | null, film: FilmSim | null = null): CarteSimPrete {
+export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number | null)[], echelle: EchelleSim, fond: FondSim, cadre: [number, number, number, number] | null, film: FilmSim | null = null, options: { demi?: number; departements?: string[] } = {}): CarteSimPrete {
   const classes = echelle.couleurs.map(() => new Path2D());
-  const demi = 0.0375;
+  // Demi-côté d'un carré (degrés de latitude) : 0,0375 pour les carrés SIM2 de 8 km.
+  const demi = options.demi ?? 0.0375;
   const carre = (i: number): [number, number, number, number] => {
     const dl = demi / Math.cos((lat[i] * Math.PI) / 180);
     const a = versMonde(lat[i] + demi, lon[i] - dl);
@@ -76,7 +79,9 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
   return {
     film: film && film.jours.length ? { ...film, rects: film.idx.map(carre), fin: film.idx.map((i) => valeurs[i] ?? 0) } : null,
     echelle, classes, boite,
-    france: new Path2D(fond.france.map((x) => x.d).join('')), deps: fond.france.map((x) => new Path2D(x.d)),
+    france: new Path2D(fond.france.map((x) => x.d).join('')),
+    coupe: options.departements ? new Path2D(fond.france.filter((x) => options.departements!.includes(x.code)).map((x) => x.d).join('')) : null,
+    deps: fond.france.map((x) => new Path2D(x.d)),
     terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), bord: bordFrance(fond.france), vues: new Map(),
   };
 }
@@ -111,7 +116,7 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   ctx.fill(p.france);
   // Les carrés, classe après classe (ou jour après jour pour un film), coupés au bord de la France.
   ctx.save();
-  ctx.clip(p.france);
+  ctx.clip(p.coupe ?? p.france);
   const f = p.film;
   const enFilm = f && Number.isFinite(t) && t < FIN_FILM + FONDU_FILM;
   let jourFilm: string | null = null;
