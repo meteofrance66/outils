@@ -185,7 +185,7 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
         if (masques.tombe && prepare.tombe.length) {
           const apparu = Number.isFinite(t) ? avance(t, 0.3, 0.8) : 1;
           // Dérive horizontale avec le vent moyen, bornée pour rester lisible.
-          const derive = prepare.vent ? Math.max(-90, Math.min(90, prepare.vent.moyen[0] * 1.5)) : 0;
+          const derive = prepare.vent ? Math.max(-60, Math.min(60, prepare.vent.moyen[0])) : 0;
           for (const { type, force, zone } of prepare.tombe) {
             ctx.save();
             // Découpe aux départements : posée hors de monde(), dont le restore l'annulerait.
@@ -195,44 +195,66 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
             ctx.clip(zone);
             ctx.setTransform(m);
             ctx.globalAlpha = apparu;
-            const n = Math.round((type === 'pluie' ? [0, 300, 520, 800] : [0, 260, 420, 620])[force] * (cadre.w * cadre.h) / 300_000);
+            const n = Math.round((type === 'pluie' ? [0, 150, 260, 380] : [0, 120, 190, 270])[force] * (cadre.w * cadre.h) / 300_000);
             if (type === 'pluie') {
-              const vy = 430;
-              const vx = derive * 1.4;
-              const l = 9 + force * 3;
-              ctx.strokeStyle = sombre ? 'rgba(165,205,255,0.85)' : 'rgba(29,78,216,0.62)';
-              ctx.lineWidth = 1.8;
+              // Gouttes fines et courtes, plus nettes en tête qu'en queue.
+              const vy = 360;
+              const vx = derive * 0.8;
               ctx.lineCap = 'round';
-              ctx.beginPath();
+              ctx.lineWidth = 1.3;
+              const tete = sombre ? 'rgba(186,215,255,0.8)' : 'rgba(37,99,235,0.55)';
+              const queue = sombre ? 'rgba(186,215,255,0.25)' : 'rgba(37,99,235,0.16)';
+              const traits: [number, number, number, number][] = [];
               for (let i = 0; i < n; i++) {
                 const k = i * 7.13 + force * 1000;
                 const v = vy * (0.85 + 0.3 * hasard(k + 3));
+                const l = 6 + force * 1.5 + hasard(k + 4) * 3;
                 const y = cadre.y + ((hasard(k) * cadre.h + tt * v) % cadre.h);
                 const x = cadre.x + ((((hasard(k + 1) * cadre.w + tt * vx) % cadre.w) + cadre.w) % cadre.w);
-                ctx.moveTo(x, y);
-                ctx.lineTo(x - (vx / v) * l, y - l);
+                traits.push([x, y, (vx / v) * l, l]);
               }
-              ctx.stroke();
+              for (const [coul, de, a2] of [[queue, 1, 0.45], [tete, 0.45, 0]] as const) {
+                ctx.strokeStyle = coul;
+                ctx.beginPath();
+                for (const [x, y, dx, l] of traits) {
+                  ctx.moveTo(x - dx * de, y - l * de);
+                  ctx.lineTo(x - dx * a2, y - l * a2);
+                }
+                ctx.stroke();
+              }
             } else {
-              ctx.fillStyle = '#ffffff';
-              ctx.strokeStyle = 'rgba(59,143,214,0.75)';
-              ctx.lineWidth = 1;
+              // Vrais flocons : étoiles à six branches qui tournent doucement et se balancent en tombant.
+              ctx.lineCap = 'round';
               for (let i = 0; i < n; i++) {
                 const k = i * 5.71 + force * 2000;
-                const v = 26 + 22 * hasard(k + 3);
+                const v = 22 + 18 * hasard(k + 3);
+                const r = 3 + force * 0.6 + hasard(k + 5) * 2.5;
                 const y = cadre.y + ((hasard(k) * cadre.h + tt * v) % cadre.h);
-                const x = cadre.x + ((((hasard(k + 1) * cadre.w + tt * derive * 0.6 + 7 * Math.sin(tt * 1.4 + i)) % cadre.w) + cadre.w) % cadre.w);
+                const x = cadre.x + ((((hasard(k + 1) * cadre.w + tt * derive * 0.4 + 9 * Math.sin(tt * 0.9 + i * 1.7)) % cadre.w) + cadre.w) % cadre.w);
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(hasard(k + 6) * Math.PI + tt * 0.6 * (hasard(k + 7) - 0.5));
                 ctx.beginPath();
-                ctx.arc(x, y, 2 + force * 0.5 + hasard(k + 5) * 1.4, 0, 2 * Math.PI);
-                ctx.fill();
+                for (let b6 = 0; b6 < 3; b6++) {
+                  const ang = (b6 * Math.PI) / 3;
+                  const [c6, s6] = [Math.cos(ang) * r, Math.sin(ang) * r];
+                  ctx.moveTo(-c6, -s6);
+                  ctx.lineTo(c6, s6);
+                }
+                ctx.strokeStyle = sombre ? 'rgba(20,40,90,0.35)' : 'rgba(59,130,200,0.45)';
+                ctx.lineWidth = 3.2;
                 ctx.stroke();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                ctx.restore();
               }
             }
             ctx.restore();
           }
         }
 
-        // Vent à 1 500 m : des traits qui filent dans le sens du vent, plus vite là où il souffle fort.
+        // Vent à 1 500 m : quelques longs filets discrets qui glissent dans le sens du vent, plus vite là où il souffle fort.
         const ve = prepare.vent;
         if (masques.vent && ve) {
           const apparu = Number.isFinite(t) ? avance(t, 0.2, 1) : 1;
@@ -244,14 +266,14 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
             const m = (tab: number[]) => (1 - p) * ((1 - q) * tab[a * ve.nx + c] + q * tab[a * ve.nx + c + 1]) + p * ((1 - q) * tab[(a + 1) * ve.nx + c] + q * tab[(a + 1) * ve.nx + c + 1]);
             return [m(ve.dx), m(ve.dy)];
           };
-          const VIE = 2.4;
-          const DT = 1 / 12;
-          const TRAINE = 8;
-          const n = Math.round((cadre.w * cadre.h) / 900);
+          const VIE = 3.2;
+          const DT = 1 / 15;
+          const TRAINE = 14;
+          const n = Math.round((cadre.w * cadre.h) / 4200);
           ctx.save();
           ctx.lineCap = 'round';
-          ctx.lineWidth = 1.8;
-          const teinte = sombre ? '255,255,255' : '23,48,110';
+          ctx.lineJoin = 'round';
+          const teinte = sombre ? '255,255,255' : '51,65,85';
           for (let i = 0; i < n; i++) {
             const phase = hasard(i * 3.7) * VIE;
             const cycle = Math.floor((tt + phase) / VIE);
@@ -269,14 +291,18 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
             const [u, v] = lire(x, y);
             pts.push([x + u * (age - pas * DT), y + v * (age - pas * DT)]);
             const vus = pts.slice(-TRAINE);
-            if (vus.length < 2) continue;
-            // Apparaît et s'efface en douceur sur sa vie.
+            if (vus.length < 3) continue;
+            // Apparaît et s'efface en douceur ; la queue s'estompe (trois tronçons).
             const vie = Math.sin((Math.PI * age) / VIE);
-            for (let k = 1; k < vus.length; k++) {
-              ctx.strokeStyle = `rgba(${teinte},${(apparu * vie * (sombre ? 0.7 : 0.42) * k) / (vus.length - 1)})`;
+            const base = apparu * vie * (sombre ? 0.55 : 0.32);
+            const tiers = Math.max(1, Math.floor((vus.length - 1) / 3));
+            for (let k = 0; k < 3; k++) {
+              const morceau = vus.slice(k * tiers, k === 2 ? vus.length : (k + 1) * tiers + 1);
+              if (morceau.length < 2) continue;
+              ctx.strokeStyle = `rgba(${teinte},${base * (0.25 + 0.375 * k)})`;
+              ctx.lineWidth = 1 + 0.3 * k;
               ctx.beginPath();
-              ctx.moveTo(vus[k - 1][0], vus[k - 1][1]);
-              ctx.lineTo(vus[k][0], vus[k][1]);
+              morceau.forEach(([px, py], j) => (j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
               ctx.stroke();
             }
           }
