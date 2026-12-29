@@ -192,31 +192,28 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
     // Région, département : la bulle reste à côté de sa ville, même sur le territoire ; au bout d'un long trait, elle semblerait désigner un autre lieu.
     for (const tolerance of locale ? [1] : [0.025, 0.14, 1]) {
     if (choix) break;
-    for (const rayon of [60, 82, 108, 136, 168, 205, 245, 290, 340]) {
+    for (const rayon of [70, 90, 112, 136, 168, 205, 245, 290, 340]) {
       for (let i = 0; i < 32; i++) {
         const angle = (i * Math.PI * 2) / 32 - Math.PI;
         const cx = b.pos.x + rayon * Math.cos(angle);
         const cy = b.pos.y + rayon * Math.sin(angle);
         const haut = cy - hEnsemble / 2;
         const bulle = { x: cx - b.w / 2, y: haut, w: b.w, h: BULLE_H };
-        // Le trait part du bas de la pastille (côté de la station) si la station est dessous, du haut si elle est dessus, du côté sinon.
-        const dessous = b.pos.y >= bulle.y + BULLE_H + 2;
+        // Le nom est centré sous la pastille ; le trait part du milieu : sous le nom si la station est dessous, du haut de la pastille si
+        // elle est dessus, du côté sinon.
+        const dessous = b.pos.y >= haut + hEnsemble + 2;
         const dessus = b.pos.y <= bulle.y - 2;
         const aGauche = b.pos.x < cx;
-        const ancre = dessous
-          ? { x: aGauche ? bulle.x + 17 : bulle.x + b.w - 17, y: bulle.y + BULLE_H }
-          : dessus
-            ? { x: Math.max(bulle.x + 18, Math.min(bulle.x + b.w - 18, b.pos.x)), y: bulle.y }
-            : { x: aGauche ? bulle.x : bulle.x + b.w, y: bulle.y + BULLE_H / 2 };
-        // Le nom s'éloigne du trait (il commence après l'angle d'où part le trait) ; à défaut de place, il est centré sous la pastille.
-        const alignements = dessous ? [aGauche ? bulle.x + 26 : bulle.x + b.w - 26 - b.lw, cx - b.lw / 2] : [cx - b.lw / 2];
+        const ancre = dessous ? { x: cx, y: haut + hEnsemble } : dessus ? { x: cx, y: bulle.y } : { x: aGauche ? bulle.x : bulle.x + b.w, y: bulle.y + BULLE_H / 2 };
+        const alignements = [cx - b.lw / 2];
         alignements.forEach((xNom, rang) => {
           const etiquette = { x: xNom, y: haut + BULLE_H + 3, w: b.lw, h: hNom };
           const x1 = Math.min(bulle.x, etiquette.x);
           const x2 = Math.max(bulle.x + bulle.w, etiquette.x + etiquette.w);
           const rect = { x: x1, y: haut, w: x2 - x1, h: hEnsemble };
           if (rect.x < cadre.gauche + 8 || rect.x + rect.w > cadre.droite - 8 || rect.y < cadre.haut + 2 || rect.y + rect.h > cadre.bas - 2) return;
-          if (placees.some((o) => seTouchent(rect, o.rect, 10))) return;
+          // Bulles bien séparées : deux noms trop proches se liraient comme un seul.
+          if (placees.some((o) => seTouchent(rect, o.rect, 16))) return;
           // Un trait ne traverse jamais une autre bulle (ni son nom), et une bulle ne cache la station d'aucune autre.
           if (placees.some((o) => segmentTouche(rect, o.ancre, o.pos) || segmentTouche(o.rect, ancre, b.pos))) return;
           if (ordre.some((o) => o !== b && o.pos.x > rect.x - 6 && o.pos.x < rect.x + rect.w + 6 && o.pos.y > rect.y - 6 && o.pos.y < rect.y + rect.h + 6)) return;
@@ -2674,6 +2671,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                       ...(b.gros ? { lineHeight: 1.22 } : {}),
                       fontWeight: b.gros ? 800 : 700,
                       whiteSpace: 'nowrap',
+                      textAlign: 'center',
                       textShadow: hab.ombreNom,
                     }}
                   >
