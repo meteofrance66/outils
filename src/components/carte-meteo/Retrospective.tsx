@@ -58,29 +58,32 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
       texte={d && faits ? texteRetro(d, faits, titre) : ''}
       reglages={
         <div className="flex w-full flex-col gap-2">
+          {ZONES_RETRO.map(([zc, nomZone]) => (
+            <div key={zc} role="group" aria-label={`Épisodes célèbres : ${nomZone}`} className="flex w-full flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-bold text-muted">{nomZone} :</span>
+              {EPISODES_CELEBRES.filter((e) => e.zone === zc).map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  className={boutonFiche(celebre?.id === e.id)}
+                  aria-pressed={celebre?.id === e.id}
+                  onClick={() => {
+                    setType(e.type);
+                    setDu(e.du);
+                    setAu(e.au);
+                    setZone(e.zone);
+                  }}
+                >
+                  {e.nom.charAt(0).toUpperCase() + e.nom.slice(1)}
+                </button>
+              ))}
+            </div>
+          ))}
+          <p className="mt-1 text-xs font-bold text-muted">Ou un épisode au choix :</p>
           <div role="group" aria-label="Zone" className="flex w-full flex-wrap gap-1.5">
             {ZONES_RETRO.map(([z, nom]) => (
               <button key={z} type="button" className={boutonFiche(zone === z)} aria-pressed={zone === z} onClick={() => setZone(z)}>
                 {nom}
-              </button>
-            ))}
-          </div>
-          <div role="group" aria-label="Épisodes célèbres" className="flex w-full flex-wrap gap-1.5">
-            <span className="w-full text-xs font-semibold text-muted">Épisodes célèbres ({ZONES_RETRO.find(([z]) => z === zone)?.[1]}) :</span>
-            {EPISODES_CELEBRES.filter((e) => e.zone === zone).map((e) => (
-              <button
-                key={e.id}
-                type="button"
-                className={boutonFiche(celebre?.id === e.id)}
-                aria-pressed={celebre?.id === e.id}
-                onClick={() => {
-                  setType(e.type);
-                  setDu(e.du);
-                  setAu(e.au);
-                  setZone(e.zone);
-                }}
-              >
-                {e.nom.charAt(0).toUpperCase() + e.nom.slice(1)}
               </button>
             ))}
           </div>

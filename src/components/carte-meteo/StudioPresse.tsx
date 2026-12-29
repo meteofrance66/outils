@@ -649,7 +649,12 @@ export default function StudioPresse() {
             const actif = theme === (t?.[0] ?? null);
             const n = t ? nbSujets(t[0]) : 0;
             return (
-              <button key={t?.[0] ?? 'tous'} type="button" aria-pressed={actif} onClick={() => setTheme(t?.[0] ?? null)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${actif ? 'border-red-600 bg-red-600 text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
+              <button key={t?.[0] ?? 'tous'} type="button" aria-pressed={actif} onClick={() => {
+                const nouveau = t?.[0] ?? null;
+                setTheme(nouveau);
+                // Une carte ouverte hors du thème choisi se ferme : elle ferait croire qu'elle en fait partie.
+                if (nouveau && ouverte && !THEMES_DES_CARTES[ouverte].includes(nouveau)) setOuverte(null);
+              }} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${actif ? 'border-red-600 bg-red-600 text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
                 {t ? <><span aria-hidden="true">{t[1]}</span> {t[2]}</> : 'Tous les thèmes'}
                 {n > 0 && <span className={`ml-1.5 text-xs font-bold ${actif ? '' : 'text-muted'}`} title={`${n} sujet${n > 1 ? 's' : ''} du moment`}>{n}</span>}
               </button>
