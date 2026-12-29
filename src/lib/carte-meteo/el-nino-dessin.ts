@@ -1,0 +1,398 @@
+import type { Habillage, Mise } from './affiche-style';
+import { avance, dessinerCadre, type Bloc, type Outils, type TextesFiche } from './affiche-fiche';
+import { CARTES_CIEL } from './ciel-gris-dessin';
+import { anneesEpisode, casesElNino, ecart, episodes, nomSaisonProba, type CarteSst, type DonneesElNino, type VueElNino } from './el-nino';
+
+/**
+ * Dessin de l'affiche El Niño, en trois vues : carte de l'écart de température de la mer dans le Pacifique (zone Niño 3.4 encadrée),
+ * prévision de la NOAA saison par saison (colonnes La Niña, neutre, El Niño) et indice RONI depuis 1950 (pics des grands épisodes).
+ * Animé : la carte se dévoile d'ouest en est, les colonnes montent l'une après l'autre, la courbe avance dans le temps ; l'image fixe montre tout.
+ */
+type Ctx = CanvasRenderingContext2D;
+const POLICE = "'Inter Meteo', Inter, sans-serif";
+const ROUGE = '#d23c2a';
+const BLEU = '#2b6cb0';
+const GRIS = '#cbd5e1';
+
+/** Écart de température (°C) : bleus en dessous de la normale, rouges au-dessus. */
+const PALETTE: [number, [number, number, number]][] = [
+  [-4, [5, 48, 97]], [-3, [33, 102, 172]], [-2, [67, 147, 195]], [-1, [146, 197, 222]], [-0.5, [209, 229, 240]], [0, [247, 247, 247]],
+  [0.5, [253, 219, 199]], [1, [244, 165, 130]], [2, [214, 96, 77]], [3, [178, 24, 43]], [4, [103, 0, 31]], [6, [55, 0, 15]],
+];
+export function couleurEcart(a: number): [number, number, number] {
+  if (a <= PALETTE[0][0]) return PALETTE[0][1];
+  for (let k = 1; k < PALETTE.length; k++) {
+    const [v1, c1] = PALETTE[k];
+    if (a <= v1) {
+      const [v0, c0] = PALETTE[k - 1];
+      const f = (a - v0) / (v1 - v0);
+      return [0, 1, 2].map((i) => c0[i] + (c1[i] - c0[i]) * f) as [number, number, number];
+    }
+  }
+  return PALETTE[PALETTE.length - 1][1];
+}
+
+/** Image de la carte, trois fois plus fine que la grille : écart lissé sur la mer, côtes lissées par le masque des terres. */
+function imageCarte(c: CarteSst, terre: [number, number, number]): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const F = 3;
+  const [W, H] = [(c.nLon - 1) * F + 1, (c.nLat - 1) * F + 1];
+  const toile = document.createElement('canvas');
+  toile.width = W;
+  toile.height = H;
+  const ctx = toile.getContext('2d');
+  if (!ctx) return null;
+  const img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const fi = y / F;
+    const i = Math.min(c.nLat - 2, Math.floor(fi));
+    const a = fi - i;
+    for (let x = 0; x < W; x++) {
+      const fj = x / F;
+      const j = Math.min(c.nLon - 2, Math.floor(fj));
+      const b = fj - j;
+      let somme = 0;
+      let poids = 0;
+      let mer = 0;
+      for (const [di, dj, w] of [[0, 0, (1 - a) * (1 - b)], [0, 1, (1 - a) * b], [1, 0, a * (1 - b)], [1, 1, a * b]] as const) {
+        const v = c.v[(i + di) * c.nLon + j + dj];
+        if (v == null) continue;
+        somme += v * w;
+        poids += w;
+        mer += w;
+      }
+      const k = (y * W + x) * 4;
+      const coul = mer >= 0.5 && poids > 0 ? couleurEcart(somme / poids / 10) : terre;
+      img.data[k] = coul[0];
+      img.data[k + 1] = coul[1];
+      img.data[k + 2] = coul[2];
+      img.data[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return toile;
+}
+
+const LIEUX: [string, number, number, CanvasTextAlign][] = [
+  ['Australie', -24, 136, 'center'], ['Hawaï', 20.5, 203, 'left'], ['Mexique', 23, 256, 'center'], ['Pérou', -10, 288, 'right'], ['Équateur', 0, 132, 'left'],
+];
+
+export function dessinateurElNino(d: DonneesElNino, vue: VueElNino) {
+  const images = new Map<string, HTMLCanvasElement | null>();
+  const eps = episodes(d.roni);
+
+  function carte(o: Outils, g: Bloc) {
+    const { ctx, t, sombre, ecrire, boite } = o;
+    const c = d.carte;
+    if (!c) {
+      ecrire('Carte de la mer momentanément indisponible', g.x + g.w / 2, g.y + g.h / 2, 18, 700, sombre ? '#ffffff' : '#475569', g.w - 40, 'center');
+      return;
+    }
+    const cle = sombre ? 'sombre' : 'clair';
+    if (!images.has(cle)) images.set(cle, imageCarte(c, sombre ? [43, 58, 99] : [214, 210, 200]));
+    const image = images.get(cle);
+    const [ouest, est, nord, sud] = [c.ouest, c.ouest + (c.nLon - 1) * c.pas, c.nord, c.nord - (c.nLat - 1) * c.pas];
+    const legende = 58;
+    const h = Math.min(g.h - legende - 8, (g.w * (nord - sud)) / (est - ouest));
+    const w = (h * (est - ouest)) / (nord - sud);
+    const x0 = g.x + (g.w - w) / 2;
+    const y0 = g.y + Math.max(0, (g.h - legende - h) / 2);
+    const ecran = (lat: number, lon: number) => ({ x: x0 + ((lon - ouest) / (est - ouest)) * w, y: y0 + ((nord - lat) / (nord - sud)) * h });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, w, h, 10);
+    ctx.clip();
+    ctx.fillStyle = sombre ? '#2b3a63' : '#d6d2c8';
+    ctx.fillRect(x0, y0, w, h);
+    // La carte se dévoile d'ouest en est.
+    const a = Number.isFinite(t) ? avance(t, 0.3, 2.2) : 1;
+    if (image) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, y0, w * a, h);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(image, x0, y0, w, h);
+      ctx.restore();
+    }
+    // Équateur et tropiques.
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = sombre ? 'rgba(255,255,255,0.45)' : 'rgba(30,41,59,0.4)';
+    ctx.lineWidth = 1;
+    const eq = ecran(0, ouest).y;
+    ctx.beginPath();
+    ctx.moveTo(x0, eq);
+    ctx.lineTo(x0 + w, eq);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const [nom, lat, lon, al] of LIEUX) {
+      const e = ecran(lat, lon);
+      ctx.save();
+      if (nom === 'Hawaï') {
+        ctx.beginPath();
+        ctx.arc(e.x - 5, e.y, 3, 0, 2 * Math.PI);
+        ctx.fillStyle = '#1f2937';
+        ctx.fill();
+      }
+      ctx.font = `700 12px ${POLICE}`;
+      ctx.textAlign = al;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.strokeText(nom, e.x, e.y - 4);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillText(nom, e.x, e.y - 4);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Zone Niño 3.4 (5°S-5°N, 170°W-120°W), encadrée puis nommée.
+    const ab = Number.isFinite(t) ? avance(t, 2.4, 0.6) : 1;
+    if (ab > 0) {
+      const [p1, p2] = [ecran(5, 190), ecran(-5, 240)];
+      ctx.save();
+      ctx.globalAlpha = ab;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = Number.isFinite(t) ? -t * 12 : 0;
+      for (const [coul, l] of [['#ffffff', 4], ['#111827', 2]] as const) {
+        ctx.strokeStyle = coul;
+        ctx.lineWidth = l;
+        ctx.strokeRect(p1.x, p1.y, p2.x - p1.x, p2.y - p1.y);
+      }
+      ctx.setLineDash([]);
+      const s = d.semaines.at(-1);
+      const titre = 'Zone Niño 3.4';
+      const detail = s ? `${ecart(s.nino34)} au-dessus de la normale` : '5°S à 5°N, 170°O à 120°O';
+      ctx.font = `600 12.5px ${POLICE}`;
+      const lw = Math.max(ctx.measureText(detail).width, 100) + 24;
+      const bx = Math.min(x0 + w - lw - 6, Math.max(x0 + 6, (p1.x + p2.x) / 2 - lw / 2));
+      const by = Math.max(y0 + 6, p1.y - 52);
+      boite({ x: bx, y: by + (1 - ab) * 6, w: lw, h: 44 }, sombre ? 'rgba(11,21,46,0.92)' : 'rgba(255,255,255,0.96)', ROUGE, 9);
+      ctx.fillStyle = ROUGE;
+      ctx.fillRect(bx, by + (1 - ab) * 6 + 6, 4, 32);
+      ecrire(titre, bx + 12, by + (1 - ab) * 6 + 19, 15, 800, sombre ? '#ffffff' : '#111827', lw - 18);
+      ecrire(detail, bx + 12, by + (1 - ab) * 6 + 36, 12.5, 600, sombre ? '#dbe4f3' : '#475569', lw - 18);
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, w, h, 10);
+    ctx.strokeStyle = o.bord;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Barre des couleurs.
+    const al = Number.isFinite(t) ? avance(t, 0.5, 0.6) : 1;
+    ctx.save();
+    ctx.globalAlpha = al;
+    const ly = y0 + h + 14;
+    const lx = x0 + 70;
+    const lw = w - 140;
+    for (let k = 0; k < lw; k++) {
+      const v = -4 + (8 * k) / lw;
+      const [r, gg, bb] = couleurEcart(v);
+      ctx.fillStyle = `rgb(${r},${gg},${bb})`;
+      ctx.fillRect(lx + k, ly, 1.5, 12);
+    }
+    ctx.strokeStyle = sombre ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.25)';
+    ctx.strokeRect(lx, ly, lw, 12);
+    const encre = sombre ? '#ffffff' : '#202020';
+    for (const v of [-4, -2, 0, 2, 4]) ecrire(v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v)}`, lx + ((v + 4) / 8) * lw, ly + 28, 12, 700, encre, 40, 'center');
+    ecrire('Plus froid', lx - 8, ly + 11, 12, 700, BLEU, 64, 'right');
+    ecrire('Plus chaud', lx + lw + 8, ly + 11, 12, 700, ROUGE, 70, 'left');
+    ecrire('°C d’écart à la normale', lx + lw / 2, ly + 44, 11.5, 600, sombre ? '#dbe4f3' : '#64748b', 200, 'center');
+    ctx.restore();
+  }
+
+  function prevision(o: Outils, g: Bloc) {
+    const { ctx, t, sombre, ecrire } = o;
+    const p = d.probas;
+    if (!p.length) {
+      ecrire('Prévision de la NOAA momentanément indisponible', g.x + g.w / 2, g.y + g.h / 2, 18, 700, sombre ? '#ffffff' : '#475569', g.w - 40, 'center');
+      return;
+    }
+    const encre = sombre ? '#ffffff' : '#202020';
+    const doux = sombre ? '#dbe4f3' : '#64748b';
+    // Légende en haut.
+    const legende: [string, string][] = [['El Niño', ROUGE], ['Neutre', GRIS], ['La Niña', BLEU]];
+    let lx = g.x + 8;
+    for (const [nom, coul] of legende) {
+      ctx.fillStyle = coul;
+      ctx.beginPath();
+      ctx.roundRect(lx, g.y + 6, 16, 14, 3);
+      ctx.fill();
+      ctx.font = `700 13.5px ${POLICE}`;
+      ecrire(nom, lx + 22, g.y + 18, 13.5, 700, encre);
+      lx += 22 + ctx.measureText(nom).width + 22;
+    }
+    const haut = g.y + 36;
+    const bas = g.y + g.h - 46;
+    const hc = bas - haut;
+    const gauche = g.x + 34;
+    const pas = (g.x + g.w - gauche) / p.length;
+    const lc = Math.min(54, pas * 0.68);
+    // Graduations : 0, 50 et 100 %.
+    for (const v of [0, 50, 100]) {
+      const y = bas - (v / 100) * hc;
+      ctx.strokeStyle = sombre ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.12)';
+      ctx.setLineDash(v === 50 ? [5, 4] : []);
+      ctx.beginPath();
+      ctx.moveTo(gauche - 4, y);
+      ctx.lineTo(g.x + g.w, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ecrire(`${v}\u00a0%`, gauche - 8, y + 4, 11.5, 700, doux, 34, 'right');
+    }
+    p.forEach((s, i) => {
+      const a = Number.isFinite(t) ? avance(t, 0.4 + i * 0.28, 0.7) : 1;
+      const x = gauche + i * pas + (pas - lc) / 2;
+      let y = bas;
+      for (const [v, coul, clair] of [[s.nina, BLEU, true], [s.neutre, GRIS, false], [s.nino, ROUGE, true]] as const) {
+        const hh = (v / 100) * hc * a;
+        if (hh <= 0) continue;
+        ctx.fillStyle = coul;
+        ctx.fillRect(x, y - hh, lc, hh);
+        if (v >= 12 && a > 0.8) ecrire(`${v}`, x + lc / 2, y - hh / 2 + 5, 14, 800, clair ? '#ffffff' : '#334155', lc - 4, 'center');
+        y -= hh;
+      }
+      const n = nomSaisonProba(s);
+      ecrire(n.mois, x + lc / 2, bas + 18, 12, 700, encre, pas - 2, 'center');
+      ecrire(n.annee, x + lc / 2, bas + 34, 11, 600, doux, pas - 2, 'center');
+    });
+  }
+
+  function histoire(o: Outils, g: Bloc) {
+    const { ctx, t, sombre, ecrire } = o;
+    const r = d.roni;
+    if (r.length < 24) {
+      ecrire('Indice RONI momentanément indisponible', g.x + g.w / 2, g.y + g.h / 2, 18, 700, sombre ? '#ffffff' : '#475569', g.w - 40, 'center');
+      return;
+    }
+    const encre = sombre ? '#ffffff' : '#202020';
+    const doux = sombre ? '#dbe4f3' : '#64748b';
+    const vmax = Math.max(3, Math.ceil(Math.max(...r.map((s) => s.v)) * 2) / 2 + 0.5);
+    const vmin = Math.min(-2.5, Math.floor(Math.min(...r.map((s) => s.v)) * 2) / 2);
+    const gauche = g.x + 40;
+    const droite = g.x + g.w - 8;
+    const haut = g.y + 34;
+    const bas = g.y + g.h - 26;
+    const X = (k: number) => gauche + (k / (r.length - 1)) * (droite - gauche);
+    const Y = (v: number) => haut + ((vmax - v) / (vmax - vmin)) * (bas - haut);
+    // Repères : 0, ±0,5 (seuils) et graduations.
+    for (let v = Math.ceil(vmin); v <= vmax; v++) {
+      ctx.strokeStyle = sombre ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)';
+      ctx.beginPath();
+      ctx.moveTo(gauche, Y(v));
+      ctx.lineTo(droite, Y(v));
+      ctx.stroke();
+      ecrire(v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v)}`, gauche - 8, Y(v) + 4, 11.5, 700, doux, 34, 'right');
+    }
+    ctx.setLineDash([5, 4]);
+    for (const [v, coul] of [[0.5, ROUGE], [-0.5, BLEU]] as const) {
+      ctx.strokeStyle = coul;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(gauche, Y(v));
+      ctx.lineTo(droite, Y(v));
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.setLineDash([]);
+    const halo = (s: string, x: number, y: number, coul: string, al: CanvasTextAlign = 'left', graisse = 800, taille = 12) => {
+      ctx.save();
+      ctx.font = `${graisse} ${taille}px ${POLICE}`;
+      ctx.textAlign = al;
+      ctx.lineWidth = 3.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = sombre ? 'rgba(11,21,46,0.9)' : 'rgba(255,255,255,0.92)';
+      ctx.strokeText(s, x, y);
+      ctx.fillStyle = coul;
+      ctx.fillText(s, x, y);
+      ctx.restore();
+    };
+    // Années.
+    r.forEach((s, k) => {
+      if (s.saison === 'DJF' && s.annee % 10 === 0) ecrire(String(s.annee), X(k), bas + 18, 12, 700, doux, 50, 'center');
+    });
+    // La courbe avance dans le temps.
+    const a = Number.isFinite(t) ? avance(t, 0.3, 4.4) : 1;
+    const n = Math.max(2, Math.round(a * r.length));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gauche, haut - 40, X(n - 1) - gauche + 1, bas - haut + 80);
+    ctx.clip();
+    for (const [signe, coul] of [[1, ROUGE], [-1, BLEU]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(X(0), Y(0));
+      r.forEach((s, k) => ctx.lineTo(X(k), Y(signe > 0 ? Math.max(0, s.v) : Math.min(0, s.v))));
+      ctx.lineTo(X(r.length - 1), Y(0));
+      ctx.closePath();
+      ctx.fillStyle = coul;
+      ctx.globalAlpha = 0.85;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    ctx.strokeStyle = sombre ? 'rgba(255,255,255,0.5)' : 'rgba(15,23,42,0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(gauche, Y(0));
+    ctx.lineTo(droite, Y(0));
+    ctx.stroke();
+    halo('El Niño', gauche + 6, Y(0.5) - 6, ROUGE);
+    halo('La Niña', gauche + 6, Y(-0.5) + 16, BLEU);
+    // Pics des plus grands El Niño, et l'épisode en cours ; une étiquette trop près de la précédente monte d'un cran.
+    const grands = eps.filter((e) => e.type === 'El Niño' && (e.enCours || e.pic >= 2)).sort((x, y) => x.iPic - y.iPic);
+    const posees: { x0: number; x1: number; y: number }[] = [];
+    for (const e of grands) {
+      const x = X(e.iPic);
+      const y = Y(e.pic);
+      const nom = e.enCours ? 'Aujourd’hui' : anneesEpisode(e, r);
+      ctx.font = `800 12.5px ${POLICE}`;
+      const lw = Math.max(ctx.measureText(nom).width, 50) + 8;
+      const al: CanvasTextAlign = x > droite - lw / 2 ? 'right' : 'center';
+      const x0 = al === 'right' ? x - lw : x - lw / 2;
+      let ly = y - 22;
+      while (posees.some((p) => p.x1 > x0 && p.x0 < x0 + lw && Math.abs(p.y - ly) < 30)) ly -= 30;
+      posees.push({ x0, x1: x0 + lw, y: ly });
+      if (e.iPic > n - 1) continue;
+      if (ly < y - 22) {
+        ctx.strokeStyle = sombre ? 'rgba(255,255,255,0.5)' : 'rgba(15,23,42,0.4)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 4);
+        ctx.lineTo(x, ly + 12);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, e.enCours ? 5 : 3.5, 0, 2 * Math.PI);
+      ctx.fillStyle = e.enCours ? '#111827' : ROUGE;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      halo(nom, al === 'right' ? x : x, ly, encre, al, 800, 12.5);
+      halo(ecart(e.pic, 2), x, ly + 14, e.enCours ? encre : ROUGE, al, 700, 11.5);
+    }
+  }
+
+  return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity) => {
+    // Toute la place sous les cases (comme les autres cartes du Studio), pas seulement celle du graphique.
+    const bloc = CARTES_CIEL[mise.id === 'print' ? '4x5' : mise.id];
+    dessinerCadre(
+      ctx,
+      {
+        cases: casesElNino(d),
+        pastille: 'EL NIÑO',
+        temperature: [210, 60, 42],
+        sansJours: true,
+        deuxLignes: true,
+        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : histoire(o, bloc)),
+      },
+      mise,
+      hab,
+      textes,
+      ratio,
+      instant
+    );
+  };
+}

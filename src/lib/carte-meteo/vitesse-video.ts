@@ -1,10 +1,8 @@
-/** Vitesses proposées pour l'animation des affiches, en pourcentage de la plus rapide (100 % : 9 secondes pour une affiche). */
-export const VITESSES = [
-  { nom: '25\u00a0%', v: 0.25 },
-  { nom: '50\u00a0%', v: 0.5 },
-  { nom: '75\u00a0%', v: 0.75 },
-  { nom: '100\u00a0% (rapide)', v: 1 },
-] as const;
+/** Vitesse des animations des affiches, en part de la plus rapide (1 = 100 % : 9 secondes pour une affiche) ; réglée au curseur. */
+export const VITESSE_MIN = 0.1;
+export const VITESSE_MAX = 1;
+export const PAS_VITESSE = 0.05;
+export const vitesseValide = (v: number) => Number.isFinite(v) && v >= VITESSE_MIN - 1e-9 && v <= VITESSE_MAX + 1e-9;
 
 type Dessiner = (ctx: CanvasRenderingContext2D, t: number) => void | Promise<void>;
 /** La même animation, ralentie ou accélérée : durée plus longue ou plus courte, mêmes images. */

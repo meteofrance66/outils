@@ -18,6 +18,7 @@ export const THEMES_PRESSE = [
   ['climat', '📅', 'Climat et bilans'],
   ['ville', '🏙️', 'Une ville'],
   ['mer', '🌊', 'Mer'],
+  ['monde', '🌍', 'Monde'],
 ] as const;
 export type ThemePresse = (typeof THEMES_PRESSE)[number][0];
 
@@ -53,6 +54,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'neige-stations': ['neige', 'loisirs', 'climat'],
   'noel-blanc': ['neige', 'climat'],
   'neige-semaine': ['neige', 'previsions'],
+  'el-nino': ['monde', 'mer', 'climat', 'previsions'],
   'bulletin-neige': ['neige', 'pluie', 'froid', 'previsions'],
   'pluie-neige': ['neige', 'pluie', 'previsions'],
   'pluie-jour': ['pluie'],
