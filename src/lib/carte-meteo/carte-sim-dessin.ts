@@ -33,7 +33,14 @@ export interface PointSim { nom: string; lat: number; lon: number; valeur: strin
  * Film jour par jour (neige au sol) : la valeur de chaque carré de `idx` chaque jour ; la carte passe d'un jour au suivant en fondu des
  * valeurs, de DEBUT_FILM à FIN_FILM, puis rejoint la carte finale (`valeurs` de preparerCarteSim : le plus fort de la période).
  */
-export interface FilmSim { idx: number[]; jours: { date: string; h: number[] }[]; titreFin: string }
+export interface FilmSim {
+  idx: number[];
+  jours: { date: string; h: number[] }[];
+  titreFin: string;
+  /** Neige : des flocons tombent sur les carrés où la hauteur augmente le jour montré (`avant` : la veille du premier jour). */
+  flocons?: boolean;
+  avant?: number[] | null;
+}
 export const DEBUT_FILM = 0.3;
 export const FIN_FILM = 5.8;
 const FONDU_FILM = 0.6;
@@ -85,6 +92,16 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
     terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), bord: bordFrance(fond.france), vues: new Map(),
   };
 }
+
+/** Flocons sur toute la carte, tirés une fois pour toutes (même tirage à chaque image : l'aperçu et la vidéo sont identiques). */
+const FLOCONS = (() => {
+  let graine = 4242;
+  const hasard = () => ((graine = (graine * 16807) % 2147483647) - 1) / 2147483646;
+  return Array.from({ length: 900 }, () => ({ x: hasard(), y: hasard(), vitesse: 26 + hasard() * 30, r: 1.5 + hasard() * 1.9, amplitude: 3 + hasard() * 6, phase: hasard() * Math.PI * 2, rang: hasard() }));
+})();
+/** Hausse de la neige au sol (cm) : de peu, assez, beaucoup ; part des flocons qui tombent dans chaque cas. */
+const HAUSSES = [1, 5, 15];
+const DENSITES = [0.3, 0.6, 1];
 
 const dateFilm = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/^1 /, '1er ');
 
@@ -141,6 +158,44 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
       ctx.fillStyle = p.echelle.couleurs[k];
       ctx.fill(chemin);
     });
+    // Flocons : là où la neige au sol a augmenté le jour affiché, d'autant plus serrés que la hausse est forte ; pas pendant le fondu final.
+    const d = Math.round(x);
+    if (f.flocons && versFin < 1 && (d > 0 || f.avant)) {
+      const zones = HAUSSES.map(() => new Path2D());
+      let vide = true;
+      f.rects.forEach((r, c) => {
+        const hausse = f.jours[d].h[c] - (d > 0 ? f.jours[d - 1].h[c] : f.avant![c]);
+        let k = -1;
+        while (k + 1 < HAUSSES.length && hausse >= HAUSSES[k + 1]) k++;
+        if (k < 0) return;
+        zones[k].rect(...r);
+        vide = false;
+      });
+      if (!vide) {
+        const s = t - DEBUT_FILM;
+        zones.forEach((zone, k) => {
+          ctx.save();
+          ctx.clip(zone);
+          // Retour aux pixels de l'affiche pour dessiner les flocons (la découpe reste).
+          ctx.scale(1 / vu.echelle, 1 / vu.echelle);
+          ctx.translate(-vu.tx, -vu.ty);
+          ctx.globalAlpha = apparition * (1 - versFin);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = 'rgba(30,58,138,0.55)';
+          ctx.lineWidth = 0.8;
+          for (const fl of FLOCONS) {
+            if (fl.rang > DENSITES[k]) continue;
+            const xx = g.x + fl.x * g.w + fl.amplitude * Math.sin(fl.phase + s * 1.4);
+            const yy = g.y + ((fl.y * g.h + fl.vitesse * s) % g.h);
+            ctx.beginPath();
+            ctx.arc(xx, yy, fl.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+      }
+    }
   } else {
     const n = p.classes.length;
     p.classes.forEach((chemin, k) => {

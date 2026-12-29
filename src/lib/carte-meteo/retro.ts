@@ -88,7 +88,8 @@ export interface DonneesRetro {
    * Neige : hauteur au sol (cm, au plus fort de la journée) chaque jour, pour les carrés du cadre qui ont eu de la neige (`idx` : leur rang
    * dans la grille). Avec elle, `v` donne la plus grande hauteur de la période ; sans elle (données absentes), les jours de neige au sol.
    */
-  neigeH?: { idx: number[]; jours: { date: string; h: number[] }[] } | null;
+  /** `avant` : hauteur la veille du premier jour (null si inconnue). */
+  neigeH?: { idx: number[]; jours: { date: string; h: number[] }[]; avant?: number[] | null } | null;
   /** Épisode refait d'après une carte Météo-France « Pluies extrêmes » : titre et date d'édition de la carte, relevés, film du cumul. */
   archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] } } | null;
 }

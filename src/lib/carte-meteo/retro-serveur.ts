@@ -98,7 +98,7 @@ const enCm = (o: number) => (o <= 200 ? o : 200 + (o - 200) * 10);
  * Hauteur de neige (cm) jour par jour sur la période, pour les carrés de `garder` qui en ont eu, et la plus grande hauteur de chaque carré
  * (toute la grille). null si les hauteurs de ces années ne sont pas encore calculées.
  */
-export async function hauteurSim(du: string, au: string, garder: (i: number) => boolean): Promise<{ v: (number | null)[]; idx: number[]; jours: { date: string; h: number[] }[] } | null> {
+export async function hauteurSim(du: string, au: string, garder: (i: number) => boolean): Promise<{ v: (number | null)[]; idx: number[]; jours: { date: string; h: number[] }[]; avant: number[] | null } | null> {
   const ix = await indexDeNeige();
   const n = ix.mailles;
   const max = new Array<number>(n).fill(0);
@@ -116,10 +116,19 @@ export async function hauteurSim(du: string, au: string, garder: (i: number) => 
   }
   if (!brut.length) return null;
   const idx = max.flatMap((m, i) => (m > 0 && garder(i) ? [i] : []));
+  // La veille du premier jour : ce qui a augmenté dès le premier jour est de la neige tombée (pas une neige plus ancienne).
+  const veille = await (async () => {
+    const t = Date.parse(du) - JOUR;
+    const a = new Date(t).getUTCFullYear();
+    const k = Math.round((t - Date.UTC(a, 0, 1)) / JOUR);
+    const h = await hauteurAnnee(a).catch(() => null);
+    return h && (k + 1) * n <= h.length ? h.subarray(k * n, (k + 1) * n) : null;
+  })();
   return {
     v: max.map((m) => (m > 0 ? enCm(m) : null)),
     idx,
     jours: brut.map(({ date, o }) => ({ date, h: idx.map((i) => enCm(o[i])) })),
+    avant: veille ? idx.map((i) => enCm(veille[i])) : null,
   };
 }
 
@@ -224,7 +233,7 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
     });
     if (h) {
       v = h.v;
-      neigeH = { idx: h.idx, jours: h.jours };
+      neigeH = { idx: h.idx, jours: h.jours, avant: h.avant };
     }
   } else {
     const r = await jamaisVu(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', `${du}_${au}`);
