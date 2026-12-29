@@ -36,7 +36,7 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
   const contours = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
   const d = valide ? (donnees[cle] ?? null) : null;
-  const celebre = EPISODES_CELEBRES.find((e) => e.type === type && e.du === du && e.au === au) ?? null;
+  const celebre = EPISODES_CELEBRES.find((e) => e.type === type && e.du === du && e.au === au && e.zone === zone) ?? null;
   const faits = useMemo(() => (d ? faitsRetro(d) : null), [d]);
   const dessiner = useMemo(
     () => (d && contours.length && terres.anneaux.length ? dessinateurRetro(d, { france: contours, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite: BOITE_FRANCE }) : null),
@@ -58,8 +58,16 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
       texte={d && faits ? texteRetro(d, faits, titre) : ''}
       reglages={
         <div className="flex w-full flex-col gap-2">
+          <div role="group" aria-label="Zone" className="flex w-full flex-wrap gap-1.5">
+            {ZONES_RETRO.map(([z, nom]) => (
+              <button key={z} type="button" className={boutonFiche(zone === z)} aria-pressed={zone === z} onClick={() => setZone(z)}>
+                {nom}
+              </button>
+            ))}
+          </div>
           <div role="group" aria-label="Épisodes célèbres" className="flex w-full flex-wrap gap-1.5">
-            {EPISODES_CELEBRES.map((e) => (
+            <span className="w-full text-xs font-semibold text-muted">Épisodes célèbres ({ZONES_RETRO.find(([z]) => z === zone)?.[1]}) :</span>
+            {EPISODES_CELEBRES.filter((e) => e.zone === zone).map((e) => (
               <button
                 key={e.id}
                 type="button"
@@ -79,13 +87,6 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
           <div role="group" aria-label="Type" className="flex w-full flex-wrap gap-1.5">
             {TYPES_RETRO.map(([t, nom]) => (
               <button key={t} type="button" className={boutonFiche(type === t)} aria-pressed={type === t} onClick={() => setType(t)}>
-                {nom}
-              </button>
-            ))}
-          </div>
-          <div role="group" aria-label="Zone" className="flex w-full flex-wrap gap-1.5">
-            {ZONES_RETRO.map(([z, nom]) => (
-              <button key={z} type="button" className={boutonFiche(zone === z)} aria-pressed={zone === z} onClick={() => setZone(z)}>
                 {nom}
               </button>
             ))}

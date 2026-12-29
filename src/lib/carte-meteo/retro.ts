@@ -30,6 +30,21 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'pluie-2018', nom: 'les inondations de l’Aude en 2018', type: 'pluie', du: '2018-10-14', au: '2018-10-15', zone: 'occitanie' },
   { id: 'pluie-2020', nom: 'la tempête Gloria', type: 'pluie', du: '2020-01-19', au: '2020-01-23', zone: 'po' },
   { id: 'neige-2010', nom: 'la neige du 8 mars 2010', type: 'neige', du: '2010-03-07', au: '2010-03-09', zone: 'po' },
+  // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959.
+  { id: 'po-pluie-1963', nom: 'les pluies de septembre 1963', type: 'pluie', du: '1963-09-11', au: '1963-09-13', zone: 'po' },
+  { id: 'po-pluie-1970', nom: 'les pluies d’octobre 1970', type: 'pluie', du: '1970-10-09', au: '1970-10-11', zone: 'po' },
+  { id: 'po-pluie-1996', nom: 'les pluies de décembre 1996', type: 'pluie', du: '1996-12-07', au: '1996-12-09', zone: 'po' },
+  { id: 'po-pluie-1999', nom: 'les pluies de novembre 1999', type: 'pluie', du: '1999-11-11', au: '1999-11-13', zone: 'po' },
+  { id: 'po-pluie-2010', nom: 'les pluies d’octobre 2010', type: 'pluie', du: '2010-10-09', au: '2010-10-11', zone: 'po' },
+  { id: 'po-pluie-2014', nom: 'les pluies de fin novembre 2014', type: 'pluie', du: '2014-11-28', au: '2014-11-30', zone: 'po' },
+  { id: 'po-froid-1963', nom: 'le grand froid de l’hiver 1963', type: 'froid', du: '1963-01-12', au: '1963-02-05', zone: 'po' },
+  { id: 'po-froid-1985', nom: 'le grand froid de janvier 1985', type: 'froid', du: '1985-01-13', au: '1985-01-17', zone: 'po' },
+  { id: 'po-froid-2010', nom: 'le froid de février 2010', type: 'froid', du: '2010-02-12', au: '2010-02-16', zone: 'po' },
+  { id: 'po-froid-2018', nom: 'le froid de février 2018', type: 'froid', du: '2018-02-25', au: '2018-03-01', zone: 'po' },
+  { id: 'po-chaleur-1982', nom: 'la canicule de juillet 1982', type: 'chaleur', du: '1982-07-05', au: '1982-07-08', zone: 'po' },
+  { id: 'po-chaleur-2019', nom: 'le record de chaleur de juin 2019', type: 'chaleur', du: '2019-06-26', au: '2019-06-29', zone: 'po' },
+  { id: 'po-chaleur-2025', nom: 'la canicule d’août 2025', type: 'chaleur', du: '2025-08-14', au: '2025-08-17', zone: 'po' },
+  { id: 'po-chaleur-2026', nom: 'la canicule de juillet 2026', type: 'chaleur', du: '2026-07-06', au: '2026-07-10', zone: 'po' },
 ];
 const NOMS_TYPES: Record<TypeRetro, string> = { froid: 'la vague de froid', chaleur: 'la vague de chaleur', pluie: 'l’épisode de pluie', neige: 'l’épisode neigeux' };
 
