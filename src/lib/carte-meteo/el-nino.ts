@@ -29,7 +29,7 @@ export interface DonneesElNino {
   /** Mois de la prévision (AAAA-MM). */
   emise: string | null;
 }
-export type VueElNino = 'carte' | 'prevision' | 'histoire';
+export type VueElNino = 'carte' | 'prevision' | 'histoire' | 'hivers';
 
 const SAISONS = ['DJF', 'JFM', 'FMA', 'MAM', 'AMJ', 'MJJ', 'JJA', 'JAS', 'ASO', 'SON', 'OND', 'NDJ'];
 const MOIS = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -299,4 +299,152 @@ export function texteElNino(d: DonneesElNino): string {
     eps.length ? `Les plus forts El Niño depuis 1950 : ${eps.map((e) => `${anneesEpisode(e, d.roni)} (${ecart(e.pic, 2)})`).join(', ')}.` : '',
     b.actuel?.type === 'El Niño' && b.rang ? `L’épisode en cours (${ecart(b.actuel.pic, 2)}) est déjà le ${rangTexte(b.rang)}.` : '',
   ].filter(Boolean).join('\n'));
+}
+
+// ——— Et chez nous ? Les hivers des grands El Niño en France, en Occitanie et dans les Pyrénées-Orientales ———
+
+export type ZoneHiver = 'po' | 'occitanie' | 'france';
+export const ZONES_HIVER: Record<ZoneHiver, { nom: string; chez: string; stations: string[] }> = {
+  po: { nom: 'Perpignan', chez: 'à Perpignan', stations: ['66136001'] },
+  occitanie: { nom: 'Occitanie', chez: 'en Occitanie', stations: ['66136001', '34154001', '31069001', '30189001', '11069001'] },
+  france: { nom: 'France', chez: 'en France', stations: ['75114001', '69029001', '13054001', '33281001', '67124001', '59343001', '29075001', '44020001', '06088001', '63113001', '31069001', '21473001'] },
+};
+/** Une valeur par case de l'année (366 cases, le 29 février toujours compris), en dixièmes ; null : pas de mesure. */
+type Annees = Map<number, (number | null)[]>;
+export interface RelevesHiver { rr: Annees; tn: Annees; tx: Annees }
+/** Hiver « Y » : décembre de Y−1, janvier et février de Y ; jour k = 0 le 1er décembre, 90 le 29 février. */
+const caseHiver = (y: number, k: number): [number, number] => (k < 31 ? [y - 1, 335 + k] : [y, k - 31]);
+export const DERNIER_JOUR_HIVER = 90;
+
+export interface MesureHiver { gel: number; pluie: number; tm: number; /** Jour le plus froid (°C) et le plus arrosé (mm), avec leur jour d'hiver. */ froid: [number, number]; arrose: [number, number] }
+/** Un hiver d'une station, du 1er décembre au jour `fin` ; null s'il manque plus d'un jour sur cinq. */
+export function mesureHiver(r: RelevesHiver, y: number, fin = DERNIER_JOUR_HIVER): MesureHiver | null {
+  let [gel, pluie, somme, n, nPluie, jours] = [0, 0, 0, 0, 0, 0];
+  let froid: [number, number] = [Infinity, -1];
+  let arrose: [number, number] = [-1, -1];
+  for (let k = 0; k <= fin; k++) {
+    const [a, c] = caseHiver(y, k);
+    // Le 29 février des années ordinaires n'existe pas.
+    if (c === 59 && !((a % 4 === 0 && a % 100 !== 0) || a % 400 === 0)) continue;
+    jours++;
+    const tn = r.tn.get(a)?.[c];
+    const tx = r.tx.get(a)?.[c];
+    const rr = r.rr.get(a)?.[c];
+    if (tn != null && tx != null) {
+      somme += (tn + tx) / 20;
+      n++;
+      if (tn < 0) gel++;
+      if (tn / 10 < froid[0]) froid = [tn / 10, k];
+    }
+    if (rr != null) {
+      pluie += rr / 10;
+      nPluie++;
+      if (rr / 10 > arrose[0]) arrose = [rr / 10, k];
+    }
+  }
+  if (!jours || n < jours * 0.8 || nPluie < jours * 0.8) return null;
+  // Gel et pluie ramenés aux jours de la période quand quelques mesures manquent.
+  return { gel: Math.round((gel * jours) / n), pluie: (pluie * jours) / nPluie, tm: somme / n, froid, arrose };
+}
+
+export interface LigneHiver {
+  /** Année de janvier-février (1998 : hiver 1997-1998). */
+  annee: number;
+  enCours: boolean;
+  /** Pic de l'indice RONI de l'épisode. */
+  pic: number;
+  /** Écart de température moyenne à la normale 1991-2020 des mêmes jours (°C). */
+  ecartTm: number;
+  /** Pluie en % de la normale des mêmes jours. */
+  pluiePct: number;
+  gel: number;
+  gelNormal: number;
+  /** Nombre de villes comptées. */
+  villes: number;
+  froid: { v: number; nom: string; jour: number } | null;
+  arrose: { v: number; nom: string; jour: number } | null;
+}
+export interface HiversElNino { zone: ZoneHiver; lignes: LigneHiver[]; /** Dernier jour d'hiver compté pour l'hiver en cours. */ finEnCours: number | null }
+
+/** Hivers des grands El Niño (pic RONI d'au moins +2°C) et l'hiver en cours, comparés à la normale 1991-2020 des mêmes jours, ville par ville puis en moyenne. */
+export function hiversElNino(zone: ZoneHiver, stations: { id: string; nom: string; r: RelevesHiver }[], roni: SaisonRoni[], aujourdhui: string): HiversElNino {
+  const eps = episodes(roni).filter((e) => e.type === 'El Niño' && (e.pic >= 2 || e.enCours));
+  const [ay, am, ad] = aujourdhui.split('-').map(Number);
+  // Hiver en cours : celui de janvier qui vient (en décembre) ou de cette année (janvier, février).
+  const hiverCourant = am === 12 ? ay + 1 : am <= 2 ? ay : null;
+  const finCourant = hiverCourant == null ? null : am === 12 ? ad - 2 : am === 1 ? 31 + ad - 2 : 62 + ad - 2;
+  const lignes: LigneHiver[] = [];
+  for (const e of eps) {
+    // Hiver du pic : la saison DJF de l'épisode la plus forte, sinon l'hiver en cours.
+    const djf = roni.slice(e.debut, e.fin + 1).filter((s) => s.saison === 'DJF').sort((a, b) => b.v - a.v)[0];
+    const annee = djf ? djf.annee : e.enCours && hiverCourant ? hiverCourant : null;
+    if (annee == null) continue;
+    const enCours = annee === hiverCourant;
+    const fin = enCours ? Math.max(0, finCourant ?? 0) : DERNIER_JOUR_HIVER;
+    if (enCours && fin < 6) continue;
+    let [dt, ratio, gel, gelN, n] = [0, 0, 0, 0, 0];
+    let froid: LigneHiver['froid'] = null;
+    let arrose: LigneHiver['arrose'] = null;
+    for (const s of stations) {
+      const h = mesureHiver(s.r, annee, fin);
+      const normales = Array.from({ length: 30 }, (_, i) => mesureHiver(s.r, 1991 + i, fin)).filter((x): x is MesureHiver => !!x);
+      if (!h || normales.length < 20) continue;
+      const moy = (f: (m: MesureHiver) => number) => normales.reduce((t, m) => t + f(m), 0) / normales.length;
+      const pluieN = moy((m) => m.pluie);
+      dt += h.tm - moy((m) => m.tm);
+      ratio += pluieN > 0 ? h.pluie / pluieN : 1;
+      gel += h.gel;
+      gelN += moy((m) => m.gel);
+      n++;
+      if (!froid || h.froid[0] < froid.v) froid = { v: h.froid[0], nom: s.nom, jour: h.froid[1] };
+      if (!arrose || h.arrose[0] > arrose.v) arrose = { v: h.arrose[0], nom: s.nom, jour: h.arrose[1] };
+    }
+    if (!n) continue;
+    lignes.push({ annee, enCours, pic: e.pic, ecartTm: dt / n, pluiePct: Math.round((ratio / n) * 100), gel: Math.round(gel / n), gelNormal: Math.round(gelN / n), villes: n, froid, arrose });
+  }
+  return { zone, lignes: lignes.sort((a, b) => a.annee - b.annee), finEnCours: finCourant };
+}
+
+/** « 14 janvier » pour le jour k d'un hiver. */
+export function jourHiver(k: number): string {
+  const [mois, j] = k < 31 ? ['décembre', k + 1] : k < 62 ? ['janvier', k - 30] : ['février', k - 61];
+  return `${j === 1 ? '1er' : j} ${mois}`;
+}
+export const nomHiver = (l: Pick<LigneHiver, 'annee'>) => `${l.annee - 1}-${l.annee}`;
+
+export function titreHivers(h: HiversElNino): string {
+  return typographieFr(`El Niño :\net ${ZONES_HIVER[h.zone].chez} ?`);
+}
+export function sousHivers(h: HiversElNino): string {
+  const passes = h.lignes.filter((l) => !l.enCours);
+  if (!passes.length) return typographieFr('Pas assez de relevés pour comparer les hivers des grands El Niño');
+  const doux = passes.filter((l) => l.ecartTm >= 0.3).length;
+  const secs = passes.filter((l) => l.pluiePct <= 80).length;
+  const mouilles = passes.filter((l) => l.pluiePct >= 120).length;
+  const morceaux = [
+    `${doux} hiver${doux > 1 ? 's' : ''} plus doux que la normale sur ${passes.length}`,
+    secs >= mouilles ? `${secs} plus sec${secs > 1 ? 's' : ''}` : `${mouilles} plus arrosé${mouilles > 1 ? 's' : ''}`,
+  ];
+  return typographieFr(`Hivers des grands El Niño ${ZONES_HIVER[h.zone].chez} : ${morceaux.join(', ')}. Pas de règle : d’autres phénomènes comptent davantage`);
+}
+export function sourceHivers(h: HiversElNino): string {
+  const z = ZONES_HIVER[h.zone];
+  return typographieFr(`Source : relevés quotidiens de Météo-France (${z.stations.length > 1 ? `moyenne de ${z.stations.length} villes` : 'station de Perpignan'}), du 1er décembre à fin février, comparés à la moyenne 1991-2020 des mêmes jours ; NOAA CPC pour l’indice RONI (grands El Niño : pic d’au moins +2°C).`);
+}
+export function texteHivers(h: HiversElNino): string {
+  const z = ZONES_HIVER[h.zone];
+  return typographieFr([
+    titreHivers(h),
+    '',
+    ...h.lignes.map((l) =>
+      [
+        `Hiver ${nomHiver(l)}${l.enCours && h.finEnCours != null ? ` (jusqu’au ${jourHiver(h.finEnCours)})` : ''}, El Niño à ${ecart(l.pic, 2)} :`,
+        `température ${ecart(l.ecartTm)} par rapport à la normale, pluie ${l.pluiePct} % de la normale, ${l.gel} jour${l.gel > 1 ? 's' : ''} de gel (normale : ${l.gelNormal}).`,
+        l.froid ? `Le plus froid : ${String(l.froid.v.toFixed(1)).replace('.', ',')}°C${z.stations.length > 1 ? ` à ${l.froid.nom}` : ''} le ${jourHiver(l.froid.jour)}.` : '',
+        l.arrose && l.arrose.v >= 10 ? `Le plus arrosé : ${Math.round(l.arrose.v)} mm${z.stations.length > 1 ? ` à ${l.arrose.nom}` : ''} le ${jourHiver(l.arrose.jour)}.` : '',
+      ].filter(Boolean).join(' ')
+    ),
+    '',
+    'El Niño pèse peu sur l’hiver en France : ces hivers montrent ce qui a été mesuré, pas une règle.',
+  ].join('\n'));
 }

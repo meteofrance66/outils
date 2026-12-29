@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { anneesEpisode, bilanElNino, casesElNino, ecart, episodes, lireErddap, lireProbas, lireRoni, lireSemaines, nomSaisonProba, nomSaisonRoni, sousElNino, texteElNino, titreElNino, type DonneesElNino } from '../src/lib/carte-meteo/el-nino';
+import { hiversElNino, mesureHiver, sousHivers, texteHivers, titreHivers, anneesEpisode, bilanElNino, casesElNino, ecart, episodes, lireErddap, lireProbas, lireRoni, lireSemaines, nomSaisonProba, nomSaisonRoni, sousElNino, texteElNino, titreElNino, type DonneesElNino } from '../src/lib/carte-meteo/el-nino';
 
 // Fichiers de la NOAA, tels qu'ils arrivent (extraits).
 const roni = lireRoni('SEAS   YR  ANOM\nDJF  1997 -0.40\nJFM  1997 -0.20\nFMA  1997  0.10\nMAM  1997  0.60\nAMJ  1997  1.00\nMJJ  1997  1.50\nJJA  1997  1.90\nJAS  1997  2.10\nASO  1997  2.28\nSON  1997  2.20\nOND  1997  2.00\nNDJ  1997  1.80\nDJF  1998  1.20\nJFM  1998  0.70\nFMA  1998  0.30\nMAM  1998  0.70\nAMJ  1998  0.90\n');
@@ -45,4 +45,29 @@ assert.match(titreElNino(d, 'carte'), /^El Niño très fort\ndans le Pacifique$/
 assert.match(sousElNino(d, 'prevision'), /jusqu’en mars–mai 2027/);
 assert.equal(casesElNino(d).annee.length, 4);
 assert.doesNotMatch(texteElNino(d), /undefined|NaN|null/);
+// Hivers : une station fictive, 1990 à 2027 ; l'hiver 1997-1998 est 2°C plus doux et sans gel, celui en cours compté jusqu'au 27 décembre.
+const annee = (tn: number, tx: number, rr: number) => Array.from({ length: 366 }, () => [tn, tx, rr]);
+const releves = { tn: new Map<number, (number | null)[]>(), tx: new Map<number, (number | null)[]>(), rr: new Map<number, (number | null)[]>() };
+for (let a = 1990; a <= 2027; a++) {
+  const j = annee(a === 1998 || a === 1997 ? 50 : 30, a === 1998 || a === 1997 ? 150 : 130, 20);
+  // Une nuit de gel par mois en temps normal.
+  for (const c of [345, 10, 40]) j[c][0] = -10;
+  if (a === 1997 || a === 1998) for (const c of [345, 10, 40]) j[c][0] = 50;
+  releves.tn.set(a, j.map((x) => x[0]));
+  releves.tx.set(a, j.map((x) => x[1]));
+  releves.rr.set(a, j.map((x) => x[2]));
+}
+const m = mesureHiver(releves, 2000)!;
+assert.equal(m.gel, 3);
+assert.equal(Math.round(m.pluie), 2 * 91, 'hiver 1999-2000 : 91 jours, le 29 février compris');
+assert.ok(Math.abs(m.tm - 8) < 0.1, 'moyenne des mini et des maxi');
+const roniH = [...lireRoni('DJF  1998  2.20\nJFM  1998  1.50\nFMA  1998  1.00\nMAM  1998  0.60\nAMJ  1998  0.55\n'), { saison: 'NDJ', annee: 1997, v: 2.3 }].sort((a, b) => a.annee - b.annee);
+const hv = hiversElNino('po', [{ id: '66136001', nom: 'Perpignan', r: releves }], roniH, '2026-12-29');
+const l98 = hv.lignes.find((l) => l.annee === 1998)!;
+assert.ok(Math.abs(l98.ecartTm - 2) < 0.2, `hiver 1997-1998 plus doux : ${l98.ecartTm}`);
+assert.equal(l98.gel, 0);
+assert.equal(l98.pluiePct, 100);
+assert.match(titreHivers(hv), /et à Perpignan\s\?$/);
+assert.match(sousHivers(hv), /1 hiver plus doux que la normale sur 1/);
+assert.doesNotMatch(texteHivers(hv), /undefined|NaN|null/);
 console.log('el niño : OK', titreElNino(d, 'carte').replace('\n', ' '), '|', sousElNino(d, 'histoire'));

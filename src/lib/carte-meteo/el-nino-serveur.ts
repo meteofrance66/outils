@@ -1,5 +1,7 @@
 import 'server-only';
-import { lireErddap, lireProbas, lireRoni, lireSemaines, type DonneesElNino } from './el-nino';
+import { hiversElNino, lireErddap, lireProbas, lireRoni, lireSemaines, ZONES_HIVER, type DonneesElNino, type HiversElNino, type ZoneHiver } from './el-nino';
+import { stationsClimat } from './fiche-climat-serveur';
+import { relevesStation } from './releves-jour-serveur';
 
 const CPC = 'https://www.cpc.ncep.noaa.gov';
 const ERDDAP = 'https://coastwatch.noaa.gov/erddap/griddap/noaacrwsstanomalyDaily.json';
@@ -35,4 +37,34 @@ export async function donneesElNino(): Promise<DonneesElNino | null> {
   const manque = [!d.carte && 'carte', !d.semaines.length && 'Niño 3.4', !d.roni.length && 'RONI', !d.probas.length && 'prévision'].filter(Boolean);
   if (manque.length) console.error(`El Niño : manque ${manque.join(', ')}`);
   return d.carte || d.semaines.length || d.roni.length || d.probas.length ? d : null;
+}
+
+/** Hivers des grands El Niño d'une zone (relevés quotidiens des villes) ; gardés six heures. */
+const hivers = new Map<ZoneHiver, { a: number; p: Promise<HiversElNino | null> }>();
+export function hiversElNinoServeur(zone: ZoneHiver): Promise<HiversElNino | null> {
+  const g = hivers.get(zone);
+  if (g && Date.now() - g.a < SIX_HEURES * 1000) return g.p;
+  const p = (async () => {
+    const texteRoni = await texte(`${CPC}/data/indices/RONI.ascii.txt`);
+    const roni = texteRoni ? lireRoni(texteRoni) : [];
+    if (!roni.length) return null;
+    const liste = await stationsClimat();
+    const stations = (
+      await Promise.all(
+        ZONES_HIVER[zone].stations.map(async (id) => {
+          try {
+            return { id, nom: liste.find((s) => s[0] === id)?.[1] ?? id, r: await relevesStation(id) };
+          } catch {
+            return null;
+          }
+        })
+      )
+    ).filter((s): s is NonNullable<typeof s> => !!s);
+    if (!stations.length) return null;
+    const h = hiversElNino(zone, stations, roni, new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }));
+    return h.lignes.length ? h : null;
+  })();
+  p.catch(() => hivers.delete(zone)).then((x) => x || hivers.delete(zone));
+  hivers.set(zone, { a: Date.now(), p });
+  return p;
 }

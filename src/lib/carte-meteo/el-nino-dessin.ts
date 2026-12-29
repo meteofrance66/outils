@@ -1,7 +1,7 @@
 import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type Bloc, type Outils, type TextesFiche } from './affiche-fiche';
 import { CARTES_CIEL } from './ciel-gris-dessin';
-import { anneesEpisode, casesElNino, ecart, episodes, nomSaisonProba, type CarteSst, type DonneesElNino, type VueElNino } from './el-nino';
+import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, nomHiver, nomSaisonProba, type CarteSst, type DonneesElNino, type HiversElNino, type VueElNino } from './el-nino';
 
 /**
  * Dessin de l'affiche El Niño, en trois vues : carte de l'écart de température de la mer dans le Pacifique (zone Niño 3.4 encadrée),
@@ -77,7 +77,7 @@ const LIEUX: [string, number, number, CanvasTextAlign][] = [
   ['Australie', -24, 136, 'center'], ['Hawaï', 20.5, 203, 'left'], ['Mexique', 23, 256, 'center'], ['Pérou', -10, 288, 'right'], ['Équateur', 0, 132, 'left'],
 ];
 
-export function dessinateurElNino(d: DonneesElNino, vue: VueElNino) {
+export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: HiversElNino | null = null) {
   const images = new Map<string, HTMLCanvasElement | null>();
   const eps = episodes(d.roni);
 
@@ -375,6 +375,74 @@ export function dessinateurElNino(d: DonneesElNino, vue: VueElNino) {
     }
   }
 
+  /** Hivers des grands El Niño : une ligne par hiver, écart de température, pluie en % de la normale, jours de gel face à la normale. */
+  function hiversVue(o: Outils, g: Bloc) {
+    const { ctx, t, sombre, ecrire } = o;
+    const encre = sombre ? '#ffffff' : '#202020';
+    const doux = sombre ? '#dbe4f3' : '#64748b';
+    const lignes = hivers?.lignes ?? [];
+    if (!lignes.length) {
+      ecrire('Relevés des hivers en cours de chargement ou indisponibles', g.x + g.w / 2, g.y + g.h / 2, 18, 700, doux, g.w - 40, 'center');
+      return;
+    }
+    const multi = hivers!.zone !== 'po';
+    const colHiver = g.w * 0.28;
+    const colW = (g.w - colHiver) / 3;
+    const cx = [g.x + colHiver, g.x + colHiver + colW, g.x + colHiver + 2 * colW];
+    const entete = 30;
+    ['Température', 'Pluie', 'Jours de gel'].forEach((nom, i) => ecrire(nom, cx[i] + colW / 2, g.y + 18, 14, 800, encre, colW - 8, 'center'));
+    ecrire('par rapport à la normale 1991-2020', g.x, g.y + 18, 12, 600, doux, colHiver - 8);
+    const hl = Math.min(118, (g.h - entete - 10) / lignes.length);
+    lignes.forEach((l, i) => {
+      const a = Number.isFinite(t) ? avance(t, 0.4 + i * 0.45, 0.8) : 1;
+      if (a <= 0) return;
+      const y = g.y + entete + i * hl;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, a * 1.5);
+      // Fond de ligne, plus marqué pour l'hiver en cours.
+      ctx.beginPath();
+      ctx.roundRect(g.x, y + 4, g.w, hl - 8, 10);
+      ctx.fillStyle = l.enCours ? (sombre ? 'rgba(210,60,42,0.22)' : 'rgba(210,60,42,0.08)') : sombre ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.035)';
+      ctx.fill();
+      const ym = y + hl / 2;
+      ecrire(nomHiver(l), g.x + 12, ym - 14, 19, 900, encre, colHiver - 20);
+      ecrire(l.enCours ? `en cours${hivers!.finEnCours != null ? ` (au ${jourHiver(hivers!.finEnCours)})` : ''}` : `El Niño ${ecart(l.pic, 2)}`, g.x + 12, ym + 4, 12.5, 700, l.enCours ? ROUGE : doux, colHiver - 20);
+      const marquant = l.froid ? `le plus froid : ${l.froid.v.toFixed(1).replace('.', ',').replace('-', '−')}°C${multi ? ` à ${l.froid.nom}` : ''}, ${jourHiver(l.froid.jour)}` : '';
+      if (marquant) ecrire(marquant, g.x + 12, ym + 21, 11.5, 600, doux, colHiver - 16);
+      // Température : barre de part et d'autre de 0 (±2°C).
+      const bw = colW - 24;
+      const x0 = cx[0] + 12 + bw / 2;
+      const dt = Math.max(-2, Math.min(2, l.ecartTm)) * a;
+      ctx.fillStyle = sombre ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.1)';
+      ctx.fillRect(cx[0] + 12, ym + 8, bw, 2);
+      ctx.fillStyle = l.ecartTm >= 0 ? ROUGE : BLEU;
+      const lb = (dt / 2) * (bw / 2);
+      ctx.beginPath();
+      ctx.roundRect(Math.min(x0, x0 + lb), ym + 3, Math.abs(lb), 12, 4);
+      ctx.fill();
+      ctx.fillStyle = encre;
+      ctx.fillRect(x0 - 1, ym, 2, 18);
+      ecrire(ecart(l.ecartTm), x0, ym - 8, 18, 800, l.ecartTm >= 0 ? ROUGE : BLEU, bw, 'center');
+      // Pluie : de 0 à 200 % de la normale, trait à 100 %.
+      const px = cx[1] + 12;
+      const pr = Math.min(2, l.pluiePct / 100) * a;
+      ctx.fillStyle = sombre ? 'rgba(255,255,255,0.15)' : 'rgba(15,23,42,0.1)';
+      ctx.fillRect(px, ym + 8, bw, 2);
+      ctx.fillStyle = l.pluiePct >= 100 ? '#1f66b8' : '#b7791f';
+      ctx.beginPath();
+      ctx.roundRect(px, ym + 3, (pr / 2) * bw, 12, 4);
+      ctx.fill();
+      ctx.fillStyle = encre;
+      ctx.fillRect(px + bw / 2 - 1, ym, 2, 18);
+      ecrire(`${l.pluiePct}\u00a0%`, px + bw / 2, ym - 8, 18, 800, l.pluiePct >= 100 ? '#1f66b8' : '#b7791f', bw, 'center');
+      // Gel : nombre de jours, la normale en dessous.
+      const gx = cx[2] + colW / 2;
+      ecrire(`${Math.round(l.gel * Math.min(1, a))} j`, gx, ym + 2, 22, 900, l.gel > l.gelNormal ? BLEU : encre, colW - 10, 'center');
+      ecrire(`normale : ${l.gelNormal} j`, gx, ym + 20, 12, 600, doux, colW - 10, 'center');
+      ctx.restore();
+    });
+  }
+
   return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity) => {
     // Toute la place sous les cases (comme les autres cartes du Studio), pas seulement celle du graphique.
     const bloc = CARTES_CIEL[mise.id === 'print' ? '4x5' : mise.id];
@@ -386,7 +454,7 @@ export function dessinateurElNino(d: DonneesElNino, vue: VueElNino) {
         temperature: [210, 60, 42],
         sansJours: true,
         deuxLignes: true,
-        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : histoire(o, bloc)),
+        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : histoire(o, bloc)),
       },
       mise,
       hab,
