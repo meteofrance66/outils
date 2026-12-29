@@ -1,0 +1,111 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import AfficheFiche, { boutonFiche, champFiche } from './AfficheFiche';
+import { BOITE_FRANCE, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
+import { lire } from './ChoixStation';
+import { useTerres } from './FondStyle';
+import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
+import { dessinateurRetro } from '@/lib/carte-meteo/retro-dessin';
+
+/** Rétrospective météo : un épisode célèbre ou des dates au choix, en France, en Occitanie ou dans les Pyrénées-Orientales (JPG, MP4, GIF). */
+export default function Retrospective({ logoId, miniature }: { logoId: string; miniature?: boolean }) {
+  const premier = EPISODES_CELEBRES.find((e) => e.id === 'froid-1997')!;
+  const [type, setType] = useState<TypeRetro>(premier.type);
+  const [zone, setZone] = useState<ZoneRetro>(premier.zone);
+  const [du, setDu] = useState(premier.du);
+  const [au, setAu] = useState(premier.au);
+  const [donnees, setDonnees] = useState<Record<string, DonneesRetro>>({});
+  const [erreur, setErreur] = useState('');
+  const aujourdhui = useMemo(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), []);
+  const jours = (Date.parse(au) - Date.parse(du)) / 86_400_000 + 1;
+  const valide = du >= DEBUT_RETRO && au <= aujourdhui && jours >= 1 && jours <= JOURS_MAX_RETRO;
+  const cle = `${type}|${du}|${au}|${zone}`;
+  useEffect(() => {
+    if (!valide || donnees[cle]) return;
+    let actif = true;
+    setErreur('');
+    lire<DonneesRetro>(`/api/retro/?type=${type}&du=${du}&au=${au}&zone=${zone}`).then(
+      (d) => actif && setDonnees((x) => ({ ...x, [cle]: d })),
+      (e: Error) => actif && setErreur(e.message || 'Données de l’épisode momentanément indisponibles.')
+    );
+    return () => {
+      actif = false;
+    };
+  }, [valide, cle, donnees, type, du, au, zone]);
+  const contours = useContours(FICHIERS_CONTOURS.departements);
+  const terres = useTerres(true);
+  const d = valide ? (donnees[cle] ?? null) : null;
+  const celebre = EPISODES_CELEBRES.find((e) => e.type === type && e.du === du && e.au === au) ?? null;
+  const faits = useMemo(() => (d ? faitsRetro(d) : null), [d]);
+  const dessiner = useMemo(
+    () => (d && contours.length && terres.anneaux.length ? dessinateurRetro(d, { france: contours, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite: BOITE_FRANCE }) : null),
+    [d, contours, terres]
+  );
+  const titre = titreRetro(type, du, celebre?.nom ?? null, aujourdhui);
+
+  return (
+    <AfficheFiche
+      dessiner={dessiner}
+      aJour={!!dessiner}
+      titre={titre}
+      sous={d && faits ? sousRetro(d, faits) : ''}
+      source={d ? sourceRetro(d) : ''}
+      nom={`retro ${type} ${du} ${zone}`}
+      logoId={logoId}
+      miniature={miniature}
+      erreur={!valide ? `Dates depuis le 1er janvier 1959, ${JOURS_MAX_RETRO} jours au plus.` : erreur}
+      texte={d && faits ? texteRetro(d, faits, titre) : ''}
+      reglages={
+        <div className="flex w-full flex-col gap-2">
+          <div role="group" aria-label="Épisodes célèbres" className="flex w-full flex-wrap gap-1.5">
+            {EPISODES_CELEBRES.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                className={boutonFiche(celebre?.id === e.id)}
+                aria-pressed={celebre?.id === e.id}
+                onClick={() => {
+                  setType(e.type);
+                  setDu(e.du);
+                  setAu(e.au);
+                  setZone(e.zone);
+                }}
+              >
+                {e.nom.charAt(0).toUpperCase() + e.nom.slice(1)}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Type" className="flex w-full flex-wrap gap-1.5">
+            {TYPES_RETRO.map(([t, nom]) => (
+              <button key={t} type="button" className={boutonFiche(type === t)} aria-pressed={type === t} onClick={() => setType(t)}>
+                {nom}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Zone" className="flex w-full flex-wrap gap-1.5">
+            {ZONES_RETRO.map(([z, nom]) => (
+              <button key={z} type="button" className={boutonFiche(zone === z)} aria-pressed={zone === z} onClick={() => setZone(z)}>
+                {nom}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-1.5">
+              Du
+              <input type="date" className={champFiche} min={DEBUT_RETRO} max={aujourdhui} value={du} onChange={(e) => e.target.value && setDu(e.target.value)} />
+            </label>
+            <label className="flex items-center gap-1.5">
+              au
+              <input type="date" className={champFiche} min={DEBUT_RETRO} max={aujourdhui} value={au} onChange={(e) => e.target.value && setAu(e.target.value)} />
+            </label>
+          </div>
+        </div>
+      }
+    >
+      <p className="max-w-3xl text-sm text-muted">
+        Un épisode du passé, au choix parmi les épisodes célèbres ou à vos dates (depuis 1959, {JOURS_MAX_RETRO} jours au plus). Carte : réanalyse SIM2 de Météo-France, carrés de 8 km ; pour le froid et la chaleur, écart à la normale 1991-2020 des minimales ou des maximales moyennes de la période ; pour la pluie, cumul tombé ; pour la neige, jours avec au moins 1 cm au sol. Valeurs écrites : relevés quotidiens des stations de Météo-France (les plus fortes, puis celles des grandes villes ; sans les sommets au-dessus de 1 000 m, sauf dans les Pyrénées-Orientales). Les quatre cases sont calculées à partir de ces relevés. Le premier chargement d’un épisode peut prendre une vingtaine de secondes.
+      </p>
+    </AfficheFiche>
+  );
+}

@@ -1,0 +1,147 @@
+import 'server-only';
+import { gunzipSync } from 'node:zlib';
+import { nomSansSuffixe } from './derniere-neige';
+import { grilleSim, neigeSim } from './el-nino-epoque-serveur';
+import { telecharger } from './fiche-climat-serveur';
+import { jamaisVu } from './jamais-vu-sim';
+import { dansZoneRetro, type DonneesRetro, type JourRetro, type StationRetro, type TypeRetro, type ZoneRetro } from './retro';
+import { depStation } from './stations-bilan';
+
+/**
+ * Rétrospective météo, côté serveur : la grille SIM2 de la période (écart à la normale des minimales ou des maximales, pluie, neige au sol)
+ * et les relevés quotidiens des stations de la zone, lus année par année. Un épisode passé ne change plus : il reste en mémoire.
+ */
+interface StationBrute { num_poste: string; nom: string; departement: string; lat: number; lon: number; alti: number | null; years?: number[]; has_normales?: boolean }
+interface Jour { date: string; rr?: number | null; tn?: number | null; tx?: number | null }
+
+let liste: { a: number; p: Promise<StationBrute[]> } | null = null;
+function stationsBrutes(): Promise<StationBrute[]> {
+  if (!liste || Date.now() - liste.a > 12 * 3_600_000) {
+    const p = telecharger('stations.json.gz').then((b) => (JSON.parse(gunzipSync(b).toString('utf8')) as { stations: StationBrute[] }).stations);
+    p.catch(() => (liste = null));
+    liste = { a: Date.now(), p };
+  }
+  return liste.p;
+}
+
+/** Stations lues : toutes celles des Pyrénées-Orientales ; ailleurs, les stations principales (avec des normales), quatre au plus par département pour la France. */
+function choisir(toutes: StationBrute[], zone: ZoneRetro, annees: number[]): StationBrute[] {
+  const ok = (s: StationBrute) => annees.every((a) => s.years?.includes(a)) && dansZoneRetro(zone, depStation(s.departement, s.lat));
+  if (zone === 'po') return toutes.filter(ok);
+  const l = toutes.filter((s) => s.has_normales && ok(s));
+  if (zone === 'occitanie') return l;
+  const parDep = new Map<string, StationBrute[]>();
+  for (const s of l) parDep.set(s.departement, [...(parDep.get(s.departement) ?? []), s]);
+  // Les plus basses d'abord : ce sont les villes.
+  return [...parDep.values()].flatMap((x) => x.sort((a, b) => (a.alti ?? 0) - (b.alti ?? 0)).slice(0, 4));
+}
+
+async function joursStation(id: string, annees: number[], du: string, au: string): Promise<Map<string, Jour>> {
+  const m = new Map<string, Jour>();
+  for (const a of annees) {
+    const lire = async () => JSON.parse(gunzipSync(await telecharger(`stations/${id}/${a}.json.gz`)).toString('utf8')) as { days: Jour[] };
+    const f = await lire().catch(() => lire().catch(() => ({ days: [] as Jour[] })));
+    for (const j of f.days) if (j.date >= du && j.date <= au) m.set(j.date, j);
+  }
+  return m;
+}
+
+const num = (v: number | null | undefined, min: number, max: number) => (typeof v === 'number' && v >= min && v < max ? v : null);
+
+export function mesuresStation(dates: string[], jours: Map<string, Jour>): Omit<StationRetro, 'nom' | 'lat' | 'lon' | 'alt' | 'dep'> & { complet: boolean } {
+  let tn: [number, string] | null = null;
+  let tx: [number, string] | null = null;
+  let rrMax: [number, string] | null = null;
+  let [rr, nRr, suite, sansDegel, gel, chaud, nT] = [0, 0, 0, 0, 0, 0, 0];
+  for (const d of dates) {
+    const j = jours.get(d);
+    const [n, x, r] = [num(j?.tn, -60, 50), num(j?.tx, -60, 60), num(j?.rr, 0, 1000)];
+    if (n != null) {
+      if (!tn || n < tn[0]) tn = [n, d];
+      if (n < 0) gel++;
+    }
+    if (x != null) {
+      if (!tx || x > tx[0]) tx = [x, d];
+      if (x >= 35) chaud++;
+      suite = x < 0 ? suite + 1 : 0;
+      sansDegel = Math.max(sansDegel, suite);
+    } else suite = 0;
+    if (n != null && x != null) nT++;
+    if (r != null) {
+      rr += r;
+      nRr++;
+      if (!rrMax || r > rrMax[0]) rrMax = [r, d];
+    }
+  }
+  return { tn, tx, rr: nRr === dates.length ? Math.round(rr * 10) / 10 : null, rrMax, sansDegel, gel, chaud, complet: nT === dates.length };
+}
+
+const memo = new Map<string, { a: number; p: Promise<DonneesRetro> }>();
+export function retroServeur(type: TypeRetro, du: string, au: string, zone: ZoneRetro): Promise<DonneesRetro> {
+  const cle = `${type}|${du}|${au}|${zone}`;
+  const g = memo.get(cle);
+  // Les épisodes de plus de deux mois ne bougent plus ; les plus récents sont relus toutes les six heures.
+  const ancien = Date.now() - Date.parse(au) > 60 * 86_400_000;
+  if (g && (ancien || Date.now() - g.a < 6 * 3_600_000)) return g.p;
+  const p = calculer(type, du, au, zone);
+  p.catch(() => memo.delete(cle));
+  memo.set(cle, { a: Date.now(), p });
+  while (memo.size > 40) memo.delete(memo.keys().next().value!);
+  return p;
+}
+
+async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro): Promise<DonneesRetro> {
+  const { lat, lon, dep } = await grilleSim();
+  let v: (number | null)[];
+  let normale: (number | null)[] | null = null;
+  let neigeJours: DonneesRetro['neigeJours'] = null;
+  let [debut, fin] = [du, au];
+  if (type === 'neige') {
+    const r = await neigeSim(du, au, (i) => dansZoneRetro(zone, dep[i]));
+    const total = dep.filter((d) => dansZoneRetro(zone, d)).length;
+    v = r.v;
+    fin = r.au;
+    neigeJours = r.jours.map((j) => ({ date: j.date, pct: total ? (j.n / total) * 100 : 0 }));
+  } else {
+    const r = await jamaisVu(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', `${du}_${au}`);
+    const m = r.jamais!.mailles;
+    [debut, fin] = [r.jamais!.du, r.jamais!.au];
+    const unite = type === 'pluie' ? 100 : 1000;
+    const val = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? null : x / unite);
+    if (type === 'pluie') {
+      v = m.valeur.map((x) => (val(x) == null ? null : Math.round(val(x)! * 10) / 10));
+      normale = m.normale.map((x) => (val(x) == null ? null : Math.round(val(x)! * 10) / 10));
+    } else v = m.valeur.map((x, i) => (val(x) == null || val(m.normale[i]) == null ? null : Math.round((val(x)! - val(m.normale[i])!) * 10) / 10));
+  }
+  if (v.length !== lat.length) throw new Error('Rétrospective : grilles différentes');
+
+  // Stations : leurs relevés de la période.
+  const dates: string[] = [];
+  for (let t = Date.parse(debut); t <= Date.parse(fin); t += 86_400_000) dates.push(new Date(t).toISOString().slice(0, 10));
+  const annees = [...new Set(dates.map((d) => Number(d.slice(0, 4))))];
+  const choisies = choisir(await stationsBrutes(), zone, annees);
+  const lues: (StationRetro & { complet: boolean; jours: Map<string, Jour> })[] = [];
+  let suivante = 0;
+  await Promise.all(
+    Array.from({ length: 24 }, async () => {
+      while (suivante < choisies.length) {
+        const s = choisies[suivante++];
+        const jours = await joursStation(s.num_poste, annees, debut, fin);
+        if (!jours.size) continue;
+        const m = mesuresStation(dates, jours);
+        lues.push({ nom: nomSansSuffixe(s.nom), lat: s.lat, lon: s.lon, alt: Math.round(s.alti ?? 0), dep: depStation(s.departement, s.lat), ...m, jours });
+      }
+    })
+  );
+  // Moyenne des stations de plaine mesurées tous les jours, jour par jour.
+  const completes = lues.filter((s) => s.complet && s.alt <= 1000);
+  const jours: JourRetro[] = dates.map((date) => {
+    const moy = (f: (j: Jour) => number | null) => {
+      const l = completes.map((s) => f(s.jours.get(date) ?? { date })).filter((x): x is number => x != null);
+      return l.length ? Math.round((l.reduce((a, b) => a + b, 0) / l.length) * 10) / 10 : null;
+    };
+    return { date, tn: moy((j) => num(j.tn, -60, 50)), tx: moy((j) => num(j.tx, -60, 60)), rr: moy((j) => num(j.rr, 0, 1000)) };
+  });
+  const stations: StationRetro[] = lues.map(({ complet: _c, jours: _j, ...s }) => s);
+  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours };
+}

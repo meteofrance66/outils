@@ -1,0 +1,273 @@
+import { typographieFr } from './affiche-textes';
+import type { EchelleSim, PointSim } from './carte-sim-dessin';
+import { CADRES_EPOQUE, CHEZ_CARTE, DEPS_ZONE, VILLES_EPOQUE } from './el-nino-epoque';
+import type { CaseClimat, CasesClimat } from './fiche-climat';
+import { periodePluie } from './pluie-totale';
+
+/**
+ * Rétrospective météo : un épisode marquant du passé (vague de froid, canicule, pluies, neige) en France, en Occitanie ou dans les
+ * Pyrénées-Orientales. Carte de la grille SIM2 de Météo-France (carrés de 8 km, depuis 1959) et valeurs mesurées aux stations, jour par jour.
+ */
+export type TypeRetro = 'froid' | 'chaleur' | 'pluie' | 'neige';
+export type ZoneRetro = 'france' | 'occitanie' | 'po';
+export const TYPES_RETRO: [TypeRetro, string][] = [['froid', '❄️ Froid'], ['chaleur', '🔥 Chaleur'], ['pluie', '🌧️ Pluie'], ['neige', '🌨️ Neige']];
+export const ZONES_RETRO: [ZoneRetro, string][] = [['france', 'France'], ['occitanie', 'Occitanie'], ['po', 'Pyrénées-Orientales']];
+/** Première date possible (grille SIM2 complète) et plus longue période. */
+export const DEBUT_RETRO = '1959-01-01';
+export const JOURS_MAX_RETRO = 62;
+
+/** Épisodes célèbres, prêts à choisir (dates de l'épisode, zone la plus parlante). */
+export interface EpisodeCelebre { id: string; nom: string; type: TypeRetro; du: string; au: string; zone: ZoneRetro }
+export const EPISODES_CELEBRES: EpisodeCelebre[] = [
+  { id: 'froid-1985', nom: 'la vague de froid de janvier 1985', type: 'froid', du: '1985-01-03', au: '1985-01-17', zone: 'france' },
+  { id: 'froid-1987', nom: 'la vague de froid de janvier 1987', type: 'froid', du: '1987-01-09', au: '1987-01-20', zone: 'france' },
+  { id: 'froid-1997', nom: 'la vague de froid de l’hiver 1996-1997', type: 'froid', du: '1996-12-23', au: '1997-01-17', zone: 'france' },
+  { id: 'froid-2012', nom: 'la vague de froid de février 2012', type: 'froid', du: '2012-01-31', au: '2012-02-13', zone: 'france' },
+  { id: 'chaleur-2003', nom: 'la canicule d’août 2003', type: 'chaleur', du: '2003-08-01', au: '2003-08-15', zone: 'france' },
+  { id: 'chaleur-2019-06', nom: 'la canicule de juin 2019', type: 'chaleur', du: '2019-06-24', au: '2019-07-01', zone: 'occitanie' },
+  { id: 'chaleur-2019-07', nom: 'la canicule de juillet 2019', type: 'chaleur', du: '2019-07-21', au: '2019-07-27', zone: 'france' },
+  { id: 'pluie-1999', nom: 'les inondations de l’Aude en 1999', type: 'pluie', du: '1999-11-12', au: '1999-11-13', zone: 'occitanie' },
+  { id: 'pluie-2002', nom: 'les inondations du Gard en 2002', type: 'pluie', du: '2002-09-08', au: '2002-09-09', zone: 'occitanie' },
+  { id: 'pluie-2018', nom: 'les inondations de l’Aude en 2018', type: 'pluie', du: '2018-10-14', au: '2018-10-15', zone: 'occitanie' },
+  { id: 'pluie-2020', nom: 'la tempête Gloria', type: 'pluie', du: '2020-01-19', au: '2020-01-23', zone: 'po' },
+  { id: 'neige-2010', nom: 'la neige du 8 mars 2010', type: 'neige', du: '2010-03-07', au: '2010-03-09', zone: 'po' },
+];
+const NOMS_TYPES: Record<TypeRetro, string> = { froid: 'la vague de froid', chaleur: 'la vague de chaleur', pluie: 'l’épisode de pluie', neige: 'l’épisode neigeux' };
+
+/** Une station : ses extrêmes sur la période (°C, mm ; dates ISO). */
+export interface StationRetro {
+  nom: string;
+  lat: number;
+  lon: number;
+  alt: number;
+  dep: string;
+  tn: [number, string] | null;
+  tx: [number, string] | null;
+  /** Cumul de pluie, seulement si la période est mesurée en entier. */
+  rr: number | null;
+  rrMax: [number, string] | null;
+  /** Plus longue suite de jours sans dégel (maxi sous 0°C), jours de gel (mini sous 0°C), jours de 35°C ou plus. */
+  sansDegel: number;
+  gel: number;
+  chaud: number;
+}
+/** Moyenne des stations de la zone, jour par jour (stations mesurées toute la période). */
+export interface JourRetro { date: string; tn: number | null; tx: number | null; rr: number | null }
+export interface DonneesRetro {
+  type: TypeRetro;
+  zone: ZoneRetro;
+  du: string;
+  au: string;
+  /** Grille SIM2 : centre et département de chaque carré. */
+  lat: number[];
+  lon: number[];
+  dep: string[];
+  /** Froid et chaleur : écart à la normale 1991-2020 (°C) des minimales ou des maximales moyennes ; pluie : mm ; neige : jours de neige au sol. */
+  v: (number | null)[];
+  /** Pluie normale des mêmes dates (mm). */
+  normale: (number | null)[] | null;
+  stations: StationRetro[];
+  jours: JourRetro[];
+  /** Neige : part de la zone enneigée chaque jour (%). */
+  neigeJours: { date: string; pct: number }[] | null;
+}
+
+export const dansZoneRetro = (z: ZoneRetro, dep: string) => {
+  const d = DEPS_ZONE[z];
+  return !d || d.has(dep);
+};
+export const cadreRetro = (z: ZoneRetro) => CADRES_EPOQUE[z];
+
+const virgule = (v: number, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−');
+export const degresRetro = (v: number) => `${virgule(v)}°C`;
+const ecartTxt = (v: number) => `${v > 0 ? '+' : ''}${virgule(v)}°C`;
+const mm = (v: number) => `${Math.round(v).toLocaleString('fr-FR')}\u00a0mm`;
+const court = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/^1 /, '1er ');
+
+/** Moyenne de la grille dans la zone. */
+export function moyenneZone(d: Pick<DonneesRetro, 'v' | 'dep' | 'zone'>, valeurs: (number | null)[] = d.v): number | null {
+  let [s, n] = [0, 0];
+  valeurs.forEach((v, i) => {
+    if (v != null && dansZoneRetro(d.zone, d.dep[i])) [s, n] = [s + v, n + 1];
+  });
+  return n ? s / n : null;
+}
+
+export interface FaitsRetro {
+  record: { v: number; nom: string; date: string } | null;
+  ecart: number | null;
+  /** Journée la plus marquée (moyenne des stations). */
+  jour: { date: string; v: number } | null;
+  sansDegel: { n: number; nom: string } | null;
+  chaud: { n: number; stations: number } | null;
+  pluie: { moyenne: number | null; pct: number | null; jour: { v: number; nom: string; date: string } | null } | null;
+  neige: { touchee: number; pic: { date: string; pct: number } | null } | null;
+}
+/** Stations retenues pour les valeurs (sans les sommets, sauf dans les Pyrénées-Orientales). */
+const enPlaine = (d: Pick<DonneesRetro, 'zone'>, s: StationRetro) => s.alt <= (d.zone === 'po' ? 1800 : 1000) && dansZoneRetro(d.zone, s.dep);
+
+export function faitsRetro(d: DonneesRetro): FaitsRetro {
+  const st = d.stations.filter((s) => enPlaine(d, s));
+  const froid = d.type === 'froid' || d.type === 'neige';
+  let record: FaitsRetro['record'] = null;
+  for (const s of st) {
+    const x = froid ? s.tn : d.type === 'chaleur' ? s.tx : null;
+    if (x && (!record || (froid ? x[0] < record.v : x[0] > record.v))) record = { v: x[0], nom: s.nom, date: x[1] };
+  }
+  const champ = froid ? 'tn' : 'tx';
+  const jours = d.jours.filter((j) => j[champ] != null);
+  const jour = d.type === 'pluie' || !jours.length ? null : jours.reduce((a, b) => ((froid ? b[champ]! < a[champ]! : b[champ]! > a[champ]!) ? b : a));
+  // À égalité, la grande ville passe devant.
+  const ville = (s: StationRetro) => VILLES_EPOQUE[d.zone].some(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 20);
+  const sd = st.reduce<StationRetro | null>((a, b) => (!a || b.sansDegel > a.sansDegel || (b.sansDegel === a.sansDegel && ville(b) && !ville(a)) ? b : a), null);
+  let pluie: FaitsRetro['pluie'] = null;
+  if (d.type === 'pluie') {
+    let j: { v: number; nom: string; date: string } | null = null;
+    for (const s of st) if (s.rrMax && (!j || s.rrMax[0] > j.v)) j = { v: s.rrMax[0], nom: s.nom, date: s.rrMax[1] };
+    const m = moyenneZone(d);
+    const n = d.normale ? moyenneZone(d, d.normale) : null;
+    pluie = { moyenne: m, pct: m != null && n ? (m / n) * 100 : null, jour: j };
+  }
+  let neige: FaitsRetro['neige'] = null;
+  if (d.type === 'neige') {
+    let [t, n] = [0, 0];
+    d.v.forEach((v, i) => {
+      if (v != null && dansZoneRetro(d.zone, d.dep[i])) [t, n] = [t + (v > 0 ? 1 : 0), n + 1];
+    });
+    const pic = (d.neigeJours ?? []).reduce<{ date: string; pct: number } | null>((a, b) => (!a || b.pct > a.pct ? b : a), null);
+    neige = { touchee: n ? (t / n) * 100 : 0, pic };
+  }
+  return {
+    record,
+    ecart: d.type === 'froid' || d.type === 'chaleur' ? moyenneZone(d) : null,
+    jour: jour ? { date: jour.date, v: jour[champ]! } : null,
+    sansDegel: sd && sd.sansDegel >= 2 ? { n: sd.sansDegel, nom: sd.nom } : null,
+    chaud: d.type === 'chaleur' ? { n: Math.max(0, ...st.map((s) => s.chaud)), stations: st.filter((s) => s.tx && s.tx[0] >= 40).length } : null,
+    pluie,
+    neige,
+  };
+}
+
+export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
+  const c: CaseClimat[] = [];
+  const ou = d.zone === 'france' ? 'en moyenne en France' : d.zone === 'po' ? 'en moyenne dans les P.-O.' : 'en moyenne en Occitanie';
+  if (d.type === 'froid' || d.type === 'chaleur') {
+    const froid = d.type === 'froid';
+    if (f.record) c.push({ nom: froid ? 'Le plus froid' : 'Le plus chaud', valeur: degresRetro(f.record.v), detail: `${f.record.nom}, ${court(f.record.date)}`, ton: froid ? 'gel' : 'chaleur' });
+    if (f.ecart != null) c.push({ nom: froid ? 'Minimales' : 'Maximales', valeur: ecartTxt(f.ecart), detail: 'écart moyen à la normale', ton: froid ? 'gel' : 'chaleur' });
+    if (f.jour) c.push({ nom: froid ? 'Jour le plus froid' : 'Jour le plus chaud', valeur: court(f.jour.date), detail: `${froid ? 'minimales' : 'maximales'} ${degresRetro(f.jour.v)} en moyenne`, ton: froid ? 'gel' : 'chaleur' });
+    if (froid && f.sansDegel) c.push({ nom: 'Sans dégel', valeur: `${f.sansDegel.n}\u00a0jours`, detail: `de suite à ${f.sansDegel.nom}`, ton: 'gel' });
+    if (!froid && f.chaud && f.chaud.stations) c.push({ nom: '40°C ou plus', valeur: `${f.chaud.stations}`, detail: `station${f.chaud.stations > 1 ? 's' : ''} de Météo-France`, ton: 'chaleur' });
+  } else if (d.type === 'pluie' && f.pluie) {
+    const p = f.pluie;
+    const plus = d.stations.filter((s) => enPlaine(d, s) && s.rr != null).sort((a, b) => b.rr! - a.rr!)[0];
+    if (plus) c.push({ nom: 'Le plus arrosé', valeur: mm(plus.rr!), detail: plus.nom, ton: 'pluie' });
+    if (p.jour && dureeRetro(d) > 1) c.push({ nom: 'En un jour', valeur: mm(p.jour.v), detail: `${p.jour.nom}, ${court(p.jour.date)}`, ton: 'pluie' });
+    if (p.moyenne != null) c.push({ nom: 'Pluie', valeur: mm(p.moyenne), detail: ou, ton: 'pluie' });
+    if (p.pct != null) c.push({ nom: 'Normale', valeur: `${Math.round(p.pct / 100) >= 2 ? `×${Math.round(p.pct / 100)}` : `${Math.round(p.pct)}\u00a0%`}`, detail: 'par rapport aux mêmes dates', ton: 'pluie' });
+  } else if (d.type === 'neige' && f.neige) {
+    if (f.neige.pic) c.push({ nom: 'Au plus fort', valeur: `${Math.round(f.neige.pic.pct)}\u00a0%`, detail: `de la zone enneigée, ${court(f.neige.pic.date)}`, ton: 'gel' });
+    c.push({ nom: 'Neige au sol', valeur: `${Math.round(f.neige.touchee)}\u00a0%`, detail: 'de la zone, au moins un jour', ton: 'gel' });
+    if (f.record) c.push({ nom: 'Le plus froid', valeur: degresRetro(f.record.v), detail: `${f.record.nom}, ${court(f.record.date)}`, ton: 'gel' });
+  }
+  return { annee: c.slice(0, 4), jours: [], records: [] };
+}
+
+export const dureeRetro = (d: Pick<DonneesRetro, 'du' | 'au'>) => Math.round((Date.parse(d.au) - Date.parse(d.du)) / 86_400_000) + 1;
+/** Années écoulées depuis l'épisode (0 : cette année). */
+export const ansDepuis = (du: string, aujourdhui: string) => Number(aujourdhui.slice(0, 4)) - Number(du.slice(0, 4)) - (aujourdhui.slice(5) < du.slice(5) ? 1 : 0);
+
+export function titreRetro(type: TypeRetro, du: string, nom: string | null, aujourdhui: string): string {
+  const n = ansDepuis(du, aujourdhui);
+  const quoi = nom ?? NOMS_TYPES[type];
+  return typographieFr(n >= 1 ? `Il y a ${n} an${n > 1 ? 's' : ''} :\n${quoi}` : `${quoi.charAt(0).toUpperCase()}${quoi.slice(1)}`);
+}
+export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
+  const p = periodePluie(d);
+  const debut = `${p.charAt(0).toUpperCase()}${p.slice(1)} ${CHEZ_CARTE[d.zone]}`;
+  if ((d.type === 'froid' || d.type === 'chaleur') && f.record) return typographieFr(`${debut} : jusqu’à ${degresRetro(f.record.v)} à ${f.record.nom}`);
+  if (d.type === 'pluie') {
+    const plus = d.stations.filter((s) => enPlaine(d, s) && s.rr != null).sort((a, b) => b.rr! - a.rr!)[0];
+    if (plus) return typographieFr(`${debut} : jusqu’à ${mm(plus.rr!)} à ${plus.nom}`);
+  }
+  if (d.type === 'neige' && f.neige?.pic) return typographieFr(`${debut} : jusqu’à ${Math.round(f.neige.pic.pct)}\u00a0% de la zone sous la neige`);
+  return typographieFr(debut);
+}
+export function sourceRetro(d: DonneesRetro): string {
+  const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : 'jours avec au moins 1 cm de neige au sol';
+  return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2 (carrés de 8 km), ${carte} sur la période. Valeurs : relevés quotidiens des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
+}
+
+export function echelleRetro(d: DonneesRetro): EchelleSim {
+  if (d.type === 'froid')
+    return {
+      seuils: [-99, -10, -8, -6, -4, -2, 0, 2], dessous: true, titre: 'Écart des minimales',
+      couleurs: ['#3f007d', '#54278f', '#6a51a3', '#3f5fb5', '#4f8fd1', '#9ecae1', '#f2efe6', '#fdb863'],
+      libelles: ['<\u00a0−10', '−10', '−8', '−6', '−4', '−2', '0', '+2'],
+    };
+  if (d.type === 'chaleur')
+    return {
+      seuils: [-99, -2, 0, 2, 4, 6, 8, 10], dessous: true, titre: 'Écart des maximales',
+      couleurs: ['#9ecae1', '#f2efe6', '#fee391', '#fec44f', '#fe9929', '#ec7014', '#cc4c02', '#7f0000'],
+      libelles: ['<\u00a0−2', '−2', '0', '+2', '+4', '+6', '+8', '+10'],
+    };
+  const max = Math.max(0, ...d.v.map((x, i) => (x != null && dansZoneRetro(d.zone, d.dep[i]) ? x : 0)));
+  if (d.type === 'neige') {
+    const seuils = max > 40 ? [1, 5, 10, 20, 40, 60, 80] : max > 14 ? [1, 3, 5, 10, 15, 20, 30] : [1, 2, 3, 5, 7, 10, 14];
+    return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Jours de neige au sol' };
+  }
+  const seuils = max > 400 ? [1, 25, 50, 100, 200, 300, 400, 500] : max > 150 ? [1, 10, 25, 50, 100, 150, 200, 300] : max > 60 ? [1, 5, 10, 20, 40, 60, 100, 150] : [1, 2, 5, 10, 20, 30, 50, 75];
+  return { seuils, couleurs: ['#e0f3f8', '#c6e3f5', '#9ecae1', '#6baed6', '#3182bd', '#08519c', '#54278f', '#3f007d'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Pluie (mm)' };
+}
+
+/** Lieux écrits sur la carte : d'abord les valeurs les plus fortes (sans doublon de ville), puis les grandes villes de la zone. */
+export function pointsRetro(d: DonneesRetro): PointSim[] {
+  const st = d.stations.filter((s) => enPlaine(d, s));
+  const couleur = d.type === 'froid' || d.type === 'neige' ? '#3730a3' : d.type === 'chaleur' ? '#b91c1c' : '#08519c';
+  const valeur = (s: StationRetro): number | null => (d.type === 'froid' || d.type === 'neige' ? (s.tn?.[0] ?? null) : d.type === 'chaleur' ? (s.tx?.[0] ?? null) : s.rr);
+  const texte = (v: number) => (d.type === 'pluie' ? mm(v) : degresRetro(v));
+  const points: PointSim[] = [];
+  const vus = new Set<string>();
+  // À moins de 12 km d'une grande ville, la station prend son nom (« Paris » plutôt que « Luxembourg »).
+  const nomDe = (s: StationRetro) => VILLES_EPOQUE[d.zone].find(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 12)?.[0] ?? s.nom;
+  const ajouter = (s: StationRetro, fort: boolean) => {
+    const v = valeur(s);
+    const nom = nomDe(s);
+    // Une seule étiquette par ville, et pas deux stations voisines (à moins de 4 km).
+    if (v == null || vus.has(nom) || points.some((p) => Math.hypot(p.lat - s.lat, (p.lon - s.lon) * Math.cos((s.lat * Math.PI) / 180)) * 111 < 4)) return;
+    vus.add(nom);
+    points.push({ nom, lat: s.lat, lon: s.lon, valeur: texte(v), couleur, fort });
+  };
+  if (d.type === 'neige') {
+    // Jours de neige au sol des grandes villes (grille SIM2).
+    for (const [nom, lat, lon] of VILLES_EPOQUE[d.zone]) {
+      let [mieux, dist] = [-1, Infinity];
+      d.lat.forEach((la, i) => {
+        const x = (la - lat) ** 2 + ((d.lon[i] - lon) * Math.cos((lat * Math.PI) / 180)) ** 2;
+        if (x < dist) [mieux, dist] = [i, x];
+      });
+      const v = mieux >= 0 ? d.v[mieux] : null;
+      if (v != null) points.push({ nom, lat, lon, valeur: `${Math.round(v)}\u00a0j`, couleur: '#1e40af' });
+    }
+    return points;
+  }
+  const tri = st.filter((s) => valeur(s) != null).sort((a, b) => (d.type === 'froid' ? valeur(a)! - valeur(b)! : valeur(b)! - valeur(a)!));
+  tri.slice(0, 3).forEach((s, k) => ajouter(s, k === 0));
+  // Grandes villes : la station la plus proche, à moins de 20 km.
+  // Grandes villes : la station la plus proche, à moins de 20 km.
+  for (const [, lat, lon] of VILLES_EPOQUE[d.zone]) {
+    let [mieux, dist] = [null as StationRetro | null, Infinity];
+    for (const s of tri) {
+      const x = Math.hypot(s.lat - lat, (s.lon - lon) * Math.cos((lat * Math.PI) / 180)) * 111;
+      if (x < dist) [mieux, dist] = [s, x];
+    }
+    if (mieux && dist < 20) ajouter(mieux, false);
+  }
+  tri.slice(3, 12).forEach((s) => ajouter(s, false));
+  return points;
+}
+
+export function texteRetro(d: DonneesRetro, f: FaitsRetro, titre: string): string {
+  const cases = casesRetro(d, f).annee;
+  return typographieFr([titre.replace('\n', ' '), '', `${sousRetro(d, f)}.`, '', ...cases.map((c) => `${c.nom} : ${c.valeur} (${c.detail}).`)].join('\n'));
+}

@@ -18,7 +18,7 @@ async function lire(url: string): Promise<Buffer> {
 }
 
 let grille: Promise<{ lat: number[]; lon: number[]; dep: string[] }> | null = null;
-function grilleSim() {
+export function grilleSim() {
   grille ??= lire(`${CUMULS}/grille.json`).then((b) => {
     const { points } = JSON.parse(b.toString('utf8')) as { points: [number, number, number, number, string[] | null][] };
     return { lat: points.map((p) => p[2]), lon: points.map((p) => p[3]), dep: points.map((p) => p[4]?.[0] ?? '') };
@@ -49,11 +49,13 @@ function indexDeNeige() {
   return indexNeige.p;
 }
 
-async function neige(du: string, au: string): Promise<{ du: string; au: string; v: number[] }> {
+/** Jours de neige au sol de chaque carré sur la période, et nombre de carrés enneigés chaque jour parmi ceux que garde `garder`. */
+export async function neigeSim(du: string, au: string, garder: (i: number) => boolean = () => true): Promise<{ du: string; au: string; v: number[]; jours: { date: string; n: number }[] }> {
   const ix = await indexDeNeige();
   const n = ix.mailles;
   const o = ix.octets_par_jour;
   const v = new Array<number>(n).fill(0);
+  const jours: { date: string; n: number }[] = [];
   let dernier = du;
   for (let t = Date.parse(du); t <= Date.parse(au); t += JOUR) {
     const d = new Date(t);
@@ -62,10 +64,16 @@ async function neige(du: string, au: string): Promise<{ du: string; au: string; 
     if (k >= (ix.annees[a]?.jours ?? 0)) break;
     const bits = await neigeAnnee(a);
     if ((k + 1) * o > bits.length) break;
-    for (let i = 0; i < n; i++) if ((bits[k * o + (i >> 3)] >> (i & 7)) & 1) v[i]++;
+    let compte = 0;
+    for (let i = 0; i < n; i++)
+      if ((bits[k * o + (i >> 3)] >> (i & 7)) & 1) {
+        v[i]++;
+        if (garder(i)) compte++;
+      }
     dernier = d.toISOString().slice(0, 10);
+    jours.push({ date: dernier, n: compte });
   }
-  return { du, au: dernier, v };
+  return { du, au: dernier, v, jours };
 }
 
 const memo = new Map<string, { a: number; p: Promise<CarteEpoque> }>();
@@ -76,7 +84,7 @@ export function carteEpoqueServeur(type: TypeEpoque, du: string, au: string): Pr
   const p = (async (): Promise<CarteEpoque> => {
     const { lat, lon, dep } = await grilleSim();
     if (type === 'neige') {
-      const r = await neige(du, au);
+      const r = await neigeSim(du, au);
       if (r.v.length !== lat.length) throw new Error('Cartes El Niño : grilles différentes');
       return { type, du: r.du, au: r.au, lat, lon, dep, v: r.v, normale: null };
     }

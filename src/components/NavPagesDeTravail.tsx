@@ -36,6 +36,7 @@ export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=vagues', libelle: '🏄 Hauteur des vagues, de Cerbère à Sète' },
   { href: '/outils/studio-presse/?carte=neige-semaine', libelle: '❄️ Probabilité qu’il neige cette semaine' },
   { href: '/outils/studio-presse/?carte=bulletin-neige', libelle: '🌨️ Bulletin « Neige possible » (zones, flux d’air, dépression)' },
+  { href: '/outils/studio-presse/?carte=retro', libelle: '🕰️ Rétrospective : un épisode du passé (froid, canicule, pluie, neige)' },
   { href: '/outils/studio-presse/?carte=el-nino', libelle: '🌊 El Niño dans le Pacifique (carte, prévision, depuis 1950, chez nous, épisodes, cartes de l’époque)' },
   { href: '/outils/studio-presse/?carte=neige-stations', libelle: '⛷️ Neige dans les stations de ski' },
   { href: '/outils/studio-presse/?carte=production-solaire', libelle: '☀️ Production solaire prévue' },

@@ -89,13 +89,13 @@ export function carreDe(c: Pick<CarteEpoque, 'lat' | 'lon'>, lat: number, lon: n
   return mieux >= 0 && Math.sqrt(d) * 111 < 10 ? mieux : null;
 }
 /** Départements de la zone (toute la France : null). */
-const DEPS_ZONE: Record<ZoneHiver, Set<string> | null> = {
+export const DEPS_ZONE: Record<ZoneHiver, Set<string> | null> = {
   po: new Set(['66']),
   occitanie: new Set(['09', '11', '12', '30', '31', '32', '34', '46', '48', '65', '66', '81', '82']),
   france: null,
 };
 /** « dans les Pyrénées-Orientales », « en Occitanie », « en France ». */
-const CHEZ_CARTE: Record<ZoneHiver, string> = { po: 'dans les Pyrénées-Orientales', occitanie: 'en Occitanie', france: 'en France' };
+export const CHEZ_CARTE: Record<ZoneHiver, string> = { po: 'dans les Pyrénées-Orientales', occitanie: 'en Occitanie', france: 'en France' };
 const dansZone = (z: ZoneHiver, dep: string | undefined) => {
   const d = DEPS_ZONE[z];
   return !d || (!!dep && d.has(dep));

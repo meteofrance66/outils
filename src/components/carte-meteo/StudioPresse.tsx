@@ -84,6 +84,7 @@ import NoelBlanc, { chargerNoel, noelDeZone } from './NoelBlanc';
 import NeigeSemaine, { chargerNeigeSemaine, neigeSemaineDeZone } from './NeigeSemaine';
 import BulletinNeige from './BulletinNeige';
 import ElNino from './ElNino';
+import Retrospective from './Retrospective';
 import { sujetNeigeSemaine } from '@/lib/carte-meteo/neige-semaine';
 import { sujetNoel } from '@/lib/carte-meteo/noel-blanc';
 import CielGris, { chargerCiel, pressionMoyenne } from './CielGris';
@@ -132,6 +133,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
   'el-nino': { nom: 'El Niño dans le Pacifique', props: {} },
+  retro: { nom: 'Rétrospective : un épisode du passé', props: {} },
   direct: { nom: 'Températures en direct', props: { carteDuJour: 'direct' } },
   maxi: { nom: 'Maxi du jour', props: { carteDuJour: 'maxi' } },
   mini: { nom: 'Mini du jour', props: { carteDuJour: 'mini' } },
@@ -231,6 +233,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'bulletin-neige') return <BulletinNeige logoId={logoId} miniature={miniature} />;
   if (carte === 'el-nino') return <ElNino logoId={logoId} miniature={miniature} />;
+  if (carte === 'retro') return <Retrospective logoId={logoId} miniature={miniature} />;
   if (carte === 'ciel-gris') return <CielGris zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'energie-solaire') return <EnergieSolaire departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'chauffage') return <ChauffageVille departements={departements} logoId={logoId} miniature={miniature} />;
