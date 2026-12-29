@@ -45,6 +45,82 @@ const recouvre = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w
 interface VentEcran { x0: number; y0: number; nx: number; ny: number; dx: number[]; dy: number[]; moyen: [number, number] }
 interface Prepare { vue: Vue; deps: Map<string, Path2D>; france: Path2D; terres: Path2D; frontieres: Path2D; vent: VentEcran | null; tombe: { type: 'neige' | 'pluie'; force: number; zone: Path2D }[] }
 
+/** Point d'une flèche à l'écran, avec sa distance depuis la queue. */
+interface PointFleche { x: number; y: number; s: number }
+/** Trajet du flux rééchantillonné tous les 4 px puis lissé : une courbe souple, sans les coudes de la ligne de courant. */
+function lisserFleche(brut: { x: number; y: number }[]): PointFleche[] {
+  const pas = 4;
+  let pts: { x: number; y: number }[] = [brut[0]];
+  for (let k = 1; k < brut.length; k++) {
+    const [a, b] = [brut[k - 1], brut[k]];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.round(d / pas));
+    for (let j = 1; j <= n; j++) pts.push({ x: a.x + ((b.x - a.x) * j) / n, y: a.y + ((b.y - a.y) * j) / n });
+  }
+  // Moyennes glissantes successives, les deux bouts restant en place.
+  for (let passe = 0; passe < 4; passe++) {
+    const r = 6;
+    pts = pts.map((p, k) => {
+      if (k === 0 || k === pts.length - 1) return p;
+      const m = Math.min(r, k, pts.length - 1 - k);
+      let [x, y] = [0, 0];
+      for (let j = -m; j <= m; j++) [x, y] = [x + pts[k + j].x, y + pts[k + j].y];
+      return { x: x / (2 * m + 1), y: y / (2 * m + 1) };
+    });
+  }
+  let s = 0;
+  return pts.map((p, k) => {
+    if (k) s += Math.hypot(p.x - pts[k - 1].x, p.y - pts[k - 1].y);
+    return { ...p, s };
+  });
+}
+function couperFleche(pts: PointFleche[], jusqua: number): PointFleche[] {
+  const r = pts.filter((p) => p.s <= jusqua);
+  const suivant = pts[r.length];
+  if (suivant && r.length) {
+    const a = r[r.length - 1];
+    const f = (jusqua - a.s) / Math.max(1e-6, suivant.s - a.s);
+    r.push({ x: a.x + (suivant.x - a.x) * f, y: a.y + (suivant.y - a.y) * f, s: jusqua });
+  }
+  return r;
+}
+/** Contour de la flèche : corps qui s'élargit depuis une queue fine, puis une large pointe dans l'axe de la courbe. */
+function rubanFleche(pts: PointFleche[]): { forme: Path2D; base: PointFleche[] } {
+  const L = pts[pts.length - 1].s;
+  const tete = Math.min(40, L * 0.35);
+  const corps = pts.filter((p) => p.s <= L - tete);
+  if (corps.length < 2) corps.splice(0, corps.length, pts[0], pts[1]);
+  const largeur = (s: number) => 5 + 15 * Math.min(1, s / Math.max(1, (L - tete) * 0.6));
+  const tangente = (k: number, l: PointFleche[]) => {
+    const [a, b] = [l[Math.max(0, k - 2)], l[Math.min(l.length - 1, k + 2)]];
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+  };
+  const gauche: { x: number; y: number }[] = [];
+  const droite: { x: number; y: number }[] = [];
+  corps.forEach((p, k) => {
+    const d = tangente(k, corps);
+    const w = largeur(p.s) / 2;
+    gauche.push({ x: p.x - d.y * w, y: p.y + d.x * w });
+    droite.push({ x: p.x + d.y * w, y: p.y - d.x * w });
+  });
+  // Pointe : dans l'axe de la fin du corps, deux fois plus large que lui.
+  const b = corps[corps.length - 1];
+  const d = tangente(corps.length - 1, corps);
+  const lt = largeur(b.s) + 22;
+  const pointe = { x: b.x + d.x * tete, y: b.y + d.y * tete };
+  const forme = new Path2D();
+  gauche.forEach((p, k) => (k ? forme.lineTo(p.x, p.y) : forme.moveTo(p.x, p.y)));
+  forme.lineTo(b.x - d.y * (lt / 2), b.y + d.x * (lt / 2));
+  forme.lineTo(pointe.x, pointe.y);
+  forme.lineTo(b.x + d.y * (lt / 2), b.y - d.x * (lt / 2));
+  for (let k = droite.length - 1; k >= 0; k--) forme.lineTo(droite[k].x, droite[k].y);
+  // Queue arrondie.
+  forme.arc(corps[0].x, corps[0].y, largeur(0) / 2, Math.atan2(droite[0].y - corps[0].y, droite[0].x - corps[0].x), Math.atan2(gauche[0].y - corps[0].y, gauche[0].x - corps[0].x), true);
+  forme.closePath();
+  return { forme, base: corps.slice(0, Math.max(2, corps.length - 3)) };
+}
+
 export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: MasquesBulletin, retouches: Retouches, pictos: Map<string, PictoAnime | HTMLImageElement>) {
   const prets = new Map<string, Prepare>();
   /** Place de chaque étiquette (zones, flèche) par format : calculée une fois, sans chevauchement. */
@@ -372,45 +448,42 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
         fleches.forEach((f, i) => {
           const a = avance(t, 1.4, 1.4);
           if (a <= 0) return;
-          const pts = f.points.map((p) => ecran(p.lat, p.lon));
-          const n = Math.max(2, Math.ceil(pts.length * a));
-          const vus = pts.slice(0, n);
-          ctx.save();
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          for (const [l, coul] of [[17, 'rgba(255,255,255,0.95)'], [11, '#38bdf8']] as const) {
-            ctx.beginPath();
-            vus.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-            ctx.strokeStyle = coul;
-            ctx.lineWidth = l;
-            ctx.stroke();
+          const tout = lisserFleche(f.points.map((p) => ecran(p.lat, p.lon)));
+          const longueur = tout[tout.length - 1].s;
+          // Elle grandit depuis sa queue ; la pointe la suit.
+          const vus = couperFleche(tout, longueur * a);
+          if (vus.length >= 2 && vus[vus.length - 1].s >= 40) {
+            const { forme, base } = rubanFleche(vus);
+            ctx.save();
+            ctx.shadowColor = 'rgba(15,23,42,0.28)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetY = 3;
+            const [q0, q1] = [vus[0], vus[vus.length - 1]];
+            const degrade = ctx.createLinearGradient(q0.x, q0.y, q1.x, q1.y);
+            degrade.addColorStop(0, 'rgba(125,211,252,0.75)');
+            degrade.addColorStop(0.55, '#38bdf8');
+            degrade.addColorStop(1, '#0284c7');
+            ctx.fillStyle = degrade;
+            ctx.fill(forme);
+            ctx.shadowColor = 'transparent';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.5;
+            ctx.lineJoin = 'round';
+            ctx.stroke(forme);
+            // Une fois posée, de fins tirets blancs coulent au milieu dans le sens du flux (vidéo).
+            if (Number.isFinite(t) && a >= 1) {
+              ctx.beginPath();
+              base.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+              ctx.setLineDash([9, 17]);
+              ctx.lineDashOffset = -t * 60;
+              ctx.lineCap = 'round';
+              ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            ctx.restore();
           }
-          // Une fois la flèche posée, des tirets blancs y coulent dans le sens du flux (vidéo).
-          if (Number.isFinite(t) && a >= 1) {
-            ctx.beginPath();
-            vus.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-            ctx.setLineDash([10, 22]);
-            ctx.lineDashOffset = -t * 70;
-            ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-            ctx.lineWidth = 4;
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
-          const [p1, p2] = [vus[vus.length - 2], vus[vus.length - 1]];
-          const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-          ctx.translate(p2.x, p2.y);
-          ctx.rotate(ang);
-          ctx.beginPath();
-          ctx.moveTo(18, 0);
-          ctx.lineTo(-6, -15);
-          ctx.lineTo(-6, 15);
-          ctx.closePath();
-          ctx.fillStyle = '#38bdf8';
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-          ctx.fill();
-          ctx.restore();
           const [titre, detail] = texte(`fleche-${i}`, [f.titre, f.detail]);
           const r = places.get(`fleche-${i}`);
           if (r) etiquette(r, titre, detail, '#0284c7', avance(t, 1.6, 0.5));
@@ -507,7 +580,7 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
             },
           })),
           ...(!fleches.length && masques.vent && b.vent ? [{ nom: 'Vent à 1 500 m', dessin: (x: number, y: number) => { ctx.strokeStyle = sombre ? '#ffffff' : '#17306e'; ctx.lineWidth = 2; ctx.lineCap = 'round'; for (const d of [-4, 4]) { ctx.beginPath(); ctx.moveTo(x - 10, y + d); ctx.lineTo(x + 8, y + d); ctx.stroke(); } } }] : []),
-          ...(fleches.length ? [{ nom: 'Flux d’air à 1 500 m', dessin: (x: number, y: number) => { ctx.fillStyle = '#38bdf8'; ctx.fillRect(x - 10, y - 3, 16, 6); ctx.beginPath(); ctx.moveTo(x + 11, y); ctx.lineTo(x + 4, y - 7); ctx.lineTo(x + 4, y + 7); ctx.fill(); } }] : []),
+          ...(fleches.length ? [{ nom: 'Flux d’air à 1 500 m', dessin: (x: number, y: number) => { ctx.beginPath(); ctx.moveTo(x - 12, y - 1.5); ctx.lineTo(x + 2, y - 4); ctx.lineTo(x + 2, y - 8); ctx.lineTo(x + 13, y); ctx.lineTo(x + 2, y + 8); ctx.lineTo(x + 2, y + 4); ctx.lineTo(x - 12, y + 1.5); ctx.closePath(); ctx.fillStyle = '#0ea5e9'; ctx.fill(); } }] : []),
         ];
         const y0 = cadre.y + cadre.h - LEGENDE + 6;
         boite({ x: cadre.x + 8, y: y0, w: cadre.w - 16, h: LEGENDE - 14 }, sombre ? 'rgba(11,21,46,0.92)' : 'rgba(255,255,255,0.94)', null, 12);
