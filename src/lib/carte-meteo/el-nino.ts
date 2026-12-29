@@ -29,7 +29,7 @@ export interface DonneesElNino {
   /** Mois de la prévision (AAAA-MM). */
   emise: string | null;
 }
-export type VueElNino = 'carte' | 'prevision' | 'histoire' | 'hivers' | 'episodes' | 'cartes';
+export type VueElNino = 'carte' | 'prevision' | 'histoire' | 'hivers' | 'episodes';
 
 const SAISONS = ['DJF', 'JFM', 'FMA', 'MAM', 'AMJ', 'MJJ', 'JJA', 'JAS', 'ASO', 'SON', 'OND', 'NDJ'];
 const MOIS = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];

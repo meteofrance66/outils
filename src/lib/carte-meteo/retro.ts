@@ -1,6 +1,5 @@
 import { typographieFr } from './affiche-textes';
 import type { EchelleSim, PointSim } from './carte-sim-dessin';
-import { CADRES_EPOQUE, CHEZ_CARTE, DEPS_ZONE, VILLES_EPOQUE } from './el-nino-epoque';
 import type { CaseClimat, CasesClimat } from './fiche-climat';
 import { periodePluie } from './pluie-totale';
 
@@ -72,11 +71,32 @@ export interface DonneesRetro {
   neigeJours: { date: string; pct: number }[] | null;
 }
 
+/** Cadre de chaque zone (degrés) : sud, nord, ouest, est ; null : toute la France. */
+const CADRES_RETRO: Record<ZoneRetro, [number, number, number, number] | null> = {
+  po: [42.32, 42.98, 1.68, 3.22],
+  occitanie: [42.3, 45.1, -0.35, 4.9],
+  france: null,
+};
+/** Grandes villes de chaque zone. */
+export const VILLES_RETRO: Record<ZoneRetro, [string, number, number][]> = {
+  po: [['Perpignan', 42.7, 2.9], ['Prades', 42.62, 2.42], ['Céret', 42.49, 2.75], ['Font-Romeu', 42.5, 2.04], ['Argelès', 42.55, 3.02], ['Rivesaltes', 42.77, 2.87]],
+  occitanie: [['Perpignan', 42.7, 2.9], ['Montpellier', 43.61, 3.88], ['Toulouse', 43.6, 1.44], ['Nîmes', 43.84, 4.36], ['Carcassonne', 43.21, 2.35], ['Rodez', 44.35, 2.57], ['Tarbes', 43.23, 0.08], ['Mende', 44.52, 3.5]],
+  france: [['Paris', 48.86, 2.35], ['Lyon', 45.76, 4.84], ['Marseille', 43.3, 5.37], ['Bordeaux', 44.84, -0.58], ['Strasbourg', 48.57, 7.75], ['Lille', 50.63, 3.06], ['Brest', 48.39, -4.49], ['Nantes', 47.22, -1.55], ['Nice', 43.7, 7.27], ['Clermont-Ferrand', 45.78, 3.08], ['Toulouse', 43.6, 1.44], ['Dijon', 47.32, 5.04], ['Perpignan', 42.7, 2.9]],
+};
+/** Départements de la zone (toute la France : null). */
+const DEPS_RETRO: Record<ZoneRetro, Set<string> | null> = {
+  po: new Set(['66']),
+  occitanie: new Set(['09', '11', '12', '30', '31', '32', '34', '46', '48', '65', '66', '81', '82']),
+  france: null,
+};
+/** « dans les Pyrénées-Orientales », « en Occitanie », « en France ». */
+const CHEZ_RETRO: Record<ZoneRetro, string> = { po: 'dans les Pyrénées-Orientales', occitanie: 'en Occitanie', france: 'en France' };
+
 export const dansZoneRetro = (z: ZoneRetro, dep: string) => {
-  const d = DEPS_ZONE[z];
+  const d = DEPS_RETRO[z];
   return !d || d.has(dep);
 };
-export const cadreRetro = (z: ZoneRetro) => CADRES_EPOQUE[z];
+export const cadreRetro = (z: ZoneRetro) => CADRES_RETRO[z];
 
 const virgule = (v: number, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−');
 export const degresRetro = (v: number) => `${virgule(v)}°C`;
@@ -118,7 +138,7 @@ export function faitsRetro(d: DonneesRetro): FaitsRetro {
   const jours = d.jours.filter((j) => j[champ] != null);
   const jour = d.type === 'pluie' || !jours.length ? null : jours.reduce((a, b) => ((froid ? b[champ]! < a[champ]! : b[champ]! > a[champ]!) ? b : a));
   // À égalité, la grande ville passe devant.
-  const ville = (s: StationRetro) => VILLES_EPOQUE[d.zone].some(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 20);
+  const ville = (s: StationRetro) => VILLES_RETRO[d.zone].some(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 20);
   const sd = st.reduce<StationRetro | null>((a, b) => (!a || b.sansDegel > a.sansDegel || (b.sansDegel === a.sansDegel && ville(b) && !ville(a)) ? b : a), null);
   let pluie: FaitsRetro['pluie'] = null;
   if (d.type === 'pluie') {
@@ -184,7 +204,7 @@ export function titreRetro(type: TypeRetro, du: string, nom: string | null, aujo
 }
 export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
   const p = periodePluie(d);
-  const debut = `${p.charAt(0).toUpperCase()}${p.slice(1)} ${CHEZ_CARTE[d.zone]}`;
+  const debut = `${p.charAt(0).toUpperCase()}${p.slice(1)} ${CHEZ_RETRO[d.zone]}`;
   if ((d.type === 'froid' || d.type === 'chaleur') && f.record) return typographieFr(`${debut} : jusqu’à ${degresRetro(f.record.v)} à ${f.record.nom}`);
   if (d.type === 'pluie') {
     const plus = d.stations.filter((s) => enPlaine(d, s) && s.rr != null).sort((a, b) => b.rr! - a.rr!)[0];
@@ -229,7 +249,7 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
   const points: PointSim[] = [];
   const vus = new Set<string>();
   // À moins de 12 km d'une grande ville, la station prend son nom (« Paris » plutôt que « Luxembourg »).
-  const nomDe = (s: StationRetro) => VILLES_EPOQUE[d.zone].find(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 12)?.[0] ?? s.nom;
+  const nomDe = (s: StationRetro) => VILLES_RETRO[d.zone].find(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 12)?.[0] ?? s.nom;
   const ajouter = (s: StationRetro, fort: boolean) => {
     const v = valeur(s);
     const nom = nomDe(s);
@@ -240,7 +260,7 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
   };
   if (d.type === 'neige') {
     // Jours de neige au sol des grandes villes (grille SIM2).
-    for (const [nom, lat, lon] of VILLES_EPOQUE[d.zone]) {
+    for (const [nom, lat, lon] of VILLES_RETRO[d.zone]) {
       let [mieux, dist] = [-1, Infinity];
       d.lat.forEach((la, i) => {
         const x = (la - lat) ** 2 + ((d.lon[i] - lon) * Math.cos((lat * Math.PI) / 180)) ** 2;
@@ -255,7 +275,7 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
   tri.slice(0, 3).forEach((s, k) => ajouter(s, k === 0));
   // Grandes villes : la station la plus proche, à moins de 20 km.
   // Grandes villes : la station la plus proche, à moins de 20 km.
-  for (const [, lat, lon] of VILLES_EPOQUE[d.zone]) {
+  for (const [, lat, lon] of VILLES_RETRO[d.zone]) {
     let [mieux, dist] = [null as StationRetro | null, Infinity];
     for (const s of tri) {
       const x = Math.hypot(s.lat - lat, (s.lon - lon) * Math.cos((lat * Math.PI) / 180)) * 111;

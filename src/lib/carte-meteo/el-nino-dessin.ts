@@ -1,9 +1,7 @@
 import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type Bloc, type Outils, type TextesFiche } from './affiche-fiche';
-import { dessinerCarteSim, preparerCarteSim, type EchelleSim, type FondSim, type PointSim } from './carte-sim-dessin';
 import { CARTES_CIEL } from './ciel-gris-dessin';
-import { bilanEpoque, CADRES_EPOQUE, casesEpoque, echelleEpoque, valeurEpoque, type CarteEpoque, type ChoixEpoque } from './el-nino-epoque';
-import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, NOMS_EVENEMENTS, nomHiver, nomSaisonProba, phraseEvenement, type CarteSst, type DonneesElNino, type EvenementHiver, type HiversElNino, type LigneHiver, type VueElNino, type ZoneHiver } from './el-nino';
+import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, NOMS_EVENEMENTS, nomHiver, nomSaisonProba, phraseEvenement, type CarteSst, type DonneesElNino, type EvenementHiver, type HiversElNino, type VueElNino } from './el-nino';
 
 /**
  * Dessin de l'affiche El Niño, en trois vues : carte de l'écart de température de la mer dans le Pacifique (zone Niño 3.4 encadrée),
@@ -79,10 +77,7 @@ const LIEUX: [string, number, number, CanvasTextAlign][] = [
   ['Australie', -24, 136, 'center'], ['Hawaï', 20.5, 203, 'left'], ['Mexique', 23, 256, 'center'], ['Pérou', -10, 288, 'right'], ['Équateur', 0, 132, 'left'],
 ];
 
-/** Carte de l'époque à dessiner : le choix, ses données, le fond de France et la zone. */
-export interface EpoqueADessiner { choix: ChoixEpoque; carte: CarteEpoque; fond: FondSim; zone: ZoneHiver; ligne: LigneHiver | null }
-
-export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: HiversElNino | null = null, epoque: EpoqueADessiner | null = null) {
+export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: HiversElNino | null = null) {
   const images = new Map<string, HTMLCanvasElement | null>();
   const eps = episodes(d.roni);
 
@@ -504,45 +499,18 @@ export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: Hive
     });
   }
 
-  /** Carrés de 8 km groupés par couleur, calculés une fois. */
-  const epoquePrete = (() => {
-    if (!epoque) return null;
-    const { carte: c, choix, zone, fond } = epoque;
-    const e = echelleEpoque(choix, c);
-    const echelle: EchelleSim = {
-      seuils: e.seuils, couleurs: e.couleurs, dessous: e.unite === '%',
-      libelles: e.seuils.map((s, k) => (k === 0 && e.unite === '%' ? '<\u00a025' : `${s}${k === e.seuils.length - 1 ? '+' : ''}`)),
-      titre: e.unite === 'j' ? 'Jours de neige au sol' : e.unite === '%' ? '% de la pluie normale' : 'Pluie (mm)',
-    };
-    const valeurs = c.v.map((_, i) => valeurEpoque(c, choix, i));
-    return { unite: e.unite, bilan: bilanEpoque(c, choix, zone), carte: preparerCarteSim(c.lat, c.lon, valeurs, echelle, fond, CADRES_EPOQUE[zone]) };
-  })();
-
-  /** Pluie ou neige de l'époque, carré par carré, avec les villes et leur valeur. */
-  function epoqueVue(o: Outils, g: Bloc) {
-    const p = epoquePrete;
-    if (!p) return;
-    const u = p.unite;
-    const points: PointSim[] = p.bilan.villes.map((vl) => ({
-      nom: vl.nom, lat: vl.lat, lon: vl.lon,
-      valeur: vl.v == null ? '' : u === 'j' ? `${Math.round(vl.v)}\u00a0j` : u === '%' ? `${Math.round(vl.v)}\u00a0%` : `${Math.round(vl.v)}\u00a0mm`,
-      couleur: u === 'j' ? '#1e40af' : u === '%' ? (vl.v != null && vl.v >= 100 ? '#2166ac' : '#b35806') : '#08519c',
-    }));
-    dessinerCarteSim(o, g, p.carte, points);
-  }
-
   return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity) => {
     // Toute la place sous les cases (comme les autres cartes du Studio), pas seulement celle du graphique.
     const bloc = CARTES_CIEL[mise.id === 'print' ? '4x5' : mise.id];
     dessinerCadre(
       ctx,
       {
-        cases: vue === 'cartes' && epoque && epoquePrete ? casesEpoque(epoque.choix, epoque.ligne, epoquePrete.bilan, epoque.zone) : casesElNino(d),
+        cases: casesElNino(d),
         pastille: 'EL NIÑO',
         temperature: [210, 60, 42],
         sansJours: true,
         deuxLignes: true,
-        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : vue === 'episodes' ? episodesVue(o, bloc) : vue === 'cartes' ? epoqueVue(o, bloc) : histoire(o, bloc)),
+        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : vue === 'episodes' ? episodesVue(o, bloc) : histoire(o, bloc)),
       },
       mise,
       hab,

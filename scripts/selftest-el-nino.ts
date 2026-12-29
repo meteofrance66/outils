@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { bilanEpoque, choixEpoque, dateHiver, echelleEpoque, couleurEpoque, titreEpoque, type CarteEpoque } from '../src/lib/carte-meteo/el-nino-epoque';
 import { evenementsHiver, normaleTm, phraseEvenement, texteEpisodes, titreEpisodes, hiversElNino, mesureHiver, sousHivers, texteHivers, titreHivers, anneesEpisode, bilanElNino, casesElNino, ecart, episodes, lireErddap, lireProbas, lireRoni, lireSemaines, nomSaisonProba, nomSaisonRoni, sousElNino, texteElNino, titreElNino, type DonneesElNino } from '../src/lib/carte-meteo/el-nino';
 
 // Fichiers de la NOAA, tels qu'ils arrivent (extraits).
@@ -98,20 +97,4 @@ assert.match(phraseEvenement(se, 2010, true)[0], /^28.jours sans pluie à Perpig
 assert.match(phraseEvenement(pl, 2010, false)[1], /^62 mm en 3.jours$/);
 assert.match(titreEpisodes(hv), /^El Niño\s:\sles épisodes\nmarquants à Perpignan$/);
 assert.doesNotMatch(texteEpisodes(hv), /undefined|NaN|null/);
-// Cartes de l'époque : un hiver, ses cartes (pluie et neige de l'hiver, puis la grosse pluie et la vague de froid).
-assert.equal(dateHiver(2010, 0), '2009-12-01');
-assert.equal(dateHiver(2010, 62), '2010-02-01');
-const lg = { ...l98, annee: 2010, enCours: false, evenements: ev };
-const cx = choixEpoque(lg, false, null);
-assert.deepEqual(cx.map((c) => [c.type, c.du, c.au, c.pct]), [
-  ['pluie', '2009-12-01', '2010-02-28', true], ['neige', '2009-12-01', '2010-02-28', false], ['pluie', '2009-12-08', '2009-12-10', false], ['neige', '2010-01-05', '2010-01-12', false],
-]);
-assert.match(cx[3].bouton, /^❄️ Neige : vague de froid du 5 au 12 janvier$/);
-const carteE: CarteEpoque = { type: 'pluie', du: '2009-12-01', au: '2010-02-28', lat: [42.7, 48.86, 43.6], lon: [2.9, 2.35, 1.44], dep: ['66', '75', '31'], v: [50, 300, null], normale: [100, 150, 120] };
-const be = bilanEpoque(carteE, cx[0], 'occitanie');
-assert.equal(be.moyenne, 50, 'seuls les carrés de la zone comptent');
-assert.equal(Math.round(be.pct!), 50);
-assert.equal(be.villes.find((v) => v.nom === 'Perpignan')!.v, 50);
-assert.equal(couleurEpoque(echelleEpoque(cx[0], carteE), 50), '#e08214');
-assert.match(titreEpoque(cx[3], 'po'), /^Du 5 au 12 janvier 2010\s:\nla neige dans les Pyrénées-Orientales$/);
 console.log('el niño : OK', titreElNino(d, 'carte').replace('\n', ' '), '|', sousElNino(d, 'histoire'));
