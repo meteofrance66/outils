@@ -1,9 +1,9 @@
-/** Vitesses proposées pour l'animation des affiches ; 1 = normale. */
+/** Vitesses proposées pour l'animation des affiches, en pourcentage de la plus rapide (100 % : 9 secondes pour une affiche). */
 export const VITESSES = [
-  { nom: 'Très lente', v: 0.5 },
-  { nom: 'Lente', v: 0.75 },
-  { nom: 'Normale', v: 1 },
-  { nom: 'Rapide', v: 1.5 },
+  { nom: '25\u00a0%', v: 0.25 },
+  { nom: '50\u00a0%', v: 0.5 },
+  { nom: '75\u00a0%', v: 0.75 },
+  { nom: '100\u00a0% (rapide)', v: 1 },
 ] as const;
 
 type Dessiner = (ctx: CanvasRenderingContext2D, t: number) => void | Promise<void>;
