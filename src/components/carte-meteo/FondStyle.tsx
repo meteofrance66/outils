@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MONDE_PX, versMonde, type Vue } from '@/lib/carte-meteo/projection-france';
 import { STYLES_FOND, type Peinture, type StyleFond } from '@/lib/carte-meteo/styles-fond';
-import { cheminBordTerrestre, cheminEtranger, LISERE } from '@/lib/carte-meteo/lisere-cote';
+import { cheminBordTerrestre, cheminEtranger, LISERE, retenirTerres } from '@/lib/carte-meteo/lisere-cote';
 
 interface Anneau {
   d: string;
@@ -50,7 +50,11 @@ let promesseTerres: Promise<Terres> | null = null;
 function chargerTerres(): Promise<Terres> {
   promesseTerres ??= fetch('/geo/europe.json')
     .then((r) => (r.ok ? (r.json() as Promise<{ terres: number[][]; frontieres: number[][] }>) : Promise.reject(new Error('europe.json'))))
-    .then((j) => ({ anneaux: tracer(j.terres, true), frontieres: tracer(j.frontieres, false) }));
+    .then((j) => {
+      const t = { anneaux: tracer(j.terres, true), frontieres: tracer(j.frontieres, false) };
+      retenirTerres(t);
+      return t;
+    });
   promesseTerres.catch(() => {
     promesseTerres = null;
   });

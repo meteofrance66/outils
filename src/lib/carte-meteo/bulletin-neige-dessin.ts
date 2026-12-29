@@ -4,6 +4,7 @@ import { casesBulletin, nombre, type Bulletin, type TypeZone } from './bulletin-
 import { CARTES_CIEL } from './ciel-gris-dessin';
 import { dessinerPictoAnime, type PictoAnime } from './pictos-animes';
 import { ajusterVue, MONDE_PX, versEcran, versMonde, type Boite, type Vue } from './projection-france';
+import { bordFrance, dessinerFrontieres } from './lisere-cote';
 
 /**
  * Dessin du bulletin « Neige possible » : départements teintés par zone, étiquettes reliées aux pictos, flèche du flux d'air, dépression
@@ -220,10 +221,12 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
         monde(() => {
           ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
           ctx.fill(terres, 'evenodd');
-          trait(frontieres, sombre ? '#445784' : '#b3afa3', 1);
+          dessinerFrontieres(ctx, france, frontieres, null, sombre ? '#445784' : '#b3afa3', 1);
           ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
           ctx.fill(france);
           for (const p of deps.values()) trait(p, sombre ? 'rgba(255,255,255,0.18)' : '#d3dae4', 0.7);
+          const bord = bordFrance(fond.france);
+          if (bord) trait(bord, sombre ? '#445784' : '#b3afa3', 1.6);
         });
 
         // Zones, l'une après l'autre ; le verglas en hachures par-dessus.

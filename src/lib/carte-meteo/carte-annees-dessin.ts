@@ -5,6 +5,7 @@ import type { CasesClimat } from './fiche-climat';
 import { feuxArtifice, pictoSoir } from './reveillon-dessin';
 import type { CielSoir } from './reveillon';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
+import { bordFrance, dessinerFrontieres } from './lisere-cote';
 
 /** Une station : sa couleur, et ce que dit son étiquette (« 1962 », « 20 cm »). */
 export interface PointAnnee { nom: string; lat: number; lon: number; alt: number; couleur: string; grand: string; petit: string; /** Picto de nuit devant l'étiquette. */ ciel?: CielSoir; /** Étiquette de préférence à gauche du point. */ aGauche?: boolean }
@@ -151,10 +152,12 @@ export function dessinateurAnnees(c: CarteAnnees): (ctx: Ctx, mise: Mise, hab: H
           ctx.drawImage(c.mer.image, m.minX, m.minY, m.maxX - m.minX, m.maxY - m.minY);
         }
         ctx.fill(france);
-        trait(frontieres, sombre ? '#445784' : '#b3afa3', 1);
+        dessinerFrontieres(ctx, france, frontieres, null, sombre ? '#445784' : '#b3afa3', 1);
         ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
         ctx.fill(zone);
         trait(zone, sombre ? 'rgba(255,255,255,0.35)' : '#b9c4d3', 0.9);
+        const bordTerre = bordFrance(c.fond.france);
+        if (bordTerre) trait(bordTerre, sombre ? '#445784' : '#b3afa3', 1.6);
         ctx.restore();
 
         // Flocons : ils tombent dans la vidéo, immobiles sur l'image.

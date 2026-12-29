@@ -1,5 +1,6 @@
 import { avance, type Bloc, type Outils } from './affiche-fiche';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
+import { bordFrance, dessinerFrontieres } from './lisere-cote';
 
 /**
  * Carte des carrés SIM2 de 8 km (Météo-France) sur le fond de France : une couleur par classe, coupée au bord de la France, des étiquettes
@@ -47,6 +48,8 @@ export interface CarteSimPrete {
   deps: Path2D[];
   terres: Path2D;
   frontieres: Path2D;
+  /** Frontière terrestre de la France au contour des départements (null : terres pas encore chargées). */
+  bord: Path2D | null;
   vues: Map<string, Vue>;
 }
 /** Cadre en degrés [sud, nord, ouest, est] ; null : toute la France. */
@@ -74,7 +77,7 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
     film: film && film.jours.length ? { ...film, rects: film.idx.map(carre), fin: film.idx.map((i) => valeurs[i] ?? 0) } : null,
     echelle, classes, boite,
     france: new Path2D(fond.france.map((x) => x.d).join('')), deps: fond.france.map((x) => new Path2D(x.d)),
-    terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), vues: new Map(),
+    terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), bord: bordFrance(fond.france), vues: new Map(),
   };
 }
 
@@ -103,7 +106,7 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   ctx.scale(vu.echelle, vu.echelle);
   ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
   ctx.fill(p.terres, 'evenodd');
-  trait(p.frontieres, sombre ? '#445784' : '#b3afa3', 1);
+  dessinerFrontieres(ctx, p.france, p.frontieres, null, sombre ? '#445784' : '#b3afa3', 1);
   ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
   ctx.fill(p.france);
   // Les carrés, classe après classe (ou jour après jour pour un film), coupés au bord de la France.
@@ -147,6 +150,7 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   ctx.globalAlpha = 1;
   for (const dep of p.deps) trait(dep, sombre ? 'rgba(255,255,255,0.25)' : 'rgba(71,85,105,0.35)', 0.7);
   trait(p.france, sombre ? 'rgba(255,255,255,0.6)' : 'rgba(51,65,85,0.7)', 1.2);
+  if (p.bord) trait(p.bord, sombre ? '#445784' : '#b3afa3', 1.6);
   ctx.restore();
 
   // Film : la date du jour montré, puis le titre de la carte finale, en haut à gauche.

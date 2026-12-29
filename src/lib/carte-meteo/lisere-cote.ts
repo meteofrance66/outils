@@ -144,3 +144,67 @@ export function cheminEtranger(lignes: { pts: number[] }[], decalage: number, da
   }
   return d;
 }
+
+/**
+ * Frontières des cartes dessinées sur un canvas (affiches et vidéos). Le tracé Natural Earth est grossier : près de la France, il
+ * passe à côté du contour exact des départements (Pyrénées, Andorre). Il est donc effacé à moins d'un liseré de la France, et la
+ * frontière de la France suit le contour des départements (bordFrance), comme sur les cartes SVG (TerresCote).
+ */
+type TerresConnues = { anneaux: { d: string; minX: number; minY: number; maxX: number; maxY: number }[]; frontieres: { pts?: number[] }[] };
+let terresConnues: TerresConnues | null = null;
+/** Appelée au chargement des terres (FondStyle) : les dessins sur canvas n'en reçoivent que les tracés. */
+export function retenirTerres(t: TerresConnues) {
+  terresConnues = t;
+}
+const bords = new WeakMap<object, Path2D | null>();
+/** Partie terrestre de la frontière de la France, au contour des départements (null tant que les terres ne sont pas chargées). */
+export function bordFrance(departements: { d: string }[]): Path2D | null {
+  if (!terresConnues || typeof Path2D === 'undefined') return null;
+  if (bords.has(departements)) return bords.get(departements)!;
+  const d = cheminBordTerrestre(departements, terresConnues.frontieres, terresConnues.anneaux);
+  const p = d ? new Path2D(d) : null;
+  bords.set(departements, p);
+  return p;
+}
+
+let calque: HTMLCanvasElement | OffscreenCanvas | null = null;
+/**
+ * Frontières étrangères (dans le repère monde déjà posé sur `ctx`), effacées à moins d'un liseré de la France, puis la frontière
+ * terrestre de la France au contour exact (`bord`).
+ */
+export function dessinerFrontieres(ctx: CanvasRenderingContext2D, france: Path2D, frontieres: Path2D, bord: Path2D | null, couleur: string, largeur: number) {
+  const m = ctx.getTransform();
+  const echelle = Math.hypot(m.a, m.b) || 1;
+  const { width, height } = ctx.canvas;
+  if (!calque || calque.width !== width || calque.height !== height) {
+    calque = typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width, height }) : new OffscreenCanvas(width, height);
+  }
+  const o = calque.getContext('2d') as CanvasRenderingContext2D | null;
+  if (o) {
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.clearRect(0, 0, width, height);
+    o.setTransform(m);
+    o.strokeStyle = couleur;
+    o.lineWidth = largeur / echelle;
+    o.lineJoin = 'round';
+    o.stroke(frontieres);
+    o.globalCompositeOperation = 'destination-out';
+    o.fill(france);
+    o.lineWidth = LISERE * 2;
+    o.stroke(france);
+    o.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(calque, 0, 0);
+    ctx.restore();
+  }
+  if (bord) {
+    ctx.save();
+    ctx.strokeStyle = couleur;
+    ctx.lineWidth = (largeur * 1.6) / echelle;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke(bord);
+    ctx.restore();
+  }
+}

@@ -4,6 +4,7 @@ import { casesCiel, cielDe, type BilanCiel, type Ciel, type PointCiel } from './
 import { calculerChamp } from './degrade-temperature';
 import { bandeInversion } from './inversion-dessin';
 import { ajusterVue, versEcran, versMonde, type Boite, type Point2D, type Vue } from './projection-france';
+import { bordFrance, dessinerFrontieres } from './lisere-cote';
 
 /** Lignes de pression et centres, en coordonnées « monde ». */
 export interface Pression { lignes: { niveau: number; points: Point2D[] }[]; centres: (Point2D & { type: 'A' | 'D'; hpa: number })[] }
@@ -180,7 +181,7 @@ export function dessinateurCiel(c: CarteCiel): (ctx: Ctx, mise: Mise, hab: Habil
           ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
           ctx.fill(terres, 'evenodd');
           ctx.fill(france);
-          trait(frontieres, sombre ? '#445784' : '#b3afa3', 1);
+          dessinerFrontieres(ctx, france, frontieres, null, sombre ? '#445784' : '#b3afa3', 1);
         });
         ctx.save();
         ctx.translate(vue.tx, vue.ty);
