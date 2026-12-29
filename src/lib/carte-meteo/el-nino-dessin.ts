@@ -1,7 +1,7 @@
 import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type Bloc, type Outils, type TextesFiche } from './affiche-fiche';
 import { CARTES_CIEL } from './ciel-gris-dessin';
-import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, nomHiver, nomSaisonProba, type CarteSst, type DonneesElNino, type HiversElNino, type VueElNino } from './el-nino';
+import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, NOMS_EVENEMENTS, nomHiver, nomSaisonProba, phraseEvenement, type CarteSst, type DonneesElNino, type EvenementHiver, type HiversElNino, type VueElNino } from './el-nino';
 
 /**
  * Dessin de l'affiche El Niño, en trois vues : carte de l'écart de température de la mer dans le Pacifique (zone Niño 3.4 encadrée),
@@ -443,6 +443,62 @@ export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: Hive
     });
   }
 
+  /** Épisodes marquants des hivers des grands El Niño : pour chaque hiver, froid, douceur, grosse pluie ou suite sans pluie. */
+  function episodesVue(o: Outils, g: Bloc) {
+    const { ctx, t, sombre, ecrire } = o;
+    const encre = sombre ? '#ffffff' : '#202020';
+    const doux = sombre ? '#dbe4f3' : '#64748b';
+    const lignes = hivers?.lignes ?? [];
+    if (!lignes.length) {
+      ecrire('Relevés des hivers en cours de chargement ou indisponibles', g.x + g.w / 2, g.y + g.h / 2, 18, 700, doux, g.w - 40, 'center');
+      return;
+    }
+    const multi = hivers!.zone !== 'po';
+    const COULEURS: Record<EvenementHiver['type'], string> = { froid: BLEU, douceur: ROUGE, pluie: '#0f766e', sec: '#b7791f' };
+    const colHiver = g.w * 0.25;
+    const hl = Math.min(150, g.h / lignes.length);
+    const haut = g.y + (g.h - hl * lignes.length) / 2;
+    lignes.forEach((l, i) => {
+      const a = Number.isFinite(t) ? avance(t, 0.3 + i * 0.5, 0.7) : 1;
+      if (a <= 0) return;
+      const y = haut + i * hl;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, a * 1.5);
+      ctx.beginPath();
+      ctx.roundRect(g.x, y + 3, g.w, hl - 6, 10);
+      ctx.fillStyle = l.enCours ? (sombre ? 'rgba(210,60,42,0.22)' : 'rgba(210,60,42,0.08)') : sombre ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.035)';
+      ctx.fill();
+      const ym = y + hl / 2;
+      ecrire(nomHiver(l), g.x + 12, ym - 2, 19, 900, encre, colHiver - 16);
+      ecrire(l.enCours ? `en cours${hivers!.finEnCours != null ? ` (au ${jourHiver(hivers!.finEnCours)})` : ''}` : `El Niño ${ecart(l.pic, 2)}`, g.x + 12, ym + 16, 12, 700, l.enCours ? ROUGE : doux, colHiver - 16);
+      const ev = l.evenements;
+      if (!ev.length) ecrire('Rien de marquant mesuré', g.x + colHiver, ym + 5, 13, 600, doux, g.w - colHiver - 10);
+      const pas = Math.min(44, (hl - 12) / Math.max(1, ev.length));
+      const y0 = ym - (pas * ev.length) / 2;
+      ev.forEach((e, j) => {
+        const b = Number.isFinite(t) ? avance(t, 0.55 + i * 0.5 + j * 0.15, 0.5) : 1;
+        if (b <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, a * 1.5) * Math.min(1, b * 1.5);
+        const ye = y0 + j * pas + pas / 2;
+        const xp = g.x + colHiver;
+        const lp = 70;
+        ctx.beginPath();
+        ctx.roundRect(xp, ye - 16, lp, 18, 9);
+        ctx.fillStyle = COULEURS[e.type];
+        ctx.fill();
+        ecrire(NOMS_EVENEMENTS[e.type], xp + lp / 2, ye - 3, 10, 900, '#ffffff', lp - 6, 'center');
+        const [l1, l2] = phraseEvenement(e, l.annee, multi);
+        const xt = xp + lp + 10;
+        const max = g.x + g.w - 10 - xt;
+        ecrire(l1, xt, ye - 2, 14.5, 800, encre, max);
+        ecrire(l2, xt, ye + 14, 12, 600, doux, max);
+        ctx.restore();
+      });
+      ctx.restore();
+    });
+  }
+
   return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity) => {
     // Toute la place sous les cases (comme les autres cartes du Studio), pas seulement celle du graphique.
     const bloc = CARTES_CIEL[mise.id === 'print' ? '4x5' : mise.id];
@@ -454,7 +510,7 @@ export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: Hive
         temperature: [210, 60, 42],
         sansJours: true,
         deuxLignes: true,
-        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : histoire(o, bloc)),
+        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : vue === 'episodes' ? episodesVue(o, bloc) : histoire(o, bloc)),
       },
       mise,
       hab,

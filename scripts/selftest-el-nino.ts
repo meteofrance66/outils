@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { hiversElNino, mesureHiver, sousHivers, texteHivers, titreHivers, anneesEpisode, bilanElNino, casesElNino, ecart, episodes, lireErddap, lireProbas, lireRoni, lireSemaines, nomSaisonProba, nomSaisonRoni, sousElNino, texteElNino, titreElNino, type DonneesElNino } from '../src/lib/carte-meteo/el-nino';
+import { evenementsHiver, normaleTm, phraseEvenement, texteEpisodes, titreEpisodes, hiversElNino, mesureHiver, sousHivers, texteHivers, titreHivers, anneesEpisode, bilanElNino, casesElNino, ecart, episodes, lireErddap, lireProbas, lireRoni, lireSemaines, nomSaisonProba, nomSaisonRoni, sousElNino, texteElNino, titreElNino, type DonneesElNino } from '../src/lib/carte-meteo/el-nino';
 
 // Fichiers de la NOAA, tels qu'ils arrivent (extraits).
 const roni = lireRoni('SEAS   YR  ANOM\nDJF  1997 -0.40\nJFM  1997 -0.20\nFMA  1997  0.10\nMAM  1997  0.60\nAMJ  1997  1.00\nMJJ  1997  1.50\nJJA  1997  1.90\nJAS  1997  2.10\nASO  1997  2.28\nSON  1997  2.20\nOND  1997  2.00\nNDJ  1997  1.80\nDJF  1998  1.20\nJFM  1998  0.70\nFMA  1998  0.30\nMAM  1998  0.70\nAMJ  1998  0.90\n');
@@ -70,4 +70,31 @@ assert.equal(l98.pluiePct, 100);
 assert.match(titreHivers(hv), /et à Perpignan\s\?$/);
 assert.match(sousHivers(hv), /1 hiver plus doux que la normale sur 1/);
 assert.doesNotMatch(texteHivers(hv), /undefined|NaN|null/);
+// Épisodes : normale 8°C ; hiver 2009-2010 avec 60 mm les 10 et 11 décembre, froid du 5 au 12 janvier, février sans pluie.
+const rv = { tn: new Map<number, (number | null)[]>(), tx: new Map<number, (number | null)[]>(), rr: new Map<number, (number | null)[]>() };
+for (let a = 1990; a <= 2021; a++) {
+  const tn = new Array(366).fill(30);
+  const tx = new Array(366).fill(130);
+  const rr = new Array(366).fill(15);
+  if (a === 2009) [343, 344].forEach((c) => (rr[c] = 300));
+  if (a === 2010) {
+    for (let c = 4; c <= 11; c++) [tn[c], tx[c]] = [-80, 20];
+    for (let c = 31; c <= 58; c++) rr[c] = 0;
+  }
+  rv.tn.set(a, tn);
+  rv.tx.set(a, tx);
+  rv.rr.set(a, rr);
+}
+const ev = evenementsHiver([{ nom: 'Perpignan', r: rv }], [normaleTm(rv)], 2010, 90);
+assert.deepEqual(ev.map((e) => e.type), ['pluie', 'froid', 'sec'], JSON.stringify(ev));
+const [pl, fr, se] = ev;
+assert.ok(pl.type === 'pluie' && Math.abs(pl.mm - 61.5) < 0.01);
+assert.ok(fr.type === 'froid' && fr.debut === 35 && fr.fin === 42 && fr.ecart < -9 && fr.record.v === -8);
+assert.ok(se.type === 'sec' && se.debut === 62 && se.fin === 89);
+assert.match(phraseEvenement(fr, 2010, false)[0], /^Vague de froid du 5 au 12 janvier \(8\sjours\)$/);
+assert.match(phraseEvenement(fr, 2010, false)[1], /^−1\d,\d°C par rapport à la normale\s?; −8,0°C le 5$/);
+assert.match(phraseEvenement(se, 2010, true)[0], /^28.jours sans pluie à Perpignan$/);
+assert.match(phraseEvenement(pl, 2010, false)[1], /^62 mm en 3.jours$/);
+assert.match(titreEpisodes(hv), /^El Niño\s:\sles épisodes\nmarquants à Perpignan$/);
+assert.doesNotMatch(texteEpisodes(hv), /undefined|NaN|null/);
 console.log('el niño : OK', titreElNino(d, 'carte').replace('\n', ' '), '|', sousElNino(d, 'histoire'));

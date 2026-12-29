@@ -29,7 +29,7 @@ export interface DonneesElNino {
   /** Mois de la prévision (AAAA-MM). */
   emise: string | null;
 }
-export type VueElNino = 'carte' | 'prevision' | 'histoire' | 'hivers';
+export type VueElNino = 'carte' | 'prevision' | 'histoire' | 'hivers' | 'episodes';
 
 const SAISONS = ['DJF', 'JFM', 'FMA', 'MAM', 'AMJ', 'MJJ', 'JJA', 'JAS', 'ASO', 'SON', 'OND', 'NDJ'];
 const MOIS = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -309,6 +309,11 @@ export const ZONES_HIVER: Record<ZoneHiver, { nom: string; chez: string; station
   occitanie: { nom: 'Occitanie', chez: 'en Occitanie', stations: ['66136001', '34154001', '31069001', '30189001', '11069001'] },
   france: { nom: 'France', chez: 'en France', stations: ['75114001', '69029001', '13054001', '33281001', '67124001', '59343001', '29075001', '44020001', '06088001', '63113001', '31069001', '21473001'] },
 };
+/** Nom de ville de chaque station (« Marseille » plutôt que « Marseille-Marignane »). */
+export const VILLES_HIVER: Record<string, string> = {
+  '66136001': 'Perpignan', '34154001': 'Montpellier', '31069001': 'Toulouse', '30189001': 'Nîmes', '11069001': 'Carcassonne', '75114001': 'Paris', '69029001': 'Lyon', '13054001': 'Marseille',
+  '33281001': 'Bordeaux', '67124001': 'Strasbourg', '59343001': 'Lille', '29075001': 'Brest', '44020001': 'Nantes', '06088001': 'Nice', '63113001': 'Clermont-Ferrand', '21473001': 'Dijon',
+};
 /** Une valeur par case de l'année (366 cases, le 29 février toujours compris), en dixièmes ; null : pas de mesure. */
 type Annees = Map<number, (number | null)[]>;
 export interface RelevesHiver { rr: Annees; tn: Annees; tx: Annees }
@@ -363,6 +368,8 @@ export interface LigneHiver {
   villes: number;
   froid: { v: number; nom: string; jour: number } | null;
   arrose: { v: number; nom: string; jour: number } | null;
+  /** Épisodes marquants de l'hiver (trois au plus), dans l'ordre des dates. */
+  evenements: EvenementHiver[];
 }
 export interface HiversElNino { zone: ZoneHiver; lignes: LigneHiver[]; /** Dernier jour d'hiver compté pour l'hiver en cours. */ finEnCours: number | null }
 
@@ -374,6 +381,7 @@ export function hiversElNino(zone: ZoneHiver, stations: { id: string; nom: strin
   const hiverCourant = am === 12 ? ay + 1 : am <= 2 ? ay : null;
   const finCourant = hiverCourant == null ? null : am === 12 ? ad - 2 : am === 1 ? 31 + ad - 2 : 62 + ad - 2;
   const lignes: LigneHiver[] = [];
+  const normalesTm = stations.map((s) => normaleTm(s.r));
   for (const e of eps) {
     // Hiver du pic : la saison DJF de l'épisode la plus forte, sinon l'hiver en cours.
     const djf = roni.slice(e.debut, e.fin + 1).filter((s) => s.saison === 'DJF').sort((a, b) => b.v - a.v)[0];
@@ -400,9 +408,177 @@ export function hiversElNino(zone: ZoneHiver, stations: { id: string; nom: strin
       if (!arrose || h.arrose[0] > arrose.v) arrose = { v: h.arrose[0], nom: s.nom, jour: h.arrose[1] };
     }
     if (!n) continue;
-    lignes.push({ annee, enCours, pic: e.pic, ecartTm: dt / n, pluiePct: Math.round((ratio / n) * 100), gel: Math.round(gel / n), gelNormal: Math.round(gelN / n), villes: n, froid, arrose });
+    const evenements = evenementsHiver(stations, normalesTm, annee, fin);
+    lignes.push({ annee, enCours, pic: e.pic, ecartTm: dt / n, pluiePct: Math.round((ratio / n) * 100), gel: Math.round(gel / n), gelNormal: Math.round(gelN / n), villes: n, froid, arrose, evenements });
   }
   return { zone, lignes: lignes.sort((a, b) => a.annee - b.annee), finEnCours: finCourant };
+}
+
+/** Épisode marquant d'un hiver : jours k (0 : 1er décembre) de début et de fin. */
+export type EvenementHiver =
+  | { type: 'froid' | 'douceur'; debut: number; fin: number; /** Écart moyen de la zone à la normale (°C). */ ecart: number; /** Mini la plus basse (froid) ou maxi la plus haute (douceur). */ record: { v: number; nom: string; jour: number } }
+  | { type: 'pluie'; debut: number; fin: number; mm: number; nom: string }
+  | { type: 'sec'; debut: number; fin: number; nom: string };
+
+const bissextile = (a: number) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+/** Valeur du jour k de l'hiver y (°C ou mm) ; undefined : le 29 février d'une année ordinaire. */
+function valeurHiver(s: Annees, y: number, k: number): number | null | undefined {
+  const [a, c] = caseHiver(y, k);
+  if (c === 59 && !bissextile(a)) return undefined;
+  const v = s.get(a)?.[c];
+  return v == null ? null : v / 10;
+}
+const tmHiver = (r: RelevesHiver, y: number, k: number) => {
+  const tn = valeurHiver(r.tn, y, k);
+  const tx = valeurHiver(r.tx, y, k);
+  return tn == null || tx == null ? null : (tn + tx) / 2;
+};
+/** Température moyenne normale (1991-2020) de chaque jour d'hiver, lissée sur quinze jours ; null sans assez d'années. */
+export function normaleTm(r: RelevesHiver): (number | null)[] {
+  const brut = Array.from({ length: DERNIER_JOUR_HIVER + 1 }, (_, k) => {
+    const l = Array.from({ length: 30 }, (_, i) => tmHiver(r, 1991 + i, k)).filter((v): v is number => v != null);
+    return l.length >= 15 || (k === DERNIER_JOUR_HIVER && l.length >= 5) ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  });
+  return brut.map((_, k) => {
+    const l = brut.slice(Math.max(0, k - 7), k + 8).filter((v): v is number => v != null);
+    return l.length >= 5 ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  });
+}
+/** Suites d'au moins `min` jours qui passent le test (un jour sans mesure coupe la suite ; le 29 février absent ne la coupe pas). */
+function suites(v: (number | null | undefined)[], test: (x: number) => boolean, min: number): [number, number][] {
+  const r: [number, number][] = [];
+  let d = -1;
+  let n = 0;
+  v.forEach((x, k) => {
+    if (x === undefined) return;
+    if (x != null && test(x)) {
+      if (d < 0) [d, n] = [k, 0];
+      n++;
+      if (n >= min) r.length && r[r.length - 1][0] === d ? (r[r.length - 1][1] = k) : r.push([d, k]);
+    } else d = -1;
+  });
+  return r;
+}
+const SEUIL_VAGUE = 2.5;
+
+/** Les trois épisodes les plus marquants d'un hiver : vague de froid ou de douceur (écart de la zone à la normale), plus grosse pluie en trois jours, plus longue suite sans pluie. */
+export function evenementsHiver(stations: { nom: string; r: RelevesHiver }[], normales: (number | null)[][], y: number, fin: number): EvenementHiver[] {
+  const jours = Array.from({ length: fin + 1 }, (_, k) => k);
+  // Écart de la zone à la normale, jour par jour : moyenne des villes mesurées ce jour-là.
+  const ecarts = jours.map((k) => {
+    if (valeurHiver(stations[0].r.tn, y, k) === undefined) return undefined;
+    const l = stations.map((s, i) => {
+      const tm = tmHiver(s.r, y, k);
+      const n = normales[i][k];
+      return tm == null || n == null ? null : tm - n;
+    }).filter((v): v is number => v != null);
+    return l.length >= Math.ceil(stations.length / 2) ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  });
+  const candidats: { e: EvenementHiver; score: number }[] = [];
+  for (const [type, signe] of [['froid', -1], ['douceur', 1]] as const) {
+    let mieux: { d: number; f: number; somme: number } | null = null;
+    for (const [d, f] of suites(ecarts, (x) => x * signe >= SEUIL_VAGUE, 3)) {
+      const somme = ecarts.slice(d, f + 1).reduce<number>((t, x) => t + (x ?? 0), 0) * signe;
+      if (!mieux || somme > mieux.somme) mieux = { d, f, somme };
+    }
+    if (!mieux) continue;
+    let record: { v: number; nom: string; jour: number } | null = null;
+    for (const s of stations)
+      for (let k = mieux.d; k <= mieux.f; k++) {
+        const v = valeurHiver(type === 'froid' ? s.r.tn : s.r.tx, y, k);
+        if (v != null && (!record || v * signe > record.v * signe)) record = { v, nom: s.nom, jour: k };
+      }
+    if (!record) continue;
+    const l = ecarts.slice(mieux.d, mieux.f + 1).filter((x): x is number => x != null);
+    candidats.push({ e: { type, debut: mieux.d, fin: mieux.f, ecart: l.reduce((a, b) => a + b, 0) / l.length, record }, score: mieux.somme / 12 });
+  }
+  let pluie: (EvenementHiver & { type: 'pluie' }) | null = null;
+  let sec: (EvenementHiver & { type: 'sec' }) | null = null;
+  for (const s of stations) {
+    const rr = jours.map((k) => valeurHiver(s.r.rr, y, k));
+    for (let d = 0; d + 2 <= fin; d++) {
+      const l = rr.slice(d, d + 3);
+      if (l.filter((v) => v != null).length < 2) continue;
+      const mm = l.reduce<number>((t, v) => t + (v ?? 0), 0);
+      if (!pluie || mm > pluie.mm) {
+        let [a, b] = [d, d + 2];
+        while (a < b && !((rr[a] ?? 0) >= 1)) a++;
+        while (b > a && !((rr[b] ?? 0) >= 1)) b--;
+        pluie = { type: 'pluie', debut: a, fin: b, mm, nom: s.nom };
+      }
+    }
+    for (const [d, f] of suites(rr, (x) => x < 1, 1)) {
+      if (!sec || dureeEvenement({ debut: d, fin: f }, y) > dureeEvenement(sec, y)) sec = { type: 'sec', debut: d, fin: f, nom: s.nom };
+    }
+  }
+  if (pluie && pluie.mm >= 10) candidats.push({ e: pluie, score: pluie.mm / 60 });
+  if (sec) candidats.push({ e: sec, score: dureeEvenement(sec, y) / 25 });
+  candidats.sort((a, b) => b.score - a.score);
+  const gardes = candidats.filter((c, i) => i === 0 || c.score >= 1).slice(0, 3);
+  return gardes.map((c) => c.e).sort((a, b) => a.debut - b.debut);
+}
+/** Le 29 février d'une année ordinaire tombe dans la période. */
+const joursAbsents = (e: { debut: number; fin: number }, y: number) => (e.debut <= 90 && e.fin >= 90 && !bissextile(y) ? 1 : 0);
+/** Nombre de jours d'un épisode. */
+export const dureeEvenement = (e: { debut: number; fin: number }, y: number) => e.fin - e.debut + 1 - joursAbsents(e, y);
+
+/** « du 2 au 12 janvier », « du 28 décembre au 4 janvier », « le 7 janvier ». */
+export function periodeHiver(d: number, f: number): string {
+  if (d === f) return `le ${jourHiver(d)}`;
+  const [jd, md] = jourHiver(d).split(' ');
+  const [jf, mf] = jourHiver(f).split(' ');
+  return md === mf ? `du ${jd} au ${jf} ${mf}` : `du ${jourHiver(d)} au ${jourHiver(f)}`;
+}
+const degres = (v: number) => `${v.toFixed(1).replace('.', ',').replace('-', '−')}°C`;
+export const NOMS_EVENEMENTS: Record<EvenementHiver['type'], string> = { froid: 'FROID', douceur: 'DOUCEUR', pluie: 'PLUIE', sec: 'SEC' };
+/** Deux lignes pour un épisode : la période, puis le détail chiffré. */
+export function phraseEvenement(e: EvenementHiver, y: number, multi: boolean): [string, string] {
+  const n = dureeEvenement(e, y);
+  const a = (nom: string) => (multi ? ` à ${nom}` : '');
+  const mois = (k: number) => jourHiver(k).split(' ')[1];
+  // « le 7 » suffit quand la période tient dans un mois.
+  const jour = (k: number) => (mois(e.debut) === mois(e.fin) ? jourHiver(k).split(' ')[0] : jourHiver(k));
+  switch (e.type) {
+    case 'froid':
+    case 'douceur':
+      return [
+        typographieFr(`${e.type === 'froid' ? (n >= 7 ? 'Vague de froid' : 'Coup de froid') : n >= 7 ? 'Longue douceur' : 'Coup de douceur'} ${periodeHiver(e.debut, e.fin)} (${n} jours)`),
+        typographieFr(`${ecart(e.ecart)} par rapport à la normale ; ${degres(e.record.v)}${a(e.record.nom)} le ${jour(e.record.jour)}`),
+      ];
+    case 'pluie':
+      return [typographieFr(`Grosse pluie ${periodeHiver(e.debut, e.fin)}`), typographieFr(`${Math.round(e.mm)} mm${n > 1 ? ` en ${n} jours` : ' en un jour'}${a(e.nom)}`)];
+    case 'sec':
+      return [typographieFr(`${n} jours sans pluie${a(e.nom)}`), typographieFr(periodeHiver(e.debut, e.fin).replace(/^./, (c) => c.toUpperCase()))];
+  }
+}
+
+export function titreEpisodes(h: HiversElNino): string {
+  return typographieFr(`El Niño : les épisodes\nmarquants ${ZONES_HIVER[h.zone].chez}`);
+}
+export function sousEpisodes(h: HiversElNino): string {
+  return typographieFr(`Froid, douceur, grosses pluies et sécheresses des hivers des grands El Niño ${ZONES_HIVER[h.zone].chez}, d’après les relevés de Météo-France`);
+}
+export function sourceEpisodes(h: HiversElNino): string {
+  const z = ZONES_HIVER[h.zone];
+  return typographieFr(`Source : relevés quotidiens de Météo-France (${z.stations.length > 1 ? `${z.stations.length} villes` : 'station de Perpignan'}), du 1er décembre à fin février. Froid et douceur : au moins trois jours à ${SEUIL_VAGUE.toString().replace('.', ',')}°C ou plus de la normale 1991-2020 ; NOAA CPC pour l’indice RONI.`);
+}
+export function texteEpisodes(h: HiversElNino): string {
+  const multi = ZONES_HIVER[h.zone].stations.length > 1;
+  return typographieFr([
+    titreEpisodes(h).replace('\n', ' '),
+    '',
+    ...h.lignes.map((l) =>
+      [
+        `Hiver ${nomHiver(l)}${l.enCours && h.finEnCours != null ? ` (jusqu’au ${jourHiver(h.finEnCours)})` : ''}, El Niño à ${ecart(l.pic, 2)} :`,
+        ...l.evenements.map((e) => {
+          const [a, b] = phraseEvenement(e, l.annee, multi);
+          return `- ${a} : ${b.charAt(0).toLowerCase()}${b.slice(1)}.`;
+        }),
+      ].join('\n')
+    ),
+    '',
+    'El Niño pèse peu sur l’hiver en France : ces épisodes sont ceux qui ont été mesurés, pas une règle.',
+  ].join('\n'));
 }
 
 /** « 14 janvier » pour le jour k d'un hiver. */

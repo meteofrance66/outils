@@ -1,5 +1,5 @@
 import 'server-only';
-import { hiversElNino, lireErddap, lireProbas, lireRoni, lireSemaines, ZONES_HIVER, type DonneesElNino, type HiversElNino, type ZoneHiver } from './el-nino';
+import { hiversElNino, lireErddap, lireProbas, lireRoni, lireSemaines, ZONES_HIVER, VILLES_HIVER, type DonneesElNino, type HiversElNino, type ZoneHiver } from './el-nino';
 import { stationsClimat } from './fiche-climat-serveur';
 import { relevesStation } from './releves-jour-serveur';
 
@@ -53,7 +53,7 @@ export function hiversElNinoServeur(zone: ZoneHiver): Promise<HiversElNino | nul
       await Promise.all(
         ZONES_HIVER[zone].stations.map(async (id) => {
           try {
-            return { id, nom: liste.find((s) => s[0] === id)?.[1] ?? id, r: await relevesStation(id) };
+            return { id, nom: VILLES_HIVER[id] ?? liste.find((s) => s[0] === id)?.[1] ?? id, r: await relevesStation(id) };
           } catch {
             return null;
           }
