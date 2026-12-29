@@ -162,7 +162,7 @@ export async function chargerRelief(nom: string): Promise<Relief> {
   return { x0: meta.x0, y0: meta.y0, parPixelMonde: meta.parPixelMonde ?? 1, pas: meta.pasMetres, largeur: meta.largeur, hauteur: meta.hauteur, data: ctx.getImageData(0, 0, c.width, c.height).data };
 }
 /** Altitude (m) d'un point en pixels monde : relief fin s'il le couvre, sinon le relief de la France ; 0 ailleurs. */
-function altitudeMonde(reliefs: Relief[], wx: number, wy: number): number {
+export function altitudeMonde(reliefs: Relief[], wx: number, wy: number): number {
   for (const r of reliefs) {
     const u = (wx - r.x0) * r.parPixelMonde - 0.5;
     const v = (wy - r.y0) * r.parPixelMonde - 0.5;

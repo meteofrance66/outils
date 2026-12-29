@@ -1,6 +1,8 @@
 import { avance, type Bloc, type Outils } from './affiche-fiche';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
 import { bordFrance, dessinerFrontieres } from './lisere-cote';
+import type { Relief } from './video-neige';
+import { dessinerNeigeRelief, type CarresNeige } from './retro-neige-relief';
 
 /**
  * Carte des carrés SIM2 de 8 km (Météo-France) sur le fond de France : une couleur par classe, coupée au bord de la France, des étiquettes
@@ -9,7 +11,7 @@ import { bordFrance, dessinerFrontieres } from './lisere-cote';
 const POLICE = "'Inter Meteo', Inter, sans-serif";
 const LEGENDE = 46;
 
-export interface FondSim { france: { code: string; d: string }[]; terres: string[]; frontieres: string[]; boite: Boite }
+export interface FondSim { france: { code: string; d: string }[]; terres: string[]; frontieres: string[]; boite: Boite; /** Relief (neige de la Rétrospective sur le relief). */ reliefs?: Relief[] }
 export interface EchelleSim {
   /** Bas de chaque classe (la première prend tout ce qui est dessous quand `dessous`). */
   seuils: number[];
@@ -40,6 +42,8 @@ export interface FilmSim {
   /** Neige : des flocons tombent sur les carrés où la hauteur augmente le jour montré (`avant` : la veille du premier jour). */
   flocons?: boolean;
   avant?: number[] | null;
+  /** Neige dessinée sur le relief, pixel par pixel, au lieu des carrés (retro-neige-relief.ts). */
+  relief?: CarresNeige | null;
 }
 export const DEBUT_FILM = 0.3;
 export const FIN_FILM = 5.8;
@@ -102,11 +106,32 @@ const FLOCONS = (() => {
 /** Hausse de la neige au sol (cm) : de peu, assez, beaucoup ; part des flocons qui tombent dans chaque cas. */
 const HAUSSES = [1, 5, 15];
 const DENSITES = [0.3, 0.6, 1];
+/** Densité des flocons selon la hausse du jour au point (cm). */
+const densite = (h: number) => (h >= HAUSSES[2] ? DENSITES[2] : h >= HAUSSES[1] ? DENSITES[1] : h >= HAUSSES[0] ? DENSITES[0] : 0);
+
+/** Flocons qui tombent sur le bloc (pixels de l'affiche) ; `hausse` : hausse au point du flocon ; `plafond` : densité au plus. */
+function dessinerFlocons(ctx: CanvasRenderingContext2D, g: Bloc, s: number, alpha: number, hausse: (p: { x: number; y: number }) => number, plafond = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(30,58,138,0.6)';
+  ctx.lineWidth = 0.9;
+  for (const fl of FLOCONS) {
+    if (fl.rang > plafond) continue;
+    const pt = { x: g.x + fl.x * g.w + fl.amplitude * Math.sin(fl.phase + s * 1.4), y: g.y + ((fl.y * g.h + fl.vitesse * s) % g.h) };
+    if (fl.rang > densite(hausse(pt))) continue;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, fl.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
 
 const dateFilm = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/^1 /, '1er ');
 
 export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: PointSim[]) {
   const { ctx, t, sombre, ecrire } = o;
+  // Pixels réels par pixel de l'affiche (export en haute définition).
+  const ratio = Math.max(1, Math.abs(ctx.getTransform().a));
   const cle = `${g.x},${g.y},${g.w},${g.h}`;
   let v = p.vues.get(cle);
   if (!v) p.vues.set(cle, (v = ajusterVue(p.boite, { gauche: g.x, haut: g.y, droite: g.x + g.w, bas: g.y + g.h - LEGENDE }, 0.03)));
@@ -137,6 +162,20 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   const f = p.film;
   const enFilm = f && Number.isFinite(t) && t < FIN_FILM + FONDU_FILM;
   let jourFilm: string | null = null;
+  /** Neige sur le relief : valeurs par carré du relief, à partir des valeurs par carré du film. */
+  const surRelief = (valeur: (c: number) => number) => {
+    const out = new Float32Array(f!.relief!.grille.length);
+    f!.relief!.rangFilm.forEach((r, c) => {
+      if (r >= 0) out[r] = valeur(c);
+    });
+    return out;
+  };
+  /** Retour aux pixels de l'affiche (la découpe reste). */
+  const versEcranAffiche = () => {
+    ctx.scale(1 / vu.echelle, 1 / vu.echelle);
+    ctx.translate(-vu.tx, -vu.ty);
+  };
+  const finesse = Math.min(ratio, Math.sqrt(420_000 / (g.w * g.h)));
   if (f && enFilm) {
     // Valeurs du moment : fondu entre deux jours, puis vers la carte finale.
     const nj = f.jours.length;
@@ -147,55 +186,50 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
     const versFin = Math.max(0, Math.min(1, (t - FIN_FILM) / FONDU_FILM));
     const apparition = Math.max(0, Math.min(1, (t - DEBUT_FILM + 0.3) / 0.3));
     jourFilm = f.jours[Math.round(x)].date;
-    const chemins = p.echelle.couleurs.map(() => new Path2D());
-    f.rects.forEach((r, c) => {
-      const jour = f.jours[k0].h[c] * (1 - fr) + f.jours[k1].h[c] * fr;
-      const coul = couleurSim(p.echelle, jour * (1 - versFin) + f.fin[c] * versFin);
-      if (coul) chemins[p.echelle.couleurs.indexOf(coul)].rect(...r);
-    });
-    ctx.globalAlpha = apparition;
-    chemins.forEach((chemin, k) => {
-      ctx.fillStyle = p.echelle.couleurs[k];
-      ctx.fill(chemin);
-    });
-    // Flocons : là où la neige au sol a augmenté le jour affiché, d'autant plus serrés que la hausse est forte ; pas pendant le fondu final.
+    const valeurDuMoment = (c: number) => (f.jours[k0].h[c] * (1 - fr) + f.jours[k1].h[c] * fr) * (1 - versFin) + f.fin[c] * versFin;
+    // Flocons : là où la neige au sol a augmenté le jour affiché ; pas pendant le fondu final.
     const d = Math.round(x);
-    if (f.flocons && versFin < 1 && (d > 0 || f.avant)) {
-      const zones = HAUSSES.map(() => new Path2D());
-      let vide = true;
+    const avecFlocons = !!f.flocons && versFin < 1 && (d > 0 || !!f.avant);
+    const hausseCarre = (c: number) => f.jours[d].h[c] - (d > 0 ? f.jours[d - 1].h[c] : f.avant![c]);
+    ctx.globalAlpha = apparition;
+    if (f.relief) {
+      ctx.save();
+      versEcranAffiche();
+      const image = dessinerNeigeRelief(ctx, f.relief, vu, g, finesse, surRelief(valeurDuMoment), p.echelle, sombre, avecFlocons ? surRelief(hausseCarre) : null);
+      if (avecFlocons) dessinerFlocons(ctx, g, t - DEBUT_FILM, apparition * (1 - versFin), (fl) => image.hausseEn(fl.x, fl.y));
+      ctx.restore();
+    } else {
+      const chemins = p.echelle.couleurs.map(() => new Path2D());
       f.rects.forEach((r, c) => {
-        const hausse = f.jours[d].h[c] - (d > 0 ? f.jours[d - 1].h[c] : f.avant![c]);
-        let k = -1;
-        while (k + 1 < HAUSSES.length && hausse >= HAUSSES[k + 1]) k++;
-        if (k < 0) return;
-        zones[k].rect(...r);
-        vide = false;
+        const coul = couleurSim(p.echelle, valeurDuMoment(c));
+        if (coul) chemins[p.echelle.couleurs.indexOf(coul)].rect(...r);
       });
-      if (!vide) {
-        const s = t - DEBUT_FILM;
+      chemins.forEach((chemin, k) => {
+        ctx.fillStyle = p.echelle.couleurs[k];
+        ctx.fill(chemin);
+      });
+      if (avecFlocons) {
+        const zones = HAUSSES.map(() => new Path2D());
+        f.rects.forEach((r, c) => {
+          const h = hausseCarre(c);
+          let k = -1;
+          while (k + 1 < HAUSSES.length && h >= HAUSSES[k + 1]) k++;
+          if (k >= 0) zones[k].rect(...r);
+        });
         zones.forEach((zone, k) => {
           ctx.save();
           ctx.clip(zone);
-          // Retour aux pixels de l'affiche pour dessiner les flocons (la découpe reste).
-          ctx.scale(1 / vu.echelle, 1 / vu.echelle);
-          ctx.translate(-vu.tx, -vu.ty);
-          ctx.globalAlpha = apparition * (1 - versFin);
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = 'rgba(30,58,138,0.55)';
-          ctx.lineWidth = 0.8;
-          for (const fl of FLOCONS) {
-            if (fl.rang > DENSITES[k]) continue;
-            const xx = g.x + fl.x * g.w + fl.amplitude * Math.sin(fl.phase + s * 1.4);
-            const yy = g.y + ((fl.y * g.h + fl.vitesse * s) % g.h);
-            ctx.beginPath();
-            ctx.arc(xx, yy, fl.r, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          }
+          versEcranAffiche();
+          dessinerFlocons(ctx, g, t - DEBUT_FILM, apparition * (1 - versFin), () => HAUSSES[k], DENSITES[k]);
           ctx.restore();
         });
       }
     }
+  } else if (f?.relief) {
+    ctx.save();
+    versEcranAffiche();
+    dessinerNeigeRelief(ctx, f.relief, vu, g, finesse, surRelief((c) => f.fin[c]), p.echelle, sombre, null);
+    ctx.restore();
   } else {
     const n = p.classes.length;
     p.classes.forEach((chemin, k) => {

@@ -266,12 +266,12 @@ export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
   return typographieFr(debut);
 }
 export function sourceRetro(d: DonneesRetro): string {
-  const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort' : 'jours avec au moins 1 cm de neige au sol';
+  const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort sur la période, répartie sur le relief selon l’altitude des carrés' : 'jours avec au moins 1 cm de neige au sol';
   if (d.archive)
     return typographieFr(
       `Source : Météo-France, Pluies extrêmes (pluiesextremes.meteo.fr), carte « Cumuls pluviométriques »${d.archive.edite ? ` éditée le ${d.archive.edite}` : ''}. Carte refaite par Alertes-meteo.com à partir de ses ${d.archive.releves} relevés (couleurs interpolées entre eux).`
     );
-  return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2 (carrés de 8 km), ${carte} sur la période. Valeurs : relevés quotidiens des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
+  return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2 (carrés de 8 km), ${carte}${d.neigeH ? '' : ' sur la période'}. Valeurs : relevés quotidiens des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
 }
 
 export function echelleRetro(d: DonneesRetro): EchelleSim {

@@ -8,6 +8,12 @@ import { useTerres } from './FondStyle';
 import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
 import { donneesArchive } from '@/lib/carte-meteo/retro-archives';
 import { dessinateurRetro } from '@/lib/carte-meteo/retro-dessin';
+import { chargerRelief, type Relief } from '@/lib/carte-meteo/video-neige';
+
+/** Relief des cartes de neige (le plus fin d'abord), chargé une fois. */
+const RELIEFS: Record<ZoneRetro, string[]> = { france: ['relief-pyrenees', 'relief-alpes', 'relief-france'], occitanie: ['relief-pyrenees', 'relief-france'], po: ['relief-pyrenees', 'relief-france'] };
+const reliefsLus = new Map<string, Promise<Relief>>();
+const lireRelief = (nom: string) => reliefsLus.get(nom) ?? reliefsLus.set(nom, chargerRelief(nom).catch((e) => (reliefsLus.delete(nom), Promise.reject(e)))).get(nom)!;
 
 /** Rétrospective météo : un épisode célèbre ou des dates au choix, en France, en Occitanie ou dans les Pyrénées-Orientales (JPG, MP4, GIF). */
 export default function Retrospective({ logoId, miniature }: { logoId: string; miniature?: boolean }) {
@@ -40,10 +46,26 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
   const contours = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
   const d = archive ?? (valide ? (donnees[cle] ?? null) : null);
+  // Neige jour par jour : dessinée sur le relief, une fois le relief chargé (sans lui, en carrés).
+  const avecRelief = d?.type === 'neige' && !!d.neigeH;
+  const [reliefs, setReliefs] = useState<{ zone: ZoneRetro; r: Relief[] | null } | null>(null);
+  useEffect(() => {
+    if (!avecRelief || !d || reliefs?.zone === d.zone) return;
+    let actif = true;
+    const z = d.zone;
+    Promise.all(RELIEFS[z].map(lireRelief)).then(
+      (r) => actif && setReliefs({ zone: z, r }),
+      () => actif && setReliefs({ zone: z, r: null })
+    );
+    return () => {
+      actif = false;
+    };
+  }, [avecRelief, d, reliefs]);
+  const reliefPret = !avecRelief || reliefs?.zone === d?.zone;
   const faits = useMemo(() => (d ? faitsRetro(d) : null), [d]);
   const dessiner = useMemo(
-    () => (d && contours.length && terres.anneaux.length ? dessinateurRetro(d, { france: contours, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite: BOITE_FRANCE }) : null),
-    [d, contours, terres]
+    () => (d && reliefPret && contours.length && terres.anneaux.length ? dessinateurRetro(d, { france: contours, terres: terres.anneaux.map((a) => a.d), frontieres: terres.frontieres.map((a) => a.d), boite: BOITE_FRANCE, reliefs: avecRelief ? (reliefs?.r ?? undefined) : undefined }) : null),
+    [d, reliefPret, avecRelief, reliefs, contours, terres]
   );
   const titre = titreRetro(type, du, celebre?.nom ?? null, aujourdhui);
 
