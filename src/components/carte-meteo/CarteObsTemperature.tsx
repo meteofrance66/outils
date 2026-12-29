@@ -122,10 +122,11 @@ interface Bulle {
   releve: ReleveTemperature;
   pos: Position;
   role: 'froid' | 'chaud' | 'ville';
-  /** Nom de la station et moment de l'extrême, sur une ligne ou (nom long) sur deux. */
+  /** Nom de la station, puis les lignes écrites dessous (station de mesure, moment de l'extrême ou relevés). */
   nom: string;
-  moment: string;
-  deuxLignes: boolean;
+  sous: string[];
+  /** Nom et ligne suivante sur une seule ligne, quand c'est court. */
+  enLigne: boolean;
   /** Record cité dans le titre : le texte sous la pastille est écrit plus gros. */
   gros?: boolean;
   /** Largeur de la pastille et du texte sous la pastille. */
@@ -139,8 +140,10 @@ const etoile = (x: number, y: number, r: number) =>
     return `${(x + d * Math.cos(a)).toFixed(1)},${(y + d * Math.sin(a)).toFixed(1)}`;
   }).join('L')}Z`;
 const BULLE_H = 40;
-const NOM_H = 19;
-const NOM_H_DEUX = 34;
+/** Cartouche du nom : hauteur d'une ligne de texte, marge intérieure (haut + bas, gauche + droite). */
+const LIGNE_H = 16.5;
+const CARTOUCHE_H = 6;
+const CARTOUCHE_L = 18;
 /** Agrandissement du texte sous la bulle du record cité dans le titre. */
 const GROS = 1.5;
 
@@ -177,7 +180,7 @@ function placerDansLOrdre(ordre: Bulle[], surTerre: ((x: number, y: number) => b
   let cout = 0;
   let genee: Bulle | null = null;
   for (const b of ordre) {
-    const hNom = (b.deuxLignes ? NOM_H_DEUX : NOM_H) * (b.gros ? GROS : 1);
+    const hNom = (CARTOUCHE_H + LIGNE_H * (b.enLigne ? 1 : 1 + b.sous.length)) * (b.gros ? GROS : 1);
     const hEnsemble = BULLE_H + 3 + hNom;
     const dehors = Math.atan2(b.pos.y - centre.y, b.pos.x - centre.x);
     let choix: BulleChoisie | null = null;
@@ -1264,12 +1267,13 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const autreNom = !!ville && !abrege && !normaliser(station).includes(normaliser(ville));
       const nom = ville && (abrege || autreNom) ? typographieFr(ville) : station;
       const heure = verglas ? [risqueVerglas(c.s.v), c.s.v >= 1 ? altitudeVerglas(c.s.alt) : ''].filter(Boolean).join(', ') : soleilPrevu ? (c.s.moment ?? '') : ecart ? (avecReleves ? mesuresEcart(c.s.mesures) : '') : donnees.mode === 'direct' ? (c.s.moment ?? '') : momentExtreme(c.s);
-      const moment = autreNom ? [`station : ${station}`, heure].filter(Boolean).join(' · ') : heure;
-      const texteNom = moment ? `${nom} · ${moment}` : nom;
-      const deuxLignes = autreNom || (!!moment && texteNom.length > 28);
+      // La station de mesure sur sa propre ligne : une seule longue ligne éloignerait la bulle de sa ville.
+      const sous = autreNom ? [`station : ${station}`, heure].filter(Boolean) : heure ? [heure] : [];
+      const texteNom = sous.length ? `${nom} · ${sous[0]}` : nom;
+      const enLigne = sous.length === 1 && !autreNom && texteNom.length <= 28;
       const [valeur, suite, avant = ''] = ecrire(c.s.v, c.s.moment);
       const w = 30 + largeurValeur(valeur) * 1.0 + 28 + (!grandeur && !relatif && c.s.v <= 0 ? 26 : 0) + (suite.length + avant.length - 2) * 8;
-      choisies.push({ id: c.s.id, releve: c.s, pos: versEcran(versMonde(point.lat, point.lon), vue), role, nom, moment, deuxLignes, gros, w, lw: (deuxLignes ? Math.max(nom.length, moment.length) : texteNom.length) * 6.7 * (gros ? GROS : 1) + 6 });
+      choisies.push({ id: c.s.id, releve: c.s, pos: versEcran(versMonde(point.lat, point.lon), vue), role, nom, sous, enLigne, gros, w, lw: (enLigne || !sous.length ? texteNom.length : Math.max(nom.length, ...sous.map((l) => l.length))) * 6.7 * (gros ? GROS : 1) + 6 + CARTOUCHE_L });
     };
     if (recordsMontres) {
       // Beaucoup de records : moins de grandes bulles, pour laisser la place aux autres.
@@ -2667,17 +2671,23 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                       width: b.etiquette.w,
                       top: b.etiquette.y,
                       height: b.etiquette.h,
+                      display: 'flex',
+                      justifyContent: 'center',
+                      alignItems: 'flex-start',
                       fontSize: 13.5 * (b.gros ? GROS : 1),
-                      ...(b.gros ? { lineHeight: 1.22 } : {}),
+                      lineHeight: `${LIGNE_H * (b.gros ? GROS : 1)}px`,
                       fontWeight: b.gros ? 800 : 700,
                       whiteSpace: 'nowrap',
                       textAlign: 'center',
-                      textShadow: hab.ombreNom,
                     }}
                   >
-                    <span>
+                    {/* Cartouche : le nom se lit sur toutes les couleurs, et le trait s'arrête à son bord. */}
+                    <span style={{ padding: `${(CARTOUCHE_H / 2 - 1) * (b.gros ? GROS : 1)}px ${CARTOUCHE_L / 2 - 1}px`, borderRadius: 8, background: hab.puce.fond, border: `1px solid ${hab.puce.bord}`, color: hab.puce.texte, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' }}>
                       {b.nom}
-                      {b.moment && (b.deuxLignes ? <><br /><span style={{ fontWeight: b.gros || ecart ? 700 : 500, opacity: b.gros || ecart ? 1 : 0.85 }}>{b.moment}</span></> : <span style={{ fontWeight: b.gros || ecart ? 700 : 500, opacity: b.gros || ecart ? 1 : 0.85 }}> · {b.moment}</span>)}
+                      {b.sous.map((l, i) => {
+                        const style = { fontWeight: b.gros || ecart ? 700 : 500, opacity: b.gros || ecart ? 1 : 0.85 };
+                        return b.enLigne ? <span key={i} style={style}> · {l}</span> : <span key={i}><br /><span style={style}>{l}</span></span>;
+                      })}
                     </span>
                   </div>
                 </div>
