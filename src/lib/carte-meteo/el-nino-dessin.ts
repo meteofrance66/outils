@@ -1,7 +1,10 @@
 import type { Habillage, Mise } from './affiche-style';
 import { avance, dessinerCadre, type Bloc, type Outils, type TextesFiche } from './affiche-fiche';
+import type { FondBulletin } from './bulletin-neige-dessin';
 import { CARTES_CIEL } from './ciel-gris-dessin';
-import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, NOMS_EVENEMENTS, nomHiver, nomSaisonProba, phraseEvenement, type CarteSst, type DonneesElNino, type EvenementHiver, type HiversElNino, type VueElNino } from './el-nino';
+import { bilanEpoque, CADRES_EPOQUE, casesEpoque, couleurEpoque, echelleEpoque, valeurEpoque, type CarteEpoque, type ChoixEpoque } from './el-nino-epoque';
+import { ajusterVue, versEcran, versMonde, type Vue } from './projection-france';
+import { anneesEpisode, casesElNino, ecart, episodes, jourHiver, NOMS_EVENEMENTS, nomHiver, nomSaisonProba, phraseEvenement, type CarteSst, type DonneesElNino, type EvenementHiver, type HiversElNino, type LigneHiver, type VueElNino, type ZoneHiver } from './el-nino';
 
 /**
  * Dessin de l'affiche El Niño, en trois vues : carte de l'écart de température de la mer dans le Pacifique (zone Niño 3.4 encadrée),
@@ -77,7 +80,10 @@ const LIEUX: [string, number, number, CanvasTextAlign][] = [
   ['Australie', -24, 136, 'center'], ['Hawaï', 20.5, 203, 'left'], ['Mexique', 23, 256, 'center'], ['Pérou', -10, 288, 'right'], ['Équateur', 0, 132, 'left'],
 ];
 
-export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: HiversElNino | null = null) {
+/** Carte de l'époque à dessiner : le choix, ses données, le fond de France et la zone. */
+export interface EpoqueADessiner { choix: ChoixEpoque; carte: CarteEpoque; fond: FondBulletin; zone: ZoneHiver; ligne: LigneHiver | null }
+
+export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: HiversElNino | null = null, epoque: EpoqueADessiner | null = null) {
   const images = new Map<string, HTMLCanvasElement | null>();
   const eps = episodes(d.roni);
 
@@ -499,18 +505,165 @@ export function dessinateurElNino(d: DonneesElNino, vue: VueElNino, hivers: Hive
     });
   }
 
+  /** Carrés de 8 km groupés par couleur (repère « monde »), calculés une fois. */
+  const epoquePrete = (() => {
+    if (!epoque) return null;
+    const { carte: c, choix, zone, fond } = epoque;
+    const echelle = echelleEpoque(choix, c);
+    const classes = echelle.couleurs.map(() => new Path2D());
+    const demi = 0.0375;
+    for (let i = 0; i < c.v.length; i++) {
+      const coul = couleurEpoque(echelle, valeurEpoque(c, choix, i));
+      if (!coul) continue;
+      const [la, lo] = [c.lat[i], c.lon[i]];
+      const dl = demi / Math.cos((la * Math.PI) / 180);
+      const a = versMonde(la + demi, lo - dl);
+      const b = versMonde(la - demi, lo + dl);
+      classes[echelle.couleurs.indexOf(coul)].rect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    const cadre = CADRES_EPOQUE[zone];
+    const boite = cadre
+      ? (() => {
+          const [no, se] = [versMonde(cadre[1], cadre[2]), versMonde(cadre[0], cadre[3])];
+          return { minX: no.x, minY: no.y, maxX: se.x, maxY: se.y };
+        })()
+      : fond.boite;
+    return {
+      echelle, classes, boite, bilan: bilanEpoque(c, choix, zone),
+      france: new Path2D(fond.france.map((x) => x.d).join('')), deps: fond.france.map((x) => new Path2D(x.d)),
+      terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), vues: new Map<string, Vue>(),
+    };
+  })();
+
+  /** Pluie ou neige de l'époque, carré par carré, avec les villes et leur valeur. */
+  function epoqueVue(o: Outils, g: Bloc) {
+    const { ctx, t, sombre, ecrire } = o;
+    const p = epoquePrete;
+    if (!p || !epoque) return;
+    const LEG = 46;
+    const cle = `${g.x},${g.y},${g.w},${g.h}`;
+    let v = p.vues.get(cle);
+    if (!v) p.vues.set(cle, (v = ajusterVue(p.boite, { gauche: g.x, haut: g.y, droite: g.x + g.w, bas: g.y + g.h - LEG }, 0.03)));
+    const vu = v;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(g.x, g.y, g.w, g.h, 12);
+    ctx.clip();
+    ctx.fillStyle = sombre ? '#14284f' : '#cfe0ec';
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+    const monde = (dessin: () => void) => {
+      ctx.save();
+      ctx.translate(vu.tx, vu.ty);
+      ctx.scale(vu.echelle, vu.echelle);
+      dessin();
+      ctx.restore();
+    };
+    const trait = (chemin: Path2D, couleur: string, l: number) => {
+      ctx.strokeStyle = couleur;
+      ctx.lineWidth = l / vu.echelle;
+      ctx.lineJoin = 'round';
+      ctx.stroke(chemin);
+    };
+    monde(() => {
+      ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
+      ctx.fill(p.terres, 'evenodd');
+      trait(p.frontieres, sombre ? '#445784' : '#b3afa3', 1);
+      ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
+      ctx.fill(p.france);
+      // Les carrés, classe après classe (des plus faibles aux plus forts), coupés au bord de la France.
+      ctx.save();
+      ctx.clip(p.france);
+      p.classes.forEach((chemin, k) => {
+        const a = Number.isFinite(t) ? avance(t, 0.3 + k * 0.22, 0.5) : 1;
+        if (a <= 0) return;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.echelle.couleurs[k];
+        ctx.fill(chemin);
+      });
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      for (const dep of p.deps) trait(dep, sombre ? 'rgba(255,255,255,0.25)' : 'rgba(71,85,105,0.35)', 0.7);
+      trait(p.france, sombre ? 'rgba(255,255,255,0.6)' : 'rgba(51,65,85,0.7)', 1.2);
+    });
+    // Villes et leur valeur.
+    const unite = p.echelle.unite;
+    const ecrireV = (x: number) => (unite === 'j' ? `${Math.round(x)} j` : unite === '%' ? `${Math.round(x)} %` : `${Math.round(x)} mm`);
+    // Place de chaque étiquette : à droite du point, sinon à gauche, au-dessus ou au-dessous, sans en recouvrir une autre.
+    const posees: { x: number; y: number; w: number; h: number }[] = [];
+    p.bilan.villes.forEach((vl, k) => {
+      const a = Number.isFinite(t) ? avance(t, 2.4 + k * 0.12, 0.4) : 1;
+      const e = versEcran(versMonde(vl.lat, vl.lon), vu);
+      if (e.x < g.x + 10 || e.x > g.x + g.w - 10 || e.y < g.y + 10 || e.y > g.y + g.h - LEG - 10) return;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, a));
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      const nom = vl.nom;
+      const val = vl.v == null ? '' : ecrireV(vl.v);
+      ctx.font = `800 13px ${POLICE}`;
+      const wn = ctx.measureText(nom).width;
+      ctx.font = `900 14px ${POLICE}`;
+      const wv = val ? ctx.measureText(val).width : 0;
+      const w = Math.max(wn, wv) + 14;
+      const h = val ? 38 : 22;
+      const essais = [[e.x + 7, e.y - h / 2], [e.x - 7 - w, e.y - h / 2], [e.x - w / 2, e.y - h - 7], [e.x - w / 2, e.y + 7]];
+      const dans = ([x, y]: number[]) => x >= g.x + 4 && x + w <= g.x + g.w - 4 && y >= g.y + 4 && y + h <= g.y + g.h - LEG - 2;
+      const libre = ([x, y]: number[]) => posees.every((r) => x + w + 3 < r.x || r.x + r.w + 3 < x || y + h + 3 < r.y || r.y + r.h + 3 < y);
+      const place = essais.find((q) => dans(q) && libre(q));
+      if (!place) {
+        ctx.restore();
+        return;
+      }
+      const [x, y] = place;
+      posees.push({ x, y, w, h });
+      if (a <= 0) {
+        ctx.restore();
+        return;
+      }
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 7);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.shadowColor = 'rgba(15,23,42,0.18)';
+      ctx.shadowBlur = 6;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ecrire(nom, x + 7, y + 15, 13, 800, '#1f2937');
+      if (val) ecrire(val, x + 7, y + 32, 14, 900, unite === 'j' ? '#1e40af' : unite === '%' ? (vl.v! >= 100 ? '#2166ac' : '#b35806') : '#08519c');
+      ctx.restore();
+    });
+    // Légende : une case par classe, le seuil dessous.
+    const ly = g.y + g.h - LEG + 6;
+    ctx.fillStyle = sombre ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.92)';
+    ctx.beginPath();
+    ctx.roundRect(g.x + 8, ly, g.w - 16, LEG - 14, 8);
+    ctx.fill();
+    const titreLeg = unite === 'j' ? 'Jours de neige au sol' : unite === '%' ? '% de la pluie normale' : 'Pluie (mm)';
+    ecrire(titreLeg, g.x + 18, ly + 21, 13, 800, sombre ? '#ffffff' : '#1f2937', g.w * 0.3);
+    const x0 = g.x + 18 + g.w * 0.31;
+    const lw = (g.x + g.w - 18 - x0) / p.echelle.couleurs.length;
+    p.echelle.couleurs.forEach((coul, k) => {
+      ctx.fillStyle = coul;
+      ctx.fillRect(x0 + k * lw, ly + 5, lw - 2, 11);
+      const s = p.echelle.seuils[k];
+      ecrire(k === 0 && unite === '%' ? '< 25' : `${s}${k === p.echelle.couleurs.length - 1 ? '+' : ''}`, x0 + k * lw + (lw - 2) / 2, ly + 29, 11, 700, sombre ? '#dbe4f3' : '#475569', lw - 2, 'center');
+    });
+    ctx.restore();
+  }
+
   return (ctx: Ctx, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity) => {
     // Toute la place sous les cases (comme les autres cartes du Studio), pas seulement celle du graphique.
     const bloc = CARTES_CIEL[mise.id === 'print' ? '4x5' : mise.id];
     dessinerCadre(
       ctx,
       {
-        cases: casesElNino(d),
+        cases: vue === 'cartes' && epoque && epoquePrete ? casesEpoque(epoque.choix, epoque.ligne, epoquePrete.bilan, epoque.zone) : casesElNino(d),
         pastille: 'EL NIÑO',
         temperature: [210, 60, 42],
         sansJours: true,
         deuxLignes: true,
-        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : vue === 'episodes' ? episodesVue(o, bloc) : histoire(o, bloc)),
+        graphe: (o) => (vue === 'carte' ? carte(o, bloc) : vue === 'prevision' ? prevision(o, bloc) : vue === 'hivers' ? hiversVue(o, bloc) : vue === 'episodes' ? episodesVue(o, bloc) : vue === 'cartes' ? epoqueVue(o, bloc) : histoire(o, bloc)),
       },
       mise,
       hab,
