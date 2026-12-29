@@ -40,11 +40,15 @@ const hasard = (n: number) => {
 };
 
 /** Vent en pixels par seconde d'animation, sur une grille d'écran (tous les PAS_VENT pixels du cadre). */
+interface Rect { x: number; y: number; w: number; h: number }
+const recouvre = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 interface VentEcran { x0: number; y0: number; nx: number; ny: number; dx: number[]; dy: number[]; moyen: [number, number] }
 interface Prepare { vue: Vue; deps: Map<string, Path2D>; france: Path2D; terres: Path2D; frontieres: Path2D; vent: VentEcran | null; tombe: { type: 'neige' | 'pluie'; force: number; zone: Path2D }[] }
 
 export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: MasquesBulletin, retouches: Retouches, pictos: Map<string, PictoAnime | HTMLImageElement>) {
   const prets = new Map<string, Prepare>();
+  /** Place de chaque étiquette (zones, flèche) par format : calculée une fois, sans chevauchement. */
+  const placees = new Map<string, Map<string, Rect>>();
   const zones = b.zones.map((z, i) => ({ z, cle: `zone-${i}` })).filter(({ z }) => masques[z.type]);
   const fleches = masques.fleches ? b.fleches : [];
   const centres = masques.centres ? b.centres : [];
@@ -57,7 +61,8 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
     const vue = ajusterVue(fond.boite, { gauche: c.x, haut: c.y, droite: c.x + c.w, bas: c.y + c.h - LEGENDE }, 0.04);
     const deps = new Map(fond.france.map((d) => [d.code, new Path2D(d.d)]));
     const tombe: Prepare['tombe'] = [];
-    for (const type of ['pluie', 'neige'] as const)
+    // La neige ne tombe pas ici : son picto est déjà animé (flocons qui tombent du nuage).
+    for (const type of ['pluie'] as const)
       for (const force of [1, 2, 3]) {
         const l = b.pluies.filter((p) => p.type === type && p.force === force);
         if (!l.length) continue;
@@ -309,6 +314,60 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
           ctx.restore();
         }
 
+        // Étiquettes : placées une fois pour toutes, chacune au plus près de son point sans recouvrir les autres, les villes, la dépression.
+        const mesure = (titre: string, detail: string) => {
+          ctx.save();
+          ctx.font = `800 15px ${POLICE}`;
+          const w1 = ctx.measureText(titre).width;
+          ctx.font = `600 12.5px ${POLICE}`;
+          const w2 = detail ? ctx.measureText(detail).width : 0;
+          ctx.restore();
+          return { w: Math.min(cadre.w - 20, Math.max(w1, w2) + 24), h: detail ? 44 : 28 };
+        };
+        let places = placees.get(format);
+        if (!places) {
+          places = new Map();
+          const obstacles: { r: Rect; poids: number }[] = [];
+          ctx.save();
+          ctx.font = `700 12.5px ${POLICE}`;
+          for (const [nom, lat, lon, cote] of VILLES_BULLETIN) {
+            const e = ecran(lat, lon);
+            const w = ctx.measureText(nom).width + 10;
+            obstacles.push({ r: { x: cote ? e.x - w : e.x - 4, y: e.y - 9, w: w + 4, h: 18 }, poids: 2 });
+          }
+          ctx.restore();
+          for (const cn of centres) {
+            const e = ecran(cn.lat, cn.lon);
+            obstacles.push({ r: { x: e.x - 70, y: e.y - 24, w: 140, h: 88 }, poids: 6 });
+          }
+          // Pictos des zones : le premier au-dessus du cœur de la zone.
+          for (const { z } of zones) z.pictos.forEach((p, k) => { const e = ecran(p.lat, p.lon); const tl = k ? 34 : 44; obstacles.push({ r: { x: e.x - tl / 2, y: e.y - tl / 2 - (k ? 0 : 34), w: tl, h: tl }, poids: 3 }); });
+          for (const f of fleches) for (const p of f.points) { const e = ecran(p.lat, p.lon); obstacles.push({ r: { x: e.x - 8, y: e.y - 8, w: 16, h: 16 }, poids: 1 }); }
+          const demandes = [
+            ...zones.map(({ z, cle }) => { const e = ecran(z.lat, z.lon); const [ti, de] = texte(cle, [z.titre, z.detail]); return { cle, ax: e.x, ay: e.y + 14, ...mesure(ti, de) }; }),
+            ...fleches.map((f, i) => { const e = ecran(f.points[0].lat, f.points[0].lon); const [ti, de] = texte(`fleche-${i}`, [f.titre, f.detail]); return { cle: `fleche-${i}`, ax: e.x, ay: e.y - 22, ...mesure(ti, de) }; }),
+          ];
+          const posees: Rect[] = [];
+          for (const d of demandes) {
+            let meilleur: { r: Rect; score: number } | null = null;
+            // Grille de positions autour du point (jusqu'à une largeur d'étiquette de côté, 120 px en hauteur).
+            for (let dy = -d.h - 120; dy <= 120; dy += 12)
+              for (let dx = -1.2 * d.w; dx <= 1.2 * d.w + 1; dx += d.w / 8) {
+                const r = {
+                  x: Math.max(cadre.x + 8, Math.min(cadre.x + cadre.w - d.w - 8, d.ax - d.w / 2 + dx)),
+                  y: Math.max(cadre.y + 8, Math.min(cadre.y + cadre.h - LEGENDE - d.h - 4, d.ay + dy)),
+                  w: d.w,
+                  h: d.h,
+                };
+                const score = posees.reduce((t2, q) => t2 + 30 * recouvre(r, q), 0) + obstacles.reduce((t2, o) => t2 + o.poids * recouvre(r, o.r), 0) + 2 * Math.hypot(Math.max(0, r.x - d.ax, d.ax - r.x - r.w), Math.max(0, r.y - d.ay, d.ay - r.y - r.h));
+                if (!meilleur || score < meilleur.score) meilleur = { r, score };
+              }
+            posees.push(meilleur!.r);
+            places.set(d.cle, meilleur!.r);
+          }
+          placees.set(format, places);
+        }
+
         // Flèche du flux d'air : elle avance, tête comprise.
         fleches.forEach((f, i) => {
           const a = avance(t, 1.4, 1.4);
@@ -353,7 +412,8 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
           ctx.fill();
           ctx.restore();
           const [titre, detail] = texte(`fleche-${i}`, [f.titre, f.detail]);
-          etiquette(pts[0].x, pts[0].y, titre, detail, '#0284c7', avance(t, 1.6, 0.5), true);
+          const r = places.get(`fleche-${i}`);
+          if (r) etiquette(r, titre, detail, '#0284c7', avance(t, 1.6, 0.5));
         });
 
         // Villes repères.
@@ -421,23 +481,15 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
             else if (picto) ctx.drawImage(picto, x, y, taille, taille);
             ctx.restore();
           });
-          const e = ecran(z.lat, z.lon);
           const [titre, detail] = texte(cle, [z.titre, z.detail]);
-          etiquette(e.x, e.y + 14, titre, detail, style.trait, a, false);
+          const r = places.get(cle);
+          if (r) etiquette(r, titre, detail, style.trait, a);
         });
 
-        function etiquette(x: number, y: number, titre: string, detail: string, couleur: string, a: number, aGauche: boolean) {
+        function etiquette({ x: bx, y: by, w, h }: Rect, titre: string, detail: string, couleur: string, a: number) {
           if (a <= 0) return;
           ctx.save();
           ctx.globalAlpha = a;
-          ctx.font = `800 15px ${POLICE}`;
-          const w1 = ctx.measureText(titre).width;
-          ctx.font = `600 12.5px ${POLICE}`;
-          const w2 = detail ? ctx.measureText(detail).width : 0;
-          const w = Math.min(cadre.w - 20, Math.max(w1, w2) + 24);
-          const h = detail ? 44 : 28;
-          const bx = Math.max(cadre.x + 8, Math.min(cadre.x + cadre.w - w - 8, aGauche ? x - w / 2 : x - w / 2));
-          const by = Math.max(cadre.y + 8, Math.min(cadre.y + cadre.h - LEGENDE - h - 4, y));
           boite({ x: bx, y: by + (1 - a) * 6, w, h }, sombre ? 'rgba(11,21,46,0.92)' : 'rgba(255,255,255,0.96)', couleur, 9);
           ctx.fillStyle = couleur;
           ctx.fillRect(bx, by + (1 - a) * 6 + 6, 4, h - 12);
