@@ -4,9 +4,11 @@ import { dessinerCarteSim, preparerCarteSim, type FondSim } from './carte-sim-de
 import { CARTES_CIEL } from './ciel-gris-dessin';
 import { cadreRetro, casesRetro, echelleRetro, faitsRetro, pointsRetro, type DonneesRetro } from './retro';
 
-/** Affiche « Rétrospective » : la carte SIM2 de l'épisode, les valeurs des stations et quatre faits marquants. Animée : les couleurs montent classe par classe, puis les villes. */
+/** Affiche « Rétrospective » : la carte SIM2 de l'épisode, les valeurs des stations et quatre faits marquants. Animée : les couleurs montent classe par classe (la neige, jour par jour), puis les villes. */
 export function dessinateurRetro(d: DonneesRetro, fond: FondSim) {
-  const carte = preparerCarteSim(d.lat, d.lon, d.v, echelleRetro(d), fond, cadreRetro(d.zone));
+  // Neige : la hauteur au sol jour par jour, puis au plus fort de l'épisode.
+  const film = d.type === 'neige' && d.neigeH ? { ...d.neigeH, titreFin: 'Au plus fort de l’épisode' } : null;
+  const carte = preparerCarteSim(d.lat, d.lon, d.v, echelleRetro(d), fond, cadreRetro(d.zone), film);
   const points = pointsRetro(d);
   const cases = casesRetro(d, faitsRetro(d));
   const couleur: [number, number, number] = d.type === 'chaleur' ? [210, 60, 42] : d.type === 'pluie' ? [31, 102, 184] : [67, 56, 202];

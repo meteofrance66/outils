@@ -84,6 +84,11 @@ export interface DonneesRetro {
   jours: JourRetro[];
   /** Neige : part de la zone enneigée chaque jour (%). */
   neigeJours: { date: string; pct: number }[] | null;
+  /**
+   * Neige : hauteur au sol (cm, au plus fort de la journée) chaque jour, pour les carrés du cadre qui ont eu de la neige (`idx` : leur rang
+   * dans la grille). Avec elle, `v` donne la plus grande hauteur de la période ; sans elle (données absentes), les jours de neige au sol.
+   */
+  neigeH?: { idx: number[]; jours: { date: string; h: number[] }[] } | null;
 }
 
 /** Cadre de chaque zone (degrés) : sud, nord, ouest, est ; null : toute la France. */
@@ -136,10 +141,23 @@ export interface FaitsRetro {
   sansDegel: { n: number; nom: string } | null;
   chaud: { n: number; stations: number } | null;
   pluie: { moyenne: number | null; pct: number | null; jour: { v: number; nom: string; date: string } | null } | null;
-  neige: { touchee: number; pic: { date: string; pct: number } | null } | null;
+  neige: { touchee: number; pic: { date: string; pct: number } | null; ville: { nom: string; cm: number; date: string } | null } | null;
 }
 /** Stations retenues pour les valeurs (sans les sommets, sauf dans les Pyrénées-Orientales). */
 const enPlaine = (d: Pick<DonneesRetro, 'zone'>, s: StationRetro) => s.alt <= (d.zone === 'po' ? 1800 : 1000) && dansZoneRetro(d.zone, s.dep);
+
+/** Carré de la grille le plus proche d'un lieu (-1 : aucun à moins de 10 km). */
+export function carreProche(d: Pick<DonneesRetro, 'lat' | 'lon'>, lat: number, lon: number): number {
+  let [mieux, dist] = [-1, Infinity];
+  const c = Math.cos((lat * Math.PI) / 180);
+  d.lat.forEach((la, i) => {
+    const x = (la - lat) ** 2 + ((d.lon[i] - lon) * c) ** 2;
+    if (x < dist) [mieux, dist] = [i, x];
+  });
+  // Au-delà de 10 km, aucun carré ne représente le lieu.
+  return Math.sqrt(dist) * 111 <= 10 ? mieux : -1;
+}
+const cm = (v: number) => `${Math.round(v)}\u00a0cm`;
 
 export function faitsRetro(d: DonneesRetro): FaitsRetro {
   const st = d.stations.filter((s) => enPlaine(d, s));
@@ -170,7 +188,15 @@ export function faitsRetro(d: DonneesRetro): FaitsRetro {
       if (v != null && dansZoneRetro(d.zone, d.dep[i])) [t, n] = [t + (v > 0 ? 1 : 0), n + 1];
     });
     const pic = (d.neigeJours ?? []).reduce<{ date: string; pct: number } | null>((a, b) => (!a || b.pct > a.pct ? b : a), null);
-    neige = { touchee: n ? (t / n) * 100 : 0, pic };
+    // La grande ville la plus enneigée, au jour où sa couche était la plus épaisse.
+    let ville: { nom: string; cm: number; date: string } | null = null;
+    if (d.neigeH)
+      for (const [nom, lat, lon] of VILLES_RETRO[d.zone]) {
+        const k = d.neigeH.idx.indexOf(carreProche(d, lat, lon));
+        if (k < 0) continue;
+        for (const j of d.neigeH.jours) if (j.h[k] >= 1 && (!ville || j.h[k] > ville.cm)) ville = { nom, cm: j.h[k], date: j.date };
+      }
+    neige = { touchee: n ? (t / n) * 100 : 0, pic, ville };
   }
   return {
     record,
@@ -201,6 +227,7 @@ export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
     if (p.moyenne != null) c.push({ nom: 'Pluie', valeur: mm(p.moyenne), detail: ou, ton: 'pluie' });
     if (p.pct != null) c.push({ nom: 'Normale', valeur: `${Math.round(p.pct / 100) >= 2 ? `×${Math.round(p.pct / 100)}` : `${Math.round(p.pct)}\u00a0%`}`, detail: 'par rapport aux mêmes dates', ton: 'pluie' });
   } else if (d.type === 'neige' && f.neige) {
+    if (f.neige.ville) c.push({ nom: 'En ville', valeur: cm(f.neige.ville.cm), detail: `${f.neige.ville.nom}, ${court(f.neige.ville.date)}`, ton: 'gel' });
     if (f.neige.pic) c.push({ nom: 'Au plus fort', valeur: `${Math.round(f.neige.pic.pct)}\u00a0%`, detail: `de la zone enneigée, ${court(f.neige.pic.date)}`, ton: 'gel' });
     c.push({ nom: 'Neige au sol', valeur: `${Math.round(f.neige.touchee)}\u00a0%`, detail: 'de la zone, au moins un jour', ton: 'gel' });
     if (f.record) c.push({ nom: 'Le plus froid', valeur: degresRetro(f.record.v), detail: `${f.record.nom}, ${court(f.record.date)}`, ton: 'gel' });
@@ -225,11 +252,12 @@ export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
     const plus = d.stations.filter((s) => enPlaine(d, s) && s.rr != null).sort((a, b) => b.rr! - a.rr!)[0];
     if (plus) return typographieFr(`${debut} : jusqu’à ${mm(plus.rr!)} à ${plus.nom}`);
   }
+  if (d.type === 'neige' && f.neige?.ville) return typographieFr(`${debut} : jusqu’à ${cm(f.neige.ville.cm)} de neige à ${f.neige.ville.nom}`);
   if (d.type === 'neige' && f.neige?.pic) return typographieFr(`${debut} : jusqu’à ${Math.round(f.neige.pic.pct)}\u00a0% de la zone sous la neige`);
   return typographieFr(debut);
 }
 export function sourceRetro(d: DonneesRetro): string {
-  const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : 'jours avec au moins 1 cm de neige au sol';
+  const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort' : 'jours avec au moins 1 cm de neige au sol';
   return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2 (carrés de 8 km), ${carte} sur la période. Valeurs : relevés quotidiens des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
 }
 
@@ -247,6 +275,10 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
       libelles: ['<\u00a0−2', '−2', '0', '+2', '+4', '+6', '+8', '+10'],
     };
   const max = Math.max(0, ...d.v.map((x, i) => (x != null && dansZoneRetro(d.zone, d.dep[i]) ? x : 0)));
+  if (d.type === 'neige' && d.neigeH) {
+    const seuils = [1, 5, 10, 20, 30, 50, 100];
+    return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Neige au sol (cm)' };
+  }
   if (d.type === 'neige') {
     const seuils = max > 40 ? [1, 5, 10, 20, 40, 60, 80] : max > 14 ? [1, 3, 5, 10, 15, 20, 30] : [1, 2, 3, 5, 7, 10, 14];
     return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Jours de neige au sol' };
@@ -274,15 +306,11 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
     points.push({ nom, lat: s.lat, lon: s.lon, valeur: texte(v), couleur, fort });
   };
   if (d.type === 'neige') {
-    // Jours de neige au sol des grandes villes (grille SIM2).
+    // Grandes villes (grille SIM2) : la plus grande hauteur de neige, ou les jours de neige au sol.
     for (const [nom, lat, lon] of VILLES_RETRO[d.zone]) {
-      let [mieux, dist] = [-1, Infinity];
-      d.lat.forEach((la, i) => {
-        const x = (la - lat) ** 2 + ((d.lon[i] - lon) * Math.cos((lat * Math.PI) / 180)) ** 2;
-        if (x < dist) [mieux, dist] = [i, x];
-      });
-      const v = mieux >= 0 ? d.v[mieux] : null;
-      if (v != null) points.push({ nom, lat, lon, valeur: `${Math.round(v)}\u00a0j`, couleur: '#1e40af' });
+      const i = carreProche(d, lat, lon);
+      const v = i >= 0 ? d.v[i] : null;
+      if (d.neigeH ? v != null && v >= 1 : v != null) points.push({ nom, lat, lon, valeur: d.neigeH ? cm(v!) : `${Math.round(v!)}\u00a0j`, couleur: '#1e40af' });
     }
     return points;
   }

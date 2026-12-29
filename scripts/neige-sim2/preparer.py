@@ -16,6 +16,8 @@ Sorties dans DOSSIER (servi par nginx sur data.alertes-meteo.com/neige-sim2/) :
   grille.json            mailles dans l'ordre des bits : Lambert II étendu (hm), latitude, longitude
   neige-AAAA.bin.gz      pour chaque jour de l'année, ceil(9892/8) octets (bit i = maille i enneigée)
   chute-AAAA.bin.gz      même format : chutes sans 1 cm au sol
+  hauteur-AAAA.bin.gz    pour chaque jour, un octet par maille : hauteur de neige au sol au plus fort de la journée (HTEURNEIGEX), seulement
+                         pour les mailles enneigées ; 0 à 200 = cm, au-delà 200 + (cm - 200) / 10 (jusqu'à 750 cm)
   surface-AAAA.json      jours de l'année et surface enneigée de chaque jour (km²)
   index.json             toutes les années (reconstruit à partir des surface-AAAA.json) : plusieurs calculs peuvent tourner ensemble
 
@@ -90,6 +92,12 @@ def telecharger(fichier):
     return chemin
 
 
+def octet_hauteur(m):
+    """Hauteur en mètres → un octet : le centimètre jusqu'à 2 m, puis par 10 cm jusqu'à 7,50 m."""
+    cm = round(m * 100)
+    return max(1, cm) if cm <= 200 else min(255, 200 + round((cm - 200) / 10))
+
+
 def traiter(fichier, index_pt, n):
     """Télécharge un fichier QUOT_SIM2 puis le lit ; renvoie {date: (bits, surface, bits des chutes)}. Le fichier est effacé après lecture."""
     jours = {}
@@ -104,7 +112,7 @@ def traiter(fichier, index_pt, n):
             d = c[idate]
             j = jours.get(d)
             if j is None:
-                j = jours[d] = [bytearray((n + 7) // 8), 0.0, bytearray((n + 7) // 8)]
+                j = jours[d] = [bytearray((n + 7) // 8), 0.0, bytearray((n + 7) // 8), bytearray(n)]
             i = index_pt.get((c[ix], c[iy]))
             if i is None:
                 continue
@@ -112,6 +120,7 @@ def traiter(fichier, index_pt, n):
             sol = max(float(h) if h and h != '0.0' else 0.0, float(hx) if hx and hx != '0.0' else 0.0)
             if sol >= SEUIL_M and (float(h or 0) >= MINCE_M or not c[it] or float(c[it]) <= DOUX):
                 j[0][i >> 3] |= 1 << (i & 7)
+                j[3][i] = octet_hauteur(sol)
             elif p and p != '0.0' and float(p) >= CHUTE_MM and c[it] and float(c[it]) <= CHUTE_T_MAX:
                 j[2][i >> 3] |= 1 << (i & 7)
             f = c[ifr]
@@ -136,7 +145,7 @@ def main():
 
     for a in annees:
         sortie = os.path.join(dossier, f'neige-{a}.bin.gz')
-        if os.path.exists(sortie) and not demandees and a < annee_courante - 1:
+        if os.path.exists(sortie) and os.path.exists(os.path.join(dossier, f'hauteur-{a}.bin.gz')) and not demandees and a < annee_courante - 1:
             continue
         print('année', a, flush=True)
         try:
@@ -174,9 +183,10 @@ def main():
         vide = bytes((n + 7) // 8)
         octets = b''.join(jours[d][0] if d in jours else vide for d in dates)
         chutes = b''.join(jours[d][2] if d in jours else vide for d in dates)
+        hauteurs = b''.join(jours[d][3] if d in jours else bytes(n) for d in dates)
         surfaces = [round(jours[d][1]) if d in jours else None for d in dates]
         trous = len(absents)
-        for chemin, contenu in ((os.path.join(dossier, f'chute-{a}.bin.gz'), chutes), (sortie, octets)):
+        for chemin, contenu in ((os.path.join(dossier, f'chute-{a}.bin.gz'), chutes), (os.path.join(dossier, f'hauteur-{a}.bin.gz'), hauteurs), (sortie, octets)):
             with gzip.open(chemin + '.tmp', 'wb', compresslevel=9) as g:
                 g.write(contenu)
             os.replace(chemin + '.tmp', chemin)

@@ -29,4 +29,19 @@ assert.ok(p.some((x) => x.nom === 'Paris' && x.valeur === '−11,5°C'), 'la sta
 assert.ok(!p.some((x) => x.nom === 'Sommet'));
 assert.equal(echelleRetro(d).couleurs.length, echelleRetro(d).libelles.length);
 assert.doesNotMatch(texteRetro(d, f, 'Titre'), /undefined|NaN|null/);
-console.log('rétrospective : OK', sousRetro(d, f));
+
+// Neige avec hauteur au sol : la ville la plus enneigée, au jour de sa plus grosse couche.
+const nLat = [42.7, 42.62, 42.5];
+const nLon = [2.9, 2.42, 2.04];
+const dn: DonneesRetro = {
+  type: 'neige', zone: 'po', du: '2010-03-07', au: '2010-03-09', lat: nLat, lon: nLon, dep: ['66', '66', '66'], v: [4, 13, 23], normale: null, stations: [], jours: [],
+  neigeJours: [{ date: '2010-03-07', pct: 10 }, { date: '2010-03-08', pct: 96 }, { date: '2010-03-09', pct: 80 }],
+  neigeH: { idx: [0, 1, 2], jours: [{ date: '2010-03-07', h: [0, 0, 5] }, { date: '2010-03-08', h: [4, 13, 23] }, { date: '2010-03-09', h: [3, 12, 21] }] },
+};
+const fn = faitsRetro(dn);
+assert.deepEqual(fn.neige?.ville, { nom: 'Font-Romeu', cm: 23, date: '2010-03-08' });
+assert.equal(casesRetro(dn, fn).annee[0].valeur, '23\u00a0cm');
+assert.match(sousRetro(dn, fn), /jusqu’à 23\u00a0cm de neige à Font-Romeu$/);
+assert.deepEqual(pointsRetro(dn).map((x) => `${x.nom} ${x.valeur}`), ['Perpignan 4\u00a0cm', 'Prades 13\u00a0cm', 'Font-Romeu 23\u00a0cm', 'Rivesaltes 4\u00a0cm']);
+assert.equal(echelleRetro(dn).titre, 'Neige au sol (cm)');
+console.log('rétrospective : OK', sousRetro(d, f), '|', sousRetro(dn, fn));

@@ -28,7 +28,18 @@ export function couleurSim(e: Pick<EchelleSim, 'seuils' | 'couleurs' | 'dessous'
 /** Lieu écrit sur la carte : nom et valeur ; `fort` : mis en avant (cadre de couleur). */
 export interface PointSim { nom: string; lat: number; lon: number; valeur: string; couleur: string; fort?: boolean }
 
+/**
+ * Film jour par jour (neige au sol) : la valeur de chaque carré de `idx` chaque jour ; la carte passe d'un jour au suivant en fondu des
+ * valeurs, de DEBUT_FILM à FIN_FILM, puis rejoint la carte finale (`valeurs` de preparerCarteSim : le plus fort de la période).
+ */
+export interface FilmSim { idx: number[]; jours: { date: string; h: number[] }[]; titreFin: string }
+export const DEBUT_FILM = 0.3;
+export const FIN_FILM = 5.8;
+const FONDU_FILM = 0.6;
+interface FilmPret extends FilmSim { rects: [number, number, number, number][]; fin: number[] }
+
 export interface CarteSimPrete {
+  film: FilmPret | null;
   echelle: EchelleSim;
   classes: Path2D[];
   boite: Boite;
@@ -39,16 +50,19 @@ export interface CarteSimPrete {
   vues: Map<string, Vue>;
 }
 /** Cadre en degrés [sud, nord, ouest, est] ; null : toute la France. */
-export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number | null)[], echelle: EchelleSim, fond: FondSim, cadre: [number, number, number, number] | null): CarteSimPrete {
+export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number | null)[], echelle: EchelleSim, fond: FondSim, cadre: [number, number, number, number] | null, film: FilmSim | null = null): CarteSimPrete {
   const classes = echelle.couleurs.map(() => new Path2D());
   const demi = 0.0375;
-  for (let i = 0; i < valeurs.length; i++) {
-    const coul = couleurSim(echelle, valeurs[i]);
-    if (!coul) continue;
+  const carre = (i: number): [number, number, number, number] => {
     const dl = demi / Math.cos((lat[i] * Math.PI) / 180);
     const a = versMonde(lat[i] + demi, lon[i] - dl);
     const b = versMonde(lat[i] - demi, lon[i] + dl);
-    classes[echelle.couleurs.indexOf(coul)].rect(a.x, a.y, b.x - a.x, b.y - a.y);
+    return [a.x, a.y, b.x - a.x, b.y - a.y];
+  };
+  for (let i = 0; i < valeurs.length; i++) {
+    const coul = couleurSim(echelle, valeurs[i]);
+    if (!coul) continue;
+    classes[echelle.couleurs.indexOf(coul)].rect(...carre(i));
   }
   const boite = cadre
     ? (() => {
@@ -57,11 +71,14 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
       })()
     : fond.boite;
   return {
+    film: film && film.jours.length ? { ...film, rects: film.idx.map(carre), fin: film.idx.map((i) => valeurs[i] ?? 0) } : null,
     echelle, classes, boite,
     france: new Path2D(fond.france.map((x) => x.d).join('')), deps: fond.france.map((x) => new Path2D(x.d)),
     terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), vues: new Map(),
   };
 }
+
+const dateFilm = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/^1 /, '1er ');
 
 export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: PointSim[]) {
   const { ctx, t, sombre, ecrire } = o;
@@ -89,27 +106,70 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   trait(p.frontieres, sombre ? '#445784' : '#b3afa3', 1);
   ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
   ctx.fill(p.france);
-  // Les carrés, classe après classe, coupés au bord de la France.
+  // Les carrés, classe après classe (ou jour après jour pour un film), coupés au bord de la France.
   ctx.save();
   ctx.clip(p.france);
-  const n = p.classes.length;
-  p.classes.forEach((chemin, k) => {
-    const a = Number.isFinite(t) ? avance(t, 0.3 + (k * 1.6) / n, 0.5) : 1;
-    if (a <= 0) return;
-    ctx.globalAlpha = a;
-    ctx.fillStyle = p.echelle.couleurs[k];
-    ctx.fill(chemin);
-  });
+  const f = p.film;
+  const enFilm = f && Number.isFinite(t) && t < FIN_FILM + FONDU_FILM;
+  let jourFilm: string | null = null;
+  if (f && enFilm) {
+    // Valeurs du moment : fondu entre deux jours, puis vers la carte finale.
+    const nj = f.jours.length;
+    const x = Math.max(0, Math.min(1, (t - DEBUT_FILM) / (FIN_FILM - DEBUT_FILM))) * (nj - 1);
+    const k0 = Math.floor(x);
+    const k1 = Math.min(nj - 1, k0 + 1);
+    const fr = x - k0;
+    const versFin = Math.max(0, Math.min(1, (t - FIN_FILM) / FONDU_FILM));
+    const apparition = Math.max(0, Math.min(1, (t - DEBUT_FILM + 0.3) / 0.3));
+    jourFilm = f.jours[Math.round(x)].date;
+    const chemins = p.echelle.couleurs.map(() => new Path2D());
+    f.rects.forEach((r, c) => {
+      const jour = f.jours[k0].h[c] * (1 - fr) + f.jours[k1].h[c] * fr;
+      const coul = couleurSim(p.echelle, jour * (1 - versFin) + f.fin[c] * versFin);
+      if (coul) chemins[p.echelle.couleurs.indexOf(coul)].rect(...r);
+    });
+    ctx.globalAlpha = apparition;
+    chemins.forEach((chemin, k) => {
+      ctx.fillStyle = p.echelle.couleurs[k];
+      ctx.fill(chemin);
+    });
+  } else {
+    const n = p.classes.length;
+    p.classes.forEach((chemin, k) => {
+      const a = Number.isFinite(t) && !f ? avance(t, 0.3 + (k * 1.6) / n, 0.5) : 1;
+      if (a <= 0) return;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.echelle.couleurs[k];
+      ctx.fill(chemin);
+    });
+  }
   ctx.restore();
   ctx.globalAlpha = 1;
   for (const dep of p.deps) trait(dep, sombre ? 'rgba(255,255,255,0.25)' : 'rgba(71,85,105,0.35)', 0.7);
   trait(p.france, sombre ? 'rgba(255,255,255,0.6)' : 'rgba(51,65,85,0.7)', 1.2);
   ctx.restore();
 
-  // Lieux : à droite du point, sinon à gauche, au-dessus ou au-dessous, sans en recouvrir un autre.
+  // Film : la date du jour montré, puis le titre de la carte finale, en haut à gauche.
   const posees: { x: number; y: number; w: number; h: number }[] = [];
+  if (f) {
+    const texte = jourFilm ? dateFilm(jourFilm) : f.titreFin;
+    ctx.font = `900 ${jourFilm ? 22 : 16}px ${POLICE}`;
+    const w = ctx.measureText(texte).width + 26;
+    const h = jourFilm ? 40 : 32;
+    ctx.save();
+    ctx.globalAlpha = jourFilm ? Math.max(0, Math.min(1, (t - DEBUT_FILM + 0.3) / 0.3)) : 1;
+    ctx.beginPath();
+    ctx.roundRect(g.x + 12, g.y + 12, w, h, 9);
+    ctx.fillStyle = 'rgba(15,23,42,0.82)';
+    ctx.fill();
+    ecrire(texte, g.x + 25, g.y + 12 + (jourFilm ? 28 : 22), jourFilm ? 22 : 16, 900, '#ffffff');
+    ctx.restore();
+    posees.push({ x: g.x + 12, y: g.y + 12, w, h });
+  }
+  // Lieux : à droite du point, sinon à gauche, au-dessus ou au-dessous, sans en recouvrir un autre.
+  const debutLieux = f ? FIN_FILM + 0.4 : 2.4;
   points.forEach((pt, k) => {
-    const a = Number.isFinite(t) ? avance(t, 2.4 + k * 0.12, 0.4) : 1;
+    const a = Number.isFinite(t) ? avance(t, debutLieux + k * 0.12, 0.4) : 1;
     const e = versEcran(versMonde(pt.lat, pt.lon), vu);
     if (e.x < g.x + 10 || e.x > g.x + g.w - 10 || e.y < g.y + 10 || e.y > g.y + g.h - LEGENDE - 10) return;
     ctx.font = `800 13px ${POLICE}`;

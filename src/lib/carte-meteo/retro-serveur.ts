@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { nomSansSuffixe } from './derniere-neige';
 import { telecharger } from './fiche-climat-serveur';
 import { jamaisVu } from './jamais-vu-sim';
-import { dansZoneRetro, type DonneesRetro, type JourRetro, type StationRetro, type TypeRetro, type ZoneRetro } from './retro';
+import { cadreRetro, dansZoneRetro, type DonneesRetro, type JourRetro, type StationRetro, type TypeRetro, type ZoneRetro } from './retro';
 import { depStation } from './stations-bilan';
 
 /**
@@ -12,7 +12,7 @@ import { depStation } from './stations-bilan';
  */
 /** Grille SIM2 (même ordre pour la pluie, les températures et la neige) et neige au sol, un bit par carré et par jour. */
 const CUMULS = (process.env.CUMULS_URL || 'https://data.alertes-meteo.com/cumuls-sim2').replace(/\/$/, '');
-const NEIGE = 'https://data.alertes-meteo.com/neige-sim2-v2';
+const NEIGE = (process.env.NEIGE_SIM_URL || 'https://data.alertes-meteo.com/neige-sim2-v2').replace(/\/$/, '');
 const JOUR = 86_400_000;
 
 async function lire(url: string): Promise<Buffer> {
@@ -78,6 +78,49 @@ export async function neigeSim(du: string, au: string, garder: (i: number) => bo
     jours.push({ date: dernier, n: compte });
   }
   return { du, au: dernier, v, jours };
+}
+
+/** Hauteur de neige au sol d'une année : un octet par carré et par jour (0 à 200 : cm ; au-delà, 200 + cm / 10). */
+const hauteurs = new Map<number, { a: number; p: Promise<Uint8Array> }>();
+function hauteurAnnee(a: number): Promise<Uint8Array> {
+  const g = hauteurs.get(a);
+  const recente = a >= new Date().getUTCFullYear() - 1;
+  if (g && (!recente || Date.now() - g.a < 6 * 3_600_000)) return g.p;
+  const p = lire(`${NEIGE}/hauteur-${a}.bin.gz`).then((b) => new Uint8Array(gunzipSync(b)));
+  p.catch(() => hauteurs.delete(a));
+  hauteurs.set(a, { a: Date.now(), p });
+  while (hauteurs.size > 6) hauteurs.delete(hauteurs.keys().next().value!);
+  return p;
+}
+const enCm = (o: number) => (o <= 200 ? o : 200 + (o - 200) * 10);
+
+/**
+ * Hauteur de neige (cm) jour par jour sur la période, pour les carrés de `garder` qui en ont eu, et la plus grande hauteur de chaque carré
+ * (toute la grille). null si les hauteurs de ces années ne sont pas encore calculées.
+ */
+export async function hauteurSim(du: string, au: string, garder: (i: number) => boolean): Promise<{ v: (number | null)[]; idx: number[]; jours: { date: string; h: number[] }[] } | null> {
+  const ix = await indexDeNeige();
+  const n = ix.mailles;
+  const max = new Array<number>(n).fill(0);
+  const brut: { date: string; o: Uint8Array }[] = [];
+  for (let t = Date.parse(du); t <= Date.parse(au); t += JOUR) {
+    const d = new Date(t);
+    const a = d.getUTCFullYear();
+    const k = Math.round((t - Date.UTC(a, 0, 1)) / JOUR);
+    if (k >= (ix.annees[a]?.jours ?? 0)) break;
+    const h = await hauteurAnnee(a).catch(() => null);
+    if (!h || (k + 1) * n > h.length) return null;
+    const o = h.subarray(k * n, (k + 1) * n);
+    for (let i = 0; i < n; i++) if (o[i] > max[i]) max[i] = o[i];
+    brut.push({ date: d.toISOString().slice(0, 10), o });
+  }
+  if (!brut.length) return null;
+  const idx = max.flatMap((m, i) => (m > 0 && garder(i) ? [i] : []));
+  return {
+    v: max.map((m) => (m > 0 ? enCm(m) : null)),
+    idx,
+    jours: brut.map(({ date, o }) => ({ date, h: idx.map((i) => enCm(o[i])) })),
+  };
 }
 
 interface StationBrute { num_poste: string; nom: string; departement: string; lat: number; lon: number; alti: number | null; years?: number[]; has_normales?: boolean }
@@ -164,6 +207,7 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
   let v: (number | null)[];
   let normale: (number | null)[] | null = null;
   let neigeJours: DonneesRetro['neigeJours'] = null;
+  let neigeH: DonneesRetro['neigeH'] = null;
   let [debut, fin] = [du, au];
   if (type === 'neige') {
     const r = await neigeSim(du, au, (i) => dansZoneRetro(zone, dep[i]));
@@ -171,6 +215,17 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
     v = r.v;
     fin = r.au;
     neigeJours = r.jours.map((j) => ({ date: j.date, pct: total ? (j.n / total) * 100 : 0 }));
+    // Hauteur au sol jour par jour : les carrés du cadre de la carte (un peu élargi), toute la France sinon.
+    const c = cadreRetro(zone);
+    const dansCadre = (i: number) => !c || (lat[i] >= c[0] - 0.1 && lat[i] <= c[1] + 0.1 && lon[i] >= c[2] - 0.15 && lon[i] <= c[3] + 0.15);
+    const h = await hauteurSim(du, r.au, dansCadre).catch((e) => {
+      console.error('Rétrospective : hauteur de neige', e);
+      return null;
+    });
+    if (h) {
+      v = h.v;
+      neigeH = { idx: h.idx, jours: h.jours };
+    }
   } else {
     const r = await jamaisVu(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', `${du}_${au}`);
     const m = r.jamais!.mailles;
@@ -212,5 +267,5 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
     return { date, tn: moy((j) => num(j.tn, -60, 50)), tx: moy((j) => num(j.tx, -60, 60)), rr: moy((j) => num(j.rr, 0, 1000)) };
   });
   const stations: StationRetro[] = lues.map(({ complet: _c, jours: _j, ...s }) => s);
-  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours };
+  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH };
 }
