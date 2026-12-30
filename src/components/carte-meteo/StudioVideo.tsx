@@ -1183,6 +1183,7 @@ export default function StudioVideo() {
                       </button>
                     )}
                   </div>
+                  <AideVoixPc />
                   <details className="rounded-lg border border-border p-2" open={projet.couverture.narration.trim() !== '' || projet.sequences.some((q) => q.narration.trim() !== '')}>
                     <summary className="cursor-pointer font-medium">
                       Textes lus par la voix (toutes les parties)
@@ -1724,5 +1725,37 @@ function Bibliotheque({ choisi, choisir, photos, majPhotos, erreur }: { choisi: 
         </div>
       )}
     </div>
+  );
+}
+
+/** Dossier des voix Chatterbox sur le PC (carte graphique AMD) et marche à suivre pour en ajouter une. */
+const DOSSIER_VOIX_PC = 'C:\\Users\\franc\\chatterbox-gpu\\voix';
+function AideVoixPc() {
+  const [copie, setCopie] = useState(false);
+  return (
+    <details className="rounded-lg border border-border bg-surface px-3 py-2 text-sm">
+      <summary className="cursor-pointer font-semibold">🎙️ Voix de ce PC (Chatterbox, gratuites) : le dossier et comment faire</summary>
+      <div className="mt-2 grid gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="rounded bg-black/5 px-2 py-1">{DOSSIER_VOIX_PC}</code>
+          <button
+            type="button"
+            className="rounded-lg border border-border px-2 py-1 text-xs font-medium hover:border-primary"
+            onClick={() => void navigator.clipboard.writeText(DOSSIER_VOIX_PC).then(() => { setCopie(true); setTimeout(() => setCopie(false), 2000); }, () => {})}
+          >
+            {copie ? 'Copié ✓' : 'Copier le chemin'}
+          </button>
+          <a href={`file:///${DOSSIER_VOIX_PC.replace(/\\/g, '/')}/`} className="text-xs underline">Ouvrir le dossier</a>
+        </div>
+        <ol className="list-decimal space-y-1 pl-5 text-muted">
+          <li>Lancez « Voix Chatterbox » sur le bureau et laissez la fenêtre ouverte : les voix sont calculées par la carte graphique de ce PC.</li>
+          <li>Pour une nouvelle voix, posez dans ce dossier un enregistrement de 10 à 20 secondes de parole claire, sans musique (WAV, FLAC ou MP3), avec l’accord de la personne. Le nom du fichier devient le nom de la voix.</li>
+          <li>Rouvrez la liste des voix ou cliquez sur « Chercher les voix de ce PC » : elle apparaît sous « Voix de ce PC ».</li>
+        </ol>
+        <p className="text-xs text-muted">
+          Si le lien « Ouvrir le dossier » ne fait rien (le navigateur bloque les dossiers du PC), copiez le chemin et collez-le dans la barre de l’Explorateur Windows. Les styles d’une voix (naturelle, dynamique…) se règlent dans le fichier voix.json du dossier.
+        </p>
+      </div>
+    </details>
   );
 }
