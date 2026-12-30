@@ -86,6 +86,7 @@ import JoursSansDegel from './JoursSansDegel';
 import GeleesEvolution from './GeleesEvolution';
 import PluiesExtremesEvolution from './PluiesExtremesEvolution';
 import AmplitudeContraste from './AmplitudeContraste';
+import QuizMeteo from './QuizMeteo';
 import NeigeSemaine, { chargerNeigeSemaine, neigeSemaineDeZone } from './NeigeSemaine';
 import BulletinNeige from './BulletinNeige';
 import ElNino from './ElNino';
@@ -142,6 +143,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'pluies-extremes': { nom: 'Pluies extrêmes : plus fréquentes qu’avant ?', props: {} },
   amplitude: { nom: 'Amplitude thermique d’hier (maxi moins mini)', props: {} },
   contraste: { nom: 'Contrastes de température d’hier : le plus chaud, le plus froid', props: {} },
+  quiz: { nom: 'Quiz météo : questions puis réponses', props: {} },
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
   'el-nino': { nom: 'El Niño dans le Pacifique', props: {} },
@@ -246,6 +248,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'jours-sans-degel') return <JoursSansDegel zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'gelees-evolution') return <GeleesEvolution zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'pluies-extremes') return <PluiesExtremesEvolution zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'quiz') return <QuizMeteo zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'amplitude' || carte === 'contraste') return <AmplitudeContraste key={carte} sorte={carte} zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'bulletin-neige') return <BulletinNeige logoId={logoId} miniature={miniature} />;
@@ -687,6 +690,26 @@ export default function StudioPresse() {
         !erreur && <p className="text-muted">Recherche des sujets du jour…</p>
       ) : (
         <>
+          {autres.length > 0 && <section aria-label="Autres cartes">
+            <h2 className="mb-3 text-2xl font-bold">{nomTheme ? `Les autres cartes : ${nomTheme}` : 'Les autres cartes'}</h2>
+            {/* Pas d'aperçu ici : l'affiche n'est préparée et montrée que si on clique sur sa carte. */}
+            <p className="mb-3 text-sm text-muted">Cliquez sur une carte pour l’afficher.</p>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {autres.map((c) => (
+                <li key={c}>
+                  <button
+                    type="button"
+                    onClick={() => ouvrir(c)}
+                    className={`h-full w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold hover:border-primary ${ouverte === c ? 'border-primary bg-primary/10' : 'border-border bg-surface'}`}
+                    aria-pressed={ouverte === c}
+                  >
+                    {CARTES[c].nom}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>}
+
           {ouverte && (
             <section ref={refCarte} aria-label="Carte ouverte" className="min-w-0 scroll-mt-36">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -771,26 +794,6 @@ export default function StudioPresse() {
             ) : (
               <p className="text-muted">Aucun record prévu ni grande marée dans les prochaines semaines.</p>
             )}
-          </section>}
-
-          {autres.length > 0 && <section aria-label="Autres cartes">
-            <h2 className="mb-3 text-2xl font-bold">{nomTheme ? `Les autres cartes : ${nomTheme}` : 'Les autres cartes'}</h2>
-            {/* Pas d'aperçu ici : l'affiche n'est préparée et montrée que si on clique sur sa carte. */}
-            <p className="mb-3 text-sm text-muted">Cliquez sur une carte pour l’afficher.</p>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {autres.map((c) => (
-                <li key={c}>
-                  <button
-                    type="button"
-                    onClick={() => ouvrir(c)}
-                    className={`h-full w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold hover:border-primary ${ouverte === c ? 'border-primary bg-primary/10' : 'border-border bg-surface'}`}
-                    aria-pressed={ouverte === c}
-                  >
-                    {CARTES[c].nom}
-                  </button>
-                </li>
-              ))}
-            </ul>
           </section>}
 
           <p className="max-w-3xl text-sm text-muted">

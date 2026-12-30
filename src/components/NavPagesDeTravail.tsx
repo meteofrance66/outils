@@ -42,6 +42,7 @@ export const CARTES_PRATIQUES: PageDeTravail[] = [
   { href: '/outils/studio-presse/?carte=pluies-extremes', libelle: '⛈️ Pluies extrêmes : 1961-1990 contre 1996-2025' },
   { href: '/outils/studio-presse/?carte=amplitude', libelle: '🌡️ Amplitude thermique d’hier' },
   { href: '/outils/studio-presse/?carte=contraste', libelle: '↕️ Contrastes de température d’hier' },
+  { href: '/outils/studio-presse/?carte=quiz', libelle: '🧩 Quiz météo : questions puis réponses' },
   { href: '/outils/studio-presse/?carte=nouvel-an', libelle: '🎆 Le Nouvel An le plus perturbé depuis 1950 (et la prévision du prochain)' },
   { href: '/outils/studio-presse/?carte=el-nino', libelle: '🌊 El Niño dans le Pacifique (carte, prévision, depuis 1950, chez nous, épisodes marquants)' },
   { href: '/outils/studio-presse/?carte=neige-stations', libelle: '⛷️ Neige dans les stations de ski' },

@@ -20,6 +20,7 @@ export const THEMES_PRESSE = [
   ['ville', '🏙️', 'Une ville'],
   ['mer', '🌊', 'Mer'],
   ['monde', '🌍', 'Monde'],
+  ['quiz', '🧩', 'Quiz'],
 ] as const;
 export type ThemePresse = (typeof THEMES_PRESSE)[number][0];
 
@@ -59,6 +60,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'pluies-extremes': ['pluie', 'climat', 'histoire', 'records'],
   amplitude: ['temperatures', 'tableaux'],
   contraste: ['temperatures', 'records'],
+  quiz: ['quiz', 'temperatures', 'pluie'],
   'nouvel-an': ['histoire', 'previsions', 'vent', 'pluie', 'neige', 'records'],
   'neige-semaine': ['neige', 'previsions'],
   'el-nino': ['monde', 'mer', 'climat', 'previsions'],

@@ -283,7 +283,7 @@ export function cheminCote(departements: { d: string }[]): Path2D | null {
 
 /**
  * Après le remplissage des terres (Natural Earth, grossier) : la mer recouvre la terre qui déborde au large de la côte exacte des
- * départements (bande de deux liserés), sans toucher aux frontières terrestres (Espagne, Andorre, Llívia…).
+ * départements (bande étroite), sans toucher aux frontières terrestres (Espagne, Andorre, Llívia…).
  * À appeler dans le repère monde déjà posé sur `ctx`, avant de remplir la France.
  */
 export function effacerCote(ctx: CanvasRenderingContext2D, departements: { d: string }[], france: Path2D, mer: string) {
@@ -302,10 +302,15 @@ export function effacerCote(ctx: CanvasRenderingContext2D, departements: { d: st
   o.lineJoin = 'round';
   o.lineCap = 'butt';
   o.strokeStyle = mer;
-  o.lineWidth = LISERE * 4;
+  // La terre du Natural Earth dépasse rarement de plus de 5 unités la côte des départements (mesuré : 95 % des points) : bande de 7,7 de part et d'autre.
+  o.lineWidth = LISERE * 1.4;
   o.stroke(cote);
   o.globalCompositeOperation = 'destination-out';
   o.fill(france);
+  // Là où la côte rejoint une frontière (Cerbère, Hendaye, Menton), la bande déborderait sur la terre voisine : on la retire
+  // le long de la frontière terrestre, sur la même largeur.
+  const bord = bordFrance(departements);
+  if (bord) o.stroke(bord);
   o.globalCompositeOperation = 'source-over';
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
