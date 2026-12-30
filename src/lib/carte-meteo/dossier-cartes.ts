@@ -184,7 +184,7 @@ export interface ComparaisonTexte {
   valeurs: { modele: string; valeur: number }[];
 }
 
-export type IdPoint = 'europe' | 'jet' | 'pluie' | 'vent' | 'tmax' | 'tmin' | 'modeles';
+export type IdPoint = 'europe' | 'jet' | 'pluie' | 'vent' | 'neige' | 'tmax' | 'tmin' | 'modeles';
 export interface PointRetenu {
   id: IdPoint;
   icone: string;
@@ -194,7 +194,8 @@ export interface PointRetenu {
 
 const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const enumerer = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}`);
-const citer = (l: PointTexte[], unite: string) => enumerer(l.map((p) => `${p.lieu} ${p.valeur} ${unite}`));
+/** « Isère 10 cm », « Cantal -0,1°C » : virgule décimale, « °C » collé au nombre. */
+const citer = (l: PointTexte[], unite: string) => enumerer(l.map((p) => `${p.lieu} ${String(p.valeur).replace('.', ',')}${unite === '°C' ? '' : ' '}${unite}`));
 const VENT_FORT = 60;
 
 /** « Écart faible », « écart sensible » ou « désaccord » entre la plus basse et la plus haute valeur des modèles. */
@@ -233,6 +234,9 @@ export interface DonneesRetenir {
   /** Températures maximales (de la plus chaude) et minimales (de la plus froide) du modèle principal, si le thème du dossier les montre. */
   tmax?: PointTexte[];
   tmin?: PointTexte[];
+  /** Neige fraîche sur la période (cm), de la plus forte : communes de montagne (1 000 m et plus) et points de plaine, si le thème les montre. */
+  neigeMontagne?: PointTexte[];
+  neigePlaine?: PointTexte[];
   /** Fin réelle du modèle principal s'il ne couvre pas toute la période : « jeudi 17 décembre à 13h ». */
   finModele: string | null;
   comparaisons: ComparaisonTexte[];
@@ -285,17 +289,27 @@ export function pointsARetenir(d: DonneesRetenir): PointRetenu[] {
     points.push({ id: 'vent', icone: '🚩', titre: 'Vent', texte: texte + (d.pluie.length ? '' : jusqua) });
   }
 
+  if (d.neigeMontagne?.length || d.neigePlaine) {
+    const haut = (d.neigeMontagne ?? []).filter((p) => p.valeur >= 1);
+    const bas = (d.neigePlaine ?? []).filter((p) => p.valeur >= 1);
+    const phrases = [
+      d.neigeMontagne?.length ? (haut.length ? `${majuscule(periode)}, en montagne : ${citer(haut.slice(0, 3), 'cm')}.` : `Pas de neige fraîche en montagne ${periode}.`) : '',
+      d.neigePlaine ? (bas.length ? `En plaine : ${citer(bas.slice(0, 3), 'cm')}.` : 'Pas de neige en plaine.') : '',
+    ].filter(Boolean);
+    points.push({ id: 'neige', icone: '🌨️', titre: 'Neige', texte: phrases.join(' ') + (d.pluie.length || d.vent.length ? '' : jusqua) });
+  }
+
   if (d.tmax?.length) {
     const t = d.tmax;
-    points.push({ id: 'tmax', icone: '🌡️', titre: 'Maximales', texte: `${majuscule(periode)}, les maximales les plus élevées : ${citer(t.slice(0, 3), '°C')}.${t[0].valeur >= 35 ? ' Chaleur forte : 35 °C et plus.' : t[0].valeur >= 30 ? ' Il fait très chaud : 30 °C et plus.' : ''}${d.pluie.length || d.vent.length ? '' : jusqua}` });
+    points.push({ id: 'tmax', icone: '🌡️', titre: 'Maximales', texte: `${majuscule(periode)}, les maximales les plus élevées : ${citer(t.slice(0, 3), '°C')}.${t[0].valeur >= 35 ? ' Chaleur forte : 35°C et plus.' : t[0].valeur >= 30 ? ' Il fait très chaud : 30°C et plus.' : ''}${d.pluie.length || d.vent.length ? '' : jusqua}` });
   }
   if (d.tmin?.length) {
     const t = d.tmin;
-    points.push({ id: 'tmin', icone: '❄️', titre: 'Minimales', texte: `${majuscule(periode)}, les minimales les plus basses : ${citer(t.slice(0, 3), '°C')}.${t[0].valeur <= -10 ? ' Froid intense : -10 °C et moins.' : t[0].valeur <= 0 ? ' Il gèle : 0 °C et moins.' : ''}` });
+    points.push({ id: 'tmin', icone: '❄️', titre: 'Minimales', texte: `${majuscule(periode)}, les minimales les plus basses : ${citer(t.slice(0, 3), '°C')}.${t[0].valeur <= -10 ? ' Froid intense : -10°C et moins.' : t[0].valeur <= 0 ? ' Il gèle : 0°C et moins.' : ''}` });
   }
 
   const comparaisons = d.comparaisons.filter((c) => c.valeurs.length >= 2);
   if (comparaisons.length) points.push({ id: 'modeles', icone: '⚖️', titre: 'Accord des modèles', texte: comparaisons.map(phraseComparaison).join(' ') });
   // Espace insécable entre le nombre et l'unité : « 80 km/h » ne se coupe pas en fin de ligne.
-  return points.map((p) => ({ ...p, texte: p.texte.replace(/(\d) (mm|km\/h|hPa|m|°C)(?![\p{L}])/gu, '$1\u00a0$2') }));
+  return points.map((p) => ({ ...p, texte: p.texte.replace(/(\d) (mm|km\/h|hPa|m|cm)(?![\p{L}])/gu, '$1\u00a0$2') }));
 }

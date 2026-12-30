@@ -49,7 +49,10 @@ const COMPARABLES: { id: string; libelle: string; theme: ThemePrevision; titre: 
   { id: 'rafales', libelle: '🚩 Rafales', theme: RAFALES, titre: 'RAFALES MAXIMALES : LES MODÈLES COMPARÉS' },
   { id: 'tmax', libelle: '🌡️ Maximales', theme: themeDe('tmax-periode'), titre: 'TEMPÉRATURES MAXIMALES : LES MODÈLES COMPARÉS' },
   { id: 'tmin', libelle: '❄️ Minimales', theme: themeDe('tmin-periode'), titre: 'TEMPÉRATURES MINIMALES : LES MODÈLES COMPARÉS' },
+  { id: 'neige', libelle: '🌨️ Neige en plaine', theme: themeDe('neige-periode'), titre: 'NEIGE FRAÎCHE : LES MODÈLES COMPARÉS' },
 ];
+/** Neige fraîche en montagne (communes à 1 000 m et plus) : lue à part, les points de la période sont ceux de plaine. */
+const NEIGE_MONTAGNE = themeDe('neige-montagne-periode');
 /** Thèmes du dossier : les cartes de la période, la grandeur comparée entre modèles et le texte « à retenir » changent avec le thème. */
 const THEMES_DOSSIER: { id: string; libelle: string; cartes: ThemePrevision[]; comparaison: string }[] = [
   { id: 'tempete', libelle: '🌪️ Tempête', cartes: [RAFALES, themeDe('risque-tempete-periode'), PLUIE], comparaison: 'rafales' },
@@ -57,6 +60,7 @@ const THEMES_DOSSIER: { id: string; libelle: string; cartes: ThemePrevision[]; c
   { id: 'canicules', libelle: '🔥 Canicules', cartes: [themeDe('tmax-periode'), themeDe('tmin-periode'), themeDe('risque-chaleur-periode')], comparaison: 'tmax' },
   { id: 'pluies', libelle: '🌧️ Fortes pluies', cartes: [PLUIE, themeDe('risque-pluie-periode'), RAFALES], comparaison: 'pluie' },
   { id: 'froid', libelle: '🥶 Vagues de froid', cartes: [themeDe('tmin-periode'), themeDe('tmax-periode'), themeDe('risque-froid-periode')], comparaison: 'tmin' },
+  { id: 'neige', libelle: '🌨️ Neige', cartes: [NEIGE_MONTAGNE, themeDe('neige-periode'), themeDe('tmin-periode')], comparaison: 'neige' },
 ];
 const infos = (m: string) => MODELES.find((x) => x.id === m)!;
 /** Dernière échéance (J+n) du CEP sur les cartes Europe ; au-delà, GFS. */
@@ -130,6 +134,33 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
       controleur.abort();
     };
   }, [suivant, zone, zonesFines, dep, debut, fin]);
+
+  // Thème « Neige » : les communes de montagne du modèle principal (1 000 m et plus), en plus des points de plaine.
+  const avecMontagne = THEMES_DOSSIER.find((t) => t.id === themeId)!.cartes.some((t) => t.montagne);
+  const cleMontagne = `${principal}|${zone}|${debut}|${fin}`;
+  const [montagnes, setMontagnes] = useState<Record<string, PointRecu[] | null>>({});
+  useEffect(() => {
+    if (!avecMontagne || cleMontagne in montagnes) return;
+    const controleur = new AbortController();
+    const requeteZone = zone === 'france' ? '' : dep ? `&dep=${dep}` : `&deps=${departementsDeLaRegion(zone.slice(4)).join(',')}`;
+    const minuteur = setTimeout(async () => {
+      let points: PointRecu[] | null = null;
+      try {
+        const r = await fetch(`/api/carte-meteo/previsions/?modele=${principal}&date=${debut}&fin=${fin}${requeteZone}&montagne=1&alt=1000`, { signal: controleur.signal });
+        const json = (await r.json().catch(() => null)) as { points?: PointRecu[] } | null;
+        points = r.ok && json?.points?.length ? json.points : null;
+      } catch {
+        points = null;
+      }
+      if (!controleur.signal.aborted) setMontagnes((x) => ({ ...x, [cleMontagne]: points }));
+    }, 250);
+    return () => {
+      clearTimeout(minuteur);
+      controleur.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avecMontagne, cleMontagne]);
+  const pointsMontagne = montagnes[cleMontagne] ?? null;
 
   const pointsDe = (m: ModeleSource): PointRecu[] | null => {
     const r = reponses[cleDe(m)];
@@ -215,6 +246,8 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const utilise = (id: string) => themeDossier.cartes.some((t) => t.id === id);
   const tmax = utilise('tmax-periode') ? versPoints(themeDe('tmax-periode'), recus) : [];
   const tmin = utilise('tmin-periode') ? versPoints(themeDe('tmin-periode'), recus) : [];
+  const neigeMontagne = utilise(NEIGE_MONTAGNE.id) ? versPoints(NEIGE_MONTAGNE, pointsMontagne) : [];
+  const neigePlaine = utilise('neige-periode') ? versPoints(themeDe('neige-periode'), recus) : [];
   const finPrincipal = finDe(principal);
   const plage = debut === fin ? libelleJour(debut).replace(/ \d{4}$/, '') : plageCourte(debut, fin);
   const sousTitrePeriode = `${plage}${finPrincipal ? ` (JUSQU’AU ${jourEcrit(finPrincipal.date).toUpperCase()} À ${finPrincipal.heure}h)` : ''} · ${infos(principal).libelle}`;
@@ -260,6 +293,8 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
     vent: utilise('rafales-periode') ? classer(rafales) : [],
     tmax: classer(tmax),
     tmin: classer(tmin).reverse(),
+    neigeMontagne: classer(neigeMontagne),
+    neigePlaine: utilise('neige-periode') ? classer(neigePlaine) : undefined,
     finModele: finPrincipal ? `${jourEcrit(finPrincipal.date)} à ${finPrincipal.heure}h` : null,
     comparaisons,
   });
@@ -271,6 +306,8 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
     const rubriques = [
       ...(utilise('pluie-periode') ? rubrique('Cumuls de pluie sur la période', 'mm', classer(pluie).slice(0, 6)) : []),
       ...(utilise('rafales-periode') ? rubrique('Rafales maximales sur la période', 'km/h', classer(rafales).slice(0, 6)) : []),
+      ...rubrique('Neige fraîche en montagne sur la période', 'cm', classer(neigeMontagne).filter((c) => c.valeur >= 1).slice(0, 6)),
+      ...rubrique('Neige fraîche en plaine sur la période', 'cm', classer(neigePlaine).filter((c) => c.valeur >= 1).slice(0, 6)),
       ...rubrique('Températures maximales sur la période', '°C', classer(tmax).slice(0, 6)),
       ...(tmin.length ? [{ nom: 'Températures minimales sur la période', unite: '°C', sens: 'plus basses' as const, classement: classer(tmin).reverse().slice(0, 6).map((c) => ({ ...c, lieu: c.lieu.slice(0, 60) })) }] : []),
       ...rubrique('Pression au niveau de la mer', 'hPa', [
@@ -457,7 +494,13 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
         <Bloc titre="2. Europe : isobares">{carteEurope('sombre')}</Bloc>
         {themeDossier.cartes.map((t, i) => (
           <Bloc key={t.id} titre={`${3 + i}. ${t.court}`}>
-            {cartePeriode(t, versPoints(t, recus))}
+            {t.montagne && !(cleMontagne in montagnes) ? (
+              <p className="text-sm text-muted">Chargement des communes de montagne…</p>
+            ) : t.montagne && !pointsMontagne ? (
+              <p className="text-sm text-muted">Pas de commune de montagne pour cette zone avec le modèle {infos(principal).libelle}.</p>
+            ) : (
+              cartePeriode(t, versPoints(t, t.montagne ? pointsMontagne : recus))
+            )}
           </Bloc>
         ))}
       </div>
