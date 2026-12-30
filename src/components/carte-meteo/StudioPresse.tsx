@@ -83,6 +83,9 @@ import { sujet40 } from '@/lib/carte-meteo/premier-40';
 import NoelBlanc, { chargerNoel, noelDeZone } from './NoelBlanc';
 import NouvelAn, { chargerNouvelAn } from './NouvelAn';
 import JoursSansDegel from './JoursSansDegel';
+import GeleesEvolution from './GeleesEvolution';
+import PluiesExtremesEvolution from './PluiesExtremesEvolution';
+import AmplitudeContraste from './AmplitudeContraste';
 import NeigeSemaine, { chargerNeigeSemaine, neigeSemaineDeZone } from './NeigeSemaine';
 import BulletinNeige from './BulletinNeige';
 import ElNino from './ElNino';
@@ -135,6 +138,10 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'noel-blanc': { nom: 'Le dernier Noël blanc', props: {} },
   'nouvel-an': { nom: 'Le Nouvel An le plus perturbé', props: {} },
   'jours-sans-degel': { nom: 'Les jours sans dégel, hier et aujourd’hui', props: {} },
+  'gelees-evolution': { nom: 'Premières et dernières gelées : 1961-1990 contre 1996-2025', props: {} },
+  'pluies-extremes': { nom: 'Pluies extrêmes : plus fréquentes qu’avant ?', props: {} },
+  amplitude: { nom: 'Amplitude thermique d’hier (maxi moins mini)', props: {} },
+  contraste: { nom: 'Contrastes de température d’hier : le plus chaud, le plus froid', props: {} },
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
   'el-nino': { nom: 'El Niño dans le Pacifique', props: {} },
@@ -237,6 +244,9 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'noel-blanc') return <NoelBlanc zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'nouvel-an') return <NouvelAn logoId={logoId} miniature={miniature} />;
   if (carte === 'jours-sans-degel') return <JoursSansDegel zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'gelees-evolution') return <GeleesEvolution zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'pluies-extremes') return <PluiesExtremesEvolution zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'amplitude' || carte === 'contraste') return <AmplitudeContraste key={carte} sorte={carte} zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'bulletin-neige') return <BulletinNeige logoId={logoId} miniature={miniature} />;
   if (carte === 'el-nino') return <ElNino logoId={logoId} miniature={miniature} />;
