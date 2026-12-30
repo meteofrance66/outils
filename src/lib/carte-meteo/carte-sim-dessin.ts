@@ -111,11 +111,11 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
 const FLOCONS = (() => {
   let graine = 4242;
   const hasard = () => ((graine = (graine * 16807) % 2147483647) - 1) / 2147483646;
-  return Array.from({ length: 900 }, () => ({ x: hasard(), y: hasard(), vitesse: 26 + hasard() * 30, r: 1.5 + hasard() * 1.9, amplitude: 3 + hasard() * 6, phase: hasard() * Math.PI * 2, rang: hasard() }));
+  return Array.from({ length: 1600 }, () => ({ x: hasard(), y: hasard(), vitesse: 26 + hasard() * 30, r: 1.4 + hasard() * 2.1, amplitude: 3 + hasard() * 6, phase: hasard() * Math.PI * 2, rang: hasard() }));
 })();
 /** Hausse de la neige au sol (cm) : de peu, assez, beaucoup ; part des flocons qui tombent dans chaque cas. */
 const HAUSSES = [1, 5, 15];
-const DENSITES = [0.3, 0.6, 1];
+const DENSITES = [0.45, 0.75, 1];
 /** Densité des flocons selon la hausse du jour au point (cm). */
 const densite = (h: number) => (h >= HAUSSES[2] ? DENSITES[2] : h >= HAUSSES[1] ? DENSITES[1] : h >= HAUSSES[0] ? DENSITES[0] : 0);
 
