@@ -2,7 +2,7 @@ import 'server-only';
 import { gunzipSync } from 'node:zlib';
 import { nomSansSuffixe } from './derniere-neige';
 import { telecharger } from './fiche-climat-serveur';
-import { jamaisVu } from './jamais-vu-sim';
+import { jamaisVu, joursSim } from './jamais-vu-sim';
 import { cadreRetro, dansZoneRetro, type DonneesRetro, type JourRetro, type StationRetro, type TypeRetro, type ZoneRetro } from './retro';
 import { depStation } from './stations-bilan';
 
@@ -218,15 +218,16 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
   let neigeJours: DonneesRetro['neigeJours'] = null;
   let neigeH: DonneesRetro['neigeH'] = null;
   let [debut, fin] = [du, au];
+  // Carrés du cadre de la carte (un peu élargi), toute la France sinon.
+  const c = cadreRetro(zone);
+  const dansCadre = (i: number) => !c || (lat[i] >= c[0] - 0.1 && lat[i] <= c[1] + 0.1 && lon[i] >= c[2] - 0.15 && lon[i] <= c[3] + 0.15);
   if (type === 'neige') {
     const r = await neigeSim(du, au, (i) => dansZoneRetro(zone, dep[i]));
     const total = dep.filter((d) => dansZoneRetro(zone, d)).length;
     v = r.v;
     fin = r.au;
     neigeJours = r.jours.map((j) => ({ date: j.date, pct: total ? (j.n / total) * 100 : 0 }));
-    // Hauteur au sol jour par jour : les carrés du cadre de la carte (un peu élargi), toute la France sinon.
-    const c = cadreRetro(zone);
-    const dansCadre = (i: number) => !c || (lat[i] >= c[0] - 0.1 && lat[i] <= c[1] + 0.1 && lon[i] >= c[2] - 0.15 && lon[i] <= c[3] + 0.15);
+    // Hauteur au sol jour par jour.
     const h = await hauteurSim(du, r.au, dansCadre).catch((e) => {
       console.error('Rétrospective : hauteur de neige', e);
       return null;
@@ -276,5 +277,26 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
     return { date, tn: moy((j) => num(j.tn, -60, 50)), tx: moy((j) => num(j.tx, -60, 60)), rr: moy((j) => num(j.rr, 0, 1000)) };
   });
   const stations: StationRetro[] = lues.map(({ complet: _c, jours: _j, ...s }) => s);
-  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH };
+  const film = type === 'neige' ? null : await filmRetro(type, dates, dansCadre);
+  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH, film };
+}
+
+/** Film jour par jour d'un épisode de froid, de chaleur ou de pluie, avec la neige tombée pendant l'épisode (sauf chaleur) ; null si les données manquent. */
+async function filmRetro(type: Exclude<TypeRetro, 'neige'>, dates: string[], dansCadre: (i: number) => boolean): Promise<DonneesRetro['film']> {
+  const f = await joursSim(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', dates, dansCadre).catch((e) => {
+    console.error('Rétrospective : film jour par jour', e);
+    return null;
+  });
+  if (!f) return null;
+  if (type === 'chaleur') return { ...f, neige: null };
+  const h = await hauteurSim(dates[0], dates[dates.length - 1], dansCadre).catch(() => null);
+  if (!h) return { ...f, neige: null };
+  const rang = new Map(h.idx.map((i, k) => [i, k]));
+  const parDate = new Map(h.jours.map((j) => [j.date, j.h]));
+  const versFilm = (x: number[] | undefined | null) => f.idx.map((i) => (x && rang.has(i) ? x[rang.get(i)!] : 0));
+  const neige = f.jours.map((j) => versFilm(parDate.get(j.date)));
+  const avant = h.avant ? versFilm(h.avant) : null;
+  // Des flocons seulement s'il a neigé quelque part (au moins 1 cm de plus d'un jour à l'autre).
+  const aNeige = neige.some((jour, d) => jour.some((x, c) => x - (d > 0 ? neige[d - 1][c] : (avant?.[c] ?? x)) >= 1));
+  return { ...f, neige: aNeige ? { h: neige, avant } : null };
 }

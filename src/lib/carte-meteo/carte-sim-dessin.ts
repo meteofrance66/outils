@@ -42,6 +42,8 @@ export interface FilmSim {
   /** Neige : des flocons tombent sur les carrés où la hauteur augmente le jour montré (`avant` : la veille du premier jour). */
   flocons?: boolean;
   avant?: number[] | null;
+  /** Film d'une autre mesure (température, pluie) : la neige au sol des mêmes carrés chaque jour, pour les flocons (`avant` : la veille). */
+  neige?: { h: number[][]; avant: number[] | null } | null;
   /** Neige dessinée sur le relief, pixel par pixel, au lieu des carrés (retro-neige-relief.ts). */
   relief?: CarresNeige | null;
 }
@@ -192,8 +194,10 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
     const valeurDuMoment = (c: number) => (f.jours[k0].h[c] * (1 - fr) + f.jours[k1].h[c] * fr) * (1 - versFin) + f.fin[c] * versFin;
     // Flocons : là où la neige au sol a augmenté le jour affiché ; pas pendant le fondu final.
     const d = Math.round(x);
-    const avecFlocons = !!f.flocons && versFin < 1 && (d > 0 || !!f.avant);
-    const hausseCarre = (c: number) => f.jours[d].h[c] - (d > 0 ? f.jours[d - 1].h[c] : f.avant![c]);
+    const neige = f.neige ? f.neige.h : f.jours.map((j) => j.h);
+    const avant = f.neige ? f.neige.avant : f.avant;
+    const avecFlocons = !!f.flocons && versFin < 1 && (d > 0 || !!avant);
+    const hausseCarre = (c: number) => neige[d][c] - (d > 0 ? neige[d - 1][c] : avant![c]);
     ctx.globalAlpha = apparition;
     if (f.relief) {
       ctx.save();

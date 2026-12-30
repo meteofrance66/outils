@@ -130,3 +130,63 @@ export async function jamaisVu(mesure: MesureJamais, demande: string): Promise<R
   }
   return r;
 }
+
+/**
+ * Valeur de chaque jour d'une période, pour les mailles retenues : minimale ou maximale (°C, écart à la normale 1991-2020 du même jour)
+ * ou pluie (mm, cumul depuis le premier jour). Chaque jour est la différence de deux sommes depuis le 1er janvier : le fichier du jour et celui de la veille.
+ */
+export async function joursSim(mesure: 'mini' | 'maxi' | 'pluie', dates: string[], garder: (i: number) => boolean): Promise<{ idx: number[]; jours: { date: string; h: number[] }[] }> {
+  const ix = await depot.index();
+  const n = ix.mailles;
+  const dossier = DOSSIERS[mesure];
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) if (garder(i)) idx.push(i);
+  const ligne = (t: Int32Array, a: number) => {
+    const k = (a - ix.premiere) * n;
+    return k < 0 || k + n > t.length || t[k] === VIDE ? null : k;
+  };
+  /** Valeur du jour (dixièmes) de l'année `a`, au jour du calendrier `cle`, pour chaque maille retenue ; null si l'année manque. */
+  const duJour = (f: Int32Array, veille: Int32Array | null, a: number): Float64Array | null => {
+    const k = ligne(f, a);
+    const kv = veille ? ligne(veille, a) : 0;
+    if (k == null || kv == null) return null;
+    const x = new Float64Array(idx.length);
+    idx.forEach((i, c) => (x[c] = f[k + i] - (veille ? veille[kv! + i] : 0)));
+    return x;
+  };
+  const cumul = new Float64Array(idx.length);
+  const jours: { date: string; h: number[] }[] = [];
+  for (const date of dates) {
+    const a = Number(date.slice(0, 4));
+    const cle = date.slice(5);
+    // Veille dans le calendrier de chaque année : le 1er mars suit le 29 février les années bissextiles, le 28 les autres.
+    const cleVeille = (y: number) => (cle === '01-01' ? '' : new Date(Date.UTC(y, Number(cle.slice(0, 2)) - 1, Number(cle.slice(3))) - 86_400_000).toISOString().slice(5, 10));
+    const f = await lireFichier(dossier, cle, n);
+    const veilles = new Map<string, Int32Array | null>();
+    const veilleDe = async (y: number) => {
+      const c = cleVeille(y);
+      if (!veilles.has(c)) veilles.set(c, c ? await lireFichier(dossier, c, n) : null);
+      return veilles.get(c)!;
+    };
+    const x = duJour(f, await veilleDe(a), a);
+    if (!x) throw new Error(`Jour par jour : ${date} absent`);
+    if (mesure === 'pluie') {
+      x.forEach((v, c) => (cumul[c] += v / 10));
+      jours.push({ date, h: Array.from(cumul, (v) => Math.round(v * 10) / 10) });
+      continue;
+    }
+    // Normale du jour : moyenne 1991-2020 du même jour du calendrier (le 29 février : les années bissextiles).
+    const somme = new Float64Array(idx.length);
+    let nb = 0;
+    for (let y = 1991; y <= 2020; y++) {
+      if (cle === '02-29' && !((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0)) continue;
+      const z = duJour(f, await veilleDe(y), y);
+      if (!z) continue;
+      z.forEach((v, c) => (somme[c] += v));
+      nb++;
+    }
+    if (!nb) throw new Error(`Jour par jour : pas de normale pour le ${cle}`);
+    jours.push({ date, h: Array.from(x, (v, c) => Math.round(v - somme[c] / nb) / 10) });
+  }
+  return { idx, jours };
+}

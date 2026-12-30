@@ -9,8 +9,9 @@ import { cadreRetro, casesRetro, echelleRetro, faitsRetro, pointsRetro, type Don
 /** Affiche « Rétrospective » : la carte SIM2 de l'épisode, les valeurs des stations et quatre faits marquants. Animée : les couleurs montent classe par classe (la neige, jour par jour), puis les villes. */
 export function dessinateurRetro(d: DonneesRetro, fond: FondSim) {
   // Neige : la hauteur au sol jour par jour, sur le relief (des flocons tombent là où elle augmente), puis au plus fort de l'épisode.
+  // Froid, chaleur, pluie : l'écart à la normale de chaque jour (ou le cumul de pluie qui monte), des flocons là où la neige tombe, puis la carte de l'épisode.
   // Pluie d'après une carte Météo-France : le cumul monte jour par jour, sur une grille de 600 m coupée au département.
-  const film = d.type === 'neige' && d.neigeH ? { ...d.neigeH, titreFin: 'Au plus fort de l’épisode', flocons: true, relief: fond.reliefs?.length ? preparerCarresNeige(d.lat, d.lon, cadreRetro(d.zone), d.neigeH.idx, fond.reliefs) : null } : d.archive ? { ...d.archive.film, titreFin: 'Cumul de l’épisode' } : null;
+  const film = d.type === 'neige' && d.neigeH ? { ...d.neigeH, titreFin: 'Au plus fort de l’épisode', flocons: true, relief: fond.reliefs?.length ? preparerCarresNeige(d.lat, d.lon, cadreRetro(d.zone), d.neigeH.idx, fond.reliefs) : null } : d.archive ? { ...d.archive.film, titreFin: 'Cumul de l’épisode' } : d.film ? { idx: d.film.idx, jours: d.film.jours, titreFin: d.type === 'pluie' ? 'Cumul de l’épisode' : 'Écart moyen de l’épisode', flocons: !!d.film.neige, neige: d.film.neige } : null;
   const carte = preparerCarteSim(d.lat, d.lon, d.v, echelleRetro(d), fond, cadreRetro(d.zone), film, d.archive ? { demi: DEMI_ARCHIVES, departements: ['66'] } : {});
   const points = pointsRetro(d);
   const cases = casesRetro(d, faitsRetro(d));

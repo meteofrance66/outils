@@ -91,6 +91,11 @@ export interface DonneesRetro {
   /** `avant` : hauteur la veille du premier jour (null si inconnue). */
   neigeH?: { idx: number[]; jours: { date: string; h: number[] }[]; avant?: number[] | null } | null;
   /** Épisode refait d'après une carte Météo-France « Pluies extrêmes » : titre et date d'édition de la carte, relevés, film du cumul. */
+  /**
+   * Froid, chaleur, pluie : film jour par jour, pour les carrés du cadre (`idx`) : écart à la normale du jour (°C) ou cumul de pluie depuis le premier jour (mm).
+   * `neige` : hauteur de neige au sol (cm) des mêmes carrés chaque jour, et la veille (`avant`), quand il en est tombé pendant l'épisode.
+   */
+  film?: { idx: number[]; jours: { date: string; h: number[] }[]; neige: { h: number[][]; avant: number[] | null } | null } | null;
   archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] } } | null;
 }
 
