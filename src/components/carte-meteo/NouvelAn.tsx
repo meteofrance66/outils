@@ -6,13 +6,19 @@ import { lire } from './ChoixStation';
 import { dessinerNouvelAn, dessinerPression, type VueNouvelAn } from '@/lib/carte-meteo/nouvel-an-dessin';
 import { bilanNouvelAn, bilanPression, indicePression, sourceNouvelAn, sourcePression, sousNouvelAn, sousPression, texteNouvelAn, textePression, titreNouvelAn, titrePression, type FichierNouvelAn, type FichierPression, type PrevisionNouvelAn } from '@/lib/carte-meteo/nouvel-an';
 
+/** Les années de la branche de données remplacent celles du site quand elles vont plus loin (1er janvier ajouté début janvier). */
+function plusRecent<F extends { annees: { a: number }[] }>(f: F, annees: F['annees'] | null | undefined): F {
+  const fin = (l: { a: number }[]) => l.reduce((m, x) => Math.max(m, x.a), 0);
+  return annees && annees.length >= f.annees.length && fin(annees) > fin(f.annees) ? { ...f, annees } : f;
+}
+
 let promesse: Promise<{ fichier: FichierNouvelAn; prevision: PrevisionNouvelAn | null }> | null = null;
 /** Les jours de l'An mesurés depuis 1950 et la prévision du prochain (nulle hors saison ou si les modèles ne répondent pas). */
 export const chargerNouvelAn = () =>
   (promesse ??= Promise.all([
     lire<FichierNouvelAn>('/nouvel-an.json'),
-    fetch('/api/nouvel-an/').then((r) => r.json() as Promise<{ prevision: PrevisionNouvelAn | null }>).then((x) => x.prevision).catch(() => null),
-  ]).then(([fichier, prevision]) => ({ fichier, prevision })).catch((e) => {
+    fetch('/api/nouvel-an/').then((r) => r.json() as Promise<{ prevision: PrevisionNouvelAn | null; annees?: FichierNouvelAn['annees'] | null }>).catch(() => null),
+  ]).then(([fichier, api]) => ({ fichier: plusRecent(fichier, api?.annees), prevision: api?.prevision ?? null })).catch((e) => {
     promesse = null;
     throw e;
   }));
@@ -21,8 +27,12 @@ let promessePression: Promise<FichierPression> | null = null;
 /** Mesures livrées avec le site ; la prévision la plus récente vient de l'API (refaite deux fois par jour en fin d'année). */
 const chargerPression = () => (promessePression ??= Promise.all([
   lire<FichierPression>('/nouvel-an-pression.json'),
-  fetch('/api/nouvel-an-pression/').then((r) => r.json() as Promise<{ prevision: FichierPression['prevision'] }>).then((x) => x.prevision).catch(() => null),
-]).then(([f, p]) => (p && (!f.prevision || p.passage > f.prevision.passage) ? { ...f, prevision: p } : f)).catch((e) => {
+  fetch('/api/nouvel-an-pression/').then((r) => r.json() as Promise<{ prevision: FichierPression['prevision']; annees?: FichierPression['annees'] | null }>).catch(() => null),
+]).then(([f0, api]) => {
+  const f = plusRecent(f0, api?.annees);
+  const p = api?.prevision;
+  return p && (!f.prevision || p.passage > f.prevision.passage) ? { ...f, prevision: p } : f;
+}).catch((e) => {
   promessePression = null;
   throw e;
 }));

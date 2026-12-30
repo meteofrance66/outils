@@ -189,7 +189,8 @@ export function sujetNouvelAn(jour: string, b: BilanNouvelAn | null): Sujet[] {
  * (0 = jour de l'An moyen) ; l'indice est la moyenne des trois. Mesures : réanalyse ERA5 ; prévision : modèle IFS de l'ECMWF.
  */
 interface ParametresPression { z500: number; vent500: number; isobares: number; ecarts: { z500: number; vent500: number; isobares: number }; indice: number }
-export interface AnneePression extends ParametresPression { a: number }
+/** `provisoire` : année tirée de l'analyse IFS en attendant la réanalyse ERA5 (environ trois mois de retard). */
+export interface AnneePression extends ParametresPression { a: number; provisoire?: string }
 export interface FichierPression {
   maj: string;
   heure: number;
@@ -204,7 +205,9 @@ export interface BilanPression {
   prevu: LignePression | null;
   rang: number | null;
   debut: number;
+  /** Dernière année de la réanalyse ; `provisoire` : année ajoutée d'après l'analyse IFS (null : aucune). */
   fin: number;
+  provisoire: number | null;
   record: LignePression;
   calme: LignePression;
   moyennes: FichierPression['moyennes'];
@@ -225,7 +228,8 @@ export function bilanPression(f: FichierPression, avecPrevision: boolean, combie
     prevu,
     rang: prevu ? lignes.indexOf(prevu) + 1 : null,
     debut: f.annees[0].a,
-    fin: f.annees.at(-1)!.a,
+    fin: f.annees.filter((x) => !x.provisoire).at(-1)!.a,
+    provisoire: f.annees.find((x) => x.provisoire)?.a ?? null,
     record: parIndice[0],
     calme: parIndice.at(-1)!,
     moyennes: f.moyennes,
@@ -247,7 +251,7 @@ export function titrePression(b: BilanPression): string {
 export const sousPression = typographieFr('Indice de perturbation du 1er janvier d’après les cartes de pression : 0 = jour de l’An moyen');
 export const sourcePression = (b: BilanPression) =>
   typographieFr(
-    `Source : réanalyse ERA5 (ECMWF, Copernicus), 1er janvier de ${b.debut} à ${b.fin} à 13h00${b.prevu ? ` ; 1er janvier ${b.prevu.a} : prévision du modèle IFS de l’ECMWF` : ''}. Indice : moyenne des écarts à un 1er janvier moyen de l’altitude du niveau 500 hPa, du vent à ce niveau et du resserrement des isobares, sur la France.`
+    `Source : réanalyse ERA5 (ECMWF, Copernicus), 1er janvier de ${b.debut} à ${b.fin} à 13h00${b.provisoire ? ` ; 1er janvier ${b.provisoire} : analyse du modèle IFS de l’ECMWF (provisoire)` : ''}${b.prevu ? ` ; 1er janvier ${b.prevu.a} : prévision du modèle IFS de l’ECMWF` : ''}. Indice : moyenne des écarts à un 1er janvier moyen de l’altitude du niveau 500 hPa, du vent à ce niveau et du resserrement des isobares, sur la France.`
   );
 
 export function casesPression(b: BilanPression): CasesClimat {

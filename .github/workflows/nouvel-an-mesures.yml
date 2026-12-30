@@ -1,0 +1,38 @@
+# Nouvel An, indice des stations : chaque jour du 2 au 15 janvier, le 1er janvier qui vient de passer est ajouté aux mesures (fichiers
+# quotidiens récents de Météo-France, quelques Mo par département ; les années plus anciennes ne sont pas relues). Le résultat va sur la
+# branche donnees-nouvel-an (pas sur main : pas de redéploiement), lue par /api/nouvel-an/ ; le fichier « pression » est gardé.
+name: Nouvel An, mesures des stations
+
+on:
+  schedule:
+    - cron: '20 9 2-15 1 *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nouvel-an-donnees
+  cancel-in-progress: false
+
+jobs:
+  mesures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Reprendre les fichiers de la branche de données
+        run: bash scripts/nouvel-an/branche.sh reprendre
+
+      - name: Ajouter le dernier 1er janvier
+        run: python scripts/nouvel-an/nouvel-an.py /tmp/nouvel-an-travail /tmp/nouvel-an/nouvel-an.json --dernieres
+
+      - name: Publier sur la branche donnees-nouvel-an
+        run: bash scripts/nouvel-an/branche.sh publier "Nouvel An : mesures des stations du $(date -u +%Y-%m-%d)"

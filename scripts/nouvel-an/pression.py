@@ -9,6 +9,8 @@ Prévision : modèle IFS de l'ECMWF (données ouvertes), même heure, mêmes cal
 
   python pression.py <sortie.json>                       tout recalculer (environ 30 Go lus chez Google, une demi-heure)
   python pression.py <sortie.json> --prevision-seule     ne refaire que la prévision (ECMWF), avec les mesures déjà dans <sortie.json>
+  python pression.py <sortie.json> --analyse             en janvier : ajouter le 1er janvier de l'année, d'après l'analyse IFS (échéance 0 du passage
+                                                         de 12 h UTC), marqué provisoire en attendant ERA5 (la copie de Google a environ trois mois de retard)
   (environnement avec numpy, zarr, fsspec, eccodes ; numpy et eccodes suffisent pour la prévision seule)
 """
 import datetime as dt
@@ -128,6 +130,23 @@ def main():
     cles = ["z500", "vent500", "isobares"]
     # Altitude du 500 hPa basse = plus perturbé : son écart compte à l'envers.
     sens = {"z500": -1, "vent500": 1, "isobares": 1}
+    if "--analyse" in sys.argv:
+        ancien = json.load(open(sortie, encoding="utf-8"))
+        moy, et = ancien["moyennes"], ancien["ecartsTypes"]
+        an = aujourdhui.year
+        if aujourdhui.month != 1 or any(x["a"] == an for x in ancien["annees"]):
+            print("rien à ajouter")
+            return
+        p = ifs(f"{an}-01-01")
+        if not p or p["echeance"] != 0:
+            print("analyse du 1er janvier pas encore disponible")
+            return
+        e = {c: sens[c] * (p[c] - moy[c]) / et[c] for c in cles}
+        ancien["annees"].append({"a": an, **{c: p[c] for c in cles}, "ecarts": {c: round(x, 2) for c, x in e.items()}, "indice": round(sum(e.values()) / 3, 2), "provisoire": "analyse IFS"})
+        ancien["maj"] = aujourdhui.isoformat()
+        json.dump(ancien, open(sortie, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        print("ajouté", ancien["annees"][-1])
+        return
     if "--prevision-seule" in sys.argv:
         ancien = json.load(open(sortie, encoding="utf-8"))
         moy, et = ancien["moyennes"], ancien["ecartsTypes"]

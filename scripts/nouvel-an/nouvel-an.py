@@ -16,7 +16,8 @@ et, montrées à côté (ou comptées dans l'indice, au choix de l'affiche) :
            le verglas lui-même n'est pas mesuré
 et la plus forte valeur de chaque élément, avec sa station. L'indice de perturbation est la moyenne des trois parts (src/lib/carte-meteo/nouvel-an.ts).
 
-Usage : python3 nouvel-an.py <dossier de travail> <sortie .json>     (le dossier garde les extraits : une relance ne relit que ce qui manque)
+Usage : python3 nouvel-an.py <dossier de travail> <sortie .json> [--dernieres]
+        --dernieres : ne lit que les fichiers récents de Météo-France (deux dernières années) et met à jour ces années dans <sortie .json>     (le dossier garde les extraits : une relance ne relit que ce qui manque)
 """
 import csv, datetime, glob, json, os, subprocess, sys
 
@@ -28,7 +29,16 @@ MONTAGNE = 800
 PLAINE = 500
 
 
+DERNIERES = '--dernieres' in sys.argv
+
+
 def noms(dep, sorte, dossier):
+    if DERNIERES:
+        for a in (AN, AN - 1):
+            n = f'Q_{dep}_latest-{a - 1}-{a}_{sorte}.csv.gz'
+            if os.path.exists(os.path.join(dossier, n.replace('.csv.gz', '-0101.csv'))) or subprocess.run(['curl', '-fsI', '--retry', '5', '--retry-all-errors', '--retry-delay', '5', '-o', os.devnull, f'{MF}/{n}']).returncode == 0:
+                return [n]
+        raise SystemExit(f'fichier récent {sorte} introuvable pour le département {dep}')
     # Extraits déjà gardés dans le dossier de travail : pas de nouvelle lecture (une relance ne demande rien de plus au serveur).
     for a in (AN, AN - 1):
         n = [f'Q_{dep}_previous-1950-{a - 2}_{sorte}.csv.gz', f'Q_{dep}_latest-{a - 1}-{a}_{sorte}.csv.gz']
@@ -109,6 +119,11 @@ def main(dossier, sortie):
             continue
         annees.append({'a': a, 'vent': vent, 'pluie': pluie, 'neige': neige, 'plaine': plaine, 'verglas': verglas, 'n': [nv, npl, nn, npn, nvg],
                        'fx': plus_fort('fx'), 'rr': plus_fort('rr'), 'hn': plus_fort('hn', haut), 'hp': plus_fort('hn', bas)})
+    if DERNIERES:
+        # Les années relues remplacent celles du fichier ; les autres restent.
+        ancien = json.load(open(sortie, encoding='utf-8'))['annees']
+        relues = {x['a'] for x in annees}
+        annees = sorted([x for x in ancien if x['a'] not in relues] + annees, key=lambda x: x['a'])
     if len(annees) < 70:
         raise SystemExit(f'{len(annees)} années seulement')
     with open(sortie, 'w', encoding='utf-8') as g:
