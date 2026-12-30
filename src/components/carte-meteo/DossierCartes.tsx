@@ -63,6 +63,7 @@ const THEMES_DOSSIER: { id: string; libelle: string; cartes: ThemePrevision[]; c
   { id: 'neige', libelle: '🌨️ Neige', cartes: [NEIGE_MONTAGNE, themeDe('neige-periode'), themeDe('tmin-periode')], comparaison: 'neige' },
 ];
 const infos = (m: string) => MODELES.find((x) => x.id === m)!;
+const CLE_CHOIX_DOSSIER = 'dossier-cartes-choix-v1';
 /** Dernière échéance (J+n) du CEP sur les cartes Europe ; au-delà, GFS. */
 const FIN_CEP_EUROPE = 10;
 
@@ -80,6 +81,45 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const [grandeur, setGrandeur] = useState('rafales');
   const [logoChoisi, setLogo] = useState<string | null>(null);
   const [modeleEuropeChoisi, setModeleEurope] = useState<ModeleEurope>('cep');
+  // Choix gardés dans le navigateur, même onglet fermé : zone, thème, modèles, logo, et les dates si elles ne sont pas passées.
+  const [choixLus, setChoixLus] = useState(false);
+  useEffect(() => {
+    try {
+      const e = JSON.parse(localStorage.getItem(CLE_CHOIX_DOSSIER) ?? 'null') as Record<string, unknown> | null;
+      if (e) {
+        const prendre = <T,>(champ: string, appliquer: (valeur: T) => void) => {
+          if (champ in e && e[champ] !== undefined) appliquer(e[champ] as T);
+        };
+        prendre<string>('zone', setZone);
+        prendre<boolean>('zonageFin', setZonageFin);
+        prendre<boolean>('zonageRegion', setZonageRegion);
+        if (THEMES_DOSSIER.some((t) => t.id === e.themeId)) setThemeId(e.themeId as string);
+        prendre<ModeleSource | null>('principalChoisi', setPrincipal);
+        prendre<ModeleSource[] | null>('comparesChoisis', setCompares);
+        if (COMPARABLES.some((c) => c.id === e.grandeur)) setGrandeur(e.grandeur as string);
+        prendre<string | null>('logoChoisi', setLogo);
+        prendre<ModeleEurope>('modeleEuropeChoisi', setModeleEurope);
+        const jourValide = (x: unknown): x is string => typeof x === 'string' && x >= aujourdhui && x <= ajouterJours(aujourdhui, ECHEANCE_MAX.cep);
+        if (jourValide(e.debut) && jourValide(e.fin) && e.debut <= e.fin) {
+          setDebut(e.debut);
+          setFin(e.fin);
+        }
+        if (jourValide(e.date)) setDate(e.date);
+      }
+    } catch {
+      // rien de gardé ou stockage bloqué
+    }
+    setChoixLus(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!choixLus) return;
+    try {
+      localStorage.setItem(CLE_CHOIX_DOSSIER, JSON.stringify({ zone, zonageFin, zonageRegion, themeId, principalChoisi, comparesChoisis, grandeur, logoChoisi, modeleEuropeChoisi, date, debut, fin }));
+    } catch {
+      // stockage bloqué
+    }
+  }, [choixLus, zone, zonageFin, zonageRegion, themeId, principalChoisi, comparesChoisis, grandeur, logoChoisi, modeleEuropeChoisi, date, debut, fin]);
   const [reponses, setReponses] = useState<Record<string, Reponse>>({});
   const [essai, setEssai] = useState(0);
 

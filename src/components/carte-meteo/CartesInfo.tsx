@@ -129,6 +129,8 @@ const libelleMoisCourt = (m: string) => {
 const CLE_CARTE_FIGEE = 'carte-au-choix-figee-v1';
 /** Carte non figée : gardée le temps de l'onglet, pour la retrouver en revenant sur la page. */
 const CLE_CARTE_EN_COURS = 'carte-au-choix-en-cours-v1';
+/** Choix de la carte (sans ses données), gardés même onglet fermé : on retrouve sa carte en revenant sur la page. */
+const CLE_CARTE_CHOIX = 'carte-au-choix-choix-v1';
 
 /** « DU MAR. 3 NOV. 18 H AU MER. 4 NOV. 18 H » : fenêtre de N heures qui commence maintenant (heure de Paris, arrondie à l'heure) ; `depuis` : instant de départ (carte figée). */
 const fenetreDepuisMaintenant = (heures: number, depuis = Date.now()) => {
@@ -853,7 +855,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
     if (!uneCarte) return;
     try {
       const brutFige = localStorage.getItem(CLE_CARTE_FIGEE);
-      const brut = brutFige ?? sessionStorage.getItem(CLE_CARTE_EN_COURS);
+      const brut = brutFige ?? sessionStorage.getItem(CLE_CARTE_EN_COURS) ?? localStorage.getItem(CLE_CARTE_CHOIX);
       const e = brut ? (JSON.parse(brut) as Record<string, unknown>) : null;
       if (e && typeof e.aujourdhui === 'string') {
         const prendre = <T,>(champ: string, appliquer: (valeur: T) => void) => {
@@ -910,6 +912,14 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
   useEffect(() => {
     if (!uneCarte || !restaure) return;
     const minuteur = setTimeout(() => {
+      // Les choix seuls (sans les prévisions, trop lourdes) : retrouvés après fermeture de l'onglet.
+      if (!figee) {
+        try {
+          localStorage.setItem(CLE_CARTE_CHOIX, JSON.stringify({ aujourdhui, mode, niveau, region, departement, modele, jour, logoChoisi, tailleValeurs, tailleTableau, sansTableau, chiffres, reliefAlt, pluieAlt, dureeRisque, zonageFin, zonageRegion, horizon, altitudeMax, groupeChoisi, carteChoisie, filtreGroupe, affichage, periodePluie, moisBilan }));
+        } catch {
+          // stockage bloqué : choix gardés le temps de l'onglet
+        }
+      }
       try {
         (figee ? localStorage : sessionStorage).setItem(
           figee ? CLE_CARTE_FIGEE : CLE_CARTE_EN_COURS,
@@ -917,6 +927,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
         );
         setErreurFiger(null);
       } catch {
+        if (!figee) return;
         setErreurFiger('Sauvegarde impossible dans ce navigateur (navigation privée ou stockage plein) : la carte reste figée tant que la page est ouverte.');
       }
     }, 400);
