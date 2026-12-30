@@ -279,7 +279,35 @@ export function sourceRetro(d: DonneesRetro): string {
   return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2 (carrés de 8 km), ${carte}${d.neigeH ? '' : ' sur la période'}. Valeurs : relevés quotidiens des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
 }
 
+/** Part des valeurs du film (tous les jours, carrés de la zone) au-delà de `seuil` (sous lui si `froid`) ; avec la carte de l'épisode sans film. */
+function partExtreme(d: DonneesRetro, seuil: number, froid: boolean): number {
+  let n = 0;
+  let k = 0;
+  const compter = (x: number | null, i: number) => {
+    if (x == null || !dansZoneRetro(d.zone, d.dep[i])) return;
+    n++;
+    if (froid ? x < seuil : x > seuil) k++;
+  };
+  if (d.film) for (const j of d.film.jours) j.h.forEach((x, c) => compter(x, d.film!.idx[c]));
+  else d.v.forEach(compter);
+  return n ? k / n : 0;
+}
+
 export function echelleRetro(d: DonneesRetro): EchelleSim {
+  // Grands froids (janvier 1985…) et fortes canicules (août 2003…) : au-delà de 10°C d'écart pour une bonne part des jours et des carrés,
+  // l'échelle va jusqu'à 20°C, pour que la carte ne soit pas d'une seule couleur pendant tout le film.
+  if (d.type === 'froid' && partExtreme(d, -10, true) > 0.2)
+    return {
+      seuils: [-99, -20, -15, -10, -6, -2, 0, 2], dessous: true, titre: 'Écart des minimales',
+      couleurs: ['#1f0a3d', '#3f007d', '#6a51a3', '#3f5fb5', '#4f8fd1', '#9ecae1', '#f2efe6', '#fdb863'],
+      libelles: ['<\u00a0−20', '−20', '−15', '−10', '−6', '−2', '0', '+2'],
+    };
+  if (d.type === 'chaleur' && partExtreme(d, 10, false) > 0.2)
+    return {
+      seuils: [-99, 0, 3, 6, 9, 12, 15, 18], dessous: true, titre: 'Écart des maximales',
+      couleurs: ['#9ecae1', '#fee391', '#fec44f', '#fe9929', '#ec7014', '#cc4c02', '#7f0000', '#3d0000'],
+      libelles: ['<\u00a00', '0', '+3', '+6', '+9', '+12', '+15', '+18'],
+    };
   if (d.type === 'froid')
     return {
       seuils: [-99, -10, -8, -6, -4, -2, 0, 2], dessous: true, titre: 'Écart des minimales',
