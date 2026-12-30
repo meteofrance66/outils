@@ -45,4 +45,5 @@ jobs:
           python scripts/nouvel-an/pression.py /tmp/nouvel-an/nouvel-an-pression.json --analyse
 
       - name: Publier sur la branche donnees-nouvel-an
-        run: bash scripts/nouvel-an/branche.sh publier "Nouvel An : cartes de pression du $(date -u +%Y-%m-%dT%H:%MZ)"
+        run: |
+          bash scripts/nouvel-an/branche.sh publier "Nouvel An : cartes de pression du $(date -u +%Y-%m-%dT%H:%MZ)"

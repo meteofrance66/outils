@@ -32,7 +32,9 @@ jobs:
         run: bash scripts/nouvel-an/branche.sh reprendre
 
       - name: Ajouter le dernier 1er janvier
-        run: python scripts/nouvel-an/nouvel-an.py /tmp/nouvel-an-travail /tmp/nouvel-an/nouvel-an.json --dernieres
+        run: |
+          python scripts/nouvel-an/nouvel-an.py /tmp/nouvel-an-travail /tmp/nouvel-an/nouvel-an.json --dernieres
 
       - name: Publier sur la branche donnees-nouvel-an
-        run: bash scripts/nouvel-an/branche.sh publier "Nouvel An : mesures des stations du $(date -u +%Y-%m-%d)"
+        run: |
+          bash scripts/nouvel-an/branche.sh publier "Nouvel An : mesures des stations du $(date -u +%Y-%m-%d)"
