@@ -765,11 +765,19 @@ export default function StudioPresse() {
 
           {autres.length > 0 && <section aria-label="Autres cartes">
             <h2 className="mb-3 text-2xl font-bold">{nomTheme ? `Les autres cartes : ${nomTheme}` : 'Les autres cartes'}</h2>
-            <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+            {/* Pas d'aperçu ici : l'affiche n'est préparée et montrée que si on clique sur sa carte. */}
+            <p className="mb-3 text-sm text-muted">Cliquez sur une carte pour l’afficher.</p>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {autres.map((c) => (
                 <li key={c}>
-                  <Miniature carte={c} zone={zone} logoId={logoId} ouvrir={ouvrir} />
-                  <p className="mt-1.5 text-center text-sm font-semibold">{CARTES[c].nom}</p>
+                  <button
+                    type="button"
+                    onClick={() => ouvrir(c)}
+                    className={`h-full w-full rounded-lg border px-3 py-2 text-left text-sm font-semibold hover:border-primary ${ouverte === c ? 'border-primary bg-primary/10' : 'border-border bg-surface'}`}
+                    aria-pressed={ouverte === c}
+                  >
+                    {CARTES[c].nom}
+                  </button>
                 </li>
               ))}
             </ul>
