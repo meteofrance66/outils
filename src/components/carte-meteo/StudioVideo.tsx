@@ -1736,7 +1736,7 @@ function AideVoixPc() {
   const ouvrir = () => {
     setOuverture('Ouverture…');
     // Le navigateur refuse d'ouvrir un dossier du PC : c'est le service « Voix Chatterbox » (127.0.0.1) qui l'ouvre.
-    fetch(VOIX_PC_URL.replace(/\/voix$/, '/ouvrir-dossier'), { method: 'POST' })
+    fetch(VOIX_PC_URL.replace(/\/voix$/, '/ouvrir-dossier'), { method: 'POST', signal: AbortSignal.timeout(5000) })
       .then((r) => setOuverture(r.ok ? 'Dossier ouvert ✓ (regardez la barre des tâches)' : 'Relancez « Voix Chatterbox » (version à jour), puis réessayez.'))
       .catch(() => setOuverture('« Voix Chatterbox » n’est pas lancé : lancez-le depuis le bureau, puis réessayez.'))
       .finally(() => setTimeout(() => setOuverture(''), 6000));
