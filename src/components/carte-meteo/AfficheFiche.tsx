@@ -44,10 +44,12 @@ interface Props {
   reglages: ReactNode;
   /** Tableau et notes, sous l'affiche. */
   children?: ReactNode;
+  /** Durée de l'animation (s) ; DUREE_FICHE par défaut. */
+  duree?: number;
 }
 
 /** Affiche « fiche » : réglages, aperçu animé, exports JPG, MP4 et GIF, texte à publier. */
-export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: sousAuto, source, nom, logoId, miniature, sansHabillage, erreur, texte, reglages, children }: Props) {
+export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: sousAuto, source, nom, logoId, miniature, sansHabillage, erreur, texte, reglages, children, duree = DUREE_FICHE }: Props) {
   const [format, setFormat] = useState<IdFormat>('4x5');
   const [habillage, setHabillage] = useState<IdHabillage>('journal');
   const [titreLibre, setTitreLibre] = useState<string | null>(null);
@@ -125,7 +127,7 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
   const fin = final.fin;
   const allure = useVitesse();
   const { vitesse } = allure;
-  const dureeAffiche = DUREE_FICHE / vitesse;
+  const dureeAffiche = duree / vitesse;
   const occupe = etat !== '';
   const pret = !!dessiner && aJour && polices && !occupe && (!fond || !!fondVideo);
 
@@ -180,7 +182,7 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
         const son = type === 'mp4' ? await musique.prete() : null;
         lecteur = fond ? await lecteurFond(fond.fichier) : null;
         if (fin) await policesFin();
-        const ralenti = aVitesse(DUREE_FICHE, async (ctx, s) => dessiner(ctx, m, hab, lecteur ? { ...textes, fond: await lecteur.image(s / vitesse) } : textes, t.ratio, s), vitesse);
+        const ralenti = aVitesse(duree, async (ctx, s) => dessiner(ctx, m, hab, lecteur ? { ...textes, fond: await lecteur.image(s / vitesse) } : textes, t.ratio, s), vitesse);
         const anime = avecFin(ralenti.duree, ralenti.dessiner, fin, m.L, m.H, t.ratio);
         const blob = await encoderAnime(type, anime.duree, t.largeur, t.hauteur, anime.dessiner, { musique: son, progres: (p) => setEtat(avancementVideo(type, p)) });
         telechargerBlob(blob, `${fichier}.${type}`);

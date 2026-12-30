@@ -5,6 +5,7 @@ import { telecharger } from './fiche-climat-serveur';
 import { jamaisVu, joursSim } from './jamais-vu-sim';
 import { cadreRetro, dansZoneRetro, type DonneesRetro, type JourRetro, type StationRetro, type TypeRetro, type ZoneRetro } from './retro';
 import { depStation } from './stations-bilan';
+import verglas1978 from '@/data/retro-horaire/verglas-1978.json';
 
 /**
  * Rétrospective météo, côté serveur : la grille SIM2 de la période (écart à la normale des minimales ou des maximales, pluie, neige au sol)
@@ -315,7 +316,32 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
       return { date, n, sur };
     });
   }
-  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH, film, verglasJours };
+  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH, film, verglasJours, horaire: film ? horaireRetro(type, dates) : null };
+}
+
+/**
+ * Ralentis heure par heure : relevés horaires Météo-France (scripts/retro-horaire/horaire_episode.py), montrés quand l'épisode demandé
+ * couvre leurs deux jours. Villes écrites sur la carte : numéro de station et nom affiché.
+ */
+const RALENTIS: { types: TypeRetro[]; jours: [string, string]; fuseau: number; donnees: { heuresUtc: string[]; stations: { num: string; lat: number; lon: number; t: (number | null)[] }[] }; villes: [string, string][] }[] = [
+  {
+    types: ['verglas', 'froid'], jours: ['1978-12-31', '1979-01-01'], fuseau: 1, donnees: verglas1978,
+    villes: [
+      ['59343001', 'Lille'], ['75114001', 'Paris'], ['67124001', 'Strasbourg'], ['29075001', 'Brest'], ['44020001', 'Nantes'], ['21473001', 'Dijon'],
+      ['69029001', 'Lyon'], ['33281001', 'Bordeaux'], ['31069001', 'Toulouse'], ['64024001', 'Biarritz'], ['66136001', 'Perpignan'],
+      ['34154001', 'Montpellier'], ['13054001', 'Marignane'], ['06088001', 'Nice'], ['20004002', 'Ajaccio'],
+    ],
+  },
+];
+function horaireRetro(type: TypeRetro, dates: string[]): DonneesRetro['horaire'] {
+  const r = RALENTIS.find((x) => x.types.includes(type) && x.jours.every((j) => dates.includes(j)));
+  if (!r) return null;
+  const rang = new Map(r.donnees.stations.map((s, k) => [s.num, k]));
+  return {
+    heures: r.donnees.heuresUtc, fuseau: r.fuseau,
+    stations: r.donnees.stations.map(({ lat, lon, t }) => ({ lat, lon, t })),
+    villes: r.villes.flatMap(([num, nom]) => (rang.has(num) ? [{ rang: rang.get(num)!, nom }] : [])),
+  };
 }
 
 /** Film jour par jour d'un épisode de froid, de chaleur ou de pluie, avec la neige tombée pendant l'épisode (sauf chaleur) ; null si les données manquent. */

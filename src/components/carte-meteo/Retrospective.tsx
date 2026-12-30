@@ -7,7 +7,7 @@ import { lire } from './ChoixStation';
 import { useTerres } from './FondStyle';
 import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
 import { donneesArchive } from '@/lib/carte-meteo/retro-archives';
-import { dessinateurRetro } from '@/lib/carte-meteo/retro-dessin';
+import { dessinateurRetro, dureeRetro } from '@/lib/carte-meteo/retro-dessin';
 import TableauRetro from './TableauRetro';
 import { chargerRelief, type Relief } from '@/lib/carte-meteo/video-neige';
 
@@ -94,6 +94,7 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
   return (
     <AfficheFiche
       dessiner={dessiner}
+      duree={dureeRetro(d)}
       aJour={!!dessiner}
       titre={titre}
       sous={d && faits ? sousRetro(d, faits) : ''}

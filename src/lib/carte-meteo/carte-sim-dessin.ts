@@ -47,10 +47,46 @@ export interface FilmSim {
   neige?: { h: number[][]; avant: number[] | null } | null;
   /** Neige dessinée sur le relief, pixel par pixel, au lieu des carrés (retro-neige-relief.ts). */
   relief?: CarresNeige | null;
+  /**
+   * Ralenti entre le jour `apres` et le lendemain : l'heure défile (relevés horaires, heures UTC « AAAAMMJJHH », `fuseau` : décalage de
+   * l'heure légale), une pastille par station à la couleur de sa température, la valeur écrite aux `villes` (« doux » dès 10°C).
+   */
+  ralenti?: { apres: number; heures: string[]; fuseau: number; stations: { lat: number; lon: number; t: (number | null)[] }[]; villes: { rang: number; nom: string }[] } | null;
 }
 export const DEBUT_FILM = 0.3;
 export const FIN_FILM = 5.8;
+/** Durée du ralenti heure par heure (s), ajoutée au film. */
+export const RALENTI = 7;
 const FONDU_FILM = 0.6;
+/** Fin du film (s) : plus tard quand il a un ralenti. */
+const finFilm = (f: FilmSim | null) => FIN_FILM + (f?.ralenti ? RALENTI : 0);
+/** Position du film à l'instant `t` : jour (avec sa fraction) et avancée du ralenti (0 à 1 ; null hors du ralenti). */
+function tempsFilm(f: FilmSim, t: number): { x: number; u: number | null } {
+  const nj = f.jours.length;
+  const borne = (x: number) => Math.max(0, Math.min(nj - 1, x));
+  const dj = (FIN_FILM - DEBUT_FILM) / Math.max(1, nj - 1);
+  const r = f.ralenti;
+  if (!r) return { x: borne((t - DEBUT_FILM) / dj), u: null };
+  const ta = DEBUT_FILM + r.apres * dj;
+  if (t < ta) return { x: borne((t - DEBUT_FILM) / dj), u: null };
+  if (t < ta + RALENTI) return { x: r.apres + (t - ta) / RALENTI, u: (t - ta) / RALENTI };
+  return { x: borne(r.apres + 1 + (t - ta - RALENTI) / dj), u: null };
+}
+/** Couleur d'une température (°C) : bleus du froid, orangés du doux. */
+const TEINTES: [number, [number, number, number]][] = [[-15, [30, 27, 75]], [-10, [55, 48, 163]], [-5, [59, 110, 214]], [0, [125, 196, 236]], [5, [236, 236, 205]], [10, [248, 186, 98]], [15, [234, 102, 52]], [20, [185, 28, 28]]];
+function teinte(v: number): string {
+  let k = 0;
+  while (k + 1 < TEINTES.length - 1 && v >= TEINTES[k + 1][0]) k++;
+  const [[a, ca], [b, cb]] = [TEINTES[k], TEINTES[k + 1]];
+  const f = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return `rgb(${ca.map((c, i) => Math.round(c + (cb[i] - c) * f)).join(',')})`;
+}
+const degres = (v: number) => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(1).replace('.', ',')}°C`;
+/** Heure UTC « AAAAMMJJHH » en heure légale : date du film et heure (« 13h00 »). */
+function heureLegale(h: string, fuseau: number): { date: string; heure: string } {
+  const d = new Date(Date.UTC(+h.slice(0, 4), +h.slice(4, 6) - 1, +h.slice(6, 8), +h.slice(8, 10) + fuseau));
+  return { date: d.toISOString().slice(0, 10), heure: `${d.getUTCHours()}h00` };
+}
 interface FilmPret extends FilmSim { rects: [number, number, number, number][]; fin: number[] }
 
 export interface CarteSimPrete {
@@ -171,8 +207,11 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   ctx.save();
   ctx.clip(p.coupe ?? p.france);
   const f = p.film;
-  const enFilm = f && Number.isFinite(t) && t < FIN_FILM + FONDU_FILM;
+  const fin = finFilm(f);
+  const enFilm = f && Number.isFinite(t) && t < fin + FONDU_FILM;
   let jourFilm: string | null = null;
+  /** Ralenti en cours : avancée (0 à 1). */
+  let ralenti: number | null = null;
   /** Neige sur le relief : valeurs par carré du relief, à partir des valeurs par carré du film. */
   const surRelief = (valeur: (c: number) => number) => {
     const out = new Float32Array(f!.relief!.grille.length);
@@ -194,11 +233,13 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   if (f && enFilm) {
     // Valeurs du moment : fondu entre deux jours, puis vers la carte finale.
     const nj = f.jours.length;
-    const x = Math.max(0, Math.min(1, (t - DEBUT_FILM) / (FIN_FILM - DEBUT_FILM))) * (nj - 1);
+    const pos = tempsFilm(f, t);
+    const x = pos.x;
+    ralenti = pos.u;
     const k0 = Math.floor(x);
     const k1 = Math.min(nj - 1, k0 + 1);
     const fr = x - k0;
-    const versFin = Math.max(0, Math.min(1, (t - FIN_FILM) / FONDU_FILM));
+    const versFin = Math.max(0, Math.min(1, (t - fin) / FONDU_FILM));
     const apparition = Math.max(0, Math.min(1, (t - DEBUT_FILM + 0.3) / 0.3));
     jourFilm = f.jours[Math.round(x)].date;
     const valeurDuMoment = (c: number) => (f.jours[k0].h[c] * (1 - fr) + f.jours[k1].h[c] * fr) * (1 - versFin) + f.fin[c] * versFin;
@@ -282,10 +323,49 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   if (p.bord) trait(p.bord, sombre ? '#445784' : '#b3afa3', 1.6);
   ctx.restore();
 
-  // Film : la date du jour montré, puis le titre de la carte finale, en haut à gauche.
+  // Ralenti : une pastille par station à la couleur de sa température (fondu d'un relevé au suivant), l'heure légale du relevé montré,
+  // et la valeur relevée aux villes.
+  let heureRalenti: { date: string; heure: string } | null = null;
+  let villesRalenti: PointSim[] = [];
+  let aRalenti = 0;
+  if (f?.ralenti && ralenti != null) {
+    const r = f.ralenti;
+    const tr = ralenti * RALENTI;
+    aRalenti = Math.max(0, Math.min(1, tr / 0.35, (RALENTI - tr) / 0.35));
+    // L'heure avance d'un relevé à l'autre, tenue un instant au début et à la fin.
+    const s = Math.max(0, Math.min(1, (ralenti - 0.06) / 0.88)) * (r.heures.length - 1);
+    const k = Math.round(s);
+    heureRalenti = heureLegale(r.heures[k], r.fuseau);
+    const [s0, s1] = [Math.floor(s), Math.ceil(s)];
+    ctx.save();
+    ctx.globalAlpha = aRalenti;
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 1.3;
+    for (const st of r.stations) {
+      const [a, b] = [st.t[s0], st.t[s1]];
+      const v = a != null && b != null ? a + (b - a) * (s - s0) : (a ?? b);
+      if (v == null) continue;
+      const e = versEcran(versMonde(st.lat, st.lon), vu);
+      if (e.x < g.x + 6 || e.x > g.x + g.w - 6 || e.y < g.y + 6 || e.y > g.y + g.h - LEGENDE - 6) continue;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, 5.2, 0, Math.PI * 2);
+      ctx.fillStyle = teinte(v);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+    villesRalenti = r.villes.flatMap(({ rang, nom }) => {
+      const st = r.stations[rang];
+      const v = st?.t[k];
+      if (v == null) return [];
+      return [{ nom, lat: st.lat, lon: st.lon, valeur: `${degres(v)}${v >= 10 ? ' doux' : ''}`, couleur: v >= 10 ? '#c2410c' : v <= 0 ? '#1d4ed8' : '#334155' }];
+    });
+  }
+
+  // Film : la date du jour montré (au ralenti, avec l'heure), puis le titre de la carte finale, en haut à gauche.
   const posees: { x: number; y: number; w: number; h: number }[] = [];
   if (f) {
-    const texte = jourFilm ? dateFilm(jourFilm) : f.titreFin;
+    const texte = heureRalenti ? `${dateFilm(heureRalenti.date)} · ${heureRalenti.heure}` : jourFilm ? dateFilm(jourFilm) : f.titreFin;
     ctx.font = `900 ${jourFilm ? 22 : 16}px ${POLICE}`;
     const w = ctx.measureText(texte).width + 26;
     const h = jourFilm ? 40 : 32;
@@ -298,17 +378,43 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
     ecrire(texte, g.x + 25, g.y + 12 + (jourFilm ? 28 : 22), jourFilm ? 22 : 16, 900, '#ffffff');
     ctx.restore();
     posees.push({ x: g.x + 12, y: g.y + 12, w, h });
+    if (heureRalenti) {
+      // « RALENTI » à droite de la date, et d'où viennent les pastilles, au-dessus de la légende.
+      ctx.save();
+      ctx.globalAlpha = aRalenti;
+      ctx.font = `900 14px ${POLICE}`;
+      const wr = ctx.measureText('RALENTI').width + 20;
+      ctx.beginPath();
+      ctx.roundRect(g.x + 20 + w, g.y + 19, wr, 26, 13);
+      ctx.fillStyle = '#dc2626';
+      ctx.fill();
+      ecrire('RALENTI', g.x + 30 + w, g.y + 37, 14, 900, '#ffffff');
+      const note = 'Pastilles : températures relevées toutes les 3h';
+      ctx.font = `700 12px ${POLICE}`;
+      const wn = ctx.measureText(note).width + 18;
+      const yn = g.y + g.h - LEGENDE - 26;
+      ctx.beginPath();
+      ctx.roundRect(g.x + 12, yn, wn, 22, 7);
+      ctx.fillStyle = 'rgba(15,23,42,0.78)';
+      ctx.fill();
+      ecrire(note, g.x + 21, yn + 15, 12, 700, '#ffffff');
+      ctx.restore();
+      posees.push({ x: g.x + 20 + w, y: g.y + 19, w: wr, h: 26 }, { x: g.x + 12, y: yn, w: wn, h: 22 });
+    }
   }
-  // Lieux : à droite du point, sinon à gauche, au-dessus ou au-dessous, sans en recouvrir un autre.
-  const debutLieux = f ? FIN_FILM + 0.4 : 2.4;
-  points.forEach((pt, k) => {
-    const a = Number.isFinite(t) ? avance(t, debutLieux + k * 0.12, 0.4) : 1;
+  // Lieux : à droite du point, sinon à gauche, au-dessus ou au-dessous, sans en recouvrir un autre. Au ralenti, les villes (largeur
+  // fixe, pour que les étiquettes ne sautent pas d'un relevé à l'autre).
+  const debutLieux = f ? finFilm(f) + 0.4 : 2.4;
+  ctx.font = `900 14px ${POLICE}`;
+  const largeurRalenti = ctx.measureText('−00,0°C doux').width;
+  (heureRalenti ? villesRalenti : points).forEach((pt, k) => {
+    const a = heureRalenti ? aRalenti : Number.isFinite(t) ? avance(t, debutLieux + k * 0.12, 0.4) : 1;
     const e = versEcran(versMonde(pt.lat, pt.lon), vu);
     if (e.x < g.x + 10 || e.x > g.x + g.w - 10 || e.y < g.y + 10 || e.y > g.y + g.h - LEGENDE - 10) return;
     ctx.font = `800 13px ${POLICE}`;
     const wn = ctx.measureText(pt.nom).width;
     ctx.font = `900 14px ${POLICE}`;
-    const wv = pt.valeur ? ctx.measureText(pt.valeur).width : 0;
+    const wv = heureRalenti ? largeurRalenti : pt.valeur ? ctx.measureText(pt.valeur).width : 0;
     const w = Math.max(wn, wv) + 14;
     const h = pt.valeur ? 38 : 22;
     const essais = [[e.x + 7, e.y - h / 2], [e.x - 7 - w, e.y - h / 2], [e.x - w / 2, e.y - h - 7], [e.x - w / 2, e.y + 7]];
@@ -321,10 +427,12 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
     if (a <= 0) return;
     ctx.save();
     ctx.globalAlpha = Math.min(1, a);
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, pt.fort ? 4.5 : 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#111827';
-    ctx.fill();
+    if (!heureRalenti) {
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, pt.fort ? 4.5 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 7);
     ctx.fillStyle = 'rgba(255,255,255,0.93)';

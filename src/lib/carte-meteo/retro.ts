@@ -31,6 +31,7 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'pluie-2002', nom: 'les inondations du Gard en 2002', type: 'pluie', du: '2002-09-08', au: '2002-09-09', zone: 'occitanie' },
   { id: 'pluie-2018', nom: 'les inondations de l’Aude en 2018', type: 'pluie', du: '2018-10-14', au: '2018-10-15', zone: 'occitanie' },
   { id: 'verglas-1978', nom: 'le réveillon de glace de 1978', type: 'verglas', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
+  { id: 'froid-1978', nom: 'le plongeon du réveillon 1978', type: 'froid', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
   { id: 'neige-2010', nom: 'la neige du 8 mars 2010', type: 'neige', du: '2010-03-07', au: '2010-03-09', zone: 'po' },
   // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959 ; pour la pluie, surtout les
   // cartes Météo-France « Pluies extrêmes » (dès 1915), et la grille SIM2 pour les épisodes qu'elles n'ont pas.
@@ -131,6 +132,11 @@ export interface DonneesRetro {
   film?: { idx: number[]; jours: { date: string; h: number[] }[]; neige: { h: number[][]; avant: number[] | null } | null } | null;
   /** Verglas : nombre de stations de la zone touchées chaque jour (pluie ou neige avec gel). */
   verglasJours?: { date: string; n: number; sur: number }[] | null;
+  /**
+   * Ralenti heure par heure (quelques épisodes) : températures relevées aux stations (heures UTC « AAAAMMJJHH », toutes les 3h),
+   * `fuseau` : décalage de l'heure légale (h) ; `villes` : stations dont la valeur est écrite (rang dans `stations`, nom affiché).
+   */
+  horaire?: { heures: string[]; fuseau: number; stations: { lat: number; lon: number; t: (number | null)[] }[]; villes: { rang: number; nom: string }[] } | null;
   archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] } } | null;
 }
 
@@ -288,7 +294,7 @@ export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
   } else if (d.type === 'verglas' && f.verglas) {
     const v = f.verglas;
     if (v.chute) c.push({ nom: 'Chute de température', valeur: `−${degresRetro(v.chute.v)}`, detail: `${v.chute.nom}, ${court(v.chute.date)}`, ton: 'gel' });
-    if (v.sur) c.push({ nom: 'Verglas possible', valeur: `${v.stations} stations`, detail: `sur ${v.sur} : pluie ou neige avec gel`, ton: 'gel' });
+    if (v.sur) c.push({ nom: 'Verglas possible', valeur: `${v.stations} stations`, detail: `sur ${v.sur} : pluie / glace`, ton: 'gel' });
     if (v.jour) c.push({ nom: 'Jour le plus touché', valeur: court(v.jour.date), detail: `${v.jour.n} station${v.jour.n > 1 ? 's' : ''} touchée${v.jour.n > 1 ? 's' : ''}`, ton: 'gel' });
     if (f.record) c.push({ nom: 'Le plus froid', valeur: degresRetro(f.record.v), detail: `${f.record.nom}, ${court(f.record.date)}`, ton: 'gel' });
   } else if (d.type === 'neige' && f.neige) {
@@ -379,7 +385,7 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
   const max = d.v.reduce<number>((m, x, i) => (x != null && x > m && dansZoneRetro(d.zone, d.dep[i]) ? x : m), 0);
   if (d.type === 'verglas') {
     const seuils = [0.5, 1, 2, 5, 10, 20, 30];
-    return { seuils, couleurs: ['#e0f7fa', '#b2ebf2', '#80deea', '#4dd0e1', '#0097a7', '#3949ab', '#4a148c'], libelles: ['0,5', '1', '2', '5', '10', '20', '30+'], titre: 'Pluie ou neige avec gel (mm)' };
+    return { seuils, couleurs: ['#e0f7fa', '#b2ebf2', '#80deea', '#4dd0e1', '#0097a7', '#3949ab', '#4a148c'], libelles: ['0,5', '1', '2', '5', '10', '20', '30+'], titre: 'Pluie / glace (mm)' };
   }
   if (d.type === 'neige' && d.neigeH) {
     const seuils = [1, 5, 10, 20, 30, 50, 100];
