@@ -1,5 +1,6 @@
 import { avance, type Bloc, type Outils } from './affiche-fiche';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
+import { dessinerLisse, preparerLisse, type ChampLisse } from './carte-sim-lisse';
 import { bordFrance, dessinerFrontieres, effacerCote } from './lisere-cote';
 import type { Relief } from './video-neige';
 import { dessinerNeigeRelief, type CarresNeige } from './retro-neige-relief';
@@ -68,9 +69,12 @@ export interface CarteSimPrete {
   /** Contours des départements (côte exacte, calculée une fois). */
   departements: { d: string }[];
   vues: Map<string, Vue>;
+  /** Rendu lissé (courbes au lieu des carrés de 8 km) et valeurs de chaque carré de la grille (NaN : sans valeur). */
+  lisse: ChampLisse | null;
+  valeurs: Float32Array;
 }
 /** Cadre en degrés [sud, nord, ouest, est] ; null : toute la France. */
-export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number | null)[], echelle: EchelleSim, fond: FondSim, cadre: [number, number, number, number] | null, film: FilmSim | null = null, options: { demi?: number; departements?: string[] } = {}): CarteSimPrete {
+export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number | null)[], echelle: EchelleSim, fond: FondSim, cadre: [number, number, number, number] | null, film: FilmSim | null = null, options: { demi?: number; departements?: string[]; lisse?: boolean } = {}): CarteSimPrete {
   const classes = echelle.couleurs.map(() => new Path2D());
   // Demi-côté d'un carré (degrés de latitude) : 0,0375 pour les carrés SIM2 de 8 km.
   const demi = options.demi ?? 0.0375;
@@ -98,6 +102,8 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
     coupe: options.departements ? new Path2D(fond.france.filter((x) => options.departements!.includes(x.code)).map((x) => x.d).join('')) : null,
     deps: fond.france.map((x) => new Path2D(x.d)),
     terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), bord: bordFrance(fond.france), departements: fond.france, vues: new Map(),
+    lisse: options.lisse && typeof document !== 'undefined' ? preparerLisse(lat, lon, cadre) : null,
+    valeurs: Float32Array.from(valeurs, (v) => (v == null ? NaN : v)),
   };
 }
 
@@ -181,6 +187,10 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
     ctx.translate(-vu.tx, -vu.ty);
   };
   const finesse = Math.min(ratio, Math.sqrt(420_000 / (g.w * g.h)));
+  // Carte lissée : pleine finesse pour l'export (image et vidéo, faites image par image hors de la page) ; plus légère pour l'aperçu
+  // de la page, qui doit suivre l'animation en direct.
+  const apercu = typeof HTMLCanvasElement !== 'undefined' && ctx.canvas instanceof HTMLCanvasElement && ctx.canvas.isConnected;
+  const finesseLisse = apercu ? Math.min(ratio, Math.sqrt(300_000 / (g.w * g.h))) : Math.max(1, Math.min(ratio, Math.sqrt(1_600_000 / (g.w * g.h))));
   if (f && enFilm) {
     // Valeurs du moment : fondu entre deux jours, puis vers la carte finale.
     const nj = f.jours.length;
@@ -206,15 +216,24 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
       if (avecFlocons) dessinerFlocons(ctx, g, t - DEBUT_FILM, apparition * (1 - versFin), (fl) => image.hausseEn(fl.x, fl.y));
       ctx.restore();
     } else {
-      const chemins = p.echelle.couleurs.map(() => new Path2D());
-      f.rects.forEach((r, c) => {
-        const coul = couleurSim(p.echelle, valeurDuMoment(c));
-        if (coul) chemins[p.echelle.couleurs.indexOf(coul)].rect(...r);
-      });
-      chemins.forEach((chemin, k) => {
-        ctx.fillStyle = p.echelle.couleurs[k];
-        ctx.fill(chemin);
-      });
+      if (p.lisse) {
+        const vals = new Float32Array(p.valeurs.length).fill(NaN);
+        f.idx.forEach((i, c) => (vals[i] = valeurDuMoment(c)));
+        ctx.save();
+        versEcranAffiche();
+        dessinerLisse(ctx, p.lisse, vu, g, finesseLisse, vals, p.echelle);
+        ctx.restore();
+      } else {
+        const chemins = p.echelle.couleurs.map(() => new Path2D());
+        f.rects.forEach((r, c) => {
+          const coul = couleurSim(p.echelle, valeurDuMoment(c));
+          if (coul) chemins[p.echelle.couleurs.indexOf(coul)].rect(...r);
+        });
+        chemins.forEach((chemin, k) => {
+          ctx.fillStyle = p.echelle.couleurs[k];
+          ctx.fill(chemin);
+        });
+      }
       if (avecFlocons) {
         const zones = HAUSSES.map(() => new Path2D());
         f.rects.forEach((r, c) => {
@@ -237,6 +256,15 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
     versEcranAffiche();
     dessinerNeigeRelief(ctx, f.relief, vu, g, finesse, surRelief((c) => f.fin[c]), p.echelle, sombre, null);
     ctx.restore();
+  } else if (p.lisse) {
+    // Carte lissée : elle apparaît en fondu (sans film).
+    ctx.globalAlpha = Number.isFinite(t) && !f ? avance(t, 0.3, 1.2) : 1;
+    if (ctx.globalAlpha > 0) {
+      ctx.save();
+      versEcranAffiche();
+      dessinerLisse(ctx, p.lisse, vu, g, finesseLisse, p.valeurs, p.echelle);
+      ctx.restore();
+    }
   } else {
     const n = p.classes.length;
     p.classes.forEach((chemin, k) => {
