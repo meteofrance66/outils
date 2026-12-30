@@ -8,6 +8,7 @@ import { useTerres } from './FondStyle';
 import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
 import { donneesArchive } from '@/lib/carte-meteo/retro-archives';
 import { dessinateurRetro } from '@/lib/carte-meteo/retro-dessin';
+import TableauRetro from './TableauRetro';
 import { chargerRelief, type Relief } from '@/lib/carte-meteo/video-neige';
 
 /** Relief des cartes de neige (le plus fin d'abord), chargé une fois. */
@@ -145,6 +146,7 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
         </div>
       }
     >
+      {d && faits && <TableauRetro d={d} faits={faits} />}
       <p className="max-w-3xl text-sm text-muted">
         Un épisode du passé, au choix parmi les épisodes célèbres ou à vos dates (depuis 1959, {JOURS_MAX_RETRO} jours au plus). Carte : réanalyse SIM2 de Météo-France, carrés de 8 km ; pour le froid et la chaleur, écart à la normale 1991-2020 des minimales ou des maximales moyennes de la période ; pour la pluie, cumul tombé ; pour la neige, hauteur au sol jour par jour (l’animation la montre s’accumuler puis fondre), puis au plus fort de l’épisode. Valeurs écrites : relevés quotidiens des stations de Météo-France (les plus fortes, puis celles des grandes villes ; sans les sommets au-dessus de 1 000 m, sauf dans les Pyrénées-Orientales). Les quatre cases sont calculées à partir de ces relevés. Pluies des Pyrénées-Orientales (1915 à 2020) : relevés des cartes Météo-France « Pluies extrêmes » (pluiesextremes.meteo.fr), carte refaite en interpolant les couleurs entre eux, et cumul jour par jour dans l’animation. Le premier chargement d’un épisode peut prendre une vingtaine de secondes.
       </p>

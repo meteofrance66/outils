@@ -208,3 +208,107 @@ export function dessinerFrontieres(ctx: CanvasRenderingContext2D, france: Path2D
     ctx.restore();
   }
 }
+
+const cotes = new WeakMap<object, Path2D | null>();
+/**
+ * Côte de la France au contour exact des départements : les points du contour extérieur (qui n'appartiennent qu'à un département),
+ * sauf ceux d'une frontière terrestre (près d'une frontière, avec de la terre de l'autre côté). Null tant que les terres ne sont pas chargées.
+ */
+export function cheminCote(departements: { d: string }[]): Path2D | null {
+  if (!terresConnues || typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
+  if (cotes.has(departements)) return cotes.get(departements)!;
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return null;
+  const anneauxDeps = departements.map((c) => anneauxTrace(c.d));
+  const vus = new Map<string, number>();
+  const cleP = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  for (const anneaux of anneauxDeps)
+    for (const p of anneaux) {
+      const ici = new Set<string>();
+      for (let i = 0; i < p.length; i += 2) ici.add(cleP(p[i], p[i + 1]));
+      for (const k of ici) vus.set(k, (vus.get(k) ?? 0) + 1);
+    }
+  const pas = LISERE * 2;
+  const cases = new Set<number>();
+  const cle = (i: number, j: number) => i * 100003 + j;
+  for (const f of terresConnues.frontieres) {
+    const p = f.pts;
+    if (!p) continue;
+    for (let i = 0; i < p.length; i += 2) cases.add(cle(Math.floor(p[i] / pas), Math.floor(p[i + 1] / pas)));
+  }
+  const proche = (x: number, y: number) => {
+    const i = Math.floor(x / pas);
+    const j = Math.floor(y / pas);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (cases.has(cle(i + a, j + b))) return true;
+    return false;
+  };
+  const formesDeps = departements.map((c, k) => forme(c.d, anneauxDeps[k]));
+  const formesTerres = terresConnues.anneaux.map((t) => ({ chemin: new Path2D(t.d), minX: t.minX, minY: t.minY, maxX: t.maxX, maxY: t.maxY }));
+  const dans = (formes: Forme[], x: number, y: number) => formes.some((f) => x >= f.minX && x <= f.maxX && y >= f.minY && y <= f.maxY && ctx.isPointInPath(f.chemin, x, y));
+  const R = LISERE * 0.7;
+  let d = '';
+  for (const anneaux of anneauxDeps)
+    for (const p of anneaux) {
+      const n = p.length / 2;
+      let suite: string[] = [];
+      const finir = () => {
+        if (suite.length >= 2) d += `M${suite.join('L')}`;
+        suite = [];
+      };
+      for (let i = 0; i < n; i++) {
+        const x = p[2 * i];
+        const y = p[2 * i + 1];
+        let cote = (vus.get(cleP(x, y)) ?? 0) === 1;
+        if (cote && proche(x, y)) {
+          // Près d'une frontière : côte seulement si, du côté qui n'est pas la France, il n'y a pas de terre.
+          const a = (i - 1 + n) % n;
+          const b = (i + 1) % n;
+          let nx = -(p[2 * b + 1] - p[2 * a + 1]);
+          let ny = p[2 * b] - p[2 * a];
+          const long = Math.hypot(nx, ny) || 1;
+          nx /= long;
+          ny /= long;
+          const dehors = dans(formesDeps, x + nx * R, y + ny * R) ? [x - nx * R, y - ny * R] : [x + nx * R, y + ny * R];
+          cote = !dans(formesTerres, dehors[0], dehors[1]);
+        }
+        if (cote) suite.push(cleP(x, y));
+        else finir();
+      }
+      finir();
+    }
+  const r = d ? new Path2D(d) : null;
+  cotes.set(departements, r);
+  return r;
+}
+
+/**
+ * Après le remplissage des terres (Natural Earth, grossier) : la mer recouvre la terre qui déborde au large de la côte exacte des
+ * départements (bande de deux liserés), sans toucher aux frontières terrestres (Espagne, Andorre, Llívia…).
+ * À appeler dans le repère monde déjà posé sur `ctx`, avant de remplir la France.
+ */
+export function effacerCote(ctx: CanvasRenderingContext2D, departements: { d: string }[], france: Path2D, mer: string) {
+  const cote = cheminCote(departements);
+  if (!cote) return;
+  const m = ctx.getTransform();
+  const { width, height } = ctx.canvas;
+  if (!calque || calque.width !== width || calque.height !== height) {
+    calque = typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width, height }) : new OffscreenCanvas(width, height);
+  }
+  const o = calque.getContext('2d') as CanvasRenderingContext2D | null;
+  if (!o) return;
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  o.clearRect(0, 0, width, height);
+  o.setTransform(m);
+  o.lineJoin = 'round';
+  o.lineCap = 'butt';
+  o.strokeStyle = mer;
+  o.lineWidth = LISERE * 4;
+  o.stroke(cote);
+  o.globalCompositeOperation = 'destination-out';
+  o.fill(france);
+  o.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(calque, 0, 0);
+  ctx.restore();
+}

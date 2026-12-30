@@ -287,7 +287,7 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
       couleurs: ['#9ecae1', '#f2efe6', '#fee391', '#fec44f', '#fe9929', '#ec7014', '#cc4c02', '#7f0000'],
       libelles: ['<\u00a0−2', '−2', '0', '+2', '+4', '+6', '+8', '+10'],
     };
-  const max = Math.max(0, ...d.v.map((x, i) => (x != null && dansZoneRetro(d.zone, d.dep[i]) ? x : 0)));
+  const max = d.v.reduce<number>((m, x, i) => (x != null && x > m && dansZoneRetro(d.zone, d.dep[i]) ? x : m), 0);
   if (d.type === 'neige' && d.neigeH) {
     const seuils = [1, 5, 10, 20, 30, 50, 100];
     return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Neige au sol (cm)' };

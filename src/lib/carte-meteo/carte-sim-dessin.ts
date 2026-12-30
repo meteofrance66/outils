@@ -1,6 +1,6 @@
 import { avance, type Bloc, type Outils } from './affiche-fiche';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
-import { bordFrance, dessinerFrontieres } from './lisere-cote';
+import { bordFrance, dessinerFrontieres, effacerCote } from './lisere-cote';
 import type { Relief } from './video-neige';
 import { dessinerNeigeRelief, type CarresNeige } from './retro-neige-relief';
 
@@ -63,6 +63,8 @@ export interface CarteSimPrete {
   frontieres: Path2D;
   /** Frontière terrestre de la France au contour des départements (null : terres pas encore chargées). */
   bord: Path2D | null;
+  /** Contours des départements (côte exacte, calculée une fois). */
+  departements: { d: string }[];
   vues: Map<string, Vue>;
 }
 /** Cadre en degrés [sud, nord, ouest, est] ; null : toute la France. */
@@ -93,7 +95,7 @@ export function preparerCarteSim(lat: number[], lon: number[], valeurs: (number 
     france: new Path2D(fond.france.map((x) => x.d).join('')),
     coupe: options.departements ? new Path2D(fond.france.filter((x) => options.departements!.includes(x.code)).map((x) => x.d).join('')) : null,
     deps: fond.france.map((x) => new Path2D(x.d)),
-    terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), bord: bordFrance(fond.france), vues: new Map(),
+    terres: new Path2D(fond.terres.join('')), frontieres: new Path2D(fond.frontieres.join('')), bord: bordFrance(fond.france), departements: fond.france, vues: new Map(),
   };
 }
 
@@ -153,6 +155,7 @@ export function dessinerCarteSim(o: Outils, g: Bloc, p: CarteSimPrete, points: P
   ctx.scale(vu.echelle, vu.echelle);
   ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
   ctx.fill(p.terres, 'evenodd');
+  effacerCote(ctx, p.departements, p.france, sombre ? '#14284f' : '#cfe0ec');
   dessinerFrontieres(ctx, p.france, p.frontieres, null, sombre ? '#445784' : '#b3afa3', 1);
   ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
   ctx.fill(p.france);

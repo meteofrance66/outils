@@ -4,7 +4,7 @@ import { casesBulletin, nombre, type Bulletin, type TypeZone } from './bulletin-
 import { CARTES_CIEL } from './ciel-gris-dessin';
 import { dessinerPictoAnime, type PictoAnime } from './pictos-animes';
 import { ajusterVue, MONDE_PX, versEcran, versMonde, type Boite, type Vue } from './projection-france';
-import { bordFrance, dessinerFrontieres } from './lisere-cote';
+import { bordFrance, dessinerFrontieres, effacerCote } from './lisere-cote';
 
 /**
  * Dessin du bulletin « Neige possible » : départements teintés par zone, étiquettes reliées aux pictos, flèche du flux d'air, dépression
@@ -221,6 +221,7 @@ export function dessinateurBulletin(b: Bulletin, fond: FondBulletin, masques: Ma
         monde(() => {
           ctx.fillStyle = sombre ? '#25365f' : '#e6e3da';
           ctx.fill(terres, 'evenodd');
+          effacerCote(ctx, fond.france, france, sombre ? '#14284f' : '#cfe0ec');
           dessinerFrontieres(ctx, france, frontieres, null, sombre ? '#445784' : '#b3afa3', 1);
           ctx.fillStyle = sombre ? '#3a4d7d' : '#fbfcfe';
           ctx.fill(france);
