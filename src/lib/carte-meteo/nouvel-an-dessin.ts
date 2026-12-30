@@ -3,7 +3,10 @@ import { avance, dessinerCadre, type TextesFiche } from './affiche-fiche';
 import { casesNouvelAn, pastilleNouvelAn, type BilanNouvelAn } from './nouvel-an';
 
 /** Affiche « Le Nouvel An le plus perturbé » : les jours de l'An les mieux classés, une barre par année, découpée en vent, pluie et neige. */
-export function dessinerNouvelAn(ctx: CanvasRenderingContext2D, b: BilanNouvelAn, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity): void {
+export type VueNouvelAn = 'classement' | 'annees';
+
+export function dessinerNouvelAn(ctx: CanvasRenderingContext2D, b: BilanNouvelAn, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant = Infinity, vue: VueNouvelAn = 'classement'): void {
+  if (vue === 'annees') return dessinerAnnees(ctx, b, mise, hab, textes, ratio, instant);
   dessinerCadre(ctx, {
     cases: casesNouvelAn(b),
     pastille: pastilleNouvelAn(b),
@@ -55,6 +58,66 @@ export function dessinerNouvelAn(ctx: CanvasRenderingContext2D, b: BilanNouvelAn
         ctx.globalAlpha = Math.min(1, a * 1.5);
         ecrire(String(l.indice), x + 8, y + h * 0.5 + 6, 18, 900, couleurTexte, 60);
         ctx.globalAlpha = 1;
+      });
+    },
+  }, mise, hab, textes, ratio, instant);
+}
+
+/**
+ * Une barre par 1er janvier, dans l'ordre des années : l'écart de l'indice à la moyenne des jours de l'An mesurés
+ * (au-dessus : plus perturbé qu'à l'ordinaire). Les quatre plus perturbés mesurés en bleu, la prévision en rouge.
+ */
+function dessinerAnnees(ctx: CanvasRenderingContext2D, b: BilanNouvelAn, mise: Mise, hab: Habillage, textes: TextesFiche, ratio: number, instant: number): void {
+  const mesures = b.lignes.filter((l) => !l.prevu);
+  const moyenne = mesures.reduce((s, l) => s + l.indice, 0) / mesures.length;
+  const tete = new Set([...mesures].sort((x, y) => y.indice - x.indice || y.a - x.a).slice(0, 4).map((l) => l.a));
+  const parAnnee = [...b.lignes].sort((x, y) => x.a - y.a);
+  dessinerCadre(ctx, {
+    cases: casesNouvelAn(b),
+    pastille: pastilleNouvelAn(b),
+    deuxLignes: true,
+    sansJours: true,
+    temperature: [0, 0, 0],
+    graphe({ t, sombre, carte, bord, ecrire, boite }, g) {
+      boite(g, carte, bord);
+      const gris = sombre ? '#8b97a8' : '#8d99ab';
+      const bleu = sombre ? '#4f9be8' : '#2a6fb5';
+      const rouge = sombre ? '#ff5a4a' : '#c81e1e';
+      ecrire(`Indice de chaque 1er janvier, écart à la moyenne (${Math.round(moyenne)} sur 100)`, g.x + 14, g.y + 25, 16, 800, hab.titre, g.w - 28);
+      const ecarts = parAnnee.map((l) => l.indice - moyenne);
+      // L'indice ne descend pas sous 0 : l'échelle suit les écarts réels, au-dessus et au-dessous de la moyenne.
+      const pas = Math.max(...ecarts) > 40 ? 20 : 10;
+      const haut = Math.ceil(Math.max(pas, ...ecarts) / pas) * pas;
+      const bas = Math.ceil(Math.max(pas, ...ecarts.map((e) => -e)) / pas) * pas;
+      const [x0, x1, y0, y1] = [g.x + 46, g.x + g.w - 14, g.y + 78, g.y + g.h - 34];
+      const zero = y0 + ((y1 - y0) * haut) / (haut + bas);
+      const y = (v: number) => zero - (v / (haut + bas)) * (y1 - y0);
+      ctx.lineWidth = 1;
+      for (let v = -bas; v <= haut; v += pas) {
+        ctx.strokeStyle = v === 0 ? hab.titre : bord;
+        ctx.beginPath();
+        ctx.moveTo(x0, y(v));
+        ctx.lineTo(x1, y(v));
+        ctx.stroke();
+        ecrire(v > 0 ? `+${v}` : String(v).replace('-', '−'), x0 - 6, y(v) + 5, 13, 600, hab.secondaire, 40, 'right');
+      }
+      const premier = parAnnee[0].a;
+      const n = parAnnee.at(-1)!.a - premier + 1;
+      const w = (x1 - x0) / n;
+      for (let a = Math.ceil(premier / 10) * 10; a <= premier + n - 1; a += 10) ecrire(String(a), x0 + (a - premier + 0.5) * w, y1 + 22, 13, 600, hab.secondaire, 60, 'center');
+      parAnnee.forEach((l, i) => {
+        const k = avance(t, 0.6 + i * 0.02, 0.5);
+        if (k <= 0) return;
+        const e = ecarts[i] * k;
+        const x = x0 + (l.a - premier) * w;
+        ctx.fillStyle = l.prevu ? rouge : tete.has(l.a) ? bleu : gris;
+        ctx.fillRect(x + w * 0.12, Math.min(zero, y(e)), w * 0.76, Math.abs(y(e) - zero));
+        if ((l.prevu || tete.has(l.a)) && k >= 1) {
+          const c = l.prevu ? rouge : hab.titre;
+          const ye = e >= 0 ? y(e) - 8 : y(e) + 20;
+          if (l.prevu) ecrire('(prévision)', x + w / 2, ye, 12, 700, c, 90, 'center');
+          ecrire(String(l.a), x + w / 2, l.prevu && e >= 0 ? ye - 15 : ye, 14, 800, c, 60, 'center');
+        }
       });
     },
   }, mise, hab, textes, ratio, instant);

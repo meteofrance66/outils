@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AfficheFiche, { champFiche, type Dessin } from './AfficheFiche';
 import { lire } from './ChoixStation';
-import { dessinerNouvelAn } from '@/lib/carte-meteo/nouvel-an-dessin';
+import { dessinerNouvelAn, type VueNouvelAn } from '@/lib/carte-meteo/nouvel-an-dessin';
 import { bilanNouvelAn, sourceNouvelAn, sousNouvelAn, texteNouvelAn, titreNouvelAn, type FichierNouvelAn, type PrevisionNouvelAn } from '@/lib/carte-meteo/nouvel-an';
 
 let promesse: Promise<{ fichier: FichierNouvelAn; prevision: PrevisionNouvelAn | null }> | null = null;
@@ -23,6 +23,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
   const [erreur, setErreur] = useState('');
   const [combien, setCombien] = useState(10);
   const [avecPrevision, setAvecPrevision] = useState(true);
+  const [vue, setVue] = useState<VueNouvelAn>('classement');
   useEffect(() => {
     let actif = true;
     chargerNouvelAn().then((d) => actif && setDonnees(d), () => actif && setErreur('Mesures des jours de l’An momentanément indisponibles.'));
@@ -31,7 +32,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
     };
   }, []);
   const b = useMemo(() => (donnees ? bilanNouvelAn(donnees.fichier, avecPrevision ? donnees.prevision : null, combien) : null), [donnees, avecPrevision, combien]);
-  const dessiner = useCallback<Dessin>((ctx, mise, hab, textes, ratio, t) => dessinerNouvelAn(ctx, b!, mise, hab, textes, ratio, t), [b]);
+  const dessiner = useCallback<Dessin>((ctx, mise, hab, textes, ratio, t) => dessinerNouvelAn(ctx, b!, mise, hab, textes, ratio, t, vue), [b, vue]);
   const cellule = 'px-2 py-1';
 
   return (
@@ -49,8 +50,15 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
       reglages={
         <>
           <label className="text-sm font-medium">
+            <span className="mb-1 block">Graphique</span>
+            <select className={champFiche} value={vue} onChange={(e) => setVue(e.target.value as VueNouvelAn)}>
+              <option value="classement">Classement (les plus perturbés)</option>
+              <option value="annees">Année par année depuis 1950</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium">
             <span className="mb-1 block">Années sur l’affiche</span>
-            <select className={champFiche} value={combien} onChange={(e) => setCombien(Number(e.target.value))}>
+            <select className={champFiche} value={combien} disabled={vue === 'annees'} onChange={(e) => setCombien(Number(e.target.value))}>
               {[5, 8, 10, 12].map((n) => <option key={n} value={n}>{n} années</option>)}
             </select>
           </label>
