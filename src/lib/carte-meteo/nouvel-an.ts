@@ -12,6 +12,9 @@ import type { Sujet } from './studio-presse';
  *   vent   part des stations (ou des points du modèle) avec une rafale de 60 km/h ou plus dans la journée ;
  *   pluie  part avec 10 mm ou plus (de 7 h le 1er janvier à 7 h le 2, heure de Paris) ;
  *   neige  part des stations de 800 m et plus avec 10 cm ou plus de neige fraîche.
+ * Montrées à côté, ou comptées dans l'indice (cinq parts) au choix :
+ *   plaine   neige probable en plaine : stations sous 500 m avec 1 mm ou plus de précipitations et une maxi de 2°C ou moins ;
+ *   verglas  risque de verglas : 0,5 mm ou plus de précipitations et une minimale de 0°C ou moins le même jour (non mesuré en tant que tel).
  */
 export type PlusFort = [nom: string, dep: string, valeur: number];
 export interface AnneeNouvelAn {
@@ -19,11 +22,15 @@ export interface AnneeNouvelAn {
   vent: number | null;
   pluie: number | null;
   neige: number | null;
-  /** Stations mesurées : vent, pluie, neige en montagne. */
-  n: [number, number, number];
+  plaine?: number | null;
+  verglas?: number | null;
+  /** Stations mesurées : vent, pluie, neige en montagne, plaine, verglas. */
+  n: number[];
   fx: PlusFort | null;
   rr: PlusFort | null;
   hn: PlusFort | null;
+  /** Plus forte neige fraîche mesurée sous 500 m. */
+  hp?: PlusFort | null;
 }
 export interface FichierNouvelAn { maj: string; annees: AnneeNouvelAn[] }
 
@@ -36,6 +43,8 @@ export interface PrevisionNouvelAn {
   vent: number;
   pluie: number;
   neige: number | null;
+  plaine: number | null;
+  verglas: number | null;
   points: number;
   fx: PlusFort | null;
   rr: PlusFort | null;
@@ -46,11 +55,13 @@ export const SEUIL_VENT = 60;
 export const SEUIL_PLUIE = 10;
 export const SEUIL_NEIGE = 10;
 export const ALTITUDE_MONTAGNE = 800;
+export const ALTITUDE_PLAINE = 500;
 
-/** Indice de 0 à 100 : moyenne des trois parts (une part absente compte pour 0). */
-export const indiceNouvelAn = (x: Pick<AnneeNouvelAn, 'vent' | 'pluie' | 'neige'>) => Math.round(((x.vent ?? 0) + (x.pluie ?? 0) + (x.neige ?? 0)) / 3);
+/** Indice de 0 à 100 : moyenne des trois parts, ou des cinq avec la neige en plaine et le verglas (une part absente compte pour 0). */
+export const indiceNouvelAn = (x: Pick<AnneeNouvelAn, 'vent' | 'pluie' | 'neige' | 'plaine' | 'verglas'>, cinq = false) =>
+  Math.round(((x.vent ?? 0) + (x.pluie ?? 0) + (x.neige ?? 0) + (cinq ? (x.plaine ?? 0) + (x.verglas ?? 0) : 0)) / (cinq ? 5 : 3));
 
-export interface LigneNouvelAn { a: number; indice: number; vent: number; pluie: number; neige: number; prevu: boolean }
+export interface LigneNouvelAn { a: number; indice: number; vent: number; pluie: number; neige: number; plaine: number; verglas: number; prevu: boolean }
 export interface BilanNouvelAn {
   lignes: LigneNouvelAn[];
   /** Les mieux classés, du plus perturbé au moins perturbé. */
@@ -67,17 +78,21 @@ export interface BilanNouvelAn {
   /** Plus fortes valeurs de l'année du record (mesurées) ou de la prévision. */
   details: Pick<AnneeNouvelAn, 'fx' | 'rr' | 'hn'>;
   prevision: PrevisionNouvelAn | null;
+  /** Indice à cinq parts (neige en plaine et verglas comptés). */
+  cinq: boolean;
+  /** Plus forte neige fraîche mesurée en plaine l'année du record (mesures seulement). */
+  hp: PlusFort | null;
 }
 
-const ligne = (x: Pick<AnneeNouvelAn, 'a' | 'vent' | 'pluie' | 'neige'>, prevu: boolean): LigneNouvelAn => ({
-  a: x.a, indice: indiceNouvelAn(x), vent: Math.round(x.vent ?? 0), pluie: Math.round(x.pluie ?? 0), neige: Math.round(x.neige ?? 0), prevu,
+const ligne = (x: Pick<AnneeNouvelAn, 'a' | 'vent' | 'pluie' | 'neige' | 'plaine' | 'verglas'>, prevu: boolean, cinq: boolean): LigneNouvelAn => ({
+  a: x.a, indice: indiceNouvelAn(x, cinq), vent: Math.round(x.vent ?? 0), pluie: Math.round(x.pluie ?? 0), neige: Math.round(x.neige ?? 0), plaine: Math.round(x.plaine ?? 0), verglas: Math.round(x.verglas ?? 0), prevu,
 });
 
-export function bilanNouvelAn(f: FichierNouvelAn, p: PrevisionNouvelAn | null, combien = 10): BilanNouvelAn | null {
+export function bilanNouvelAn(f: FichierNouvelAn, p: PrevisionNouvelAn | null, combien = 10, cinq = false): BilanNouvelAn | null {
   if (!f.annees.length) return null;
   const an = p ? Number(p.jour.slice(0, 4)) : null;
-  const mesures = f.annees.filter((x) => x.a !== an).map((x) => ligne(x, false));
-  const prevu = p && an ? ligne({ a: an, vent: p.vent, pluie: p.pluie, neige: p.neige }, true) : null;
+  const mesures = f.annees.filter((x) => x.a !== an).map((x) => ligne(x, false, cinq));
+  const prevu = p && an ? ligne({ a: an, vent: p.vent, pluie: p.pluie, neige: p.neige, plaine: p.plaine, verglas: p.verglas }, true, cinq) : null;
   // À égalité, le plus récent d'abord.
   const lignes = [...mesures, ...(prevu ? [prevu] : [])].sort((x, y) => y.indice - x.indice || y.a - x.a);
   const parIndice = [...mesures].sort((x, y) => y.indice - x.indice || y.a - x.a);
@@ -94,6 +109,8 @@ export function bilanNouvelAn(f: FichierNouvelAn, p: PrevisionNouvelAn | null, c
     calme: parIndice.at(-1)!,
     details: p ? { fx: p.fx, rr: p.rr, hn: p.hn } : { fx: annee.fx, rr: annee.rr, hn: annee.hn },
     prevision: p,
+    cinq,
+    hp: p ? null : (annee.hp ?? null),
   };
 }
 
@@ -108,10 +125,10 @@ export function titreNouvelAn(b: BilanNouvelAn): string {
   if (b.prevu) return typographieFr(`Nouvel An ${b.prevu.a} :\nun 1er janvier plutôt calme`);
   return typographieFr(`Le Nouvel An le plus perturbé\ndepuis ${b.debut} : ${b.record.a}`);
 }
-export const sousNouvelAn = typographieFr('Indice de perturbation du 1er janvier : vent, pluie et neige en montagne, de 0 à 100');
+export const sousNouvelAn = (cinq = false) => typographieFr(cinq ? 'Indice de perturbation du 1er janvier : vent, pluie, neige en montagne et en plaine, verglas, de 0 à 100' : 'Indice de perturbation du 1er janvier : vent, pluie et neige en montagne, de 0 à 100');
 export const sourceNouvelAn = (b: BilanNouvelAn) =>
   typographieFr(
-    `Source : Météo-France, stations de mesure, 1er janvier de ${b.debut} à ${b.fin}${b.prevision ? ` ; 1er janvier ${b.prevision.jour.slice(0, 4)} : prévision ${b.prevision.modeles.join(' et ')}, un point par carré de 10 km` : ''}. Indice : moyenne des parts avec des rafales de ${SEUIL_VENT} km/h ou plus, ${SEUIL_PLUIE} mm de pluie ou plus, et ${SEUIL_NEIGE} cm de neige fraîche ou plus à ${ALTITUDE_MONTAGNE} m et au-dessus.`
+    `Source : Météo-France, stations de mesure, 1er janvier de ${b.debut} à ${b.fin}${b.prevision ? ` ; 1er janvier ${b.prevision.jour.slice(0, 4)} : prévision ${b.prevision.modeles.join(' et ')}, un point par carré de 10 km` : ''}. Indice : moyenne des parts avec des rafales de ${SEUIL_VENT} km/h ou plus, ${SEUIL_PLUIE} mm de pluie ou plus, et ${SEUIL_NEIGE} cm de neige fraîche ou plus à ${ALTITUDE_MONTAGNE} m et au-dessus${b.cinq ? `, neige probable en plaine (sous ${ALTITUDE_PLAINE} m, 1 mm de précipitations ou plus avec une maxi de 2°C ou moins) et risque de verglas (précipitations avec une minimale de 0°C ou moins)` : ''}.`
   );
 
 export function casesNouvelAn(b: BilanNouvelAn): CasesClimat {
@@ -121,8 +138,8 @@ export function casesNouvelAn(b: BilanNouvelAn): CasesClimat {
     annee: [
       { nom: b.prevu ? `Indice ${b.prevu.a}` : `Indice ${b.record.a}`, valeur: `${c.indice}/100`, detail: b.prevu ? `${rangEnClair(b.rang!)} sur ${b.lignes.length}` : `record depuis ${b.debut}`, ton: 'chaleur' },
       { nom: 'Rafales de 60 km/h', valeur: `${c.vent} %`, detail: b.details.fx ? `${quoi}, jusqu’à ${b.details.fx[2]} km/h` : quoi, ton: 'vent' },
-      { nom: 'Pluie de 10 mm', valeur: `${c.pluie} %`, detail: b.details.rr ? `${quoi}, jusqu’à ${b.details.rr[2]} mm` : quoi, ton: 'pluie' },
-      { nom: 'Neige en montagne', valeur: `${c.neige} %`, detail: b.details.hn && b.details.hn[2] > 0 ? `10 cm et plus, jusqu’à ${b.details.hn[2]} cm` : '10 cm et plus', ton: 'gel' },
+      { nom: 'Pluie de 10 mm', valeur: `${c.pluie} %`, detail: `verglas possible : ${c.verglas} %`, ton: 'pluie' },
+      { nom: 'Neige en montagne', valeur: `${c.neige} %`, detail: `en plaine (probable) : ${c.plaine} %`, ton: 'gel' },
     ],
     jours: [],
     records: [],
@@ -130,7 +147,7 @@ export function casesNouvelAn(b: BilanNouvelAn): CasesClimat {
 }
 export const pastilleNouvelAn = (b: BilanNouvelAn) => (b.prevu ? `1er JANVIER ${b.prevu.a}` : `DEPUIS ${b.debut}`);
 
-const parts = (l: LigneNouvelAn) => `${l.vent} % des ${l.prevu ? 'points' : 'stations'} avec des rafales de ${SEUIL_VENT} km/h ou plus, ${l.pluie} % avec ${SEUIL_PLUIE} mm de pluie ou plus et ${l.neige} % des ${l.prevu ? 'points' : 'stations'} de montagne avec ${SEUIL_NEIGE} cm de neige fraîche ou plus`;
+const parts = (l: LigneNouvelAn) => `${l.vent} % des ${l.prevu ? 'points' : 'stations'} avec des rafales de ${SEUIL_VENT} km/h ou plus, ${l.pluie} % avec ${SEUIL_PLUIE} mm de pluie ou plus et ${l.neige} % des ${l.prevu ? 'points' : 'stations'} de montagne avec ${SEUIL_NEIGE} cm de neige fraîche ou plus ; neige probable en plaine sur ${l.plaine} % et risque de verglas sur ${l.verglas} %`;
 export function texteNouvelAn(b: BilanNouvelAn): string {
   const autres = b.tete.filter((l) => !l.prevu).slice(0, 3).map((l) => String(l.a));
   return typographieFr([
@@ -142,7 +159,7 @@ export function texteNouvelAn(b: BilanNouvelAn): string {
     '',
     b.prevu ? `Prévu le 1er janvier ${b.prevu.a} : ${parts(b.prevu)}.` : `Le 1er janvier ${b.record.a} : ${parts(b.record)}.`,
     b.prevu ? `Le record mesuré reste ${b.record.a} (${b.record.indice} sur 100) : ${parts(b.record)}.` : '',
-    b.details.fx || b.details.rr ? `Plus fortes valeurs ${b.prevu ? 'prévues' : `du 1er janvier ${b.record.a}`} : ${[b.details.fx && `rafale de ${b.details.fx[2]} km/h à ${lieuPlusFort(b.details.fx)}`, b.details.rr && `${b.details.rr[2]} mm de pluie à ${lieuPlusFort(b.details.rr)}`, b.details.hn && b.details.hn[2] > 0 && `${b.details.hn[2]} cm de neige fraîche à ${lieuPlusFort(b.details.hn)}`].filter(Boolean).join(', ')}.` : '',
+    b.details.fx || b.details.rr ? `Plus fortes valeurs ${b.prevu ? 'prévues' : `du 1er janvier ${b.record.a}`} : ${[b.details.fx && `rafale de ${b.details.fx[2]} km/h à ${lieuPlusFort(b.details.fx)}`, b.details.rr && `${b.details.rr[2]} mm de pluie à ${lieuPlusFort(b.details.rr)}`, b.details.hn && b.details.hn[2] > 0 && `${b.details.hn[2]} cm de neige fraîche à ${lieuPlusFort(b.details.hn)}`, b.hp && b.hp[2] > 0 && `${b.hp[2]} cm en plaine à ${lieuPlusFort(b.hp)}`].filter(Boolean).join(', ')}.` : '',
     `Le plus calme : ${b.calme.a} (${b.calme.indice} sur 100).`,
     '',
     `Classement : ${b.tete.map((l, i) => `${i + 1}. ${l.a}${l.prevu ? ' (prévision)' : ''} : ${l.indice}`).join(' ; ')}.`,

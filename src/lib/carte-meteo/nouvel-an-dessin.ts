@@ -16,16 +16,17 @@ export function dessinerNouvelAn(ctx: CanvasRenderingContext2D, b: BilanNouvelAn
     temperature: [0, 0, 0],
     graphe({ t, sombre, carte, bord, ecrire, boite }, g) {
       boite(g, carte, bord);
-      const couleurs = sombre ? ['#9aa6b8', '#4f9be8', '#c9b8ff'] : ['#5b6472', '#1f66b8', '#7c5cc4'];
+      const couleurs = sombre ? ['#9aa6b8', '#4f9be8', '#c9b8ff', '#8fe3e0', '#ffb36b'] : ['#5b6472', '#1f66b8', '#7c5cc4', '#1a9e9a', '#d9731a'];
+      const noms = b.cinq ? ['vent', 'pluie', 'neige (montagne)', 'neige (plaine)', 'verglas'] : ['vent', 'pluie', 'neige en montagne'];
       const choisie = sombre ? '#ff5a4a' : '#c81e1e';
       ecrire(`Les ${b.tete.length} jours de l’An les plus perturbés depuis ${b.debut}`, g.x + 14, g.y + 25, 16, 800, hab.titre, g.w - 28);
       let lx = g.x + 14;
-      for (const [nom, c] of [['vent', couleurs[0]], ['pluie', couleurs[1]], ['neige en montagne', couleurs[2]]] as const) {
-        ctx.fillStyle = c;
-        ctx.fillRect(lx, g.y + 40, 22, 14);
-        ecrire(nom, lx + 28, g.y + 52, 14, 600, hab.secondaire);
-        lx += 28 + ctx.measureText(nom).width + 18;
-      }
+      noms.forEach((nom, k) => {
+        ctx.fillStyle = couleurs[k];
+        ctx.fillRect(lx, g.y + 40, 18, 14);
+        ecrire(nom, lx + 23, g.y + 52, b.cinq ? 13 : 14, 600, hab.secondaire);
+        lx += 23 + ctx.measureText(nom).width + (b.cinq ? 12 : 18);
+      });
       if (b.prevu) {
         ctx.strokeStyle = choisie;
         ctx.lineWidth = 2.5;
@@ -41,11 +42,11 @@ export function dessinerNouvelAn(ctx: CanvasRenderingContext2D, b: BilanNouvelAn
         const couleurTexte = l.prevu ? choisie : hab.titre;
         ecrire(String(l.a), x0 - 10, y + h * 0.5 + 6, 18, l.prevu ? 900 : 700, couleurTexte, 64, 'right');
         if (a <= 0) return;
-        // Chaque part compte pour un tiers de l'indice.
+        // Chaque part compte pour un tiers de l'indice (un cinquième avec la neige en plaine et le verglas).
         let x = x0;
         const hb = h * 0.66;
-        [l.vent, l.pluie, l.neige].forEach((v, k) => {
-          const w = ((x1 - x0) * (v / 3) * a) / max;
+        (b.cinq ? [l.vent, l.pluie, l.neige, l.plaine, l.verglas] : [l.vent, l.pluie, l.neige]).forEach((v, k) => {
+          const w = ((x1 - x0) * (v / (b.cinq ? 5 : 3)) * a) / max;
           if (w <= 0) return;
           ctx.fillStyle = couleurs[k];
           ctx.fillRect(x, y + (h - hb) / 2, w, hb);

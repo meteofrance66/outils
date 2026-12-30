@@ -35,6 +35,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
   const [avecPrevision, setAvecPrevision] = useState(true);
   const [vue, setVue] = useState<VueNouvelAn>('classement');
   const [indice, setIndice] = useState<'stations' | 'pression'>('stations');
+  const [cinq, setCinq] = useState(false);
   const [pression, setPression] = useState<FichierPression | null>(null);
   useEffect(() => {
     if (indice !== 'pression' || pression) return;
@@ -52,7 +53,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
       actif = false;
     };
   }, []);
-  const b = useMemo(() => (donnees ? bilanNouvelAn(donnees.fichier, avecPrevision ? donnees.prevision : null, combien) : null), [donnees, avecPrevision, combien]);
+  const b = useMemo(() => (donnees ? bilanNouvelAn(donnees.fichier, avecPrevision ? donnees.prevision : null, combien, cinq) : null), [donnees, avecPrevision, combien, cinq]);
   const dessiner = useCallback<Dessin>((ctx, mise, hab, textes, ratio, t) => dessinerNouvelAn(ctx, b!, mise, hab, textes, ratio, t, vue), [b, vue]);
   const dessinerP = useCallback<Dessin>((ctx, mise, hab, textes, ratio, t) => dessinerPression(ctx, bp!, mise, hab, textes, ratio, t, vue), [bp, vue]);
   const surPression = indice === 'pression';
@@ -63,7 +64,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
       dessiner={surPression ? bp && dessinerP : b && dessiner}
       aJour={surPression ? !!bp : !!b}
       titre={surPression ? (bp ? titrePression(bp) : '') : b ? titreNouvelAn(b) : ''}
-      sous={surPression ? sousPression : sousNouvelAn}
+      sous={surPression ? sousPression : sousNouvelAn(cinq)}
       source={surPression ? (bp ? sourcePression(bp) : '') : b ? sourceNouvelAn(b) : ''}
       nom={`nouvel an perturbe${surPression ? ' pression' : ''}${b?.prevu ? ` ${b.prevu.a}` : ''}`}
       logoId={logoId}
@@ -79,6 +80,12 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
               <option value="pression">Cartes de pression (0 = jour de l’An moyen)</option>
             </select>
           </label>
+          {!surPression && (
+            <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium">
+              <input type="checkbox" checked={cinq} onChange={(e) => setCinq(e.target.checked)} />
+              Compter la neige en plaine et le verglas dans l’indice
+            </label>
+          )}
           <label className="text-sm font-medium">
             <span className="mb-1 block">Graphique</span>
             <select className={champFiche} value={vue} onChange={(e) => setVue(e.target.value as VueNouvelAn)}>
@@ -124,7 +131,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
         <div className="max-h-96 max-w-3xl overflow-auto rounded-lg border border-border">
           <table className="w-full text-sm tabular-nums">
             <thead className="sticky top-0 bg-surface text-left">
-              <tr>{['Rang', '1er janvier', 'Indice', 'Rafales 60 km/h', 'Pluie 10 mm', 'Neige 10 cm (800 m et +)'].map((x) => <th key={x} className={cellule}>{x}</th>)}</tr>
+              <tr>{['Rang', '1er janvier', 'Indice', 'Rafales 60 km/h', 'Pluie 10 mm', 'Neige 10 cm (800 m et +)', 'Neige probable en plaine', 'Risque de verglas'].map((x) => <th key={x} className={cellule}>{x}</th>)}</tr>
             </thead>
             <tbody>
               {b.lignes.map((l, i) => (
@@ -135,6 +142,8 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
                   <td className={cellule}>{l.vent} %</td>
                   <td className={cellule}>{l.pluie} %</td>
                   <td className={cellule}>{l.neige} %</td>
+                  <td className={cellule}>{l.plaine} %</td>
+                  <td className={cellule}>{l.verglas} %</td>
                 </tr>
               ))}
             </tbody>
@@ -148,7 +157,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
       )}
       <p className={`max-w-3xl text-sm text-muted ${surPression ? 'hidden' : ''}`}>
         Indice de perturbation : la moyenne de trois parts, de 0 à 100 : les stations de Météo-France qui ont mesuré une rafale de 60 km/h ou plus le 1er janvier, celles qui ont reçu 10 mm de pluie ou plus (de 7h00 le 1er à 7h00 le 2), et celles de 800 m et plus avec 10 cm de
-        neige fraîche ou plus. Il y avait moins de stations dans les années 1950 (une centaine pour le vent, une dizaine en montagne), d’où des parts moins sûres. La prévision applique les mêmes seuils aux modèles ARPEGE et CEP, sur un point par carré de 10 km : c’est un
+        neige fraîche ou plus. À côté (ou dans l’indice, case cochée : cinq parts au lieu de trois) : la neige probable en plaine, stations sous 500 m avec 1 mm de précipitations ou plus et une maxi de 2°C ou moins, et le risque de verglas, précipitations de 0,5 mm ou plus avec une minimale de 0°C ou moins. Ce sont des indicateurs calculés : la neige en plaine n’est mesurée que par peu de stations (et avant 2010, la plupart n’écrivaient rien les jours sans neige), le verglas ne l’est pas du tout. Il y avait moins de stations dans les années 1950 (une centaine pour le vent, une dizaine en montagne), d’où des parts moins sûres. La prévision applique les mêmes seuils aux modèles ARPEGE et CEP, sur un point par carré de 10 km : c’est un
         ordre de grandeur, qui peut encore changer.
       </p>
     </AfficheFiche>
