@@ -194,7 +194,24 @@ export function mesuresStation(dates: string[], jours: Map<string, Jour>): Omit<
       if (!rrMax || r > rrMax[0]) rrMax = [r, d];
     }
   }
-  return { tn, tx, rr: nRr === dates.length ? Math.round(rr * 10) / 10 : null, rrMax, sansDegel, gel, chaud, complet: nT === dates.length };
+  // Verglas possible : pluie ou neige d'au moins 0,5 mm un jour où la minimale est à 0°C ou moins. Chute : maxi d'un jour moins la mini
+  // du jour même ou du lendemain (la plus basse des deux).
+  let verglas = 0;
+  let nV = 0;
+  let chute: [number, string] | null = null;
+  dates.forEach((d, k) => {
+    const j = jours.get(d);
+    const [n, x, r] = [num(j?.tn, -60, 50), num(j?.tx, -60, 60), num(j?.rr, 0, 1000)];
+    if (n != null && r != null) {
+      nV++;
+      if (n <= 0 && r >= 0.5) verglas++;
+    }
+    if (x == null) return;
+    const suivant = k + 1 < dates.length ? num(jours.get(dates[k + 1])?.tn, -60, 50) : null;
+    for (const [m, quand] of [[n, d], [suivant, dates[k + 1]]] as const)
+      if (m != null && (!chute || x - m > chute[0])) chute = [Math.round((x - m) * 10) / 10, quand];
+  });
+  return { tn, tx, rr: nRr === dates.length ? Math.round(rr * 10) / 10 : null, rrMax, sansDegel, gel, chaud, verglas: nV ? verglas : undefined, chute, complet: nT === dates.length };
 }
 
 const memo = new Map<string, { a: number; p: Promise<DonneesRetro> }>();
@@ -236,6 +253,9 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
       v = h.v;
       neigeH = { idx: h.idx, jours: h.jours, avant: h.avant };
     }
+  } else if (type === 'verglas') {
+    // Rempli plus bas avec le film : pluie ou neige tombée les jours de gel, sur la période.
+    v = new Array<number | null>(lat.length).fill(null);
   } else {
     const r = await jamaisVu(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', `${du}_${au}`);
     const m = r.jamais!.mailles;
@@ -278,12 +298,35 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
   });
   const stations: StationRetro[] = lues.map(({ complet: _c, jours: _j, ...s }) => s);
   const film = type === 'neige' ? null : await filmRetro(type, dates, dansCadre);
-  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH, film };
+  let verglasJours: DonneesRetro['verglasJours'] = null;
+  if (type === 'verglas') {
+    if (!film) throw new Error('Rétrospective : données du verglas indisponibles');
+    film.idx.forEach((i, c) => (v[i] = Math.round(film.jours.reduce((s, j) => s + j.h[c], 0) * 10) / 10));
+    const zoneSt = lues.filter((s) => s.alt <= (zone === 'po' ? 1800 : 1000) && dansZoneRetro(zone, s.dep));
+    verglasJours = dates.map((date) => {
+      let [n, sur] = [0, 0];
+      for (const s of zoneSt) {
+        const j = s.jours.get(date);
+        const [tn, rr] = [num(j?.tn, -60, 50), num(j?.rr, 0, 1000)];
+        if (tn == null || rr == null) continue;
+        sur++;
+        if (tn <= 0 && rr >= 0.5) n++;
+      }
+      return { date, n, sur };
+    });
+  }
+  return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH, film, verglasJours };
 }
 
 /** Film jour par jour d'un épisode de froid, de chaleur ou de pluie, avec la neige tombée pendant l'épisode (sauf chaleur) ; null si les données manquent. */
 async function filmRetro(type: Exclude<TypeRetro, 'neige'>, dates: string[], dansCadre: (i: number) => boolean): Promise<DonneesRetro['film']> {
-  const f = await joursSim(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', dates, dansCadre).catch((e) => {
+  const lire = async () => {
+    if (type !== 'verglas') return joursSim(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', dates, dansCadre);
+    // Verglas : la pluie ou la neige du jour là où la minimale est à 0°C ou moins.
+    const [tn, rr] = await Promise.all([joursSim('mini', dates, dansCadre, true), joursSim('pluie', dates, dansCadre, true)]);
+    return { idx: tn.idx, jours: tn.jours.map((j, k) => ({ date: j.date, h: j.h.map((t, c) => (t <= 0 && rr.jours[k].h[c] >= 0.5 ? rr.jours[k].h[c] : 0)) })) };
+  };
+  const f = await lire().catch((e) => {
     console.error('Rétrospective : film jour par jour', e);
     return null;
   });

@@ -18,6 +18,12 @@ function colonnes(d: DonneesRetro): Colonne[] {
       { titre: 'Cumul de l’épisode', valeur: (s) => (s.rr != null ? mm(s.rr) : '–'), tri: (s) => s.rr },
       { titre: 'Plus forte pluie d’un jour', valeur: (s) => avecDate(s.rrMax, mm) },
     ];
+  if (d.type === 'verglas')
+    return [
+      { titre: 'Plus forte chute', valeur: (s) => avecDate(s.chute ?? null, (v) => `−${degresRetro(v)}`), tri: (s) => s.chute?.[0] ?? null },
+      { titre: 'Jours de verglas possible', valeur: (s) => (s.verglas != null ? String(s.verglas) : '–') },
+      { titre: 'Mini le plus bas', valeur: (s) => avecDate(s.tn, degresRetro) },
+    ];
   if (d.type === 'chaleur')
     return [
       { titre: 'Maxi le plus haut', valeur: (s) => avecDate(s.tx, degresRetro), tri: (s) => s.tx?.[0] ?? null },

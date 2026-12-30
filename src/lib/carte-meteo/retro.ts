@@ -8,9 +8,9 @@ import { EPISODES_ARCHIVES } from './retro-archives';
  * Rétrospective météo : un épisode marquant du passé (vague de froid, canicule, pluies, neige) en France, en Occitanie ou dans les
  * Pyrénées-Orientales. Carte de la grille SIM2 de Météo-France (carrés de 8 km, depuis 1959) et valeurs mesurées aux stations, jour par jour.
  */
-export type TypeRetro = 'froid' | 'chaleur' | 'pluie' | 'neige';
+export type TypeRetro = 'froid' | 'chaleur' | 'pluie' | 'neige' | 'verglas';
 export type ZoneRetro = 'france' | 'occitanie' | 'po';
-export const TYPES_RETRO: [TypeRetro, string][] = [['froid', '❄️ Froid'], ['chaleur', '🔥 Chaleur'], ['pluie', '🌧️ Pluie'], ['neige', '🌨️ Neige']];
+export const TYPES_RETRO: [TypeRetro, string][] = [['froid', '❄️ Froid'], ['chaleur', '🔥 Chaleur'], ['pluie', '🌧️ Pluie'], ['neige', '🌨️ Neige'], ['verglas', '🧊 Verglas']];
 export const ZONES_RETRO: [ZoneRetro, string][] = [['france', 'France'], ['occitanie', 'Occitanie'], ['po', 'Pyrénées-Orientales']];
 /** Première date possible (grille SIM2 complète) et plus longue période. */
 export const DEBUT_RETRO = '1959-01-01';
@@ -30,6 +30,7 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'pluie-1999', nom: 'les inondations de l’Aude en 1999', type: 'pluie', du: '1999-11-12', au: '1999-11-13', zone: 'occitanie' },
   { id: 'pluie-2002', nom: 'les inondations du Gard en 2002', type: 'pluie', du: '2002-09-08', au: '2002-09-09', zone: 'occitanie' },
   { id: 'pluie-2018', nom: 'les inondations de l’Aude en 2018', type: 'pluie', du: '2018-10-14', au: '2018-10-15', zone: 'occitanie' },
+  { id: 'verglas-1978', nom: 'le réveillon de glace de 1978', type: 'verglas', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
   { id: 'neige-2010', nom: 'la neige du 8 mars 2010', type: 'neige', du: '2010-03-07', au: '2010-03-09', zone: 'po' },
   // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959 ; pour la pluie, surtout les
   // cartes Météo-France « Pluies extrêmes » (dès 1915), et la grille SIM2 pour les épisodes qu'elles n'ont pas.
@@ -75,7 +76,7 @@ export function anniversairesRetro(jour: string, avance = 7): AnniversaireRetro[
   return sortie.sort((a, b) => Math.abs(a.dans) - Math.abs(b.dans) || b.ans - a.ans);
 }
 
-const NOMS_TYPES: Record<TypeRetro, string> = { froid: 'la vague de froid', chaleur: 'la vague de chaleur', pluie: 'l’épisode de pluie', neige: 'l’épisode neigeux' };
+const NOMS_TYPES: Record<TypeRetro, string> = { froid: 'la vague de froid', chaleur: 'la vague de chaleur', pluie: 'l’épisode de pluie', neige: 'l’épisode neigeux', verglas: 'l’épisode de verglas' };
 
 /** Une station : ses extrêmes sur la période (°C, mm ; dates ISO). */
 export interface StationRetro {
@@ -93,6 +94,9 @@ export interface StationRetro {
   sansDegel: number;
   gel: number;
   chaud: number;
+  /** Jours de pluie ou de neige (0,5 mm ou plus) avec une minimale de 0°C ou moins ; plus forte chute (maxi d'un jour moins la mini qui suit, °C) et son jour. */
+  verglas?: number;
+  chute?: [number, string] | null;
 }
 /** Moyenne des stations de la zone, jour par jour (stations mesurées toute la période). */
 export interface JourRetro { date: string; tn: number | null; tx: number | null; rr: number | null }
@@ -125,6 +129,8 @@ export interface DonneesRetro {
    * `neige` : hauteur de neige au sol (cm) des mêmes carrés chaque jour, et la veille (`avant`), quand il en est tombé pendant l'épisode.
    */
   film?: { idx: number[]; jours: { date: string; h: number[] }[]; neige: { h: number[][]; avant: number[] | null } | null } | null;
+  /** Verglas : nombre de stations de la zone touchées chaque jour (pluie ou neige avec gel). */
+  verglasJours?: { date: string; n: number; sur: number }[] | null;
   archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] } } | null;
 }
 
@@ -179,6 +185,7 @@ export interface FaitsRetro {
   chaud: { n: number; stations: number } | null;
   pluie: { moyenne: number | null; pct: number | null; jour: { v: number; nom: string; date: string } | null } | null;
   neige: { touchee: number; pic: { date: string; pct: number } | null; ville: { nom: string; cm: number; date: string } | null } | null;
+  verglas: { chute: { v: number; nom: string; date: string } | null; stations: number; sur: number; jour: { date: string; n: number } | null } | null;
 }
 /** Stations retenues pour les valeurs (sans les sommets, sauf dans les Pyrénées-Orientales). */
 const enPlaine = (d: Pick<DonneesRetro, 'zone'>, s: StationRetro) => s.alt <= (d.zone === 'po' ? 1800 : 1000) && dansZoneRetro(d.zone, s.dep);
@@ -198,7 +205,7 @@ const cm = (v: number) => `${Math.round(v)}\u00a0cm`;
 
 export function faitsRetro(d: DonneesRetro): FaitsRetro {
   const st = d.stations.filter((s) => enPlaine(d, s));
-  const froid = d.type === 'froid' || d.type === 'neige';
+  const froid = d.type === 'froid' || d.type === 'neige' || d.type === 'verglas';
   let record: FaitsRetro['record'] = null;
   for (const s of st) {
     const x = froid ? s.tn : d.type === 'chaleur' ? s.tx : null;
@@ -206,7 +213,7 @@ export function faitsRetro(d: DonneesRetro): FaitsRetro {
   }
   const champ = froid ? 'tn' : 'tx';
   const jours = d.jours.filter((j) => j[champ] != null);
-  const jour = d.type === 'pluie' || !jours.length ? null : jours.reduce((a, b) => ((froid ? b[champ]! < a[champ]! : b[champ]! > a[champ]!) ? b : a));
+  const jour = d.type === 'pluie' || d.type === 'verglas' || !jours.length ? null : jours.reduce((a, b) => ((froid ? b[champ]! < a[champ]! : b[champ]! > a[champ]!) ? b : a));
   // À égalité, la grande ville passe devant.
   const ville = (s: StationRetro) => VILLES_RETRO[d.zone].some(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 20);
   const sd = st.reduce<StationRetro | null>((a, b) => (!a || b.sansDegel > a.sansDegel || (b.sansDegel === a.sansDegel && ville(b) && !ville(a)) ? b : a), null);
@@ -235,7 +242,16 @@ export function faitsRetro(d: DonneesRetro): FaitsRetro {
       }
     neige = { touchee: n ? (t / n) * 100 : 0, pic, ville };
   }
+  let verglas: FaitsRetro['verglas'] = null;
+  if (d.type === 'verglas') {
+    let chute: { v: number; nom: string; date: string } | null = null;
+    for (const s of st) if (s.chute && (!chute || s.chute[0] > chute.v)) chute = { v: s.chute[0], nom: s.nom, date: s.chute[1] };
+    const avec = st.filter((s) => s.verglas != null);
+    const jour = (d.verglasJours ?? []).reduce<{ date: string; n: number } | null>((a, b) => (!a || b.n > a.n ? b : a), null);
+    verglas = { chute, stations: avec.filter((s) => s.verglas! > 0).length, sur: avec.length, jour: jour && jour.n > 0 ? jour : null };
+  }
   return {
+    verglas,
     record,
     ecart: d.type === 'froid' || d.type === 'chaleur' ? moyenneZone(d) : null,
     jour: jour ? { date: jour.date, v: jour[champ]! } : null,
@@ -269,6 +285,12 @@ export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
       c.push({ nom: '200\u00a0mm ou plus', valeur: `${n}`, detail: `relevé${n > 1 ? 's' : ''} sur ${d.archive.releves}`, ton: 'pluie' });
     }
     if (p.pct != null) c.push({ nom: 'Normale', valeur: `${Math.round(p.pct / 100) >= 2 ? `×${Math.round(p.pct / 100)}` : `${Math.round(p.pct)}\u00a0%`}`, detail: 'par rapport aux mêmes dates', ton: 'pluie' });
+  } else if (d.type === 'verglas' && f.verglas) {
+    const v = f.verglas;
+    if (v.chute) c.push({ nom: 'Chute de température', valeur: `−${degresRetro(v.chute.v)}`, detail: `${v.chute.nom}, ${court(v.chute.date)}`, ton: 'gel' });
+    if (v.sur) c.push({ nom: 'Verglas possible', valeur: `${v.stations} stations`, detail: `sur ${v.sur} : pluie ou neige avec gel`, ton: 'gel' });
+    if (v.jour) c.push({ nom: 'Jour le plus touché', valeur: court(v.jour.date), detail: `${v.jour.n} station${v.jour.n > 1 ? 's' : ''} touchée${v.jour.n > 1 ? 's' : ''}`, ton: 'gel' });
+    if (f.record) c.push({ nom: 'Le plus froid', valeur: degresRetro(f.record.v), detail: `${f.record.nom}, ${court(f.record.date)}`, ton: 'gel' });
   } else if (d.type === 'neige' && f.neige) {
     if (f.neige.ville) c.push({ nom: 'En ville', valeur: cm(f.neige.ville.cm), detail: `${f.neige.ville.nom}, ${court(f.neige.ville.date)}`, ton: 'gel' });
     if (f.neige.pic) c.push({ nom: 'Au plus fort', valeur: `${Math.round(f.neige.pic.pct)}\u00a0%`, detail: `de la zone enneigée, ${court(f.neige.pic.date)}`, ton: 'gel' });
@@ -295,11 +317,16 @@ export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
     const plus = d.stations.filter((s) => enPlaine(d, s) && s.rr != null).sort((a, b) => b.rr! - a.rr!)[0];
     if (plus) return typographieFr(`${debut} : jusqu’à ${mm(plus.rr!)} à ${plus.nom}`);
   }
+  if (d.type === 'verglas' && f.verglas?.chute) return typographieFr(`${debut} : jusqu’à ${virgule(f.verglas.chute.v)}°C de chute à ${f.verglas.chute.nom}`);
   if (d.type === 'neige' && f.neige?.ville) return typographieFr(`${debut} : jusqu’à ${cm(f.neige.ville.cm)} de neige à ${f.neige.ville.nom}`);
   if (d.type === 'neige' && f.neige?.pic) return typographieFr(`${debut} : jusqu’à ${Math.round(f.neige.pic.pct)}\u00a0% de la zone sous la neige`);
   return typographieFr(debut);
 }
 export function sourceRetro(d: DonneesRetro): string {
+  if (d.type === 'verglas')
+    return typographieFr(
+      `Source : Météo-France. Carte : réanalyse SIM2, pluie et neige tombées les jours de gel (mini à 0°C ou moins). Chute : maxi d’un jour moins la mini qui suit, aux stations${d.zone === 'po' ? '' : ' sous 1 000 m'}.`
+    );
   const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort sur la période, répartie sur le relief selon l’altitude des carrés' : 'jours avec au moins 1 cm de neige au sol';
   if (d.archive)
     return typographieFr(
@@ -350,6 +377,10 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
       libelles: ['<\u00a0−2', '−2', '0', '+2', '+4', '+6', '+8', '+10'],
     };
   const max = d.v.reduce<number>((m, x, i) => (x != null && x > m && dansZoneRetro(d.zone, d.dep[i]) ? x : m), 0);
+  if (d.type === 'verglas') {
+    const seuils = [0.5, 1, 2, 5, 10, 20, 30];
+    return { seuils, couleurs: ['#e0f7fa', '#b2ebf2', '#80deea', '#4dd0e1', '#0097a7', '#3949ab', '#4a148c'], libelles: ['0,5', '1', '2', '5', '10', '20', '30+'], titre: 'Pluie ou neige avec gel (mm)' };
+  }
   if (d.type === 'neige' && d.neigeH) {
     const seuils = [1, 5, 10, 20, 30, 50, 100];
     return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Neige au sol (cm)' };
@@ -365,9 +396,9 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
 /** Lieux écrits sur la carte : d'abord les valeurs les plus fortes (sans doublon de ville), puis les grandes villes de la zone. */
 export function pointsRetro(d: DonneesRetro): PointSim[] {
   const st = d.stations.filter((s) => enPlaine(d, s));
-  const couleur = d.type === 'froid' || d.type === 'neige' ? '#3730a3' : d.type === 'chaleur' ? '#b91c1c' : '#08519c';
-  const valeur = (s: StationRetro): number | null => (d.type === 'froid' || d.type === 'neige' ? (s.tn?.[0] ?? null) : d.type === 'chaleur' ? (s.tx?.[0] ?? null) : s.rr);
-  const texte = (v: number) => (d.type === 'pluie' ? mm(v) : degresRetro(v));
+  const couleur = d.type === 'froid' || d.type === 'neige' || d.type === 'verglas' ? '#3730a3' : d.type === 'chaleur' ? '#b91c1c' : '#08519c';
+  const valeur = (s: StationRetro): number | null => (d.type === 'verglas' ? (s.chute?.[0] ?? null) : d.type === 'froid' || d.type === 'neige' ? (s.tn?.[0] ?? null) : d.type === 'chaleur' ? (s.tx?.[0] ?? null) : s.rr);
+  const texte = (v: number) => (d.type === 'pluie' ? mm(v) : d.type === 'verglas' ? `−${degresRetro(v)} en 24h` : degresRetro(v));
   const points: PointSim[] = [];
   const vus = new Set<string>();
   // À moins de 12 km d'une grande ville, la station prend son nom (« Paris » plutôt que « Luxembourg »).

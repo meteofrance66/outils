@@ -133,9 +133,9 @@ export async function jamaisVu(mesure: MesureJamais, demande: string): Promise<R
 
 /**
  * Valeur de chaque jour d'une période, pour les mailles retenues : minimale ou maximale (°C, écart à la normale 1991-2020 du même jour)
- * ou pluie (mm, cumul depuis le premier jour). Chaque jour est la différence de deux sommes depuis le 1er janvier : le fichier du jour et celui de la veille.
+ * ou pluie (mm, cumul depuis le premier jour). `brut` : la valeur du jour seule (°C, mm), sans normale ni cumul. Chaque jour est la différence de deux sommes depuis le 1er janvier : le fichier du jour et celui de la veille.
  */
-export async function joursSim(mesure: 'mini' | 'maxi' | 'pluie', dates: string[], garder: (i: number) => boolean): Promise<{ idx: number[]; jours: { date: string; h: number[] }[] }> {
+export async function joursSim(mesure: 'mini' | 'maxi' | 'pluie', dates: string[], garder: (i: number) => boolean, brut = false): Promise<{ idx: number[]; jours: { date: string; h: number[] }[] }> {
   const ix = await depot.index();
   const n = ix.mailles;
   const dossier = DOSSIERS[mesure];
@@ -170,6 +170,10 @@ export async function joursSim(mesure: 'mini' | 'maxi' | 'pluie', dates: string[
     };
     const x = duJour(f, await veilleDe(a), a);
     if (!x) throw new Error(`Jour par jour : ${date} absent`);
+    if (brut) {
+      jours.push({ date, h: Array.from(x, (v) => Math.round(v) / 10) });
+      continue;
+    }
     if (mesure === 'pluie') {
       x.forEach((v, c) => (cumul[c] += v / 10));
       jours.push({ date, h: Array.from(cumul, (v) => Math.round(v * 10) / 10) });
