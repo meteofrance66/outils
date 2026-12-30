@@ -16,15 +16,36 @@ const RELIEFS: Record<ZoneRetro, string[]> = { france: ['relief-pyrenees', 'reli
 const reliefsLus = new Map<string, Promise<Relief>>();
 const lireRelief = (nom: string) => reliefsLus.get(nom) ?? reliefsLus.set(nom, chargerRelief(nom).catch((e) => (reliefsLus.delete(nom), Promise.reject(e)))).get(nom)!;
 
+/** Épisode à ouvrir, demandé ailleurs (Studio Presse, « Anniversaires météo ») : lu à l'ouverture de la carte, ou aussitôt si elle est ouverte. */
+let demande: string | null = null;
+export function demanderEpisode(id: string) {
+  demande = id;
+  window.dispatchEvent(new CustomEvent('retro-episode', { detail: id }));
+}
+
 /** Rétrospective météo : un épisode célèbre ou des dates au choix, en France, en Occitanie ou dans les Pyrénées-Orientales (JPG, MP4, GIF). */
 export default function Retrospective({ logoId, miniature }: { logoId: string; miniature?: boolean }) {
-  const premier = EPISODES_CELEBRES.find((e) => e.id === 'froid-1997')!;
+  const premier = EPISODES_CELEBRES.find((e) => e.id === demande) ?? EPISODES_CELEBRES.find((e) => e.id === 'froid-1997')!;
   const [type, setType] = useState<TypeRetro>(premier.type);
   const [zone, setZone] = useState<ZoneRetro>(premier.zone);
   const [du, setDu] = useState(premier.du);
   const [au, setAu] = useState(premier.au);
   const [donnees, setDonnees] = useState<Record<string, DonneesRetro>>({});
   const [erreur, setErreur] = useState('');
+  useEffect(() => {
+    demande = null;
+    const choisir = (ev: Event) => {
+      const e = EPISODES_CELEBRES.find((x) => x.id === (ev as CustomEvent<string>).detail);
+      if (!e) return;
+      demande = null;
+      setType(e.type);
+      setDu(e.du);
+      setAu(e.au);
+      setZone(e.zone);
+    };
+    window.addEventListener('retro-episode', choisir);
+    return () => window.removeEventListener('retro-episode', choisir);
+  }, []);
   const aujourdhui = useMemo(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), []);
   const jours = (Date.parse(au) - Date.parse(du)) / 86_400_000 + 1;
   const valide = du >= DEBUT_RETRO && au <= aujourdhui && jours >= 1 && jours <= JOURS_MAX_RETRO;

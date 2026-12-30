@@ -46,6 +46,35 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'po-chaleur-2025', nom: 'la canicule d’août 2025', type: 'chaleur', du: '2025-08-14', au: '2025-08-17', zone: 'po' },
   { id: 'po-chaleur-2026', nom: 'la canicule de juillet 2026', type: 'chaleur', du: '2026-07-06', au: '2026-07-10', zone: 'po' },
 ];
+/** Anniversaire d'un épisode célèbre : années écoulées, jours avant son premier jour (0 : aujourd'hui), ou en cours à cette date. */
+export interface AnniversaireRetro { e: EpisodeCelebre; ans: number; dans: number; enCours: boolean }
+/**
+ * Épisodes célèbres dont l'anniversaire tombe dans les `avance` jours qui viennent, ou qui étaient en cours à la même date
+ * (dates du calendrier, sans l'année ; le 29 février compte comme le 28). Les plus proches d'abord.
+ */
+export function anniversairesRetro(jour: string, avance = 7): AnniversaireRetro[] {
+  const rang = (iso: string) => {
+    const [m, d] = [Number(iso.slice(5, 7)), Math.min(Number(iso.slice(8, 10)), iso.slice(5, 7) === '02' ? 28 : 31)];
+    return (Date.UTC(2001, m - 1, d) - Date.UTC(2001, 0, 1)) / 86_400_000;
+  };
+  const ici = rang(jour);
+  const an = Number(jour.slice(0, 4));
+  const sortie: AnniversaireRetro[] = [];
+  for (const e of EPISODES_CELEBRES) {
+    const debut = rang(e.du);
+    const dans = (debut - ici + 365) % 365;
+    const depuis = (ici - debut + 365) % 365;
+    const duree = Math.round((Date.parse(e.au) - Date.parse(e.du)) / 86_400_000);
+    const enCours = dans !== 0 && depuis <= duree;
+    if (dans > avance && !enCours) continue;
+    // Année de l'anniversaire : celle du premier jour (passé si en cours, à venir sinon).
+    const anDebut = enCours ? (debut > ici ? an - 1 : an) : debut < ici ? an + 1 : an;
+    const ans = anDebut - Number(e.du.slice(0, 4));
+    if (ans > 0) sortie.push({ e, ans, dans: enCours ? -depuis : dans, enCours });
+  }
+  return sortie.sort((a, b) => Math.abs(a.dans) - Math.abs(b.dans) || b.ans - a.ans);
+}
+
 const NOMS_TYPES: Record<TypeRetro, string> = { froid: 'la vague de froid', chaleur: 'la vague de chaleur', pluie: 'l’épisode de pluie', neige: 'l’épisode neigeux' };
 
 /** Une station : ses extrêmes sur la période (°C, mm ; dates ISO). */
