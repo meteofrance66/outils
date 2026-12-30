@@ -7,6 +7,7 @@ import { preparerRoutes } from './meteo-routes-serveur';
 import { preparerMois } from './mois-annee-serveur';
 import { preparerNuit } from './confort-nuit-serveur';
 import { preparerReveillon } from './reveillon-serveur';
+import { preparerNouvelAn } from './nouvel-an-serveur';
 import { preparerGivre } from './gelee-blanche-serveur';
 import { preparerLimite } from './pluie-neige-serveur';
 import { preparerVentRoutes } from './vent-routes-serveur';
@@ -63,6 +64,7 @@ export function demarrerPrechauffage(): void {
       await preparerGivre();
       await preparerNuit();
       await preparerReveillon();
+      await preparerNouvelAn();
       await preparerMois();
     } catch (e) {
       console.error('Carte météo : préchauffage interrompu', e);
