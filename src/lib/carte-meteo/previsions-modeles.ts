@@ -115,6 +115,12 @@ export interface PointCarte {
   tempApresMidi: number | null;
   rafaleApresMidi: number | null;
   rafaleJournee: number | null;
+  /** Carte de France : rafale la plus forte des îles du département (Belle-Île, Ouessant, Ré…), à part de la sienne ; écrite « Loc. ». */
+  rafaleIlesMatin?: number | null;
+  rafaleIlesApresMidi?: number | null;
+  rafaleIlesJournee?: number | null;
+  rafaleIlesSoiree?: number | null;
+  rafaleIlesNuit?: number | null;
   /** Météo de la semaine : rafale la plus forte de 8 h à 18 h (heure de Paris), moyenne entre la ville et l'endroit le plus venté à 7 km, et sa direction. */
   rafaleProche?: number | null;
   directionRafaleProche?: number | null;

@@ -6,6 +6,7 @@
 import { PALETTES } from './animation-releves';
 import { cheminPictoImage } from './pictos';
 import { ajusterVue, versEcran, versMonde, type Boite, type Vue } from './projection-france';
+import { texteRafaleIles } from './communes-iles';
 
 /** `resume` : la pluie en couleurs, les rafales fortes (pastilles) et une flèche de tendance des maxi (hausse ou baisse sur la veille). */
 export type ThemeChamp = 'tx' | 'tn' | 'pluie' | 'rafales' | 'resume';
@@ -25,6 +26,8 @@ export interface PointChampJour {
   /** Pluie de 5 h à minuit : remplace `pluie` pour aujourd'hui (J0). */
   pluie5?: number | null;
   rafale: number | null;
+  /** Carte de France : rafale la plus forte des îles du département, à part de `rafale` (écrite « Loc. »). */
+  rafaleIles?: number | null;
   /** Heure de Paris de chaque valeur (tableau sous les cartes). */
   heures?: { tx: number | null; tn: number | null; tap: number | null; rafale: number | null };
   /** Département de la ville (carte d'une région). */
@@ -774,21 +777,28 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
       o.push(...this.gel.map((x) => x.b));
       // Rafales de 80 km/h et plus : valeur écrite au point du département, les plus fortes d'abord, sans chevaucher le reste.
       this.rafales = [];
-      const fortes = pts.filter((p) => p.rafale != null && p.rafale >= SEUIL_RAFALE_RESUME).sort((a, b) => b.rafale! - a.rafale!);
+      // Îles (Belle-Île, Ouessant…) : leur rafale, à part de celle du département, est ajoutée « Loc. » quand elle est nettement plus forte.
+      const plusForte = (p: PointChampJour) => Math.max(p.rafale ?? -1, p.rafaleIles ?? -1);
+      const fortes = pts.filter((p) => plusForte(p) >= SEUIL_RAFALE_RESUME).sort((a, b) => plusForte(b) - plusForte(a));
       for (const p of fortes) {
         const e2 = versEcran(versMonde(p.lat, p.lon), vue);
-        const v = Math.round((p.rafale! + 5) / 5) * 5;
-        const w = mesure(ctx, `${v} km/h`, Math.round(19 * taille)) + 18 * taille;
+        // Arrondi au 5 le plus proche (114 donne 115, et non plus 120).
+        const cinq = (x: number | null | undefined) => (x == null ? null : Math.round(x / 5) * 5);
+        const terre = cinq(p.rafale);
+        const loc = texteRafaleIles(terre, cinq(p.rafaleIles));
+        const v = terre ?? cinq(p.rafaleIles)!;
+        const texte = loc && terre != null ? `${terre} km/h, ${loc}` : `${loc ?? v} km/h`;
+        const w = mesure(ctx, texte, Math.round(19 * taille)) + 18 * taille;
         const b = { x: e2.x - w / 2, y: e2.y - 16 * taille, w, h: 32 * taille };
         if (!dansLaCarte(b) || o.some((x) => seChevauchent(b, x, 6)) || this.rafales.some((x) => seChevauchent(b, x.b, 6))) continue;
-        this.rafales.push({ b, v, code: p.code });
+        this.rafales.push({ b, v, texte, code: p.code });
         if (this.rafales.length >= 9) break;
       }
       o.push(...this.rafales.map((x) => x.b));
       return o;
     },
     gel: [] as { b: Rect; codes: string[] }[],
-    rafales: [] as { b: Rect; v: number; code: string }[],
+    rafales: [] as { b: Rect; v: number; texte: string; code: string }[],
     dessiner(ctx: CanvasRenderingContext2D) {
       ctx.save();
       ctx.textBaseline = 'middle';
@@ -807,7 +817,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
         ctx.fillText('GEL', b.x + b.w / 2, b.y + b.h / 2 + 1);
       }
       // Rafales : capsule sombre cerclée de la couleur de l'échelle des rafales.
-      for (const { b, v } of this.rafales) {
+      for (const { b, v, texte } of this.rafales) {
         const [cr, cg, cb] = couleurChamp(THEMES_CHAMPS.rafales, v);
         ctx.fillStyle = 'rgba(28,24,30,0.92)';
         ctx.beginPath();
@@ -818,7 +828,7 @@ function surcoucheResume(points: PointChampJour[] | null, vue: Vue, r: Rect, tai
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.font = `bold ${Math.round(19 * taille)}px Arial, sans-serif`;
-        ctx.fillText(`${v} km/h`, b.x + b.w / 2, b.y + b.h / 2 + 1);
+        ctx.fillText(texte, b.x + b.w / 2, b.y + b.h / 2 + 1);
       }
       // Températures de l'après-midi, Nord et Sud.
       const e = boiteEncart(ctx);
@@ -1129,7 +1139,7 @@ export function carteChamp(ctx: CanvasRenderingContext2D, idTheme: ThemeChamp, n
     const proches = (x: number, y: number) => [...ecran].sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 3).map((e) => e.code);
     resume?.lignes.forEach((l, i) => ecrits.push({ genre: 'temperature', texte: l.texte, lieux: [], sens: l.sens, rang: -i }));
     for (const b of bandes) ecrits.push({ genre: 'bande', texte: b.texte, lieux: proches(b.x, b.y).slice(0, 1), rang: b.bande });
-    for (const x of resume?.rafales ?? []) ecrits.push({ genre: 'rafale', texte: `${x.v} km/h`, lieux: [x.code], rang: x.v });
+    for (const x of resume?.rafales ?? []) ecrits.push({ genre: 'rafale', texte: x.texte, lieux: [x.code], rang: x.v });
     for (const x of resume?.gel ?? []) ecrits.push({ genre: 'gel', texte: 'GEL', lieux: x.codes, rang: x.codes.length });
     flocons?.codes.forEach((c, i) => ecrits.push({ genre: 'neige', texte: `${Math.round(flocons.cm[i])} cm`, lieux: [c], rang: flocons.cm[i] }));
   }

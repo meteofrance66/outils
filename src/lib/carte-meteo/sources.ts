@@ -2,6 +2,7 @@ import { rangGrandeVille } from './grandes-villes';
 import 'server-only';
 import { Reserve } from '../reserve';
 import { allegerExtrait } from './alleger-extrait';
+import { COMMUNES_ILES } from './communes-iles';
 import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -98,6 +99,8 @@ interface Ville {
   placeExacte?: boolean;
   /** Altitude du point du modèle (communes de montagne). */
   altitude?: number;
+  /** Commune sur une île (COMMUNES_ILES) : sa rafale ne compte pas dans celle du département. */
+  ile?: boolean;
 }
 
 interface Extrait {
@@ -114,6 +117,8 @@ interface Extrait {
   bassesAlt?: Record<number, Ville[]>;
   /** Pluie de tous les points de grille du département (une série par point) : cumul de la commune la plus arrosée. */
   pluiePoints?: PluiePoints;
+  /** Rafale la plus forte des communes des îles (COMMUNES_ILES), alignée sur `chef.t` : écrite « Loc. » à côté de celle du département. */
+  rafaleIles?: (number | null)[];
 }
 
 interface Colonnes {
@@ -199,7 +204,7 @@ const etatIndex = ((globalThis as { __etatIndexMeteo?: unknown }).__etatIndexMet
 }) as { enCours: Map<string, Promise<Copie | null>>; echecs: Map<string, number> };
 const dossierCache = join(tmpdir(), 'outils-carte-meteo');
 /** Version du format des extraits : à changer quand « extraire » évolue (les fichiers des versions précédentes sont purgés). */
-const VERSION_CACHE = 'v28'; // v28 : rafales entre celle de la ville et la plus forte à 7 km ; // v27 : rafales dans les 7 km autour des villes (Météo de la semaine) ; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
+const VERSION_CACHE = 'v29'; // v29 : rafales des îles à part (« Loc. »), plus dans celle du département ; // v28 : rafales entre celle de la ville et la plus forte à 7 km ; // v27 : rafales dans les 7 km autour des villes (Météo de la semaine) ; // v26 : grandes villes du département toujours retenues ; // v25 : altitude des points de grille de la pluie (cumul « à X m et moins ») ; // v24 : communes basses (relief « et moins », neige à basse altitude) ; // v23 : pluie de tous les points de grille du département (commune la plus arrosée) ; // v22 : après-midi = 15 h à 18 h, température moyenne ; // v21 : séries au pas de 6 h (CEP au-delà de J+6, AIFS) ramenées au pas de 3 h ; v20 : rafales et vent des villes de vallée = point de plaine voisin (plus celui de la grille en altitude) ; v19 : altitude des villes du département (classement côte / terres / reliefs) ; v18 : communes de relief à 300, 500 et 2 000 m (cartes de risque) ; // v15 : température des villes de montagne ramenée à l'altitude du village (retouches) ; v14 : rafale du département = la plus forte de ses communes de plaine
 let purgeFaite = false;
 
 /** Supprime les extraits d'anciennes versions restés sur le disque (une seule fois par démarrage). */
@@ -559,6 +564,7 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
     ...(gardees.includes(v) || retouche?.exactes?.includes(v.nom) ? { placeExacte: true } : {}),
     // Altitude de la ville (retouche manuelle, sinon point du modèle) : sert à classer côte / terres / reliefs dans le texte des vidéos.
     altitude: retouche?.altitudes?.[v.nom] ?? Math.round(altitude(v.pointId) / 10) * 10,
+    ...(COMMUNES_ILES.has(v.code) ? { ile: true } : {}),
   }));
   // Montagne : les communes les plus peuplées au-dessus de 1 000 m (stations, villages), bien réparties sur les massifs.
   const hautes = communes.filter((x) => altitude(x.pointId) >= ALTITUDE_MONTAGNE).slice(0, CANDIDATES_VILLES);
@@ -599,9 +605,16 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
   // Carte de France : la rafale du département est la plus forte de ses communes de plaine (point du modèle à 500 m au plus),
   // à chaque échéance, avec le vent et la direction de cette commune. Un seul point (Perpignan) est souvent plus abrité que la
   // plaine et la côte : la tramontane (65 km/h à Banyuls, 36 au point de Perpignan) n'apparaissait pas. Températures, ciel et
-  // pluie restent ceux de la ville affichée.
+  // pluie restent ceux de la ville affichée. Les îles (Belle-Île, Ouessant, Ré…) n'y comptent pas : leur rafale, bien plus forte qu'en
+  // terre ferme (120 km/h au Palais pour 60 à 80 sur la côte du Morbihan), est gardée à part (`rafaleIles`) et écrite « Loc. ».
   const chef = serieDuPoint(fichier, c, chefCommune.pointId);
-  const plaine = [chefCommune, ...choisies.filter((v) => v !== chefCommune)]
+  const surIle = (v: (typeof communes)[number]) => COMMUNES_ILES.has(v.code);
+  const idsIles = [...new Set(communes.filter((v) => surIle(v) && altitude(v.pointId) <= ALTITUDE_MAX_FRANCE).map((v) => v.pointId))];
+  const seriesIles = idsIles.map((id) => serieDuPoint(fichier, c, id));
+  const rafaleIles = seriesIles.length
+    ? chef.rafale.map((_, i) => seriesIles.reduce<number | null>((m, s) => (s.rafale[i] != null && (m == null || s.rafale[i]! > m) ? s.rafale[i]! : m), null))
+    : undefined;
+  const plaine = [chefCommune, ...choisies.filter((v) => v !== chefCommune && !surIle(v))]
     .filter((v) => altitude(v.pointId) <= ALTITUDE_MAX_FRANCE)
     .map((v) => (v === chefCommune ? chef : serieDuPoint(fichier, c, v.pointId)));
   if (plaine.length > 1) {
@@ -633,6 +646,7 @@ function extraire(dep: string, fichier: FichierDepartement, runTime: string): Ex
     montagneAlt,
     bassesAlt,
     ...(pluiePoints ? { pluiePoints } : {}),
+    ...(rafaleIles ? { rafaleIles } : {}),
   };
 }
 
@@ -747,7 +761,7 @@ export async function chargerPrevisionsCarteJours(
       return;
     }
     // Valeurs qui ne dépendent pas du jour demandé : calculées une fois par département (et non pour chacun des 17 jours).
-    const series = [r.value.chef, ...r.value.villes.map((v) => v.serie)];
+    const series = [r.value.chef, ...r.value.villes.filter((v) => !v.ile).map((v) => v.serie)];
     // Rafale jusqu'à la fin du run : la plus forte de tout le département (toutes ses communes), pas seulement de la ville du point.
     let plusForte: { valeur: number | null; direction: number | null } | null = null;
     for (const serie of series) {
@@ -776,6 +790,11 @@ export async function chargerPrevisionsCarteJours(
         point.directionRafaleMinuit = plusForteMinuit.direction;
       }
       if (cumulsMinuit.length) point.pluieMinuit = Math.max(...cumulsMinuit);
+      // Îles : leurs rafales à part, pour l'écrire « Loc. » à côté de celle du département.
+      if (r.value.rafaleIles) {
+        const iles = pointDepuisSerie(dep, DEPARTEMENTS_FR[dep] ?? dep, { ...r.value.chef, rafale: r.value.rafaleIles }, date, finPeriode);
+        Object.assign(point, { rafaleIlesMatin: iles.rafaleMatin, rafaleIlesApresMidi: iles.rafaleApresMidi, rafaleIlesJournee: iles.rafaleJournee, rafaleIlesSoiree: iles.rafaleSoiree ?? null, rafaleIlesNuit: iles.rafaleNuit ?? null });
+      }
       // Cartes de pluie de la France : le cumul de la commune la plus arrosée du département, toutes ses communes comptées.
       if (pluieMax && r.value.pluiePoints) Object.assign(point, pluiesMaximales(r.value.pluiePoints, date, finPeriode, Date.now(), altitudePluie));
       if (finPeriode ? aValeursPeriode(point) : point.tempApresMidi != null || (!apresMidiSeulement && point.maxi != null)) (sortie[date] as PointCarte[]).push(point);

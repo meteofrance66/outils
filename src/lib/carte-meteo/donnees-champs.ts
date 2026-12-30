@@ -14,6 +14,7 @@ export const versChamp = (p: PointCarte): PointChampJour | null => {
   const jour = versPointJour({ ...p, lat, lon })!;
   return {
     code: p.code, nom: p.ville ?? p.nom, lat, lon, tx: p.maxi, tn: p.mini, tap: p.tempApresMidi, pluie: p.pluieJournee, pluie5: p.pluieDes5h, rafale: p.rafaleJournee,
+    ...(p.rafaleIlesJournee != null ? { rafaleIles: p.rafaleIlesJournee } : {}),
     heures: p.heuresJournee,
     dep: (p as PointCarte & { dep?: string }).dep,
     picto: pictoDuJour(jour),
