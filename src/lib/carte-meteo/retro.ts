@@ -3,6 +3,7 @@ import type { EchelleSim, PointSim } from './carte-sim-dessin';
 import type { CaseClimat, CasesClimat } from './fiche-climat';
 import { periodePluie } from './pluie-totale';
 import { EPISODES_ARCHIVES } from './retro-archives';
+import EPISODES_REPERES from '@/data/retro-episodes.json';
 
 /**
  * Rétrospective météo : un épisode marquant du passé (vague de froid, canicule, pluies, neige) en France, en Occitanie ou dans les
@@ -18,7 +19,8 @@ export const JOURS_MAX_RETRO = 62;
 
 /** Épisodes célèbres, prêts à choisir (dates de l'épisode, zone la plus parlante). */
 /** `archive` : épisode refait d'après une carte Météo-France « Pluies extrêmes » (retro-archives), et non d'après la grille SIM2. */
-export interface EpisodeCelebre { id: string; nom: string; type: TypeRetro; du: string; au: string; zone: ZoneRetro; archive?: string }
+/** `repere` : épisode repéré dans SIM2 par scripts/retro-episodes (toutes les vagues de froid et toutes les neiges marquantes depuis 1959), proposé dans une liste. */
+export interface EpisodeCelebre { id: string; nom: string; type: TypeRetro; du: string; au: string; zone: ZoneRetro; archive?: string; repere?: boolean }
 export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'froid-1985', nom: 'la vague de froid de janvier 1985', type: 'froid', du: '1985-01-03', au: '1985-01-17', zone: 'france' },
   { id: 'froid-1987', nom: 'la vague de froid de janvier 1987', type: 'froid', du: '1987-01-09', au: '1987-01-20', zone: 'france' },
@@ -48,6 +50,8 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'po-chaleur-2019', nom: 'le record de chaleur de juin 2019', type: 'chaleur', du: '2019-06-26', au: '2019-06-29', zone: 'po' },
   { id: 'po-chaleur-2025', nom: 'la canicule d’août 2025', type: 'chaleur', du: '2025-08-14', au: '2025-08-17', zone: 'po' },
   { id: 'po-chaleur-2026', nom: 'la canicule de juillet 2026', type: 'chaleur', du: '2026-07-06', au: '2026-07-10', zone: 'po' },
+  // Toutes les vagues de froid et les neiges marquantes de France et des Pyrénées-Orientales depuis 1959, repérées dans SIM2.
+  ...(EPISODES_REPERES as Omit<EpisodeCelebre, 'repere'>[]).map((e): EpisodeCelebre => ({ ...e, repere: true })),
 ];
 /** Anniversaire d'un épisode célèbre : années écoulées, jours avant son premier jour (0 : aujourd'hui), ou en cours à cette date. */
 export interface AnniversaireRetro { e: EpisodeCelebre; ans: number; dans: number; enCours: boolean }
@@ -69,7 +73,9 @@ export function anniversairesRetro(jour: string, avance = 7): AnniversaireRetro[
     const depuis = (ici - debut + 365) % 365;
     const duree = Math.round((Date.parse(e.au) - Date.parse(e.du)) / 86_400_000);
     const enCours = dans !== 0 && depuis <= duree;
+    // Les épisodes repérés (très nombreux en hiver) seulement quand leur premier jour arrive, pas tant qu'ils sont en cours.
     if (dans > avance && !enCours) continue;
+    if (enCours && e.repere) continue;
     // Année de l'anniversaire : celle du premier jour (passé si en cours, à venir sinon).
     const anDebut = enCours ? (debut > ici ? an - 1 : an) : debut < ici ? an + 1 : an;
     const ans = anDebut - Number(e.du.slice(0, 4));

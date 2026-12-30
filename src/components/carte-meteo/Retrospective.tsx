@@ -5,11 +5,14 @@ import AfficheFiche, { boutonFiche, champFiche } from './AfficheFiche';
 import { BOITE_FRANCE, FICHIERS_CONTOURS, useContours } from './CarteMeteo';
 import { lire } from './ChoixStation';
 import { useTerres } from './FondStyle';
-import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
+import { DEBUT_RETRO, EPISODES_CELEBRES, faitsRetro, JOURS_MAX_RETRO, sourceRetro, sousRetro, texteRetro, titreRetro, TYPES_RETRO, ZONES_RETRO, type DonneesRetro, type EpisodeCelebre, type TypeRetro, type ZoneRetro } from '@/lib/carte-meteo/retro';
 import { donneesArchive } from '@/lib/carte-meteo/retro-archives';
 import { dessinateurRetro, dureeRetro } from '@/lib/carte-meteo/retro-dessin';
 import TableauRetro from './TableauRetro';
 import { chargerRelief, type Relief } from '@/lib/carte-meteo/video-neige';
+
+/** « 9 janv. 1960 ». */
+const dateCourte = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** Relief des cartes de neige (le plus fin d'abord), chargé une fois. */
 const RELIEFS: Record<ZoneRetro, string[]> = { france: ['relief-pyrenees', 'relief-alpes', 'relief-france'], occitanie: ['relief-pyrenees', 'relief-france'], po: ['relief-pyrenees', 'relief-france'] };
@@ -111,8 +114,16 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
               <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted">{nomZone}</p>
               <div className="flex flex-col gap-1.5">
                 {TYPES_RETRO.map(([tc, nomType]) => {
-                  const liste = EPISODES_CELEBRES.filter((e) => e.zone === zc && e.type === tc).sort((a, b) => a.du.localeCompare(b.du));
-                  if (!liste.length) return null;
+                  const tous = EPISODES_CELEBRES.filter((e) => e.zone === zc && e.type === tc).sort((a, b) => a.du.localeCompare(b.du));
+                  const liste = tous.filter((e) => !e.repere);
+                  const reperes = tous.filter((e) => e.repere);
+                  if (!tous.length) return null;
+                  const choisir = (e: EpisodeCelebre) => {
+                    setType(e.type);
+                    setDu(e.du);
+                    setAu(e.au);
+                    setZone(e.zone);
+                  };
                   return (
                     <div key={tc} role="group" aria-label={`${nomZone}, ${nomType}`} className="flex items-start gap-1.5">
                       <span className="w-24 shrink-0 pt-1.5 text-xs font-semibold text-muted">{nomType}</span>
@@ -123,16 +134,27 @@ export default function Retrospective({ logoId, miniature }: { logoId: string; m
                           type="button"
                           className={boutonFiche(celebre?.id === e.id)}
                           aria-pressed={celebre?.id === e.id}
-                          onClick={() => {
-                            setType(e.type);
-                            setDu(e.du);
-                            setAu(e.au);
-                            setZone(e.zone);
-                          }}
+                          onClick={() => choisir(e)}
                         >
                           {e.nom.charAt(0).toUpperCase() + e.nom.slice(1)}
                         </button>
                       ))}
+                      {reperes.length > 0 && (
+                        <select
+                          aria-label={`${nomZone}, ${nomType} : tous les épisodes`}
+                          className={`${champFiche} max-w-full`}
+                          value={celebre?.repere && celebre.zone === zc && celebre.type === tc ? celebre.id : ''}
+                          onChange={(ev) => {
+                            const e = reperes.find((x) => x.id === ev.target.value);
+                            if (e) choisir(e);
+                          }}
+                        >
+                          <option value="">{`Tous les épisodes (${reperes.length})…`}</option>
+                          {reperes.map((e) => (
+                            <option key={e.id} value={e.id}>{`${e.nom.charAt(0).toUpperCase() + e.nom.slice(1)} (${dateCourte(e.du)} au ${dateCourte(e.au)})`}</option>
+                          ))}
+                        </select>
+                      )}
                       </div>
                     </div>
                   );

@@ -1,0 +1,642 @@
+[
+ {
+  "id": "froid-1960-01-09",
+  "nom": "la vague de froid de janvier 1960",
+  "type": "froid",
+  "du": "1960-01-09",
+  "au": "1960-01-18",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1961-12-17",
+  "nom": "la vague de froid de décembre 1961",
+  "type": "froid",
+  "du": "1961-12-17",
+  "au": "1961-12-21",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1962-12-23",
+  "nom": "la vague de froid de décembre 1962",
+  "type": "froid",
+  "du": "1962-12-23",
+  "au": "1962-12-28",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1963-01-11",
+  "nom": "la vague de froid de janvier 1963",
+  "type": "froid",
+  "du": "1963-01-11",
+  "au": "1963-02-06",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1963-12-13",
+  "nom": "la vague de froid de décembre 1963",
+  "type": "froid",
+  "du": "1963-12-13",
+  "au": "1963-12-24",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1966-01-12",
+  "nom": "la vague de froid de janvier 1966",
+  "type": "froid",
+  "du": "1966-01-12",
+  "au": "1966-01-19",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1967-01-04",
+  "nom": "la vague de froid de janvier 1967",
+  "type": "froid",
+  "du": "1967-01-04",
+  "au": "1967-01-11",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1967-12-08",
+  "nom": "la vague de froid de décembre 1967",
+  "type": "froid",
+  "du": "1967-12-08",
+  "au": "1967-12-13",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1969-02-03",
+  "nom": "la vague de froid de février 1969",
+  "type": "froid",
+  "du": "1969-02-03",
+  "au": "1969-02-18",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1970-12-22",
+  "nom": "la vague de froid de janvier 1971",
+  "type": "froid",
+  "du": "1970-12-22",
+  "au": "1971-01-06",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1971-02-28",
+  "nom": "la vague de froid de mars 1971",
+  "type": "froid",
+  "du": "1971-02-28",
+  "au": "1971-03-09",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1986-02-05",
+  "nom": "la vague de froid de février 1986",
+  "type": "froid",
+  "du": "1986-02-05",
+  "au": "1986-02-14",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1991-01-24",
+  "nom": "la vague de froid de février 1991",
+  "type": "froid",
+  "du": "1991-01-24",
+  "au": "1991-02-15",
+  "zone": "france"
+ },
+ {
+  "id": "froid-1992-12-27",
+  "nom": "la vague de froid de janvier 1993",
+  "type": "froid",
+  "du": "1992-12-27",
+  "au": "1993-01-04",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2001-12-14",
+  "nom": "la vague de froid de décembre 2001",
+  "type": "froid",
+  "du": "2001-12-14",
+  "au": "2001-12-24",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2003-01-05",
+  "nom": "la vague de froid de janvier 2003",
+  "type": "froid",
+  "du": "2003-01-05",
+  "au": "2003-01-13",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2005-02-16",
+  "nom": "la vague de froid de février 2005",
+  "type": "froid",
+  "du": "2005-02-16",
+  "au": "2005-03-07",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2005-12-26",
+  "nom": "la vague de froid de décembre 2005",
+  "type": "froid",
+  "du": "2005-12-26",
+  "au": "2005-12-30",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2009-01-02",
+  "nom": "la vague de froid de janvier 2009",
+  "type": "froid",
+  "du": "2009-01-02",
+  "au": "2009-01-11",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2009-12-14",
+  "nom": "la vague de froid de décembre 2009",
+  "type": "froid",
+  "du": "2009-12-14",
+  "au": "2009-12-20",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2010-02-09",
+  "nom": "la vague de froid de février 2010",
+  "type": "froid",
+  "du": "2010-02-09",
+  "au": "2010-02-16",
+  "zone": "france"
+ },
+ {
+  "id": "froid-2018-02-22",
+  "nom": "la vague de froid de février 2018",
+  "type": "froid",
+  "du": "2018-02-22",
+  "au": "2018-02-28",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1960-01-10",
+  "nom": "la neige de janvier 1960",
+  "type": "neige",
+  "du": "1960-01-10",
+  "au": "1960-01-20",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1963-01-13",
+  "nom": "la neige de février 1963",
+  "type": "neige",
+  "du": "1963-01-13",
+  "au": "1963-03-04",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1964-12-25",
+  "nom": "la neige de décembre 1964",
+  "type": "neige",
+  "du": "1964-12-25",
+  "au": "1964-12-31",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1966-01-10",
+  "nom": "la neige de janvier 1966",
+  "type": "neige",
+  "du": "1966-01-10",
+  "au": "1966-01-21",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1967-01-04",
+  "nom": "la neige de janvier 1967",
+  "type": "neige",
+  "du": "1967-01-04",
+  "au": "1967-01-15",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1968-12-26",
+  "nom": "la neige de décembre 1968",
+  "type": "neige",
+  "du": "1968-12-26",
+  "au": "1969-01-11",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1969-02-06",
+  "nom": "la neige de février 1969",
+  "type": "neige",
+  "du": "1969-02-06",
+  "au": "1969-02-20",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1970-12-25",
+  "nom": "la neige de janvier 1971",
+  "type": "neige",
+  "du": "1970-12-25",
+  "au": "1971-01-17",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1978-02-09",
+  "nom": "la neige de février 1978",
+  "type": "neige",
+  "du": "1978-02-09",
+  "au": "1978-02-23",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1978-12-31",
+  "nom": "la neige de janvier 1979",
+  "type": "neige",
+  "du": "1978-12-31",
+  "au": "1979-01-22",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1981-01-09",
+  "nom": "la neige de janvier 1981",
+  "type": "neige",
+  "du": "1981-01-09",
+  "au": "1981-01-17",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1984-12-31",
+  "nom": "la neige de janvier 1985",
+  "type": "neige",
+  "du": "1984-12-31",
+  "au": "1985-01-21",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1987-01-10",
+  "nom": "la neige de janvier 1987",
+  "type": "neige",
+  "du": "1987-01-10",
+  "au": "1987-01-28",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1987-02-16",
+  "nom": "la neige de février 1987",
+  "type": "neige",
+  "du": "1987-02-16",
+  "au": "1987-02-24",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1991-02-06",
+  "nom": "la neige de février 1991",
+  "type": "neige",
+  "du": "1991-02-06",
+  "au": "1991-02-19",
+  "zone": "france"
+ },
+ {
+  "id": "neige-1996-12-29",
+  "nom": "la neige de janvier 1997",
+  "type": "neige",
+  "du": "1996-12-29",
+  "au": "1997-01-16",
+  "zone": "france"
+ },
+ {
+  "id": "neige-2006-01-26",
+  "nom": "la neige de janvier 2006",
+  "type": "neige",
+  "du": "2006-01-26",
+  "au": "2006-01-30",
+  "zone": "france"
+ },
+ {
+  "id": "neige-2009-12-16",
+  "nom": "la neige de décembre 2009",
+  "type": "neige",
+  "du": "2009-12-16",
+  "au": "2009-12-22",
+  "zone": "france"
+ },
+ {
+  "id": "neige-2010-01-05",
+  "nom": "la neige de janvier 2010",
+  "type": "neige",
+  "du": "2010-01-05",
+  "au": "2010-01-15",
+  "zone": "france"
+ },
+ {
+  "id": "neige-2010-11-26",
+  "nom": "la neige de décembre 2010",
+  "type": "neige",
+  "du": "2010-11-26",
+  "au": "2010-12-06",
+  "zone": "france"
+ },
+ {
+  "id": "neige-2012-01-30",
+  "nom": "la neige de février 2012",
+  "type": "neige",
+  "du": "2012-01-30",
+  "au": "2012-02-15",
+  "zone": "france"
+ },
+ {
+  "id": "po-froid-1960-01-10",
+  "nom": "le froid de janvier 1960",
+  "type": "froid",
+  "du": "1960-01-10",
+  "au": "1960-01-18",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1962-12-23",
+  "nom": "le froid de décembre 1962",
+  "type": "froid",
+  "du": "1962-12-23",
+  "au": "1962-12-28",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1963-12-14",
+  "nom": "le froid de décembre 1963",
+  "type": "froid",
+  "du": "1963-12-14",
+  "au": "1963-12-18",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1965-02-15",
+  "nom": "le froid de février 1965",
+  "type": "froid",
+  "du": "1965-02-15",
+  "au": "1965-02-21",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1967-01-05",
+  "nom": "le froid de janvier 1967",
+  "type": "froid",
+  "du": "1967-01-05",
+  "au": "1967-01-11",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1967-12-08",
+  "nom": "le froid de décembre 1967",
+  "type": "froid",
+  "du": "1967-12-08",
+  "au": "1967-12-12",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1969-02-14",
+  "nom": "le froid de février 1969",
+  "type": "froid",
+  "du": "1969-02-14",
+  "au": "1969-02-17",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1970-12-22",
+  "nom": "le froid de janvier 1971",
+  "type": "froid",
+  "du": "1970-12-22",
+  "au": "1971-01-05",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1971-03-04",
+  "nom": "le froid de mars 1971",
+  "type": "froid",
+  "du": "1971-03-04",
+  "au": "1971-03-09",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1976-01-25",
+  "nom": "le froid de janvier 1976",
+  "type": "froid",
+  "du": "1976-01-25",
+  "au": "1976-01-29",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1980-01-11",
+  "nom": "le froid de janvier 1980",
+  "type": "froid",
+  "du": "1980-01-11",
+  "au": "1980-01-14",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1983-02-07",
+  "nom": "le froid de février 1983",
+  "type": "froid",
+  "du": "1983-02-07",
+  "au": "1983-02-16",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1986-02-06",
+  "nom": "le froid de février 1986",
+  "type": "froid",
+  "du": "1986-02-06",
+  "au": "1986-02-12",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1987-01-11",
+  "nom": "le froid de janvier 1987",
+  "type": "froid",
+  "du": "1987-01-11",
+  "au": "1987-01-21",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-1987-02-16",
+  "nom": "le froid de février 1987",
+  "type": "froid",
+  "du": "1987-02-16",
+  "au": "1987-02-22",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2003-02-14",
+  "nom": "le froid de février 2003",
+  "type": "froid",
+  "du": "2003-02-14",
+  "au": "2003-02-18",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2005-01-24",
+  "nom": "le froid de janvier 2005",
+  "type": "froid",
+  "du": "2005-01-24",
+  "au": "2005-01-30",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2005-02-14",
+  "nom": "le froid de février 2005",
+  "type": "froid",
+  "du": "2005-02-14",
+  "au": "2005-03-08",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2009-01-06",
+  "nom": "le froid de janvier 2009",
+  "type": "froid",
+  "du": "2009-01-06",
+  "au": "2009-01-09",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2010-01-06",
+  "nom": "le froid de janvier 2010",
+  "type": "froid",
+  "du": "2010-01-06",
+  "au": "2010-01-11",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2010-03-07",
+  "nom": "le froid de mars 2010",
+  "type": "froid",
+  "du": "2010-03-07",
+  "au": "2010-03-12",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2012-02-01",
+  "nom": "le froid de février 2012",
+  "type": "froid",
+  "du": "2012-02-01",
+  "au": "2012-02-14",
+  "zone": "po"
+ },
+ {
+  "id": "po-froid-2013-02-23",
+  "nom": "le froid de février 2013",
+  "type": "froid",
+  "du": "2013-02-23",
+  "au": "2013-02-26",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1960-01-10",
+  "nom": "la neige de janvier 1960",
+  "type": "neige",
+  "du": "1960-01-10",
+  "au": "1960-01-12",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1962-12-23",
+  "nom": "la neige de décembre 1962",
+  "type": "neige",
+  "du": "1962-12-23",
+  "au": "1962-12-28",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1963-01-31",
+  "nom": "la neige de février 1963",
+  "type": "neige",
+  "du": "1963-01-31",
+  "au": "1963-02-06",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1964-03-07",
+  "nom": "la neige de mars 1964",
+  "type": "neige",
+  "du": "1964-03-07",
+  "au": "1964-03-09",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1966-01-17",
+  "nom": "la neige de janvier 1966",
+  "type": "neige",
+  "du": "1966-01-17",
+  "au": "1966-01-20",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1967-01-09",
+  "nom": "la neige de janvier 1967",
+  "type": "neige",
+  "du": "1967-01-09",
+  "au": "1967-01-12",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1970-12-26",
+  "nom": "la neige de décembre 1970",
+  "type": "neige",
+  "du": "1970-12-26",
+  "au": "1971-01-05",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1980-11-04",
+  "nom": "la neige de novembre 1980",
+  "type": "neige",
+  "du": "1980-11-04",
+  "au": "1980-11-05",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1981-01-10",
+  "nom": "la neige de janvier 1981",
+  "type": "neige",
+  "du": "1981-01-10",
+  "au": "1981-01-14",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1983-02-11",
+  "nom": "la neige de février 1983",
+  "type": "neige",
+  "du": "1983-02-11",
+  "au": "1983-02-19",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-1992-01-21",
+  "nom": "la neige de janvier 1992",
+  "type": "neige",
+  "du": "1992-01-21",
+  "au": "1992-01-25",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-2001-12-13",
+  "nom": "la neige de décembre 2001",
+  "type": "neige",
+  "du": "2001-12-13",
+  "au": "2001-12-16",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-2003-02-16",
+  "nom": "la neige de février 2003",
+  "type": "neige",
+  "du": "2003-02-16",
+  "au": "2003-02-18",
+  "zone": "po"
+ },
+ {
+  "id": "po-neige-2006-01-27",
+  "nom": "la neige de janvier 2006",
+  "type": "neige",
+  "du": "2006-01-27",
+  "au": "2006-01-29",
+  "zone": "po"
+ }
+]
