@@ -1,0 +1,50 @@
+# Nouvel An, indice « cartes de pression » : la prévision du prochain 1er janvier (modèle IFS de l'ECMWF, données ouvertes) est refaite
+# deux fois par jour du 18 décembre au 1er janvier, avec les mesures déjà calculées (public/nouvel-an-pression.json, réanalyse ERA5).
+# Le résultat va sur la branche donnees-nouvel-an (pas sur main : pas de redéploiement), lue par /api/nouvel-an-pression/.
+name: Nouvel An, prévision pression
+
+on:
+  schedule:
+    # Après les passages de 0 h et 12 h UTC de l'IFS (publiés vers 7 h et 19 h UTC).
+    - cron: '40 8,20 18-31 12 *'
+    - cron: '40 8 1 1 *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nouvel-an-pression
+  cancel-in-progress: false
+
+jobs:
+  prevision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Installer numpy et eccodes
+        run: pip install --quiet numpy eccodes
+
+      - name: Refaire la prévision
+        run: |
+          cp public/nouvel-an-pression.json /tmp/nouvel-an-pression.json
+          python scripts/nouvel-an/pression.py /tmp/nouvel-an-pression.json --prevision-seule
+
+      - name: Publier sur la branche donnees-nouvel-an
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan donnees-nouvel-an
+          git rm -rf --quiet .
+          cp /tmp/nouvel-an-pression.json nouvel-an-pression.json
+          git add nouvel-an-pression.json
+          git commit --quiet -m "Nouvel An : prévision « cartes de pression » du $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin donnees-nouvel-an

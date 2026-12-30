@@ -164,3 +164,107 @@ export function sujetNouvelAn(jour: string, b: BilanNouvelAn | null): Sujet[] {
     texte: typographieFr(`Indice de perturbation du 1er janvier ${b.prevu.a} : ${b.prevu.indice} sur 100, ${rangEnClair(b.rang!)} des ${b.lignes.length} jours de l’An depuis ${b.debut}. Record mesuré : ${b.record.a} (${b.record.indice}).`),
   }];
 }
+
+/**
+ * Second indice, d'après les cartes de pression (scripts/nouvel-an/pression.py → public/nouvel-an-pression.json) : sur la France à 12h UTC,
+ * altitude du niveau 500 hPa (vers 5 500 m, basse = air froid et dépressionnaire en altitude), vent à ce niveau (courant-jet) et
+ * resserrement des isobares au niveau de la mer. Chaque paramètre est ramené à la moyenne et à l'écart type des 1er janvier depuis 1950
+ * (0 = jour de l'An moyen) ; l'indice est la moyenne des trois. Mesures : réanalyse ERA5 ; prévision : modèle IFS de l'ECMWF.
+ */
+interface ParametresPression { z500: number; vent500: number; isobares: number; ecarts: { z500: number; vent500: number; isobares: number }; indice: number }
+export interface AnneePression extends ParametresPression { a: number }
+export interface FichierPression {
+  maj: string;
+  heure: number;
+  moyennes: { z500: number; vent500: number; isobares: number };
+  annees: AnneePression[];
+  prevision: (ParametresPression & { jour: string; passage: string; echeance: number }) | null;
+}
+export interface LignePression extends AnneePression { prevu: boolean }
+export interface BilanPression {
+  lignes: LignePression[];
+  tete: LignePression[];
+  prevu: LignePression | null;
+  rang: number | null;
+  debut: number;
+  fin: number;
+  record: LignePression;
+  calme: LignePression;
+  moyennes: FichierPression['moyennes'];
+  passage: string | null;
+}
+
+export function bilanPression(f: FichierPression, avecPrevision: boolean, combien = 10): BilanPression | null {
+  if (!f.annees.length) return null;
+  const p = avecPrevision && f.prevision && f.prevision.jour >= new Date().toISOString().slice(0, 10) ? f.prevision : null;
+  const an = p ? Number(p.jour.slice(0, 4)) : null;
+  const mesures = f.annees.filter((x) => x.a !== an).map((x) => ({ ...x, prevu: false }));
+  const prevu = p && an ? { ...p, a: an, prevu: true } : null;
+  const lignes = [...mesures, ...(prevu ? [prevu] : [])].sort((x, y) => y.indice - x.indice || y.a - x.a);
+  const parIndice = [...mesures].sort((x, y) => y.indice - x.indice || y.a - x.a);
+  return {
+    lignes,
+    tete: lignes.slice(0, combien),
+    prevu,
+    rang: prevu ? lignes.indexOf(prevu) + 1 : null,
+    debut: f.annees[0].a,
+    fin: f.annees.at(-1)!.a,
+    record: parIndice[0],
+    calme: parIndice.at(-1)!,
+    moyennes: f.moyennes,
+    passage: p?.passage ?? null,
+  };
+}
+
+/** « 2,52 », « −0,40 » : l'indice « pression », écart à un jour de l'An moyen. */
+export const indicePression = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2).replace('.', ',').replace('-', '−')}`;
+const kmh = (v: number) => `${Math.round(v)} km/h`;
+const fois = (v: number) => `${(Math.round(v * 10) / 10).toString().replace('.', ',')} fois`;
+
+export function titrePression(b: BilanPression): string {
+  if (b.prevu && b.rang === 1) return typographieFr(`${b.prevu.a} : vers le Nouvel An\nle plus perturbé depuis ${b.debut} ?`);
+  if (b.prevu && b.rang != null && b.rang <= 10) return typographieFr(`Nouvel An ${b.prevu.a} :\n${rangEnClair(b.rang)} plus perturbé depuis ${b.debut} ?`);
+  if (b.prevu) return typographieFr(`Nouvel An ${b.prevu.a} :\nun 1er janvier plutôt calme`);
+  return typographieFr(`Le Nouvel An le plus perturbé\ndepuis ${b.debut} : ${b.record.a}`);
+}
+export const sousPression = typographieFr('Indice de perturbation du 1er janvier d’après les cartes de pression : 0 = jour de l’An moyen');
+export const sourcePression = (b: BilanPression) =>
+  typographieFr(
+    `Source : réanalyse ERA5 (ECMWF, Copernicus), 1er janvier de ${b.debut} à ${b.fin} à 13h00${b.prevu ? ` ; 1er janvier ${b.prevu.a} : prévision du modèle IFS de l’ECMWF` : ''}. Indice : moyenne des écarts à un 1er janvier moyen de l’altitude du niveau 500 hPa, du vent à ce niveau et du resserrement des isobares, sur la France.`
+  );
+
+export function casesPression(b: BilanPression): CasesClimat {
+  const c = b.prevu ?? b.record;
+  const quoi = b.prevu ? 'prévu' : `le 1er janvier ${c.a}`;
+  return {
+    annee: [
+      { nom: `Indice ${c.a}`, valeur: indicePression(c.indice), detail: b.prevu ? `${rangEnClair(b.rang!)} sur ${b.lignes.length}` : `record depuis ${b.debut}`, ton: 'chaleur' },
+      { nom: 'Vent vers 5 500 m', valeur: kmh(c.vent500), detail: `${quoi}, ${kmh(b.moyennes.vent500)} en moyenne`, ton: 'vent' },
+      { nom: 'Isobares', valeur: fois(c.isobares / b.moyennes.isobares), detail: 'plus serrées qu’un 1er janvier moyen', ton: 'pluie' },
+      { nom: 'Air froid en altitude', valeur: `${Math.round(b.moyennes.z500 - c.z500)} m`, detail: 'niveau 500 hPa plus bas que la moyenne', ton: 'gel' },
+    ],
+    jours: [],
+    records: [],
+  };
+}
+
+export function textePression(b: BilanPression): string {
+  const autres = b.tete.filter((l) => !l.prevu).slice(0, 3).map((l) => `${l.a} (${indicePression(l.indice)})`);
+  const c = b.prevu ?? b.record;
+  return typographieFr([
+    titrePression(b).replace('\n', ' '),
+    '',
+    b.prevu
+      ? `Nous avons comparé les cartes de pression des ${b.lignes.length - 1} jours de l’An depuis ${b.debut} à la prévision pour le 1er janvier ${b.prevu.a}. Avec un indice de ${indicePression(b.prevu.indice)}, ${b.prevu.a} arriverait ${rangEnClair(b.rang!)} du classement${b.rang === 1 ? `, devant ${autres.join(', ').replace(/, (?=[^,]*$)/, ' et ')}` : ''}.`
+      : `Nous avons comparé les cartes de pression des ${b.lignes.length} jours de l’An depuis ${b.debut}. Le plus perturbé est ${b.record.a}, avec un indice de ${indicePression(b.record.indice)}.`,
+    '',
+    `Vers 5 500 m d’altitude, le vent ${b.prevu ? 'prévu' : 'mesuré'} sur la France atteint ${kmh(c.vent500)}, contre ${kmh(b.moyennes.vent500)} en moyenne un 1er janvier. Au sol, les isobares sont ${fois(c.isobares / b.moyennes.isobares)} plus serrées qu’à l’accoutumée.`,
+    '',
+    'Un indice de 0 correspond à un jour de l’An moyen ; plus il est élevé, plus la situation est favorable aux intempéries. Il décrit la situation à l’échelle de la France, pas les rafales, les pluies ou les dégâts locaux.',
+    '',
+    `Classement : ${b.tete.map((l, i) => `${i + 1}. ${l.a}${l.prevu ? ' (prévision)' : ''} : ${indicePression(l.indice)}`).join(' ; ')}.`,
+    '',
+    sourcePression(b),
+    b.prevu ? 'La prévision peut encore changer d’ici le 1er janvier.' : '',
+  ].filter((x, i, l) => x !== '' || l[i - 1] !== '').join('\n'));
+}
