@@ -6,10 +6,10 @@ import { retroServeur } from '@/lib/carte-meteo/retro-serveur';
 export const dynamic = 'force-dynamic';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const TYPES = new Set(['froid', 'chaleur', 'pluie', 'neige', 'verglas']);
+const TYPES = new Set(['froid', 'chaleur', 'pluie', 'neige', 'verglas', 'temperature']);
 const ZONES = new Set(['france', 'occitanie', 'po']);
 
-/** GET /api/retro/?type=froid|chaleur|pluie|neige|verglas&du=AAAA-MM-JJ&au=AAAA-MM-JJ&zone=france|occitanie|po : rétrospective d'un épisode (grille SIM2 et stations). */
+/** GET /api/retro/?type=froid|chaleur|pluie|neige|verglas|temperature&du=AAAA-MM-JJ&au=AAAA-MM-JJ&zone=france|occitanie|po : rétrospective d'un épisode (grille SIM2 et stations). */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
   if (!rateLimit(`retro:${ip}`, 20, 60_000)) return NextResponse.json({ erreur: 'Trop de requêtes. Réessayez dans une minute.' }, { status: 429, headers: { 'Retry-After': '60' } });

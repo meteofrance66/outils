@@ -34,7 +34,7 @@ function colonnes(d: DonneesRetro): Colonne[] {
     { titre: 'Mini le plus bas', valeur: (s) => avecDate(s.tn, degresRetro), tri: (s) => (s.tn ? -s.tn[0] : null) },
     { titre: 'Jours de gel', valeur: (s) => String(s.gel) },
     { titre: 'Jours sans dégel (suite)', valeur: (s) => String(s.sansDegel) },
-    { titre: 'Maxi le plus bas', valeur: (s) => avecDate(s.tx, degresRetro) },
+    { titre: 'Maxi le plus haut', valeur: (s) => avecDate(s.tx, degresRetro) },
   ];
 }
 

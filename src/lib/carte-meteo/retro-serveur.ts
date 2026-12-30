@@ -254,7 +254,7 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
       v = h.v;
       neigeH = { idx: h.idx, jours: h.jours, avant: h.avant };
     }
-  } else if (type === 'verglas') {
+  } else if (type === 'verglas' || type === 'temperature') {
     // Rempli plus bas avec le film : pluie ou neige tombée les jours de gel, sur la période.
     v = new Array<number | null>(lat.length).fill(null);
   } else {
@@ -316,6 +316,11 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
       return { date, n, sur };
     });
   }
+  if (type === 'temperature') {
+    // La minimale la plus basse de chaque carré sur la période.
+    if (!film) throw new Error('Rétrospective : températures indisponibles');
+    film.idx.forEach((i, c) => (v[i] = Math.min(...film.jours.map((j) => j.h[c]))));
+  }
   return { type, zone, du: debut, au: fin, lat, lon, dep, v, normale, stations, jours, neigeJours, neigeH, film, verglasJours, horaire: film ? horaireRetro(type, dates) : null };
 }
 
@@ -325,7 +330,7 @@ async function calculer(type: TypeRetro, du: string, au: string, zone: ZoneRetro
  */
 const RALENTIS: { types: TypeRetro[]; jours: [string, string]; fuseau: number; donnees: { heuresUtc: string[]; stations: { num: string; lat: number; lon: number; t: (number | null)[] }[] }; villes: [string, string][] }[] = [
   {
-    types: ['verglas', 'froid'], jours: ['1978-12-31', '1979-01-01'], fuseau: 1, donnees: verglas1978,
+    types: ['verglas', 'froid', 'temperature'], jours: ['1978-12-31', '1979-01-01'], fuseau: 1, donnees: verglas1978,
     villes: [
       ['59343001', 'Lille'], ['75114001', 'Paris'], ['67124001', 'Strasbourg'], ['29075001', 'Brest'], ['44020001', 'Nantes'], ['21473001', 'Dijon'],
       ['69029001', 'Lyon'], ['33281001', 'Bordeaux'], ['31069001', 'Toulouse'], ['64024001', 'Biarritz'], ['66136001', 'Perpignan'],
@@ -347,6 +352,7 @@ function horaireRetro(type: TypeRetro, dates: string[]): DonneesRetro['horaire']
 /** Film jour par jour d'un épisode de froid, de chaleur ou de pluie, avec la neige tombée pendant l'épisode (sauf chaleur) ; null si les données manquent. */
 async function filmRetro(type: Exclude<TypeRetro, 'neige'>, dates: string[], dansCadre: (i: number) => boolean): Promise<DonneesRetro['film']> {
   const lire = async () => {
+    if (type === 'temperature') return joursSim('mini', dates, dansCadre, true);
     if (type !== 'verglas') return joursSim(type === 'froid' ? 'mini' : type === 'chaleur' ? 'maxi' : 'pluie', dates, dansCadre);
     // Verglas : la pluie ou la neige du jour là où la minimale est à 0°C ou moins.
     const [tn, rr] = await Promise.all([joursSim('mini', dates, dansCadre, true), joursSim('pluie', dates, dansCadre, true)]);
