@@ -91,6 +91,8 @@ export interface Marqueur {
   direction?: number | null;
   /** Température ressentie (windchill) affichée sous l'indicateur de vent, si l'option est active. */
   ressenti?: number | null;
+  /** Carte de France, option « Îles : Loc. » : rafale des îles du département (déjà arrondie), écrite « Loc. » sous l'indicateur. */
+  rafaleLoc?: number | null;
   ton: 'chaud' | 'froid' | null;
   /** Picto ajouté à la main (clic sur la carte) : peut être supprimé. */
   ajoute?: boolean;
@@ -184,6 +186,7 @@ function BadgeVent({
   onModifier,
   direction,
   ressenti,
+  loc = null,
   style,
   flecheGrande = false,
 }: {
@@ -192,6 +195,8 @@ function BadgeVent({
   onModifier: (valeur: string) => void;
   direction: number | null;
   ressenti: number | null;
+  /** Rafale des îles (« Loc. 115 »), sous l'indicateur. */
+  loc?: number | null;
   style: StyleVent;
   /** Carte de département (pictos agrandis) : flèche plus grande, sans changer la hauteur de la pastille. */
   flecheGrande?: boolean;
@@ -203,6 +208,14 @@ function BadgeVent({
     <div className="cmap-ressenti" style={{ background: ressenti <= -10 ? '#0b3d91' : '#1f6fe0' }} title="Température ressentie (refroidissement éolien)">
       <small>ressenti</small>
       <strong>{ressenti}°</strong>
+    </div>
+  );
+  const couleurLoc = loc != null ? couleurRafale(loc) : null;
+  const cartoucheLoc = loc != null && couleurLoc && (
+    <div className="cmap-ressenti" style={{ background: couleurLoc.fond, color: couleurLoc.texte }} title="Rafale la plus forte sur les îles du département (localement)">
+      <small>Loc.</small>
+      <strong>{loc}</strong>
+      <small style={{ textTransform: 'none' }}>km/h</small>
     </div>
   );
   if (style === 'pastille') {
@@ -225,6 +238,7 @@ function BadgeVent({
         <small>km/h</small>
       </div>
       {cartoucheRessenti}
+      {cartoucheLoc}
       </>
     );
   }
@@ -261,6 +275,7 @@ function BadgeVent({
     />
     </div>
     {cartoucheRessenti}
+      {cartoucheLoc}
     </>
   );
 }
@@ -1076,6 +1091,7 @@ export default function CarteRendu({
                 onModifier={(v) => onModifier(m.code, 'rafale', v)}
                 direction={m.direction ?? null}
                 ressenti={m.ressenti ?? null}
+                loc={m.rafaleLoc ?? null}
                 style={styleVent}
                 flecheGrande={grosPictos || flecheVentGrande}
               />

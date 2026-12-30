@@ -42,6 +42,7 @@ import CarteRendu, {
   ECHELLE_VENT_REDUIT,
   LARGEUR_VENT,
   SEUIL_VENT_REDUIT, type Fleuves, type DensiteFleuves, HAUTEUR_CARTE, HAUTEUR_RESSENTI, HAUTEUR_VENT, LARGEUR_CARTE, type BoiteMoyenne, type Contour, type Marqueur, type StyleVent, valeurRafaleSaisie } from './CarteRendu';
+import { texteRafaleIles } from '@/lib/carte-meteo/communes-iles';
 
 type Periode = 'matin' | 'apres-midi' | 'journee' | 'soiree' | 'nuit';
 type NiveauNoms = 'departement' | 'ville';
@@ -541,6 +542,8 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   const [choixRafales, setChoixRafales] = useState<NombreRafales | null>(null);
   const [styleVent, setStyleVent] = useState<StyleVent>('pastille');
   const [afficherRessenti, setAfficherRessenti] = useState(false);
+  /** Carte de France : rafale des îles (Belle-Île, Ouessant…) écrite « Loc. » sous la pastille, quand elle est nettement plus forte. */
+  const [afficherLocIles, setAfficherLocIles] = useState(false);
   /** Taille des pastilles de rafale (%), toutes zones. */
   const [tailleVentChoisie, setTailleVent] = useState<number | null>(null);
   /** Carte de France : 115 % par défaut (régions et départements : 160 %). */
@@ -642,7 +645,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   // et rétablis à la prochaine ouverture. Pas les prévisions ni les retouches faites sur la carte (voir « Figer la carte »).
   const [memoriser, setMemoriser] = useState(false);
   const [erreurMemo, setErreurMemo] = useState<string | null>(null);
-  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees, mersNord });
+  const parametres = JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, jeuPictos, theme, tailleIcones, tailleVent, periode, miniMaxi, duree, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, afficherRessenti, afficherLocIles, logoPresetId, pied, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, altitudeNeige, reglagesTexte, tailleIcone, texteNouveau, iconeNouvelle, rafaleNouvelle, provenanceNouvelle, mersFigees, mersNord });
   useEffect(() => {
     if (compact) return;
     try {
@@ -671,6 +674,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('choixRafales' in e) setChoixRafales(e.choixRafales as never);
       if ('styleVent' in e) setStyleVent(e.styleVent as never);
       if ('afficherRessenti' in e) setAfficherRessenti(e.afficherRessenti as never);
+      if ('afficherLocIles' in e) setAfficherLocIles(e.afficherLocIles as never);
       if ('logoPresetId' in e) setLogoPresetId(e.logoPresetId as never);
       if ('pied' in e) setPied(e.pied as never);
       if ('afficherFleuves' in e) setAfficherFleuves(e.afficherFleuves as never);
@@ -759,6 +763,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       if ('styleVent' in e) setStyleVent(e.styleVent as never);
       if ('tailleVent' in e) setTailleVent(e.tailleVent as never);
       if ('afficherRessenti' in e) setAfficherRessenti(e.afficherRessenti as never);
+      if ('afficherLocIles' in e) setAfficherLocIles(e.afficherLocIles as never);
       if ('logoPresetId' in e) setLogoPresetId(e.logoPresetId as never);
       if ('logoPersonnalise' in e) setLogoPersonnalise(e.logoPersonnalise as never);
       if ('titreManuel' in e) setTitreManuel(e.titreManuel as never);
@@ -796,7 +801,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     if (!figee || compact) return;
     const minuteur = setTimeout(() => {
       try {
-        localStorage.setItem(cleCarteFigee(reglages), JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, mersNord, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees: [...rafalesRetirees], pictosRetires: [...pictosRetires], dateISO, figeeLe }));
+        localStorage.setItem(cleCarteFigee(reglages), JSON.stringify({ modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, afficherLocIles, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, mersNord, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees: [...rafalesRetirees], pictosRetires: [...pictosRetires], dateISO, figeeLe }));
         setErreurFiger(null);
       } catch {
         setErreurFiger('Sauvegarde impossible dans ce navigateur (navigation privée ou stockage plein, logo importé trop lourd ?).');
@@ -804,7 +809,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     }, 400);
     return () => clearTimeout(minuteur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, mersNord, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees, pictosRetires, dateISO, figee, compact, figeeLe]);
+  }, [modele, modeleTouche, niveau, region, departement, densite, donneesVilles, jeuPictos, theme, tailleIcones, periode, miniMaxi, duree, donnees, editions, fond, niveauNoms, afficherNoms, seuilChoisi, choixRafales, styleVent, tailleVent, afficherRessenti, afficherLocIles, logoPresetId, logoPersonnalise, titreManuel, sousTitreManuel, moyennesManuelles, rafalesManuelles, ventsDeplaces, pictosDeplaces, ajouts, rafalesAjoutees, annotations, altitudeNeige, altitudes, pied, mersNord, afficherFleuves, densiteChoisie, opaciteFleuves, afficherFleches, afficherRelief, reliefPourcent, fondChoisi, styleFond, rafalesRetirees, pictosRetires, dateISO, figee, compact, figeeLe]);
   function basculerFiger() {
     if (figee) {
       setFigee(false);
@@ -1032,6 +1037,12 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
   };
 
   const rafaleDe = (p: PointCarte) => (periode === 'matin' ? p.rafaleMatin : periode === 'apres-midi' ? p.rafaleApresMidi : periode === 'soiree' ? p.rafaleSoiree ?? null : periode === 'nuit' ? p.rafaleNuit ?? null : p.rafaleJournee);
+  /** Rafale des îles du département, arrondie de 5 en 5, si elle dépasse nettement celle affichée (texteRafaleIles). */
+  const locIles = (p: PointCarte, terre: number) => {
+    const iles = periode === 'matin' ? p.rafaleIlesMatin : periode === 'apres-midi' ? p.rafaleIlesApresMidi : periode === 'soiree' ? p.rafaleIlesSoiree : periode === 'nuit' ? p.rafaleIlesNuit : p.rafaleIlesJournee;
+    const cinq = iles == null ? null : Math.round(iles / 5) * 5;
+    return texteRafaleIles(terre, cinq) ? cinq : null;
+  };
   const ventDe = (p: PointCarte) => (periode === 'matin' ? p.ventMatin : periode === 'apres-midi' ? p.ventApresMidi : periode === 'soiree' ? p.ventSoiree ?? null : periode === 'nuit' ? p.ventNuit ?? null : p.ventJournee);
 
   /**
@@ -1253,6 +1264,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
         direction: rafalesManuelles[`${periode}|${p.code}|dir`] ? angleFleche(Number(rafalesManuelles[`${periode}|${p.code}|dir`])) : afficherFleches ? angleFleche(periode === 'matin' ? p.directionRafaleMatin : periode === 'apres-midi' ? p.directionRafaleApresMidi : periode === 'soiree' ? p.directionRafaleSoiree ?? null : periode === 'nuit' ? p.directionRafaleNuit ?? null : p.directionRafaleJournee) : null,
         // Ressenti avec la température affichée (donc modifiable) et le vent moyen à l'heure de la rafale maximale.
         ressenti: afficherRessenti && rafalesSignalees.has(p.code) && rafale != null ? calculerRessenti(v, ventDe(p)) : null,
+        rafaleLoc: afficherLocIles && enFrance && rafalesSignalees.has(p.code) && rafale != null && !rafalesRetirees.has(`${periode}|${p.code}`) ? locIles(p, Math.round(rafale / 5) * 5) : null,
         ton: periode !== 'journee' && v != null ? (v === plusChaud ? 'chaud' : v === plusFroid ? 'froid' : null) : null,
       };
     });
@@ -1336,7 +1348,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
     const tailleVentDe = (m: Marqueur) => {
       const reduit = (m.rafale ?? 0) < SEUIL_VENT_REDUIT;
       const k = (reduit ? ECHELLE_VENT_REDUIT : 1) * em * (tailleVent / 100);
-      return { reduit, w: LARGEUR_VENT[styleVent] * k, h: (HAUTEUR_VENT[styleVent] + (m.ressenti != null ? HAUTEUR_RESSENTI : 0)) * k };
+      return { reduit, w: LARGEUR_VENT[styleVent] * k, h: (HAUTEUR_VENT[styleVent] + (m.ressenti != null ? HAUTEUR_RESSENTI : 0) + (m.rafaleLoc != null ? HAUTEUR_RESSENTI : 0)) * k };
     };
     // France et départements : aucune position de repli en mer (le décalage anti-chevauchement reste sur la terre).
     // Disposition fixe : chaque point reste à sa place de la carte de référence, sauf s'il touche un voisin ; il est alors
@@ -1470,7 +1482,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       return m.rafale != null ? { ...m, rafale: null, ressenti: null } : m;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pointsAffiches, points, editions, vue, periode, niveauNoms, codesRafales, enDepartement, seuilRafales, nomsVisibles, echelleMarqueurs, zone, densite, largeurCarte, grilleFrance, pied, afficherFleches, terre, maxRafales, styleVent, afficherRessenti, hauteurLogo, rafalesManuelles, rafalesRetirees, rafalesAjoutees, miniMaxiAM, xTitreFrance, tailleIcones, tailleVent]);
+  }, [pointsAffiches, points, editions, vue, periode, niveauNoms, codesRafales, enDepartement, seuilRafales, nomsVisibles, echelleMarqueurs, zone, densite, largeurCarte, grilleFrance, pied, afficherFleches, terre, maxRafales, styleVent, afficherRessenti, afficherLocIles, hauteurLogo, rafalesManuelles, rafalesRetirees, rafalesAjoutees, miniMaxiAM, xTitreFrance, tailleIcones, tailleVent]);
 
   const altitudeDe = (code: string, picto: string) => (estPictoNeige(picto) ? altitudes[`${periode}|${code}`] ?? altitudeNeige : undefined);
   const marqueursAffiches: Marqueur[] = [
@@ -2655,6 +2667,12 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
             <input type="checkbox" checked={afficherRessenti} onChange={(e) => setAfficherRessenti(e.target.checked)} />
             Ressenti (windchill) avec le vent
           </label>
+          {enFrance && (
+            <label className="flex items-center gap-2 pb-1.5 text-sm" title="Belle-Île, Ouessant, Ré… : leur rafale ne compte pas dans celle du département ; cochée, elle est écrite « Loc. » sous la pastille quand elle la dépasse d'au moins 10 km/h.">
+              <input type="checkbox" checked={afficherLocIles} onChange={(e) => setAfficherLocIles(e.target.checked)} />
+              Îles : « Loc. » sous la rafale
+            </label>
+          )}
         </div>
         <p className="mt-3 text-xs text-muted">
           Prévisions : {MODELES.find((m) => m.id === modele)?.libelle} ({MODELES.find((m) => m.id === modele)?.fournisseur}), paquets départementaux Alertes Météo. Fond de carte : {CREDITS_COUCHES[couche]}. Cours d'eau : © IGN (Géoplateforme, Licence ouverte).
