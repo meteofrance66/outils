@@ -20,6 +20,11 @@ export interface Indicateur {
   calage: { tx: number; tn: number; departements: number } | null;
   source: string;
   jours: JourIndicateur[];
+  /**
+   * Extrêmes prévus au centre des départements (calés sur leurs stations) : mini la plus basse, maxi la plus haute (°C, département, jour),
+   * et la plus forte neige cumulée sur la période (cm, prévision brute, centres sous 400 m seulement).
+   */
+  extremes?: { tn: { v: number; dep: string; d: string }; tx: { v: number; dep: string; d: string }; neige: { cm: number; dep: string } | null } | null;
 }
 
 /** Normale du jour, interpolée entre les normales mensuelles (prises au milieu de chaque mois). */

@@ -16,15 +16,16 @@ const JOURS = 10;
 const CALAGE_JOURS = 30;
 const DUREE_PREVISION = 3 * 3_600_000;
 const DUREE_CALAGE = 24 * 3_600_000;
+const NEIGE_ALTITUDE = 400;
 
-type Quotidien = { time: string[]; temperature_2m_max: (number | null)[]; temperature_2m_min: (number | null)[] };
+type Quotidien = { time: string[]; temperature_2m_max: (number | null)[]; temperature_2m_min: (number | null)[]; snowfall_sum?: (number | null)[]; elevation?: number };
 
 async function lireOpenMeteo(url: string): Promise<Quotidien[]> {
   const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(60_000) });
   if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
   const rep = (await r.json()) as unknown;
-  const liste = (Array.isArray(rep) ? rep : [rep]) as { daily?: Quotidien }[];
-  return liste.map((x) => x.daily ?? { time: [], temperature_2m_max: [], temperature_2m_min: [] });
+  const liste = (Array.isArray(rep) ? rep : [rep]) as { daily?: Quotidien; elevation?: number }[];
+  return liste.map((x) => ({ ...(x.daily ?? { time: [], temperature_2m_max: [], temperature_2m_min: [] }), elevation: x.elevation }));
 }
 
 const pointDe = (dep: string) => COORDS_DEPARTEMENTS[dep === '20' ? '2A' : dep];
@@ -69,14 +70,24 @@ async function calculer(): Promise<Indicateur> {
     console.error('[indicateur] calage', (e as Error).message);
     return new Map<string, { tx: number; tn: number }>();
   });
-  const series = await lireOpenMeteo(`${PREVISION}?${coordonnees(deps)}&daily=temperature_2m_max,temperature_2m_min&forecast_days=${JOURS}&timezone=Europe%2FParis`);
+  const series = await lireOpenMeteo(`${PREVISION}?${coordonnees(deps)}&daily=temperature_2m_max,temperature_2m_min,snowfall_sum&forecast_days=${JOURS}&timezone=Europe%2FParis`);
   const parJour = new Map<string, { tx: number[]; tn: number[] }>();
+  // Extrêmes des départements sur la période : mini la plus basse, maxi la plus haute, plus forte neige cumulée en plaine
+  // (centre du département sous 400 m : en montagne, la neige prévue ne se compare pas à celle tombée sur les villes).
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  let bas: { v: number; dep: string; d: string } | null = null;
+  let haut: { v: number; dep: string; d: string } | null = null;
+  let neige: { cm: number; dep: string } | null = null;
   deps.forEach((dep, k) => {
     const q = series[k];
     const c = cales.get(dep) ?? { tx: 0, tn: 0 };
+    const cm = (q?.snowfall_sum ?? []).reduce<number>((s, x) => s + (x ?? 0), 0);
+    if (cm >= 1 && (q?.elevation ?? Infinity) <= NEIGE_ALTITUDE && (!neige || cm > neige.cm)) neige = { cm: Math.round(cm), dep };
     q?.time.forEach((d, i) => {
       const [mx, mn] = [q.temperature_2m_max[i], q.temperature_2m_min[i]];
       if (mx == null || mn == null) return;
+      if (!bas || mn + c.tn < bas.v) bas = { v: r1(mn + c.tn), dep, d };
+      if (!haut || mx + c.tx > haut.v) haut = { v: r1(mx + c.tx), dep, d };
       const j = parJour.get(d) ?? { tx: [], tn: [] };
       j.tx.push(mx + c.tx);
       j.tn.push(mn + c.tn);
@@ -100,6 +111,7 @@ async function calculer(): Promise<Indicateur> {
     calage: cx.length ? { tx: Math.round(moyenne(cx.map((c) => c.tx)) * 100) / 100, tn: Math.round(moyenne(cx.map((c) => c.tn)) * 100) / 100, departements: cx.length } : null,
     source: 'Prévision Open-Meteo (meilleur modèle disponible) calée sur les relevés de Météo-France',
     jours,
+    extremes: bas && haut ? { tn: bas, tx: haut, neige } : null,
   };
 }
 

@@ -17,11 +17,11 @@ export interface VeilleThemes {
 }
 
 const THEMES: Record<ThemeIdee, { nom: string; icone: string; presse: ThemePresse; cartes: IdCarte[] }> = {
-  neige: { nom: 'Neige', icone: '🌨️', presse: 'neige', cartes: ['neige-semaine', 'neige-stations', 'pluie-neige', 'derniere-neige'] },
+  neige: { nom: 'Neige', icone: '🌨️', presse: 'neige', cartes: ['neige-semaine', 'neige-stations', 'pluie-neige', 'derniere-neige', 'passe-prevision'] },
   vent: { nom: 'Vent et tempêtes', icone: '💨', presse: 'vent', cartes: ['tempete-europe', 'risque-tempete', 'rafales-jour', 'abri-vent', 'vent-routes'] },
   pluie: { nom: 'Pluie et orages', icone: '🌧️', presse: 'pluie', cartes: ['pluie-jour', 'pluie', 'pluies-extremes', 'aquaplanage'] },
-  froid: { nom: 'Froid et gel', icone: '❄️', presse: 'froid', cartes: ['mini', 'verglas', 'gelee-blanche', 'sans-gel'] },
-  chaleur: { nom: 'Chaleur et douceur', icone: '🔥', presse: 'chaleur', cartes: ['maxi', 'tableau-j1-j0', 'ecart', 'premier-40'] },
+  froid: { nom: 'Froid et gel', icone: '❄️', presse: 'froid', cartes: ['mini', 'verglas', 'gelee-blanche', 'sans-gel', 'passe-prevision'] },
+  chaleur: { nom: 'Chaleur et douceur', icone: '🔥', presse: 'chaleur', cartes: ['maxi', 'tableau-j1-j0', 'ecart', 'premier-40', 'passe-prevision'] },
   secheresse: { nom: 'Sécheresse et eau', icone: '🏜️', presse: 'secheresse', cartes: ['sans-pluie', 'pluie-manque', 'sols', 'nappes'] },
   feu: { nom: 'Feux de forêt', icone: '🚒', presse: 'secheresse', cartes: ['sans-pluie', 'sols', 'pluie-manque'] },
   mer: { nom: 'Mer et vagues', icone: '🌊', presse: 'mer', cartes: ['vagues-france', 'vagues', 'temperature-mer'] },

@@ -259,6 +259,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'pratique', rubrique: 'Risques', href: '/outils/dicrim/', libelle: 'Risques majeurs : DICRIM renseigné ?', mots: 'gaspar commune' },
 
   // ─── Histoire et culture ───
+  { famille: 'histoire', href: S('passe-prevision'), libelle: '⏳ Le passé face à la prévision : est-ce possible ces prochains jours ?', mots: 'épisode célèbre 1985 1956 2003 froid neige canicule comparaison prévision possible' },
   { famille: 'histoire', href: S('retro'), libelle: '🕰️ Rétrospective : un épisode du passé', mots: 'ce jour dans l’histoire canicule froid pluie neige événements marquants' },
   { famille: 'histoire', href: S('tempetes'), libelle: 'Les tempêtes depuis 1950', mots: 'grandes tempêtes' },
   { famille: 'histoire', href: '/outils/vagues-chaleur-froid/', libelle: 'Vagues de chaleur et de froid depuis 1958', mots: 'canicules historiques' },

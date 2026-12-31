@@ -65,6 +65,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'nouvel-an': ['histoire', 'previsions', 'vent', 'pluie', 'neige', 'records'],
   'neige-semaine': ['neige', 'previsions'],
   'el-nino': ['monde', 'mer', 'climat', 'previsions'],
+  'passe-prevision': ['histoire', 'froid', 'chaleur', 'neige', 'previsions', 'records'],
   retro: ['histoire', 'climat', 'froid', 'chaleur', 'pluie', 'neige', 'records'],
   'bulletin-neige': ['neige', 'pluie', 'froid', 'previsions'],
   'pluie-neige': ['neige', 'pluie', 'previsions'],

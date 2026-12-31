@@ -76,6 +76,7 @@ import VaguesFrance from './VaguesFrance';
 import Population2070 from './Population2070';
 import IndicateurThermique from './IndicateurThermique';
 import TempeteEurope from './TempeteEurope';
+import PassePrevision from './PassePrevision';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
 import NeigeStations, { chargerStations } from './NeigeStations';
 import { sujetStations } from '@/lib/carte-meteo/neige-stations';
@@ -162,6 +163,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
   'el-nino': { nom: 'El Niño dans le Pacifique', props: {} },
   retro: { nom: 'Rétrospective : un épisode du passé', props: {} },
+  'passe-prevision': { nom: 'Le passé face à la prévision : est-ce possible ces prochains jours ?', props: {} },
   direct: { nom: 'Températures en direct', props: { carteDuJour: 'direct' } },
   maxi: { nom: 'Maxi du jour', props: { carteDuJour: 'maxi' } },
   mini: { nom: 'Mini du jour', props: { carteDuJour: 'mini' } },
@@ -276,6 +278,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'bulletin-neige') return <BulletinNeige logoId={logoId} miniature={miniature} />;
   if (carte === 'el-nino') return <ElNino logoId={logoId} miniature={miniature} />;
   if (carte === 'retro') return <Retrospective logoId={logoId} miniature={miniature} />;
+  if (carte === 'passe-prevision') return <PassePrevision logoId={logoId} miniature={miniature} />;
   if (carte === 'ciel-gris') return <CielGris zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'energie-solaire') return <EnergieSolaire departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'chauffage') return <ChauffageVille departements={departements} logoId={logoId} miniature={miniature} />;

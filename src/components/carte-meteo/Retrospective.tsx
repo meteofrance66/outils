@@ -15,9 +15,9 @@ import { chargerRelief, type Relief } from '@/lib/carte-meteo/video-neige';
 const dateCourte = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 /** Relief des cartes de neige (le plus fin d'abord), chargé une fois. */
-const RELIEFS: Record<ZoneRetro, string[]> = { france: ['relief-pyrenees', 'relief-alpes', 'relief-france'], occitanie: ['relief-pyrenees', 'relief-france'], sud: ['relief-pyrenees', 'relief-alpes', 'relief-france'], mediterranee: ['relief-pyrenees', 'relief-alpes', 'relief-france'], po: ['relief-pyrenees', 'relief-france'] };
+export const RELIEFS: Record<ZoneRetro, string[]> = { france: ['relief-pyrenees', 'relief-alpes', 'relief-france'], occitanie: ['relief-pyrenees', 'relief-france'], sud: ['relief-pyrenees', 'relief-alpes', 'relief-france'], mediterranee: ['relief-pyrenees', 'relief-alpes', 'relief-france'], po: ['relief-pyrenees', 'relief-france'] };
 const reliefsLus = new Map<string, Promise<Relief>>();
-const lireRelief = (nom: string) => reliefsLus.get(nom) ?? reliefsLus.set(nom, chargerRelief(nom).catch((e) => (reliefsLus.delete(nom), Promise.reject(e)))).get(nom)!;
+export const lireRelief = (nom: string) => reliefsLus.get(nom) ?? reliefsLus.set(nom, chargerRelief(nom).catch((e) => (reliefsLus.delete(nom), Promise.reject(e)))).get(nom)!;
 
 /** Épisode à ouvrir, demandé ailleurs (Studio Presse, « Anniversaires météo ») : lu à l'ouverture de la carte, ou aussitôt si elle est ouverte. */
 let demande: string | null = null;
