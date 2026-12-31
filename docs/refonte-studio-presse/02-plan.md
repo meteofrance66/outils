@@ -60,3 +60,12 @@ Les fonctions absentes (foudre, satellite, quiz supplémentaires…) restent dan
   réveillon…) restent dans le Studio Presse complet. Si la source manque, un message remplace les blocs de données, le reste s'affiche.
 - La liste de tous les outils est passée à `/outils/tous/`. « Créer la carte » ouvre `/outils/studio-presse/?carte=…` ; nouveau
   paramètre `&episode=` pour ouvrir la Rétrospective sur un épisode. Fonctions mises en commun : `zone-de-travail.ts`, `sujets-anniversaires.ts`.
+- Lot 5 fait. `src/components/ui/` : styles communs (boutons, pastilles, champs, blocs), chargement, message d'erreur, bouton Copier.
+  Les 114 classes `-[#e00020]` des outils sont passées à `brand` (même rouge en clair, plus lumineux en sombre). Les couleurs
+  dessinées dans les affiches (canevas, styles en ligne) n'ont pas changé. Correction au passage : les couleurs du thème avec
+  opacité (`bg-primary/10`, `border-primary/30`…) ne produisaient aucune classe ; elles passent par `color-mix`.
+- Lot 6 fait. `EspaceProduction` (cartes à gauche, outil au centre, publication à droite, panneaux masquables, repliables sur
+  téléphone ; trois colonnes à partir de 1536 px, publication seule à droite dès 1280 px) dans le Studio Presse quand une carte est
+  ouverte. Le choix du format commun (26 outils) propose les destinations Presse, Site, Facebook, Instagram, TikTok, YouTube,
+  Shorts, TV, chacune reliée à l'un des quatre formats existants ; la dernière destination est gardée (`mo:destination`).
+  Les outils qui ont leur propre choix de format (tableaux J-1/J0…) le gardent.

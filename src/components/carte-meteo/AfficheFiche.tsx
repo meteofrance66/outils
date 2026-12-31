@@ -15,9 +15,9 @@ import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-met
 import { aVitesse } from '@/lib/carte-meteo/vitesse-video';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 
-export const boutonFiche = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-surface hover:border-[#e00020]'}`;
+export const boutonFiche = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-surface hover:border-brand'}`;
 export const champFiche = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
-const boutonRouge = 'rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60';
+const boutonRouge = 'rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60';
 const RATIO_APERCU = 1.35;
 const LARGEUR_CM = 15;
 
@@ -252,7 +252,7 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
           <p className="whitespace-pre-line text-sm">{texte}</p>
           <button
             type="button"
-            className="mt-3 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]"
+            className="mt-3 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-brand"
             onClick={() => navigator.clipboard.writeText(texte).then(() => setCopie('Copié ✓'), () => setCopie('Copie impossible')).then(() => setTimeout(() => setCopie(''), 2000))}
           >
             <span aria-live="polite">{copie || 'Copier le texte'}</span>

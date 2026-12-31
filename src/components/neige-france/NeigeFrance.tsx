@@ -615,7 +615,7 @@ export default function NeigeFrance() {
     }
   }
 
-  const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
   const iso = (n: number) => (d ? dateDuJour(d, n).toISOString().slice(0, 10) : '');
   const dateLongue = (n: number) => (d ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(dateDuJour(d, n)) : '');
@@ -637,7 +637,7 @@ export default function NeigeFrance() {
         <div className="flex flex-wrap items-center gap-3">
           {video ? (
             <>
-              <button type="button" disabled={!chrono} onClick={() => { setLecture(false); if (apercu && instant.fin < 0) setInstant(FIXE); setApercu(!apercu); }} className="rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+              <button type="button" disabled={!chrono} onClick={() => { setLecture(false); if (apercu && instant.fin < 0) setInstant(FIXE); setApercu(!apercu); }} className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
                 {apercu ? '⏹ Arrêter' : '▶ Aperçu de la vidéo'}
               </button>
               {apercu && (
@@ -654,7 +654,7 @@ export default function NeigeFrance() {
               </label>
             </>
           ) : (<>
-          <button type="button" onClick={basculerLecture} className="rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white">
+          <button type="button" onClick={basculerLecture} className="rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white">
             {lecture ? '⏸ Pause' : '▶ Lecture'}
           </button>
           <label className="flex items-center gap-2 text-sm">
@@ -687,7 +687,7 @@ export default function NeigeFrance() {
               {f.nom} <span className="opacity-70">{f.L}×{f.H}</span>
             </button>
           ))}
-          <button type="button" onClick={exporterImage} className="ml-2 rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white">
+          <button type="button" onClick={exporterImage} className="ml-2 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white">
             Image PNG haute définition ({format.L * 2}×{format.H * 2})
           </button>
         </div>
@@ -733,7 +733,7 @@ export default function NeigeFrance() {
           <ChoixMusique etat={musique} />
           {video && (
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 font-semibold focus-within:border-[#e00020] hover:border-[#e00020]">
+              <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 font-semibold focus-within:border-brand hover:border-brand">
                 🎙️ {voix ? 'Changer la voix off' : 'Ajouter une voix off (fichier audio)'}
                 <input
                   type="file"
@@ -759,7 +759,7 @@ export default function NeigeFrance() {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!!export_?.endsWith('…') || !!export_?.includes('%')} onClick={() => exporterVideo('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+            <button type="button" disabled={!!export_?.endsWith('…') || !!export_?.includes('%')} onClick={() => exporterVideo('mp4')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
               🎞️ Créer la vidéo MP4 ({format.nom} {format.L}×{format.H})
             </button>
             <BoutonGif disabled={!!export_?.endsWith('…') || !!export_?.includes('%')} onClick={() => exporterVideo('gif')} />

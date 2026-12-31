@@ -219,7 +219,7 @@ export default function ChoixMusique({ etat }: { etat: ReturnType<typeof useMusi
             </optgroup>
           ))}
         </select>
-        <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-sm font-semibold focus-within:border-[#e00020] hover:border-[#e00020]">
+        <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-sm font-semibold focus-within:border-brand hover:border-brand">
           Choisir un fichier audio
           <input
             type="file"

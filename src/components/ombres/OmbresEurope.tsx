@@ -12,7 +12,7 @@ import { dessinerOmbres, preparerPlan, type GeoEurope } from '@/lib/ombres/carte
 import { ecrireHeure, ecrireOmbre, hauteurSoleil, instantParis, journeeSoleil, ombre, saisons, soleilA } from '@/lib/ombres/soleil';
 import { ZONES_OMBRE, zoneOmbre, type IdZoneOmbre } from '@/lib/ombres/villes';
 
-const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-surface hover:border-[#e00020]'}`;
+const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-surface hover:border-brand'}`;
 const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 /** Durée de la vidéo (s) : la journée défile, et la dernière carte s'arrête un instant. */
 const DUREE = 14.5;
@@ -199,13 +199,13 @@ export default function OmbresEurope({ aujourdhui }: { aujourdhui: string }) {
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={bouton(lecture)} disabled={!plan || occupe} onClick={() => setLecture((l) => !l)}>{lecture ? '⏸ Arrêter' : '▶ Lecture'}</button>
         <label className="flex min-w-60 flex-1 items-center gap-2 text-sm font-medium">
-          <input type="range" className="min-w-0 flex-1 accent-[#e00020]" min={0} max={1435} step={5} value={minutes} aria-label="Heure de Paris" onChange={(e) => { setLecture(false); setMinutes(Number(e.target.value)); }} />
+          <input type="range" className="min-w-0 flex-1 accent-brand" min={0} max={1435} step={5} value={minutes} aria-label="Heure de Paris" onChange={(e) => { setLecture(false); setMinutes(Number(e.target.value)); }} />
           <span className="w-20 tabular-nums">{ecrireHeure(minutes)}</span>
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={!plan || occupe} onClick={() => exporter('jpg')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Exporter en JPG</button>
-        <button type="button" disabled={!plan || occupe} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">🎬 Vidéo MP4</button>
+        <button type="button" disabled={!plan || occupe} onClick={() => exporter('jpg')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Exporter en JPG</button>
+        <button type="button" disabled={!plan || occupe} onClick={() => exporter('mp4')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">🎬 Vidéo MP4</button>
         <BoutonGif onClick={() => exporter('gif')} disabled={!plan || occupe} />
         {etat && <span role="status" className="text-sm font-medium">{etat}</span>}
         {erreurExport && <span role="alert" className="text-sm text-danger">{erreurExport}</span>}

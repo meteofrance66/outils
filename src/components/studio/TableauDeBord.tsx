@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useZone } from '@/components/carte-meteo/ChoixZone';
 import Icone from '@/components/studio/Icone';
 import { useMemoire } from '@/components/studio/memoire';
+import { Chargement, Copier, MessageErreur } from '@/components/ui/Etats';
+import { bloc, bouton } from '@/components/ui/styles';
 import { heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { salut, texteAccueil, troisSujets } from '@/lib/carte-meteo/accueil-presse';
 import { anniversairesRetro } from '@/lib/carte-meteo/retro';
@@ -24,34 +26,12 @@ import { CATALOGUE, FAMILLES, PAR_ADRESSE, familleDe } from '@/lib/studio/catalo
 
 const STUDIO = '/outils/studio-presse/';
 const versCarte = (c: IdCarte, episode?: string) => `${STUDIO}?carte=${c}${episode ? `&episode=${encodeURIComponent(episode)}` : ''}`;
-const bouton = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold';
-const boutonPlein = `${bouton} bg-brand text-white hover:opacity-90`;
-const boutonSimple = `${bouton} border border-border bg-bg hover:border-brand`;
-
-function Copier({ texte, nom = 'Copier le texte' }: { texte: string; nom?: string }) {
-  const [fait, setFait] = useState(false);
-  return (
-    <button
-      type="button"
-      className={boutonSimple}
-      onClick={() =>
-        navigator.clipboard?.writeText(texte).then(
-          () => {
-            setFait(true);
-            setTimeout(() => setFait(false), 2000);
-          },
-          () => {}
-        )
-      }
-    >
-      <span aria-live="polite">{fait ? 'Copié' : nom}</span>
-    </button>
-  );
-}
+const boutonPlein = bouton.principal;
+const boutonSimple = bouton.secondaire;
 
 function Bloc({ titre, action, children, className = '' }: { titre: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section aria-label={titre} className={`rounded-2xl border border-border bg-surface p-4 sm:p-5 ${className}`}>
+    <section aria-label={titre} className={`${bloc} ${className}`}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-extrabold">{titre}</h2>
         {action}
@@ -132,14 +112,6 @@ function depuis(quand: number, maintenant: number): string {
   if (h < 24) return `il y a ${h} h`;
   const j = Math.round(h / 24);
   return j === 1 ? 'hier' : `il y a ${j} jours`;
-}
-
-function Attente({ lignes = 3 }: { lignes?: number }) {
-  return (
-    <div className="grid gap-2" aria-hidden="true">
-      {Array.from({ length: lignes }, (_, i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-bg" />)}
-    </div>
-  );
 }
 
 export default function TableauDeBord() {
@@ -236,10 +208,9 @@ export default function TableauDeBord() {
       </header>
 
       {erreur && (
-        <p role="alert" className="rounded-xl border border-border bg-surface p-4 text-sm">
-          Les sujets du jour ne sont pas disponibles pour l’instant ({erreur}). Les outils restent accessibles ci-dessous.{' '}
-          <button type="button" onClick={() => setEssai((n) => n + 1)} className="font-semibold text-brand underline">Réessayer</button>
-        </p>
+        <MessageErreur reessayer={() => setEssai((n) => n + 1)}>
+          Les sujets du jour ne sont pas disponibles pour l’instant ({erreur}). Les outils restent accessibles ci-dessous.
+        </MessageErreur>
       )}
 
       {!erreur && (
@@ -248,7 +219,7 @@ export default function TableauDeBord() {
           action={vue && vue.une.length > 0 && jour && <Copier nom={vue.une.length > 1 ? `Copier les ${vue.une.length} sujets` : 'Copier le sujet'} texte={texteAccueil(jourEnClair(jour), lieu.replace(/^sur (?=l)/, 'dans '), vue.une)} />}
           className="border-2 border-brand"
         >
-          {!vue ? <Attente /> : vue.une.length === 0 ? (
+          {!vue ? <Chargement libelle="Recherche des sujets du jour" /> : vue.une.length === 0 ? (
             <p className="text-muted">Temps calme : aucun sujet marquant dans cette zone pour l’instant.</p>
           ) : (
             <ol className="grid gap-3 lg:grid-cols-3">{vue.une.map((s, i) => <SujetUne key={s.id} s={s} rang={i + 1} />)}</ol>

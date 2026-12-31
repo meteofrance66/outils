@@ -61,7 +61,7 @@ const FORMATS: { id: IdFormat; libelle: string }[] = [
 ];
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 const champTexte = 'w-full rounded-lg border border-border bg-surface p-1.5 text-sm';
-const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
 
 const jourEtHeure = (ms: number) => `${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(ms)} ${new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' }).format(ms)}`;
 

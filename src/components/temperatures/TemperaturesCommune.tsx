@@ -221,7 +221,7 @@ export default function TemperaturesCommune({ outil = 'temperatures' }: { outil?
   }
 
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
-  const pastille = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const pastille = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const cherche = normaliser(recherche.trim());
   const trouvees = cherche.length < 2 ? [] : villes.filter((v) => normaliser(v.nom).startsWith(cherche)).slice(0, 10);
   const choisir = (v: Ville) => {
@@ -282,7 +282,7 @@ export default function TemperaturesCommune({ outil = 'temperatures' }: { outil?
           <button type="button" disabled={!chrono || !polices} onClick={() => {
               setFinale(false);
               setApercu((a) => !a);
-            }} className="mr-2 rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+            }} className="mr-2 rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             {apercu ? '⏹ Arrêter' : '▶ Aperçu de la vidéo'}
           </button>
           {apercu && (
@@ -316,7 +316,7 @@ export default function TemperaturesCommune({ outil = 'temperatures' }: { outil?
               {f.nom} <span className="opacity-70">{f.L}×{f.H}</span>
             </button>
           ))}
-          <button type="button" disabled={!scene} onClick={exporterImage} className="ml-2 rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={!scene} onClick={exporterImage} className="ml-2 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             Image PNG haute définition
           </button>
         </div>
@@ -380,7 +380,7 @@ export default function TemperaturesCommune({ outil = 'temperatures' }: { outil?
           <ChoixMusique etat={musique} />
           <ChoixVoix voix={voix} onChange={setVoix} duree={reglages.duree} />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!chrono || !polices || occupe} onClick={() => exporterVideo('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 font-semibold text-white disabled:opacity-60">
+            <button type="button" disabled={!chrono || !polices || occupe} onClick={() => exporterVideo('mp4')} className="rounded-lg bg-brand px-4 py-2 font-semibold text-white disabled:opacity-60">
               🎞️ Créer la vidéo MP4 ({format.nom} {format.L}×{format.H})
             </button>
             <BoutonGif disabled={!chrono || !polices || occupe} onClick={() => exporterVideo('gif')} />

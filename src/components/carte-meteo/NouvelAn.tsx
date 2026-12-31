@@ -124,7 +124,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
             </thead>
             <tbody>
               {bp.lignes.map((l, i) => (
-                <tr key={l.a} className={`border-t border-border ${l.prevu ? 'font-bold text-[#e00020]' : ''}`}>
+                <tr key={l.a} className={`border-t border-border ${l.prevu ? 'font-bold text-brand' : ''}`}>
                   <td className={cellule}>{i + 1}</td>
                   <td className={cellule}>{l.a}{l.prevu ? ' (prévision)' : ''}</td>
                   <td className={cellule}>{indicePression(l.indice)}</td>
@@ -145,7 +145,7 @@ export default function NouvelAn({ logoId, miniature }: { logoId: string; miniat
             </thead>
             <tbody>
               {b.lignes.map((l, i) => (
-                <tr key={l.a} className={`border-t border-border ${l.prevu ? 'font-bold text-[#e00020]' : ''}`}>
+                <tr key={l.a} className={`border-t border-border ${l.prevu ? 'font-bold text-brand' : ''}`}>
                   <td className={cellule}>{i + 1}</td>
                   <td className={cellule}>{l.a}{l.prevu ? ' (prévision)' : ''}</td>
                   <td className={cellule}>{l.indice}</td>

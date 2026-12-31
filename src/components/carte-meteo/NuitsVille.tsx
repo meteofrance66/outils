@@ -98,7 +98,7 @@ export default function NuitsVille({ logoId, departements = null, miniature }: P
             </thead>
             <tbody>
               {n.classement.map((x) => (
-                <tr key={x.annee} className={`border-b border-border ${x.annee === n.annee ? 'font-bold text-[#e00020]' : ''}`}>
+                <tr key={x.annee} className={`border-b border-border ${x.annee === n.annee ? 'font-bold text-brand' : ''}`}>
                   <td className={cellule}>{x.annee}</td>
                   <td className={cellule}>{x.nuits}</td>
                 </tr>

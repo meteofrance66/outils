@@ -637,7 +637,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
     }
   }
 
-  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
 
   return (
     <div className="min-w-0" ref={colonneRef}>
@@ -752,7 +752,7 @@ export default function CarteRadar({ logoId, nomFichier }: Props) {
                     setNumero(Number(e.target.value));
                   }}
                   aria-label="Image affichée"
-                  className="min-w-[10rem] flex-1 accent-[#e00020]"
+                  className="min-w-[10rem] flex-1 accent-brand"
                 />
                 <span className="min-w-[8.5rem] text-sm font-semibold tabular-nums">{libelleImage(serie.frames[Math.min(numero, serie.frames.length - 1)])}</span>
                 <button type="button" onClick={() => { setLecture(false); setNumero(rangMaintenant(serie.frames)); }} className={bouton(numero === rangMaintenant(serie.frames))}>

@@ -80,7 +80,7 @@ export default function BullesAnnees({ logoId, departements = null, miniature }:
               </thead>
               <tbody>
                 {[...b.points].sort(ordre).slice(0, 10).map((p) => (
-                  <tr key={p.annee} className={`border-b border-border ${p.annee === b.annee ? 'font-bold text-[#e00020]' : ''}`}>
+                  <tr key={p.annee} className={`border-b border-border ${p.annee === b.annee ? 'font-bold text-brand' : ''}`}>
                     <td className={cellule}>{p.annee}</td>
                     <td className={cellule}>{degres(p.t)}</td>
                     <td className={cellule}>{milliers(p.mm)} mm</td>

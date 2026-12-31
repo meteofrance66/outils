@@ -300,7 +300,7 @@ export default function ObservationsDirect() {
                     aria-pressed={theme.id === t.id}
                     onClick={() => setThemeId(t.id)}
                     className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${
-                      theme.id === t.id ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'
+                      theme.id === t.id ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'
                     }`}
                   >
                     <span aria-hidden="true" className="mr-1">{icone(t.classement)}</span>

@@ -30,6 +30,24 @@ export const FORMATS_EXPORT: FormatExport[] = [
   { id: 'print', ratio: '4:5', usage: 'Presse imprimée', vignette: [26, 32], largeur: 1772, hauteur: 2215 },
 ];
 
+/**
+ * Destinations proposées en accès rapide : chacune choisit l'un des quatre formats ci-dessus (plusieurs destinations partagent un format).
+ * La destination ne change rien à l'image ; elle sert au choix et au nom affiché.
+ */
+export const DESTINATIONS_EXPORT = [
+  { id: 'presse', libelle: 'Presse', format: 'print' },
+  { id: 'site', libelle: 'Site', format: '16x9' },
+  { id: 'facebook', libelle: 'Facebook', format: '4x5' },
+  { id: 'instagram', libelle: 'Instagram', format: '4x5' },
+  { id: 'tiktok', libelle: 'TikTok', format: '9x16' },
+  { id: 'youtube', libelle: 'YouTube', format: '16x9' },
+  { id: 'shorts', libelle: 'Shorts', format: '9x16' },
+  { id: 'tv', libelle: 'TV', format: '16x9' },
+] as const satisfies readonly { id: string; libelle: string; format: IdFormatExport }[];
+export type IdDestination = (typeof DESTINATIONS_EXPORT)[number]['id'];
+/** Dernière destination choisie, gardée dans le navigateur. */
+export const CLE_DESTINATION = 'mo:destination';
+
 export interface TailleExport {
   /** Taille de l'image exportée, en pixels. */
   largeur: number;

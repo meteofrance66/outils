@@ -99,7 +99,7 @@ export default function ChauffageVille({ logoId, departements = null, miniature 
               </thead>
               <tbody>
                 {l.map((x, i) => (
-                  <tr key={x.nom} className={`border-b border-border ${x.mm === total(e) && (mode === 'chauffage' ? e.rang?.secs : e.rang?.mouilles) === i + 1 ? 'font-bold text-[#e00020]' : ''}`}>
+                  <tr key={x.nom} className={`border-b border-border ${x.mm === total(e) && (mode === 'chauffage' ? e.rang?.secs : e.rang?.mouilles) === i + 1 ? 'font-bold text-brand' : ''}`}>
                     <td className={cellule}>{i + 1}</td>
                     <td className={cellule}>{x.nom}</td>
                     <td className={cellule}>{ecartTexte(e, x.mm)}</td>

@@ -715,7 +715,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
     setJoursRetires(new Set(tousJours.filter((j) => !p.dates.includes(j.date)).map((j) => j.date)));
   };
 
-  const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
   const retoucher = (date: string, k: 'mini' | 'maxi' | 'rafale' | 'pluie', v: string) =>
     setRetouches((r) => ({ ...r, [date]: { ...r[date], [k]: v === '' ? null : Number(v.replace(',', '.')) } }));
@@ -881,7 +881,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
           </label>
           <div className="flex flex-wrap gap-1.5">
             {(['jpeg', 'png', 'webp'] as const).map((t) => (
-              <button key={t} type="button" disabled={!jours.length || !!export_?.endsWith('…')} onClick={() => exporter(t)} className="rounded-lg bg-[#e00020] px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+              <button key={t} type="button" disabled={!jours.length || !!export_?.endsWith('…')} onClick={() => exporter(t)} className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
                 {t === 'jpeg' ? 'JPEG' : t.toUpperCase()}
               </button>
             ))}
@@ -950,7 +950,7 @@ export default function MeteoSemaine({ logoId }: { logoId: string }) {
           <ChoixFin etat={final} mise={{ L, H }} />
           <ChoixMusique etat={musique} />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+            <button type="button" disabled={!jours.length || !!export_} onClick={() => exporter('mp4')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
               🎞️ Créer la vidéo MP4 ({format.nom} {L}×{H})
             </button>
             <BoutonGif disabled={!jours.length || !!export_} onClick={() => exporter('gif')} />

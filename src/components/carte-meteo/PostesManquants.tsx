@@ -163,7 +163,7 @@ export default function PostesManquants({ etat, departements, nomZone, unite }: 
           {choisis.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               {choisis.map((p) => (
-                <button key={p.code} type="button" onClick={() => choisir(choisis.filter((c) => c.code !== p.code))} title="Retirer ce poste" className="rounded-full border border-[#e00020] bg-[#e00020] px-3 py-1 text-[13px] font-semibold text-white">
+                <button key={p.code} type="button" onClick={() => choisir(choisis.filter((c) => c.code !== p.code))} title="Retirer ce poste" className="rounded-full border border-brand bg-brand px-3 py-1 text-[13px] font-semibold text-white">
                   {p.nom} ({p.dep}) · {valeurDe(p.code)} ✕
                 </button>
               ))}

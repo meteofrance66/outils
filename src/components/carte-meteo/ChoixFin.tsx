@@ -7,7 +7,7 @@ import { DUREE_FIN, annonces, dessinerFin, suiteProposee, type EcranFin } from '
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 
 const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
-const puce = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-surface hover:border-[#e00020]'}`;
+const puce = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-surface hover:border-brand'}`;
 
 /** Texte de fin d'une vidéo : le sujet suivant, proposé d'après le titre de l'affiche. */
 export function useEcranFin(titre: string, logoId: string) {

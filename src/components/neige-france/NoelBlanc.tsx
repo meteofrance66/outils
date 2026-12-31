@@ -234,8 +234,8 @@ export default function NoelBlanc() {
   if (erreur) return <p role="alert" className="text-sm text-danger">{erreur}</p>;
   if (!d || !geo || !noels || !sujet || !chrono || !parts) return <p className="text-sm text-muted">Chargement des Noëls depuis 1958… {Math.round(progres * 100)} %</p>;
 
-  const rouge = 'rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60';
-  const pastille = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const rouge = 'rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60';
+  const pastille = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const montrer = (k: number) => {
     setApercu(false);
     setFinale(false);

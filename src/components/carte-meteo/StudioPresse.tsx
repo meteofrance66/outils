@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { bouton } from '@/components/ui/styles';
+import EspaceProduction from '@/components/ui/EspaceProduction';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { heureParis } from '@/lib/carte-meteo/affiche-textes';
@@ -198,8 +200,8 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'record-mini-jour': { nom: 'Mini record du jour', props: { bilan: { type: 'record-jour', mode: 'mini' } } },
 };
 const NB_UNE = 6;
-const boutonCarte = 'rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white';
-const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-[#e00020]';
+const boutonCarte = bouton.principal;
+const boutonSimple = bouton.secondaire;
 
 /** « /outils/studio-presse/?carte=meteo-routes » ouvre directement cette carte, aussi depuis le menu quand la page est déjà ouverte. */
 function CarteDemandee({ demander }: { demander: (c: IdCarte) => void }) {
@@ -284,7 +286,7 @@ function Miniature({ carte, zone, logoId, ouvrir }: { carte: IdCarte; zone: Retu
   return (
     <div ref={ref} className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border bg-bg">
       <div aria-hidden="true">{vue && <Affiche carte={carte} zone={zone} logoId={logoId} miniature />}</div>
-      <button type="button" onClick={() => ouvrir(carte)} aria-label={`Ouvrir la carte : ${CARTES[carte].nom}`} title="Ouvrir la carte" className="absolute inset-0 cursor-zoom-in rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e00020]" />
+      <button type="button" onClick={() => ouvrir(carte)} aria-label={`Ouvrir la carte : ${CARTES[carte].nom}`} title="Ouvrir la carte" className="absolute inset-0 cursor-zoom-in rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" />
     </div>
   );
 }
@@ -341,7 +343,7 @@ function Accueil({ sujets, jour, lieu, nomZone, ouvrir }: { sujets: Sujet[]; jou
   const heure = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }));
   const trois = troisSujets(sujets);
   return (
-    <section aria-label="Vos sujets du jour" className="rounded-xl border-2 border-[#e00020] bg-surface p-4">
+    <section aria-label="Vos sujets du jour" className="rounded-xl border-2 border-brand bg-surface p-4">
       <h2 className="text-2xl font-extrabold">{salut(heure)}, voici vos sujets météo du jour</h2>
       <p className="mt-0.5 text-sm font-semibold text-muted">{jourEnClair(jour).replace(/^./, (c) => c.toUpperCase())} · {nomZone}</p>
       {trois.length === 0 && <p className="mt-3 text-muted">Temps calme : aucun sujet marquant dans cette zone pour l’instant.</p>}
@@ -382,7 +384,7 @@ function Chiffres({ titre, liste, ouvrir }: { titre: string; liste: Chiffre[]; o
           return (
             <li key={c.id}>
               {c.carte ? (
-                <button type="button" title="Ouvrir la carte" onClick={() => ouvrir(c.carte!)} className="h-full w-full rounded-xl border border-border bg-surface p-3 text-left hover:border-[#e00020]">
+                <button type="button" title="Ouvrir la carte" onClick={() => ouvrir(c.carte!)} className="h-full w-full rounded-xl border border-border bg-surface p-3 text-left hover:border-brand">
                   {contenu}
                 </button>
               ) : (
@@ -686,7 +688,7 @@ export default function StudioPresse() {
                 setTheme(nouveau);
                 // Une carte ouverte hors du thème choisi se ferme : elle ferait croire qu'elle en fait partie.
                 if (nouveau && ouverte && !THEMES_DES_CARTES[ouverte].includes(nouveau)) setOuverte(null);
-              }} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${actif ? 'border-red-600 bg-red-600 text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}>
+              }} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`}>
                 {t ? <><span aria-hidden="true">{t[1]}</span> {t[2]}</> : 'Tous les thèmes'}
                 {n > 0 && <span className={`ml-1.5 text-xs font-bold ${actif ? '' : 'text-muted'}`} title={`${n} sujet${n > 1 ? 's' : ''} du moment`}>{n}</span>}
               </button>
@@ -722,31 +724,76 @@ export default function StudioPresse() {
 
           {ouverte && (
             <section ref={refCarte} aria-label="Carte ouverte" className="min-w-0 scroll-mt-36">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-2xl font-bold">{CARTES[ouverte].nom}</h2>
-                <button type="button" onClick={() => setOuverte(null)} className={boutonSimple}>
-                  Fermer la carte
-                </button>
-              </div>
-              {sujetsOuverts.length > 0 && (
-                <ul className="mb-3 grid gap-3">
-                  {sujetsOuverts.map((s) => (
-                    <li key={s.id} className="rounded-xl border border-border border-l-4 bg-surface p-3" style={{ borderLeftColor: s.couleur }}>
-                      <h3 className="text-lg font-bold leading-snug">{s.titre}</h3>
-                      <p className="mt-1 text-sm text-muted">{s.texte}</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {s.id.startsWith('records-battus') && (
-                          <button type="button" aria-pressed={surAffiche === s.id} onClick={() => setSurAffiche((v) => (v === s.id ? null : s.id))} className={surAffiche === s.id ? boutonSimple : boutonCarte}>
-                            {surAffiche === s.id ? 'Retirer de l’affiche' : 'Écrire cette phrase sur l’affiche'}
-                          </button>
-                        )}
-                        <CopierTexte texte={`${s.titre}\n${s.texte}`} />
+              <EspaceProduction
+                titre={CARTES[ouverte].nom}
+                actions={<button type="button" onClick={() => setOuverte(null)} className={boutonSimple}>Fermer la carte</button>}
+                titreGauche="Cartes"
+                gauche={
+                  <nav aria-label="Changer de carte" className="grid gap-3 text-sm">
+                    {vue.sujets.some((s) => s.carte) && (
+                      <div>
+                        <p className="mb-1 font-bold">Sujets du jour</p>
+                        <ul className="grid gap-0.5">
+                          {[...new Map(vue.sujets.filter((s) => s.carte).map((s) => [s.carte!, s])).values()].slice(0, 12).map((s) => (
+                            <li key={s.carte}>
+                              <button type="button" onClick={() => ouvrir(s.carte!)} aria-current={ouverte === s.carte} className={`flex w-full items-start gap-2 rounded-md px-2 py-1 text-left hover:bg-bg ${ouverte === s.carte ? 'bg-brand-soft font-semibold' : ''}`}>
+                                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: s.couleur }} aria-hidden="true" />
+                                <span className="leading-snug">{CARTES[s.carte!].nom}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} sousSujet={sujetsOuverts.find((s) => s.id === surAffiche)?.titre} recordsCoches={sujetsOuverts.some((s) => s.id.startsWith('records-battus'))} />
+                    )}
+                    <div>
+                      <p className="mb-1 font-bold">{nomTheme ? `Cartes : ${nomTheme}` : 'Toutes les cartes'}</p>
+                      <ul className="grid gap-0.5">
+                        {(Object.keys(CARTES) as IdCarte[]).filter((c) => duTheme(THEMES_DES_CARTES[c])).map((c) => (
+                          <li key={c}>
+                            <button type="button" onClick={() => ouvrir(c)} aria-current={ouverte === c} className={`w-full rounded-md px-2 py-1 text-left leading-snug hover:bg-bg ${ouverte === c ? 'bg-brand-soft font-semibold' : ''}`}>
+                              {CARTES[c].nom}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </nav>
+                }
+                droite={
+                  <div className="grid gap-3 text-sm">
+                    <p><span className="font-semibold">Territoire :</span> {nomZone} <span className="text-muted">(à changer en haut de page)</span></p>
+                    <label className="font-medium">
+                      <span className="mb-1 block">Logo de la carte</span>
+                      <select value={logoId} onChange={(e) => setLogoId(e.target.value)} className="w-full rounded-lg border border-border bg-surface p-1.5 text-sm">
+                        {LOGOS_PRESETS.map((l) => <option key={l.id} value={l.id}>{l.nom}</option>)}
+                      </select>
+                    </label>
+                    {sujetsOuverts.length > 0 ? (
+                      <ul className="grid gap-3">
+                        {sujetsOuverts.map((s) => (
+                          <li key={s.id} className="rounded-lg border border-border border-l-4 bg-bg p-3" style={{ borderLeftColor: s.couleur }}>
+                            <h3 className="font-bold leading-snug">{s.titre}</h3>
+                            <p className="mt-1 text-muted">{s.texte}</p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {s.id.startsWith('records-battus') && (
+                                <button type="button" aria-pressed={surAffiche === s.id} onClick={() => setSurAffiche((v) => (v === s.id ? null : s.id))} className={surAffiche === s.id ? boutonSimple : boutonCarte}>
+                                  {surAffiche === s.id ? 'Retirer de l’affiche' : 'Écrire cette phrase sur l’affiche'}
+                                </button>
+                              )}
+                              <CopierTexte texte={`${s.titre}\n${s.texte}`} />
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-muted">Pas de sujet du jour sur cette carte dans cette zone : le texte est à écrire.</p>
+                    )}
+                    <CopierTexte nom="Copier le lien de cette carte" texte={`${location.origin}/outils/studio-presse/?carte=${ouverte}`} />
+                  </div>
+                }
+              >
+                <Affiche key={ouverte} carte={ouverte} zone={zone} logoId={logoId} sousSujet={sujetsOuverts.find((s) => s.id === surAffiche)?.titre} recordsCoches={sujetsOuverts.some((s) => s.id.startsWith('records-battus'))} />
+              </EspaceProduction>
             </section>
           )}
 
@@ -784,7 +831,7 @@ export default function StudioPresse() {
               <ul className="mt-3 grid gap-2">
                 {anniversaires.map(({ e, ans, dans, enCours }) => (
                   <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${dans === 0 ? 'bg-red-600 text-white' : enCours ? 'bg-amber-100 text-amber-900' : 'bg-bg text-muted'}`}>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${dans === 0 ? 'bg-brand text-white' : enCours ? 'bg-amber-100 text-amber-900' : 'bg-bg text-muted'}`}>
                       {dans === 0 ? 'Aujourd’hui' : enCours ? 'En cours ce jour-là' : dans === 1 ? 'Demain' : `Dans ${dans} jours`}
                     </span>
                     <span>

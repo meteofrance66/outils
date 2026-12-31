@@ -108,7 +108,7 @@ export function ChoixVoix({ voix, onChange, duree }: { voix: Voix | null; onChan
   const [erreur, setErreur] = useState<string | null>(null);
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
-      <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 font-semibold focus-within:border-[#e00020] hover:border-[#e00020]">
+      <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 font-semibold focus-within:border-brand hover:border-brand">
         🎙️ {voix ? 'Changer la voix off' : 'Ajouter une voix off (fichier audio)'}
         <input
           type="file"

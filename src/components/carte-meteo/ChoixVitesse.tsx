@@ -38,7 +38,7 @@ export default function ChoixVitesse({ etat, duree }: { etat: ReturnType<typeof 
         value={pourcent}
         onChange={(e) => etat.choisir(Number(e.target.value) / 100)}
         aria-valuetext={`${pourcent} %`}
-        className="w-48 accent-[#e00020]"
+        className="w-48 accent-brand"
       />
       <span className="w-12 text-sm font-semibold tabular-nums">{pourcent}{'\u00a0'}%</span>
       {duree !== undefined && <span role="status" className="text-sm text-muted">Durée : {Math.round(duree)} secondes</span>}

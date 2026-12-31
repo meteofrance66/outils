@@ -529,7 +529,7 @@ function ChoixDates({ cumul, choisir, unAn, hiver }: { cumul: CumulPluie | undef
         <span className="mb-1 block">Au (inclus)</span>
         <input type="date" value={au} min={connu?.min} max={connu?.max} onChange={(e) => setAu(e.target.value)} className={selectBarre} />
       </label>
-      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-[#e00020] disabled:opacity-50">
+      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-brand disabled:opacity-50">
         Afficher ces dates
       </button>
       {longue && <span className="pb-1.5 text-xs font-normal text-muted">Un an au plus.</span>}
@@ -582,7 +582,7 @@ function ChoixPeriodeEntiere({ rapport, choisir }: { rapport: RapportJamais | un
           ))}
         </select>
       </label>
-      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-[#e00020] disabled:opacity-50">
+      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-brand disabled:opacity-50">
         Afficher
       </button>
     </form>
@@ -611,7 +611,7 @@ function ChoixJour({ sols, choisir }: { sols: RapportSols | undefined; choisir: 
         <span className="mb-1 block">Jour, depuis 1959</span>
         <input type="date" value={jour} min={connu?.min} max={connu?.max} onChange={(e) => setJour(e.target.value)} className={selectBarre} />
       </label>
-      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-[#e00020] disabled:opacity-50">
+      <button type="submit" disabled={!pret} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-brand disabled:opacity-50">
         Afficher ce jour
       </button>
     </form>
@@ -687,7 +687,7 @@ function ChoixNappes({ nappes, choisir, bouton }: { nappes: EtatNappes | undefin
           <span className="text-xs text-muted">Une autre date, depuis {PREMIERE_NAPPES}</span>
           <input type="date" value={date} min={e.min} max={e.max} onChange={(x) => setDate(x.target.value)} className="rounded-lg border border-border bg-surface px-2 py-1.5" />
         </label>
-        <button type="submit" disabled={!date || date < e.min || date > e.max} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-[#e00020] disabled:opacity-50">
+        <button type="submit" disabled={!date || date < e.min || date > e.max} className="rounded-lg border border-border bg-surface px-3 py-1.5 font-semibold hover:border-brand disabled:opacity-50">
           Afficher ces jours
         </button>
       </form>
@@ -1958,7 +1958,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     };
   };
 
-  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const champTexte = 'w-full rounded-lg border border-border bg-surface p-1.5 text-sm';
 
   const styleSurlignage: CSSProperties = {

@@ -97,7 +97,7 @@ export default function ManquePluieVille({ logoId, departements = null, miniatur
             </thead>
             <tbody>
               {m.classement.map((x, i) => (
-                <tr key={x.nom} className={`border-b border-border ${x.mm === total(m) && m.rang?.secs === i + 1 ? 'font-bold text-[#e00020]' : ''}`}>
+                <tr key={x.nom} className={`border-b border-border ${x.mm === total(m) && m.rang?.secs === i + 1 ? 'font-bold text-brand' : ''}`}>
                   <td className="py-1.5 pr-3">{i + 1}</td>
                   <td className="py-1.5 pr-3">{x.nom}</td>
                   <td className="py-1.5 pr-3">{milliers(x.mm)} mm</td>

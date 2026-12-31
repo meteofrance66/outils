@@ -73,7 +73,7 @@ export default function Climat2100() {
   }
 
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
-  const pastille = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const pastille = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const cherche = normaliser(recherche.trim());
   const trouvees = cherche.length < 2 ? [] : villes.filter((v) => normaliser(v.nom).startsWith(cherche)).slice(0, 10);
   const choisir = (v: Ville) => {
@@ -138,7 +138,7 @@ export default function Climat2100() {
               ))}
             </select>
           </label>
-          <button type="button" disabled={!pret || !polices} onClick={exporter} className="ml-2 rounded-lg bg-[#e00020] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+          <button type="button" disabled={!pret || !polices} onClick={exporter} className="ml-2 rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
             Exporter en JPG
           </button>
         </div>

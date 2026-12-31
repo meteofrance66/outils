@@ -145,7 +145,7 @@ export default function ChoixVilles({ etat, lieux = [], note }: { etat: ReturnTy
       aria-pressed={est(v)}
       disabled={plein && !est(v)}
       onClick={() => basculer(v)}
-      className={`rounded-full border px-3 py-1 text-[13px] font-semibold disabled:opacity-40 ${est(v) ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`}
+      className={`rounded-full border px-3 py-1 text-[13px] font-semibold disabled:opacity-40 ${est(v) ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`}
     >
       {v.nom}
       {deps.length > 1 && v.dep ? ` (${v.dep})` : ''}
@@ -160,7 +160,7 @@ export default function ChoixVilles({ etat, lieux = [], note }: { etat: ReturnTy
           <span className="text-sm text-muted">Choix automatique.</span>
         ) : (
           villes.map((v) => (
-            <button key={`${v.dep}-${v.nom}`} type="button" onClick={() => basculer(v)} aria-label={`Retirer ${v.nom}`} className="rounded-full border border-[#e00020] bg-[#e00020] px-3 py-1 text-[13px] font-semibold text-white">
+            <button key={`${v.dep}-${v.nom}`} type="button" onClick={() => basculer(v)} aria-label={`Retirer ${v.nom}`} className="rounded-full border border-brand bg-brand px-3 py-1 text-[13px] font-semibold text-white">
               {v.nom} ✕
             </button>
           ))

@@ -88,7 +88,7 @@ export default function BilanDepartementFiche({ logoId, departements = null, min
   const trier = (col: number) => setTri((t) => ({ col, sens: t.col === col ? (t.sens === 1 ? -1 : 1) : col < 0 ? 1 : -1 }));
   const entete = (nom: string, col: number) => (
     <th key={nom} scope="col" aria-sort={tri.col === col ? (tri.sens === 1 ? 'ascending' : 'descending') : 'none'} className="py-1.5 pr-3 align-bottom">
-      <button type="button" className="text-left font-bold hover:text-[#e00020]" title={`Classer : ${nom}`} onClick={() => trier(col)}>{nom}{tri.col === col ? (tri.sens === 1 ? ' ▲' : ' ▼') : ''}</button>
+      <button type="button" className="text-left font-bold hover:text-brand" title={`Classer : ${nom}`} onClick={() => trier(col)}>{nom}{tri.col === col ? (tri.sens === 1 ? ' ▲' : ' ▼') : ''}</button>
     </th>
   );
 

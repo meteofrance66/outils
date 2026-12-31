@@ -4,6 +4,8 @@ import { createContext, useEffect, useRef, useState, type ReactNode } from 'reac
 import { cadrerAuFormat, capturerCanevas, exporterAuFormat, exporterEnJpg } from '@/lib/carte-meteo/ExportJpg';
 import { tailleGif } from '@/lib/carte-meteo/video-gif';
 import {
+  CLE_DESTINATION,
+  DESTINATIONS_EXPORT,
   FORMATS_EXPORT,
   LARGEUR_IMPRESSION_DEFAUT_CM,
   LARGEUR_IMPRESSION_MAX_CM,
@@ -11,6 +13,7 @@ import {
   libelleTaille,
   suffixeFichier,
   type FormatSupplementaire,
+  type IdDestination,
   tailleExport,
   type IdFormatExport,
 } from '@/lib/carte-meteo/formats-export';
@@ -38,49 +41,84 @@ interface Props {
 }
 
 /**
- * Choix du format d'export, commun à toutes les images, tableaux et graphiques, sur une ligne de petits boutons (détail en infobulle) :
- * 4:5 (Facebook / Instagram), 16:9 (presse en ligne), 9:16 (stories / TikTok) et presse imprimée (300 dpi à la largeur choisie).
+ * Choix du format d'export, commun à toutes les images, tableaux et graphiques, sur une ligne de petits boutons (détail en infobulle).
+ * On choisit la destination (Presse, Site, Facebook, Instagram, TikTok, YouTube, Shorts, TV) ; elle donne l'un des quatre formats :
+ * 4:5, 16:9, 9:16 ou presse imprimée (300 dpi à la largeur choisie).
  */
 export function ChoixFormatExport({ format, onFormat, supplementaires, origine = false, largeurCm, onLargeurCm, formats, className = '' }: Props) {
   const liste = FORMATS_EXPORT.filter((f) => !formats || formats.includes(f.id));
-    const choix: { id: string; libelle: string; aide: string; vignette: readonly [number, number] }[] = [
-      ...(origine ? [{ id: FORMAT_ORIGINE, libelle: 'Origine', aide: 'Format d’origine : tel qu’affiché, sans marges', vignette: [16, 12] as const }] : []),
-      ...liste.map((f) => ({ id: f.id, libelle: f.id === 'print' ? 'Presse' : f.ratio, aide: `${f.usage} · ${libelleTaille(f.id, largeurCm)}`, vignette: [f.vignette[0] / 2, f.vignette[1] / 2] as const })),
-      ...(supplementaires ?? []).map((f) => ({ id: f.id, libelle: f.titre, aide: f.detail, vignette: [f.vignette[0] / 2, f.vignette[1] / 2] as const })),
-    ];
-    return (
-      <div className={`flex flex-wrap items-center gap-1.5 ${className}`} role="group" aria-label="Format de l’image">
-        <span className="text-sm font-medium">Format</span>
-        {choix.map((c) => (
+  // Destination choisie (Facebook, TikTok…) : plusieurs partagent un format, elle dit laquelle est allumée. Gardée d'un outil à l'autre.
+  const [destination, setDestination] = useState<IdDestination | null>(null);
+  useEffect(() => {
+    try {
+      const d = localStorage.getItem(CLE_DESTINATION);
+      if (d && DESTINATIONS_EXPORT.some((x) => x.id === d)) setDestination(d as IdDestination);
+    } catch {}
+  }, []);
+  const destinations = DESTINATIONS_EXPORT.filter((d) => liste.some((f) => f.id === d.format));
+  const allumee = destinations.find((d) => d.format === format && d.id === destination) ?? destinations.find((d) => d.format === format);
+  const choisir = (d: (typeof DESTINATIONS_EXPORT)[number]) => {
+    setDestination(d.id);
+    try {
+      localStorage.setItem(CLE_DESTINATION, d.id);
+    } catch {}
+    onFormat(d.format);
+  };
+  const vignette = (id: string) => {
+    const f = FORMATS_EXPORT.find((x) => x.id === id);
+    return f ? ([f.vignette[0] / 2, f.vignette[1] / 2] as const) : ([16, 12] as const);
+  };
+  const puce = (actif: boolean) => `flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${actif ? 'border-brand bg-brand-soft' : 'border-border bg-bg hover:border-brand'}`;
+  const forme = (v: readonly [number, number]) => <span aria-hidden style={{ width: v[0], height: v[1] }} className="shrink-0 rounded-[2px] bg-[#1b2a4d] dark:bg-[#9fb0c3]" />;
+  return (
+    <div className={`flex flex-wrap items-center gap-1.5 ${className}`} role="group" aria-label="Format de l’image">
+      <span className="text-sm font-medium">Format</span>
+      {origine && (
+        <button type="button" title="Format d’origine : tel qu’affiché, sans marges" aria-pressed={format === FORMAT_ORIGINE} onClick={() => onFormat(FORMAT_ORIGINE)} className={puce(format === FORMAT_ORIGINE)}>
+          {forme([16, 12])}
+          Origine
+        </button>
+      )}
+      {destinations.map((d) => {
+        const f = liste.find((x) => x.id === d.format)!;
+        return (
           <button
-            key={c.id}
+            key={d.id}
             type="button"
-            title={c.aide}
-            aria-pressed={format === c.id}
-            onClick={() => onFormat(c.id)}
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${format === c.id ? 'border-[#e00020] bg-[#e00020]/10' : 'border-border bg-bg hover:border-[#e00020]'}`}
+            title={`${d.libelle} · ${f.id === 'print' ? 'presse imprimée' : f.ratio} · ${libelleTaille(f.id, largeurCm)}`}
+            aria-pressed={allumee?.id === d.id}
+            onClick={() => choisir(d)}
+            className={puce(allumee?.id === d.id)}
           >
-            <span aria-hidden style={{ width: c.vignette[0], height: c.vignette[1] }} className="shrink-0 rounded-[2px] bg-[#1b2a4d]" />
-            {c.libelle}
+            {forme(vignette(d.format))}
+            {d.libelle}
+            <span className="font-normal text-muted">{f.id === 'print' ? '' : f.ratio}</span>
           </button>
-        ))}
-        {format === 'print' && (
-          <label className="flex items-center gap-1 text-xs font-medium">
-            <input
-              type="number"
-              min={LARGEUR_IMPRESSION_MIN_CM}
-              max={LARGEUR_IMPRESSION_MAX_CM}
-              step={0.5}
-              value={largeurCm}
-              onChange={(e) => onLargeurCm(Number(e.target.value) || LARGEUR_IMPRESSION_DEFAUT_CM)}
-              className="w-16 rounded-md border border-border bg-surface p-1 text-xs"
-              aria-label="Largeur d’impression (cm)"
-            />
-            cm
-          </label>
-        )}
-      </div>
-    );
+        );
+      })}
+      {(supplementaires ?? []).map((f) => (
+        <button key={f.id} type="button" title={f.detail} aria-pressed={format === f.id} onClick={() => onFormat(f.id)} className={puce(format === f.id)}>
+          {forme([f.vignette[0] / 2, f.vignette[1] / 2])}
+          {f.titre}
+        </button>
+      ))}
+      {format === 'print' && (
+        <label className="flex items-center gap-1 text-xs font-medium">
+          <input
+            type="number"
+            min={LARGEUR_IMPRESSION_MIN_CM}
+            max={LARGEUR_IMPRESSION_MAX_CM}
+            step={0.5}
+            value={largeurCm}
+            onChange={(e) => onLargeurCm(Number(e.target.value) || LARGEUR_IMPRESSION_DEFAUT_CM)}
+            className="w-16 rounded-md border border-border bg-surface p-1 text-xs"
+            aria-label="Largeur d’impression (cm)"
+          />
+          cm
+        </label>
+      )}
+    </div>
+  );
 }
 
 /** Échelle appliquée par l'aperçu du format à la carte qu'il contient : les déplacements à la souris (picto, texte) la divisent. */

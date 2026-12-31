@@ -559,7 +559,7 @@ export default function CarteObsPictos({ zone, logoId, nomFichier }: Props) {
     }
   }
 
-  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-bg hover:border-[#e00020]'}`;
+  const bouton = (actif: boolean) => `rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
 
   return (
     <div className="min-w-0" ref={colonneRef}>

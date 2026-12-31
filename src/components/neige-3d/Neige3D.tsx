@@ -21,7 +21,7 @@ const MODELES: { id: Modele; nom: string; duree: string }[] = [
   { id: 'arome', nom: 'AROME', duree: '2 jours' },
   { id: 'arpege', nom: 'ARPEGE', duree: '4 jours' },
 ];
-const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-[#e00020] bg-[#e00020] text-white' : 'border-border bg-surface hover:border-[#e00020]'}`;
+const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-sm font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-surface hover:border-brand'}`;
 const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 /** Vidéo : les heures défilent, puis l'image finale reste ; la montagne tourne doucement tout du long. */
 const DUREE = 14;
@@ -408,20 +408,20 @@ export default function Neige3D() {
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={bouton(lecture)} disabled={!scene || occupe} onClick={() => setLecture((l) => !l)}>{lecture ? '⏸ Pause' : '▶ Lecture'}</button>
             {([['⟲', 'Tourner à gauche', -15, 0, 1], ['⟳', 'Tourner à droite', 15, 0, 1], ['▲', 'Vue plus haute', 0, 7, 1], ['▼', 'Vue plus basse', 0, -7, 1], ['+', 'Rapprocher', 0, 0, 0.85], ['−', 'Éloigner', 0, 0, 1.18]] as const).map(([signe, nom, a, h, d]) => (
-              <button key={nom} type="button" title={nom} aria-label={nom} className="h-9 w-9 rounded-lg border border-border bg-surface font-bold hover:border-[#e00020]" onClick={() => tourner(a, h, d)}>{signe}</button>
+              <button key={nom} type="button" title={nom} aria-label={nom} className="h-9 w-9 rounded-lg border border-border bg-surface font-bold hover:border-brand" onClick={() => tourner(a, h, d)}>{signe}</button>
             ))}
             <button type="button" className={bouton(false)} onClick={() => setVue(secteur.vue)}>Vue de départ</button>
             {calcul && (
               <label className="flex min-w-60 flex-1 items-center gap-2 text-sm font-medium">
-                <input type="range" className="min-w-0 flex-1 accent-[#e00020]" min={0} max={calcul.t.length - 1} step={1} value={Math.round(rang)} aria-label="Heure" onChange={(e) => { setLecture(false); setRang(Number(e.target.value)); }} />
+                <input type="range" className="min-w-0 flex-1 accent-brand" min={0} max={calcul.t.length - 1} step={1} value={Math.round(rang)} aria-label="Heure" onChange={(e) => { setLecture(false); setRang(Number(e.target.value)); }} />
                 <span className="w-44 tabular-nums">{jourLong(calcul.t[Math.min(calcul.t.length - 1, Math.round(rang))])}, {heure(calcul.t[Math.min(calcul.t.length - 1, Math.round(rang))])}</span>
               </label>
             )}
           </div>
           <p role="status" className="text-sm text-muted">{detail ?? 'Faites glisser la montagne pour la tourner. Un clic donne l’altitude, la neige et la température à cet endroit.'}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!scene || occupe} onClick={() => exporter('jpg')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Exporter en JPG</button>
-            <button type="button" disabled={!scene || occupe} onClick={() => exporter('mp4')} className="rounded-lg bg-[#e00020] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">🎬 Vidéo MP4</button>
+            <button type="button" disabled={!scene || occupe} onClick={() => exporter('jpg')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Exporter en JPG</button>
+            <button type="button" disabled={!scene || occupe} onClick={() => exporter('mp4')} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">🎬 Vidéo MP4</button>
             <BoutonGif onClick={() => exporter('gif')} disabled={!scene || occupe} />
             {etat && <span role="status" className="text-sm font-medium">{etat}</span>}
             {erreurExport && <span role="alert" className="text-sm text-danger">{erreurExport}</span>}
