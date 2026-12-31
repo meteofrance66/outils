@@ -19,7 +19,7 @@ export const JOURS_MAX_RETRO = 62;
 
 /** Épisodes célèbres, prêts à choisir (dates de l'épisode, zone la plus parlante). */
 /** `archive` : épisode refait d'après une carte Météo-France « Pluies extrêmes » (retro-archives), et non d'après la grille SIM2. */
-/** `repere` : épisode repéré dans SIM2 par scripts/retro-episodes (toutes les vagues de froid et toutes les neiges marquantes depuis 1959), proposé dans une liste. */
+/** `repere` : épisode repéré dans SIM2 par scripts/retro-episodes (vagues de froid, neiges marquantes, canicules et grosses pluies depuis 1959), proposé dans une liste. */
 export interface EpisodeCelebre { id: string; nom: string; type: TypeRetro; du: string; au: string; zone: ZoneRetro; archive?: string; repere?: boolean }
 export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'froid-1985', nom: 'la vague de froid de janvier 1985', type: 'froid', du: '1985-01-03', au: '1985-01-17', zone: 'france' },
@@ -50,7 +50,7 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'po-chaleur-2019', nom: 'le record de chaleur de juin 2019', type: 'chaleur', du: '2019-06-26', au: '2019-06-29', zone: 'po' },
   { id: 'po-chaleur-2025', nom: 'la canicule d’août 2025', type: 'chaleur', du: '2025-08-14', au: '2025-08-17', zone: 'po' },
   { id: 'po-chaleur-2026', nom: 'la canicule de juillet 2026', type: 'chaleur', du: '2026-07-06', au: '2026-07-10', zone: 'po' },
-  // Toutes les vagues de froid et les neiges marquantes de France et des Pyrénées-Orientales depuis 1959, repérées dans SIM2.
+  // Les vagues de froid, les neiges marquantes, les canicules et les grosses pluies de France et des Pyrénées-Orientales depuis 1959, repérées dans SIM2.
   ...(EPISODES_REPERES as Omit<EpisodeCelebre, 'repere'>[]).map((e): EpisodeCelebre => ({ ...e, repere: true })),
 ];
 /** Anniversaire d'un épisode célèbre : années écoulées, jours avant son premier jour (0 : aujourd'hui), ou en cours à cette date. */
@@ -438,7 +438,8 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
   const nomDe = (s: StationRetro) => d.archive ? s.nom : VILLES_RETRO[d.zone].find(([, la, lo]) => Math.hypot(la - s.lat, (lo - s.lon) * Math.cos((la * Math.PI) / 180)) * 111 < 12)?.[0] ?? s.nom;
   const ajouter = (s: StationRetro, fort: boolean) => {
     const v = valeur(s);
-    const nom = nomDe(s);
+    // Le record garde le nom de sa station, comme dans la case « Le plus chaud » (Le Boulou, pas Céret).
+    const nom = fort ? s.nom : nomDe(s);
     // Une seule étiquette par ville, et pas deux stations voisines (à moins de 4 km).
     if (v == null || vus.has(nom) || points.some((p) => Math.hypot(p.lat - s.lat, (p.lon - s.lon) * Math.cos((s.lat * Math.PI) / 180)) * 111 < 4)) return;
     vus.add(nom);
