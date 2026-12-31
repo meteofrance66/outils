@@ -99,6 +99,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   vagues: ['mer', 'loisirs', 'previsions'],
   'vagues-france': ['mer', 'vent', 'previsions'],
   'population-2070': ['territoire'],
+  'tempete-europe': ['vent', 'pluie', 'neige', 'previsions'],
   'indicateur-thermique': ['temperatures', 'froid', 'chaleur', 'previsions'],
   'production-solaire': ['soleil', 'previsions'],
   'production-eolienne': ['vent', 'previsions'],

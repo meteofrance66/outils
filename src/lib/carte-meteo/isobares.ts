@@ -32,6 +32,9 @@ export interface GrilleEurope {
   jet?: { pas: number; nLat: number; nLon: number; v: (number | null)[]; u?: (number | null)[]; w?: (number | null)[] };
   /** Air à 850 hPa (?air=1, CEP et GFS) : température (°C × 10) et géopotentiel (m × 10), grille au pas `pas` (même origine que p). */
   air?: { pas: number; nLat: number; nLon: number; t: (number | null)[]; z: (number | null)[] };
+  /** Animation « tempête » (?tempete=1, CEP) : neige (× 10, même unité que la pluie) et vent moyen à 10 m (km/h × 10), même grille que p. */
+  neige?: (number | null)[];
+  vent?: (number | null)[];
 }
 
 /** Grandes villes dont la température est affichée (style « pluie et températures »). */

@@ -75,6 +75,7 @@ import VaguesPrevues, { chargerVagues } from './VaguesPrevues';
 import VaguesFrance from './VaguesFrance';
 import Population2070 from './Population2070';
 import IndicateurThermique from './IndicateurThermique';
+import TempeteEurope from './TempeteEurope';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
 import NeigeStations, { chargerStations } from './NeigeStations';
 import { sujetStations } from '@/lib/carte-meteo/neige-stations';
@@ -131,6 +132,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   vagues: { nom: 'Hauteur des vagues', props: {} },
   'vagues-france': { nom: 'Vagues autour de la France (animation)', props: {} },
   'population-2070': { nom: 'Population en 2070 par département (Insee)', props: {} },
+  'tempete-europe': { nom: 'Pluie, neige, isobares et vent sur 48 h (animation)', props: {} },
   'indicateur-thermique': { nom: 'Indicateur thermique national sur 10 jours', props: {} },
   'neige-stations': { nom: 'Neige dans les stations de ski', props: {} },
   'production-solaire': { nom: 'Production solaire prévue', props: {} },
@@ -253,6 +255,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'neige-stations') return <NeigeStations logoId={logoId} miniature={miniature} />;
   if (carte === 'vagues') return <VaguesPrevues logoId={logoId} miniature={miniature} />;
   if (carte === 'vagues-france') return <VaguesFrance logoId={logoId} miniature={miniature} />;
+  if (carte === 'tempete-europe') return <TempeteEurope logoId={logoId} miniature={miniature} />;
   if (carte === 'indicateur-thermique') return <IndicateurThermique logoId={logoId} miniature={miniature} />;
   if (carte === 'population-2070') return <Population2070 zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'temperature-mer') return <TemperatureMer zone={zone} logoId={logoId} miniature={miniature} />;

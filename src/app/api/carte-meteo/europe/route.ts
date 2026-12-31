@@ -19,6 +19,8 @@ export const dynamic = 'force-dynamic';
  *   GET /api/carte-meteo/europe/?modele=cep|gfs&h=24[&complet=1][&fronts=1][&jet=1] → grilles (× 10, régulières en latitude et longitude) ;
  *   ?jet=1 : vent à 300 hPa (jet stream, km/h), et pour le GFS ses composantes (flèches de direction).
  *   ?air=1 : température (°C) et géopotentiel (m) à 850 hPa, grille de 0,5° (flux d'air froid du bulletin « Neige possible »).
+ *   ?tempete=1 (CEP) : pression, pluie, neige et vent moyen sur l'Europe de l'Ouest (25° O à 25° E, 36° à 61° N), grille de 0,5°
+ *   (animation « Pluie, neige, isobares et vent » : environ 100 ko par échéance).
  */
 type Modele = 'cep' | 'gfs' | 'arpege' | 'aifs' | 'iconeu' | 'icon' | 'ukmo';
 const SOURCES: Record<Modele, string> = {
@@ -54,6 +56,9 @@ interface Echeance {
   jet?: string;
   jetU?: string;
   jetV?: string;
+  /** Neige (CEP : même unité que la pluie, sur l'heure) et vent moyen à 10 m (km/h). */
+  neige?: string;
+  vent?: string;
 }
 interface Index {
   run: string;
@@ -99,6 +104,8 @@ async function indexModele(modele: Modele): Promise<Index> {
       jet: s.probes!.jet_stream,
       jetU: s.probes!.vent_300_u,
       jetV: s.probes!.vent_300_v,
+      neige: s.probes!.neige,
+      vent: s.probes!.vent,
       periode: k > 0 ? s.lead_hour - etapes[k - 1].lead_hour : undefined,
     })),
   };
@@ -219,6 +226,18 @@ async function grilleModele(modele: Modele, idx: Index, e: Echeance, complet: bo
   };
 }
 
+/** Animation « tempête » : quatre champs sur l'Europe de l'Ouest, au pas de 0,5° (léger, assez fin pour un champ animé). */
+async function grilleTempete(modele: Modele, idx: Index, e: Echeance): Promise<GrilleEurope> {
+  const bornes = idx.bornes!;
+  const charger = async (f?: string) => (cheminSur(f) ? lecteurCep(Buffer.from(await (await lire(`${SOURCES[modele]}/${f}`)).arrayBuffer()), bornes) : null);
+  const [lat0, lon0, pas] = [36, -25, 0.5];
+  const [nLat, nLon] = [Math.round((61 - lat0) / pas) + 1, Math.round((25 - lon0) / pas) + 1];
+  const [pression, pluie, neige, vent] = await Promise.all([charger(e.fichier), charger(e.pluie), charger(e.neige), charger(e.vent)]);
+  if (!pression) throw new Error('Pression absente');
+  const champ = (l: ((lon: number, lat: number) => number | null) | null) => (l ? echantillonner(l, lat0, lon0, pas, nLat, nLon) : undefined);
+  return { run: idx.run, valide: e.valide, h: e.h, lat0, lon0, pas, nLat, nLon, p: champ(pression)!, pluie: champ(pluie), neige: champ(neige), vent: champ(vent) };
+}
+
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
   if (!rateLimit(`carte-europe:${ip}`, 240, 60_000)) {
@@ -232,6 +251,7 @@ export async function GET(req: Request) {
   const avecFronts = url.searchParams.get('fronts') === '1';
   const avecJet = url.searchParams.get('jet') === '1';
   const avecAir = url.searchParams.get('air') === '1';
+  const tempete = url.searchParams.get('tempete') === '1';
   // Page « France isobares » : mêmes grilles, températures des villes françaises.
   const france = url.searchParams.get('zone') === 'france';
   try {
@@ -246,10 +266,10 @@ export async function GET(req: Request) {
     const e = idx.echeances.find((x) => String(x.h) === h);
     if (!e || !cheminSur(e.fichier)) return NextResponse.json({ erreur: 'Échéance inconnue.' }, { status: 404 });
 
-    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}|${france ? 'france' : ''}|${avecAir ? 'air' : ''}`;
+    const cle = `${modele}|${idx.run}|${idx.genere}|${e.h}|${complet ? 'complet' : 'pression'}|${avecFronts ? 'fronts' : ''}|${avecJet ? 'jet' : ''}|${france ? 'france' : ''}|${avecAir ? 'air' : ''}|${tempete ? 'tempete' : ''}`;
     let grille = grilles.get(cle);
     if (!grille) {
-      grille = await grilleModele(modele, idx, e, complet, avecFronts, avecJet, france, avecAir);
+      grille = tempete ? await grilleTempete(modele, idx, e) : await grilleModele(modele, idx, e, complet, avecFronts, avecJet, france, avecAir);
       grilles.set(cle, grille);
       if (grilles.size > 40) grilles.delete(grilles.keys().next().value!);
     }
