@@ -5,7 +5,9 @@ import { cadrerAuFormat, capturerCanevas, exporterAuFormat, exporterEnJpg } from
 import { tailleGif } from '@/lib/carte-meteo/video-gif';
 import {
   CLE_DESTINATION,
+  CLE_DESTINATION_MODELE,
   DESTINATIONS_EXPORT,
+  EVT_DESTINATION,
   FORMATS_EXPORT,
   LARGEUR_IMPRESSION_DEFAUT_CM,
   LARGEUR_IMPRESSION_MAX_CM,
@@ -49,11 +51,25 @@ export function ChoixFormatExport({ format, onFormat, supplementaires, origine =
   const liste = FORMATS_EXPORT.filter((f) => !formats || formats.includes(f.id));
   // Destination choisie (Facebook, TikTok…) : plusieurs partagent un format, elle dit laquelle est allumée. Gardée d'un outil à l'autre.
   const [destination, setDestination] = useState<IdDestination | null>(null);
+  // Destination réglée par un modèle (Mes modèles) : son format est pris d'office, ici et dans les outils ouverts ensuite.
+  const prendreFormat = useRef<(id: string) => void>(() => {});
+  prendreFormat.current = (id) => {
+    const d = DESTINATIONS_EXPORT.find((x) => x.id === id);
+    if (!d) return;
+    setDestination(d.id);
+    if (liste.some((f) => f.id === d.format) && d.format !== format) onFormat(d.format);
+  };
   useEffect(() => {
     try {
       const d = localStorage.getItem(CLE_DESTINATION);
-      if (d && DESTINATIONS_EXPORT.some((x) => x.id === d)) setDestination(d as IdDestination);
+      if (d && DESTINATIONS_EXPORT.some((x) => x.id === d)) {
+        if (localStorage.getItem(CLE_DESTINATION_MODELE) === '1') prendreFormat.current(d);
+        else setDestination(d as IdDestination);
+      }
     } catch {}
+    const suivre = (e: Event) => prendreFormat.current(String((e as CustomEvent<string>).detail));
+    window.addEventListener(EVT_DESTINATION, suivre);
+    return () => window.removeEventListener(EVT_DESTINATION, suivre);
   }, []);
   const destinations = DESTINATIONS_EXPORT.filter((d) => liste.some((f) => f.id === d.format));
   const allumee = destinations.find((d) => d.format === format && d.id === destination) ?? destinations.find((d) => d.format === format);
@@ -61,6 +77,8 @@ export function ChoixFormatExport({ format, onFormat, supplementaires, origine =
     setDestination(d.id);
     try {
       localStorage.setItem(CLE_DESTINATION, d.id);
+      // Choisie à la main : elle ne s'impose plus aux autres outils.
+      localStorage.removeItem(CLE_DESTINATION_MODELE);
     } catch {}
     onFormat(d.format);
   };

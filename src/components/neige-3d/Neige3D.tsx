@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import BoutonGif from '@/components/carte-meteo/BoutonGif';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage } from '@/lib/carte-meteo/affiche-style';
@@ -73,7 +74,7 @@ export default function Neige3D() {
   const [rendu, setRendu] = useState<Rendu>('realiste');
   const [habillage, setHabillage] = useState<IdHabillage>('marine');
   const [format, setFormat] = useState<IdFormat>('4x5');
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [titreLibre, setTitreLibre] = useState<string | null>(null);
   const [montagne, setMontagne] = useState<{ id: IdSecteur3D; m: Montagne3D } | null>(null);

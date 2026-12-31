@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { GROUPE_JOURNEE, THEMES_BILAN, type ThemeBilan } from '@/lib/carte-meteo/cartes-info';
 import { pointsDuBilan, sansValeursAberrantes } from '@/lib/carte-meteo/stations-bilan';
@@ -22,7 +23,7 @@ const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 export default function TemperaturesDirect() {
   const { bilans, erreur, reessayer } = useBilans();
   const [taille, setTaille] = useState<keyof typeof TAILLES>('normale');
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const zone = useZone('zone-temperatures-en-direct');
   const [journee, setJournee] = useState(THEMES_JOURNEE[0]?.id ?? '');
   // Minimales (nuit, matin, nuit dernière) : stations de plaine, 300 m au plus par défaut (500 m en option) ; 0 = toutes les altitudes.

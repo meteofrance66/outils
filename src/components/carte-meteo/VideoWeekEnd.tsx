@@ -2758,7 +2758,10 @@ export default function VideoWeekEnd({
         const lien = document.createElement('a');
         lien.href = url;
         lien.download = nomFichier(ext);
+        lien.style.display = 'none';
+        document.body.appendChild(lien);
         lien.click();
+        lien.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       };
 

@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type ComponentProps } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { GrandeurVeille, ModeTemperature } from '@/lib/carte-meteo/obs-temperature';
 import type { TypeBilan } from '@/lib/carte-meteo/bilans-temperature';
@@ -246,7 +247,7 @@ function CarteDemandee({ choix, ouvrir }: { choix: string; ouvrir: (id: string) 
  */
 export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof CarteCoefficients> }) {
   const [choix, setChoix] = useState('direct');
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const visuel = TOUS.find((v) => v.id === choix) ?? TOUS[0];
 
   return (

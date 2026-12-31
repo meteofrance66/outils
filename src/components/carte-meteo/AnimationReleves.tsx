@@ -31,7 +31,10 @@ const telecharger = (url: string, nom: string) => {
   const lien = document.createElement('a');
   lien.href = url;
   lien.download = nom;
+  lien.style.display = 'none';
+  document.body.appendChild(lien);
   lien.click();
+  lien.remove();
 };
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

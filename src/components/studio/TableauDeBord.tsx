@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useZone } from '@/components/carte-meteo/ChoixZone';
 import Icone from '@/components/studio/Icone';
+import { ApercuModeles } from '@/components/studio/MesModeles';
 import { useMemoire } from '@/components/studio/memoire';
 import { Chargement, Copier, MessageErreur } from '@/components/ui/Etats';
 import { bloc, bouton } from '@/components/ui/styles';
@@ -308,6 +309,9 @@ export default function TableauDeBord() {
               })}
             </ul>
           )}
+        </Bloc>
+        <Bloc titre="Mes modèles et productions" action={<Link href="/outils/mes-modeles/" className="text-sm font-semibold text-brand hover:underline">Tout voir</Link>}>
+          <ApercuModeles />
         </Bloc>
       </div>
 

@@ -2,6 +2,7 @@
 
 import OptionsZonesFrance from './OptionsZonesFrance';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { GRANDES_ZONES, grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { appartientARegion } from '@/lib/carte-meteo/regions-fr';
@@ -67,7 +68,7 @@ export default function PlancheTableauJpg({ lignes, departements, bilans, comple
   const [departement, setDepartement] = useState('');
   const [region, setRegion] = useState('');
   const [altitudeMax, setAltitudeMax] = useState<number>(0);
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   /** Altitude à côté du nom et bandeau des titres de colonnes : en option, absents par défaut. */
   const [avecAltitude, setAvecAltitude] = useState(false);
   const [avecTitres, setAvecTitres] = useState(false);

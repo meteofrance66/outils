@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import BoutonGif from '@/components/carte-meteo/BoutonGif';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { MISES, tailleSortie, type IdFormat } from '@/lib/carte-meteo/affiche-style';
@@ -28,7 +29,7 @@ export default function OmbresEurope({ aujourdhui }: { aujourdhui: string }) {
   const [format, setFormat] = useState<IdFormat>('4x5');
   const [minutes, setMinutes] = useState(12 * 60);
   const [titreLibre, setTitreLibre] = useState<string | null>(null);
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [geo, setGeo] = useState<GeoEurope | null>(null);
   const [erreur, setErreur] = useState('');

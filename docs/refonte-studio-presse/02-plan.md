@@ -72,3 +72,15 @@ Les fonctions absentes (foudre, satellite, quiz supplémentaires…) restent dan
 - Lot 8 (en partie). Compilation de production complète réussie (136 pages ; `/outils/` 210 Ko au premier chargement, le Studio
   Presse 770 Ko). Rendus vérifiés à 390, 1440 et 1920 px, clair et sombre. Reste : lot 7 (à décider), puis fusion dans `main`
   et mise en ligne, avec l'accord de Franck.
+- 31/12/2026, 17h31 : lots 1 à 6 en ligne (accord de Franck), `main` = 64ce014.
+- Lot 7 fait (branche `refonte-studio`). Décision de Franck : modèles gardés sur le serveur. Pas de Prisma (la base n'est pas
+  utilisée en production) : fichier `data/studio-modeles.json`, comme `data/comptes.json` (hors de Git, gardé d'une mise en ligne
+  à l'autre). Un espace par compte personnel ; le mot de passe commun partage l'espace « commun ». API `/api/studio/modeles/`
+  (session vérifiée, origine vérifiée, débit limité), formes et vérifications dans `src/lib/studio/modeles.ts`.
+  Un modèle = nom, territoire, logo, destination (format). Le logo commun (`mo:logo`) vaut pour les 8 outils au choix de logo
+  simple (Studio Presse, Actu, tableaux, observations et températures en direct, Climat 2100, Neige 3D, Ombres) ; les autres
+  gardent leur logique (logo du 66 automatique…). Le format s'applique aux 26 outils du choix commun, pas à ceux qui ont leurs
+  propres boutons (Palmarès, tableaux J-1/J0…). Historique : chaque image ou vidéo téléchargée (lien `download` d'un fichier
+  fabriqué dans la page) est notée avec l'outil, le territoire et l'heure, 300 au plus ; les CSV n'y sont pas.
+  Page `/outils/mes-modeles/`, bloc dans le panneau Publication du Studio Presse et dans le tableau de bord.
+  Couleurs, typographie et signature des affiches ne sont pas dans les modèles : chaque outil les règle à sa façon.

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import { GROUPE_OBS, GROUPE_PLUIE_DIRECT, RUBRIQUES_OBS, THEMES_BILAN } from '@/lib/carte-meteo/cartes-info';
 import { pointsCompletes } from '@/lib/carte-meteo/stations-bilan';
@@ -68,7 +69,7 @@ export default function ObservationsDirect() {
   /** Onglet « Pictos » du menu : la carte du temps relevé, à la place des cartes de valeurs. */
   const [pictos, setPictos] = useState(false);
   const [taille, setTaille] = useState(150);
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const [echelleTop, setEchelleTop] = useState(0);
   // Cartes de pluie : valeurs affichées à partir de ce cumul (mm) ; 0 = toutes.
   const [seuilMm, setSeuilMm] = useState(10);

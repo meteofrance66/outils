@@ -8,6 +8,7 @@ import { THEMES_DES_CARTES } from '../src/lib/carte-meteo/themes-presse';
 import { hubs } from '../src/lib/tools/hubs';
 import { chercher } from '../src/lib/studio/recherche';
 import { entreeActive } from '../src/lib/studio/page-active';
+import { ajouterProduction, modeleValide, productionValide, resumeModele, territoireValide } from '../src/lib/studio/modeles';
 
 // --- Les adresses des anciens menus (MenuHaut, MenuLateral, NavPagesDeTravail au 31/12/2026) sont toutes reprises ---------------
 const ANCIENNES = `/classements/ /outils/ /outils/actu/ /outils/actu/?carte=tableau-j-1-j0 /outils/actu/?carte=tableau-j-2-j-1 /outils/actu/?carte=tableau-j0-j1
@@ -107,5 +108,25 @@ assert.equal(mareesDeZone(marees, (d) => d === '66').length, 0);
 assert.equal(mareesDeZone(marees, (d) => codesDeLaZone('reg:Occitanie').includes(d)).length, 0);
 assert.equal(mareesDeZone(marees, (d) => codesDeLaZone('reg:Bretagne').includes(d)).length, 1);
 assert.equal(mareesDeZone(marees, () => true).length, 1);
+
+// Modèles (lot 7) : vérifications du serveur.
+assert.ok(PAR_ADRESSE.has('/outils/mes-modeles/'));
+assert.deepEqual(territoireValide({ niveau: 'departement', departement: '66', region: 'x' }), { niveau: 'departement', region: '', departement: '66' });
+assert.equal(territoireValide({ niveau: 'departement', departement: '999' }), null);
+assert.equal(territoireValide({ niveau: 'region', region: 'Atlantide' }), null);
+assert.ok(territoireValide({ niveau: 'region', region: 'Occitanie' }));
+assert.equal(modeleValide({ nom: '  ', logo: 'alertesmeteo' }), null);
+assert.equal(modeleValide({ nom: 'Vide' }), null);
+assert.deepEqual(modeleValide({ nom: 'L’Indépendant', logo: 'pays-catalan-hd', destination: 'presse', territoire: { niveau: 'departement', departement: '66' } }), {
+  nom: 'L’Indépendant', logo: 'pays-catalan-hd', destination: 'presse', territoire: { niveau: 'departement', region: '', departement: '66' },
+});
+assert.equal(modeleValide({ nom: 'x', logo: 'inconnu', destination: 'fax' }), null);
+assert.equal(modeleValide({ nom: 'a'.repeat(200), destination: 'tv' })!.nom.length, 60);
+assert.equal(productionValide({ outil: 'https://ailleurs.fr/', fichier: 'a.jpg' }), null);
+assert.equal(productionValide({ outil: '//ailleurs.fr/', fichier: 'a.jpg' }), null);
+const prod = { quand: '2026-12-31T16:00:00.000Z', ...productionValide({ outil: '/outils/actu/', titre: 'Actu', fichier: 'affiche.jpg', territoire: 'France' })! };
+assert.equal(ajouterProduction([prod], { ...prod, quand: '2026-12-31T16:00:05.000Z' }).length, 1);
+assert.equal(ajouterProduction([prod], { ...prod, quand: '2026-12-31T16:00:30.000Z' }).length, 2);
+assert.equal(resumeModele({ territoire: { niveau: 'departement', region: '', departement: '66' }, logo: 'pays-catalan-hd', destination: 'facebook' }, () => 'Pyrénées-Orientales'), 'Pyrénées-Orientales · Météo Pays Catalan (haute qualité) · Facebook');
 
 console.log(`selftest-catalogue : OK (${CATALOGUE.length} entrées, ${SITES.length} sites liés, ${FAMILLES.length} familles)`);

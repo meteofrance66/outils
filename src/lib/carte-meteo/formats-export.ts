@@ -47,6 +47,10 @@ export const DESTINATIONS_EXPORT = [
 export type IdDestination = (typeof DESTINATIONS_EXPORT)[number]['id'];
 /** Dernière destination choisie, gardée dans le navigateur. */
 export const CLE_DESTINATION = 'mo:destination';
+/** « 1 » quand la destination vient d'un modèle (Mes modèles) : les outils ouverts ensuite prennent son format d'office. */
+export const CLE_DESTINATION_MODELE = 'mo:destination-modele';
+/** Événement envoyé quand un modèle change la destination : les choix de format ouverts sur la page suivent. */
+export const EVT_DESTINATION = 'mo:destination';
 
 export interface TailleExport {
   /** Taille de l'image exportée, en pixels. */

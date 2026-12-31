@@ -5,6 +5,8 @@ import { bouton } from '@/components/ui/styles';
 import EspaceProduction from '@/components/ui/EspaceProduction';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
+import { BlocModeles } from '@/components/studio/MesModeles';
 import { heureParis } from '@/lib/carte-meteo/affiche-textes';
 import { lireJson } from '@/lib/carte-meteo/lire-json';
 import { sujetSoleil } from '@/lib/carte-meteo/soleil-week-end';
@@ -410,7 +412,7 @@ export default function StudioPresse() {
   const [jamais, setJamais] = useState<RapportJamais[]>([]);
   const [erreur, setErreur] = useState('');
   const [essai, setEssai] = useState(0);
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const [ouverte, setOuverte] = useState<IdCarte | null>(null);
   const [tous, setTous] = useState(false);
   /** Thème choisi : seuls ses sujets, ses chiffres et ses cartes sont montrés. */
@@ -789,6 +791,10 @@ export default function StudioPresse() {
                       <p className="text-muted">Pas de sujet du jour sur cette carte dans cette zone : le texte est à écrire.</p>
                     )}
                     <CopierTexte nom="Copier le lien de cette carte" texte={`${location.origin}/outils/studio-presse/?carte=${ouverte}`} />
+                    <div className="border-t border-border pt-3">
+                      <h3 className="mb-2 font-bold">Mes modèles</h3>
+                      <BlocModeles />
+                    </div>
                   </div>
                 }
               >

@@ -82,6 +82,7 @@ export const CATALOGUE: Entree[] = [
   // ─── Accueil : le travail du jour ───
   { famille: 'accueil', href: '/outils/', libelle: 'Tableau de bord : les sujets du jour', mots: 'accueil bonjour sujets du jour chiffres à la une' },
   { famille: 'accueil', href: '/outils/tous/', libelle: 'Tous les outils', mots: 'liste sommaire calculateurs convertisseurs' },
+  { famille: 'accueil', href: '/outils/mes-modeles/', libelle: 'Mes modèles et productions', mots: 'modèle journal réglages logo format historique téléchargements' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[0].href, libelle: TABLEAUX_JOURS[0].libelle, mots: 'tableau températures avant-hier hier écart' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[1].href, libelle: TABLEAUX_JOURS[1].libelle, mots: 'tableau températures hier aujourd’hui écart' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[2].href, libelle: TABLEAUX_JOURS[2].libelle, mots: 'tableau températures demain écart prévision' },

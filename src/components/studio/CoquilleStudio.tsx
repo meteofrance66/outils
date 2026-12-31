@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { TOUTES_ENTREES, cheminDe, type Entree } from '@/lib/studio/catalogue';
 import { entreeActive } from '@/lib/studio/page-active';
 import ThemeToggle from '../ThemeToggle';
+import { lireTerritoire, nomTerritoire, type MemoTerritoire } from '../carte-meteo/ChoixZone';
 import Icone from './Icone';
 import { noterRecent, usePreference } from './memoire';
+import { noterProduction } from './modeles-client';
 import MenuStudio from './MenuStudio';
 import RechercheGlobale from './RechercheGlobale';
 import TerritoireBarre from './TerritoireBarre';
@@ -74,6 +76,27 @@ export default function CoquilleStudio({ nomSite, calculateurs, pied, children }
     if (ouverte && ouverte !== '/outils/') noterRecent(ouverte);
   }, [chemin, recherche]);
   useEffect(() => setTiroir(false), [chemin, recherche]);
+
+  // Historique des productions : chaque image, vidéo ou fichier téléchargé depuis un outil (lien « download » d'un fichier fabriqué
+  // dans la page) est noté sur le serveur, avec l'outil et le territoire du moment.
+  const outilOuvert = useRef({ href: chemin, titre: '' });
+  outilOuvert.current = { href: actif ?? chemin, titre: entrees.find((e) => e.href === actif)?.libelle ?? '' };
+  useEffect(() => {
+    const clic = (e: MouseEvent) => {
+      const lien = e.target instanceof Element ? e.target.closest('a[download]') : null;
+      if (!(lien instanceof HTMLAnchorElement) || !/^(blob|data):/.test(lien.href)) return;
+      const t = lireTerritoire();
+      const { href, titre } = outilOuvert.current;
+      noterProduction({
+        outil: href,
+        titre: titre.replace(/^\P{L}+/u, '') || document.title.split(' | ')[0],
+        fichier: lien.download || 'fichier',
+        territoire: t?.niveau ? nomTerritoire({ region: '', departement: '', ...t } as MemoTerritoire) : '',
+      });
+    };
+    document.addEventListener('click', clic, true);
+    return () => document.removeEventListener('click', clic, true);
+  }, []);
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       const saisie = e.target instanceof HTMLElement && (e.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName));

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useLogoCommun } from '@/components/studio/modeles-client';
 import { normaliser } from '@/components/carte-meteo/CarteMeteo';
 import { chargerCommunes } from '@/components/carte-meteo/ChoixVilles';
 import { useLogo } from '@/components/climat-video/commun';
@@ -29,7 +30,7 @@ export default function Climat2100() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [themeId, setThemeId] = useState<Theme2100>('chaleur');
   const [formatId, setFormatId] = useState<string>('portrait');
-  const [logoId, setLogoId] = useState('aucun');
+  const [logoId, setLogoId] = useLogoCommun();
   const [polices, setPolices] = useState(false);
   const logo = useLogo(logoId);
   const toile = useRef<HTMLCanvasElement>(null);
