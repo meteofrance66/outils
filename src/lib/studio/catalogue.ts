@@ -67,7 +67,9 @@ export const FAMILLES: Famille[] = [
   { id: 'sites', titre: 'Sites Alertes-Météo', icone: 'lien', couleur: '#475569', section: 'bas', description: 'Les autres sites d’Alertes-Météo.' },
 ];
 
-const S = (carte: string) => `/outils/studio-presse/?carte=${carte}`;
+/** Carte du Studio Presse, ouverte sur la page des outils (le Studio y est en entier depuis le 31/12/2026). */
+export const versCarteStudio = (carte: string) => `/outils/?carte=${carte}`;
+const S = versCarteStudio;
 const A = (carte: string) => `/outils/actu/?carte=${carte}`;
 const V = (q: string) => `/outils/carte-meteo/video/?${q}`;
 
@@ -80,13 +82,12 @@ export const TABLEAUX_JOURS: { href: string; libelle: string; court: string; stu
 
 export const CATALOGUE: Entree[] = [
   // ─── Accueil : le travail du jour ───
-  { famille: 'accueil', href: '/outils/', libelle: 'Tableau de bord : les sujets du jour', mots: 'accueil bonjour sujets du jour chiffres à la une' },
+  { famille: 'accueil', href: '/outils/', libelle: 'Studio Presse : alertes et sujets du jour', mots: 'accueil bonjour tableau de bord alertes vigilance sujets du jour chiffres à la une journalistes articles records' },
   { famille: 'accueil', href: '/outils/tous/', libelle: 'Tous les outils', mots: 'liste sommaire calculateurs convertisseurs' },
   { famille: 'accueil', href: '/outils/mes-modeles/', libelle: 'Mes modèles et productions', mots: 'modèle journal réglages logo format historique téléchargements' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[0].href, libelle: TABLEAUX_JOURS[0].libelle, mots: 'tableau températures avant-hier hier écart' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[1].href, libelle: TABLEAUX_JOURS[1].libelle, mots: 'tableau températures hier aujourd’hui écart' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[2].href, libelle: TABLEAUX_JOURS[2].libelle, mots: 'tableau températures demain écart prévision' },
-  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/studio-presse/', libelle: '🗞️ Studio Presse : les sujets du jour', mots: 'journalistes articles sujets du jour records chiffres' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/actu/', libelle: '📱 Actu : affiches des températures et radar', mots: 'affiches visuels du moment relevés' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/studio-reseaux-sociaux/', libelle: '💡 Studio réseaux sociaux : les idées de posts du jour', mots: 'facebook instagram planning posts dicton' },
   { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/carte-meteo-info/?cartes=alertes', libelle: '⚠️ Cartes Alertes', mots: 'vigilance orange rouge' },
@@ -302,6 +303,13 @@ export const TOUTES_ENTREES: Entree[] = [...CATALOGUE, ...SITES];
 /** Libellé et logo de chaque adresse (favoris, outils récents). Première occurrence gagnante. */
 export const PAR_ADRESSE: Map<string, Entree> = new Map();
 for (const e of TOUTES_ENTREES) if (!PAR_ADRESSE.has(e.href)) PAR_ADRESSE.set(e.href, e);
+
+/** Ancienne adresse du Studio Presse (favoris, récents, liens gardés) ramenée à la page des outils. */
+export const adresseActuelle = (href: string) => href.replace(/^\/outils\/studio-presse\/(?=\?|$)/, '/outils/');
+
+/** Nom d'une carte du Studio, tel que dans le menu. */
+export const nomCarteStudio = (carte: string) =>
+  PAR_ADRESSE.get(versCarteStudio(carte))?.libelle.replace(/^\P{L}+/u, '') ?? TABLEAUX_JOURS.find((t) => t.studio === carte)?.court ?? carte;
 
 /** Minuscules sans accents, pour la recherche. */
 export const normaliser = (s: string) =>

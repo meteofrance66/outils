@@ -205,7 +205,7 @@ const NB_UNE = 6;
 const boutonCarte = bouton.principal;
 const boutonSimple = bouton.secondaire;
 
-/** « /outils/studio-presse/?carte=meteo-routes » ouvre directement cette carte, aussi depuis le menu quand la page est déjà ouverte. */
+/** « /outils/?carte=meteo-routes » ouvre directement cette carte, aussi depuis le menu quand la page est déjà ouverte. */
 function CarteDemandee({ demander }: { demander: (c: IdCarte) => void }) {
   const params = useSearchParams();
   const c = params.get('carte');
@@ -799,7 +799,7 @@ export default function StudioPresse() {
                     ) : (
                       <p className="text-muted">Pas de sujet du jour sur cette carte dans cette zone : le texte est à écrire.</p>
                     )}
-                    <CopierTexte nom="Copier le lien de cette carte" texte={`${location.origin}/outils/studio-presse/?carte=${ouverte}`} />
+                    <CopierTexte nom="Copier le lien de cette carte" texte={`${location.origin}/outils/?carte=${ouverte}`} />
                     <div className="border-t border-border pt-3">
                       <h3 className="mb-2 font-bold">Mes modèles</h3>
                       <BlocModeles />

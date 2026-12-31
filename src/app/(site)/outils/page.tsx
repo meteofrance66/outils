@@ -1,13 +1,31 @@
 import type { Metadata } from 'next';
-import TableauDeBord from '@/components/studio/TableauDeBord';
+import Link from 'next/link';
+import StudioPresse from '@/components/carte-meteo/StudioPresse';
+import AlertesDuJour from '@/components/studio/AlertesDuJour';
+import SuiteAccueil from '@/components/studio/TableauDeBord';
 
 export const metadata: Metadata = {
-  title: 'Tableau de bord : vos sujets météo du jour',
-  description: 'Les sujets météo du jour, les chiffres, ce qui arrive et ce jour dans l’histoire, pour la France, une région ou un département, avec tous les outils du Studio.',
+  title: 'Studio Presse Alertes-Météo : alertes et sujets météo du jour',
+  description: 'Les alertes en cours, puis les sujets météo du jour : chiffres, records battus ou possibles, écarts à la normale, cartes prêtes à publier, pour la France, une région ou un département.',
   alternates: { canonical: '/outils/' },
 };
 
-/** Tableau de bord du Studio. L'ancienne liste de tous les outils est à /outils/tous/. */
+/**
+ * Page unique des outils : les alertes d'abord (vigilance Météo-France), puis le Studio Presse complet, puis les idées, les outils
+ * récents et les familles. L'ancienne adresse /outils/studio-presse/ y renvoie (next.config) ; la liste de tous les outils est à /outils/tous/.
+ */
 export default function Page() {
-  return <TableauDeBord />;
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold">Studio Presse Alertes-Météo</h1>
+        <Link href="/outils/actu/" className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold">
+          Toutes les affiches (Actu)
+        </Link>
+      </div>
+      <AlertesDuJour />
+      <StudioPresse />
+      <SuiteAccueil />
+    </div>
+  );
 }

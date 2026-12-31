@@ -3,7 +3,8 @@ import { codesDeLaZone, dansLaZone, nomDeLaZone } from '../src/lib/carte-meteo/z
 import { mareesDeZone } from '../src/lib/carte-meteo/studio-presse';
 import { sujetsAnniversaires } from '../src/lib/carte-meteo/sujets-anniversaires';
 import { existsSync, readFileSync } from 'node:fs';
-import { CATALOGUE, FAMILLES, PAR_ADRESSE, SITES, TABLEAUX_JOURS, TOUTES_ENTREES, cheminDe, normaliser } from '../src/lib/studio/catalogue';
+import { CATALOGUE, FAMILLES, PAR_ADRESSE, SITES, TABLEAUX_JOURS, TOUTES_ENTREES, adresseActuelle, cheminDe, nomCarteStudio, normaliser } from '../src/lib/studio/catalogue';
+import { alertesDeZone, titreAlertes } from '../src/lib/studio/alertes';
 import { THEMES_DES_CARTES } from '../src/lib/carte-meteo/themes-presse';
 import { hubs } from '../src/lib/tools/hubs';
 import { chercher } from '../src/lib/studio/recherche';
@@ -30,7 +31,12 @@ const ANCIENNES = `/classements/ /outils/ /outils/actu/ /outils/actu/?carte=tabl
   .filter(Boolean);
 const CARTES_ANCIENNES = 'abri-vent activites altitude-zero amplitude brouillard bulletin-neige confort-nuit contraste el-nino fissures gelees-evolution jours-sans-degel meteo-routes neige-semaine neige-stations nouvel-an pluie-365 pluies-extremes production-eolienne production-solaire quiz retro surchauffe temperature-mer vacances-routes vagues'.split(' ');
 const adresses = new Set(TOUTES_ENTREES.map((e) => e.href));
-for (const a of [...ANCIENNES, ...CARTES_ANCIENNES.map((c) => `/outils/studio-presse/?carte=${c}`)]) assert.ok(adresses.has(a), `adresse perdue : ${a}`);
+// Le Studio Presse est passé à /outils/ (redirection dans next.config.mjs) : ses anciennes adresses mènent à la nouvelle.
+for (const a of [...ANCIENNES, ...CARTES_ANCIENNES.map((c) => `/outils/studio-presse/?carte=${c}`)]) assert.ok(adresses.has(adresseActuelle(a)), `adresse perdue : ${a}`);
+assert.equal(adresseActuelle('/outils/studio-presse/?carte=quiz'), '/outils/?carte=quiz');
+assert.equal(adresseActuelle('/outils/studio-presse/'), '/outils/');
+assert.equal(adresseActuelle('/outils/studio-presse-x/'), '/outils/studio-presse-x/');
+assert.ok(readFileSync('next.config.mjs', 'utf8').includes("source: '/outils/studio-presse', destination: '/outils/'"), 'redirection du Studio Presse');
 
 // --- Chaque adresse interne mène à une page qui existe ------------------------------------------------------------------------
 const idsActu = new Set([...readFileSync('src/components/carte-meteo/ActuAffiches.tsx', 'utf8').matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]));
@@ -43,7 +49,7 @@ for (const e of CATALOGUE) {
   assert.ok(existsSync(page) || hub, `page absente pour ${e.href}`);
   assert.ok(e.href.split('#')[0].split('?')[0].endsWith('/'), `barre finale manquante (trailingSlash) : ${e.href}`);
   const carte = new URLSearchParams(e.href.split('?')[1] ?? '').get('carte');
-  if (chemin === '/outils/studio-presse' && carte) assert.ok(Object.hasOwn(THEMES_DES_CARTES, carte), `carte du Studio inconnue : ${carte}`);
+  if (chemin === '/outils' && carte) assert.ok(Object.hasOwn(THEMES_DES_CARTES, carte), `carte du Studio inconnue : ${carte}`);
   if (chemin === '/outils/actu' && carte) assert.ok(idsActu.has(carte), `affiche d'Actu inconnue : ${carte}`);
 }
 for (const e of SITES) assert.ok(e.externe && e.href.startsWith('https://'), `site lié : ${e.href}`);
@@ -51,7 +57,7 @@ for (const e of SITES) assert.ok(e.externe && e.href.startsWith('https://'), `si
 // --- Chaque carte du Studio est trouvable (catalogue, ou tableaux des jours ouverts dans Actu) --------------------------------
 const tableaux = new Set<string>(TABLEAUX_JOURS.map((t) => t.studio));
 for (const c of Object.keys(THEMES_DES_CARTES)) {
-  assert.ok(tableaux.has(c) || adresses.has(`/outils/studio-presse/?carte=${c}`), `carte du Studio absente du catalogue : ${c}`);
+  assert.ok(tableaux.has(c) || adresses.has(`/outils/?carte=${c}`), `carte du Studio absente du catalogue : ${c}`);
 }
 
 // --- Pas de doublon, chaque famille a ses outils, libellés non vides --------------------------------------------------------
@@ -69,9 +75,9 @@ assert.equal(normaliser('Marées’été'), 'marees ete');
 const premiers = (q: string) => chercher(q, TOUTES_ENTREES).slice(0, 5).map((e) => e.href);
 assert.ok(premiers('marees').includes('/outils/coefficients-maree/'), 'marées');
 assert.ok(premiers('tramontane').length > 0, 'tramontane');
-assert.ok(premiers('pare-brise').includes('/outils/studio-presse/?carte=gelee-blanche'), 'pare-brise');
-assert.ok(premiers('etat des routes').includes('/outils/studio-presse/?carte=meteo-routes'), 'état des routes');
-assert.ok(premiers('quiz').includes('/outils/studio-presse/?carte=quiz'), 'quiz');
+assert.ok(premiers('pare-brise').includes('/outils/?carte=gelee-blanche'), 'pare-brise');
+assert.ok(premiers('etat des routes').includes('/outils/?carte=meteo-routes'), 'état des routes');
+assert.ok(premiers('quiz').includes('/outils/?carte=quiz'), 'quiz');
 assert.ok(premiers('records').length >= 3, 'records');
 assert.equal(premiers('neige')[0] !== undefined, true, 'neige');
 assert.deepEqual(chercher('', TOUTES_ENTREES), []);
@@ -81,9 +87,9 @@ const rafales = chercher('rafales', TOUTES_ENTREES);
 assert.ok(normaliser(rafales[0].libelle).includes('rafales'), 'rafales : libellé en tête');
 
 // --- Page active : les paramètres et l'ancre l'emportent sur la page seule -----------------------------------------------
-assert.equal(entreeActive(TOUTES_ENTREES, '/outils/studio-presse/', 'carte=quiz', ''), '/outils/studio-presse/?carte=quiz');
-assert.equal(entreeActive(TOUTES_ENTREES, '/outils/studio-presse/', '', ''), '/outils/studio-presse/');
-assert.equal(entreeActive(TOUTES_ENTREES, '/outils/studio-presse/', 'carte=inconnue', ''), '/outils/studio-presse/');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/', 'carte=quiz', ''), '/outils/?carte=quiz');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/', '', ''), '/outils/');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/', 'carte=inconnue', ''), '/outils/');
 assert.equal(entreeActive(TOUTES_ENTREES, '/outils/pyrenees-orientales/', '', 'planche'), '/outils/pyrenees-orientales/#planche');
 assert.equal(entreeActive(TOUTES_ENTREES, '/outils/pyrenees-orientales', '', ''), '/outils/pyrenees-orientales/');
 assert.equal(entreeActive(TOUTES_ENTREES, '/outils/carte-meteo/video/', 'zone=66&type=alerte&format=x', ''), '/outils/carte-meteo/video/?zone=66&type=alerte');
@@ -139,7 +145,20 @@ assert.deepEqual(idees.slice(0, 2).map((i) => i.theme), ['pluie', 'vent']);
 assert.equal(idees[1].po, 1);
 assert.equal(idees[1].cartes[0], 'tempetes');
 assert.ok(idees.every((i) => i.cartes.length > 0 && i.cartes.length <= 3));
-for (const c of idees.flatMap((i) => i.cartes)) assert.ok(PAR_ADRESSE.has(`/outils/studio-presse/?carte=${c}`) || TABLEAUX_JOURS.some((t) => t.studio === c), c);
+for (const c of idees.flatMap((i) => i.cartes)) assert.ok(nomCarteStudio(c) !== c, c);
+
+// Alertes : vigilance regroupée par phénomène, du plus grave au plus étendu.
+const vigi = { maj: '2026-12-31T15:05:21Z', debut: '2026-12-31T18:00:00Z', fin: '2027-01-01T23:00:00Z', deps: [
+  { dep: '22', niveau: 3, phenomenes: [{ id: '1', nom: 'vent violent', niveau: 3, de: '2027-01-01T05:00:00Z', a: '2027-01-01T15:00:00Z', reprise: false, creneaux: [] }] },
+  { dep: '29', niveau: 3, phenomenes: [{ id: '1', nom: 'vent violent', niveau: 3, de: '2027-01-01T05:00:00Z', a: '2027-01-01T13:00:00Z', reprise: false, creneaux: [] }, { id: '9', nom: 'vagues-submersion', niveau: 2, de: '2027-01-01T07:00:00Z', a: '2027-01-01T15:00:00Z', reprise: false, creneaux: [] }] },
+  { dep: '66', niveau: 2, phenomenes: [{ id: '1', nom: 'vent violent', niveau: 2, de: '2027-01-01T11:00:00Z', a: '2027-01-01T23:00:00Z', reprise: false, creneaux: [] }] },
+] };
+const toutes = alertesDeZone(vigi, () => true);
+assert.deepEqual(toutes.map((p) => [p.id, p.niveau, p.deps.length]), [['1', 3, 3], ['9', 2, 1]]);
+assert.equal(titreAlertes(toutes), 'Vigilance orange vent violent : 2 départements');
+assert.equal(titreAlertes(alertesDeZone(vigi, (d) => d === '66')), 'Vigilance jaune vent violent : Pyrénées-Orientales');
+assert.equal(titreAlertes(alertesDeZone(vigi, (d) => d === '13')), null);
+assert.ok(toutes.every((p) => p.cartes.every((c) => nomCarteStudio(c) !== c)));
 assert.deepEqual(ideesCreations(null), []);
 
 console.log(`selftest-catalogue : OK (${CATALOGUE.length} entrées, ${SITES.length} sites liés, ${FAMILLES.length} familles)`);

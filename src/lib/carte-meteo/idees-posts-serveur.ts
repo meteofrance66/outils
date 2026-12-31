@@ -1,6 +1,6 @@
 import 'server-only';
 import { ideesDuJour, lireMonde, lireVeille, type Idee } from './idees-posts';
-import { lireVigilance, vigilance66, type Vigilance66 } from './vigilance-officielle';
+import { lireVigilance, vigilance66, type Vigilance, type Vigilance66 } from './vigilance-officielle';
 import { jourParis } from './obs-pictos';
 import { journee66 } from './le66-serveur';
 import { historique66 } from './le66-histo-serveur';
@@ -59,6 +59,17 @@ export function veilleThemes(): Promise<VeilleThemes | null> {
     g.p.catch(() => { if (gardeVeille === g) gardeVeille = null; });
   }
   return gardeVeille.p;
+}
+
+let gardeAlertes: { le: number; p: Promise<Vigilance | null> } | null = null;
+/** Vigilance officielle lue telle quelle, pour les alertes en tête de la page des outils ; gardée 5 minutes. */
+export function vigilanceDuJour(): Promise<Vigilance | null> {
+  if (!gardeAlertes || Date.now() - gardeAlertes.le > 5 * 60_000) {
+    const g = { le: Date.now(), p: json('/vigilance/vigilance.json').then((x) => lireVigilance(x, Date.now())) };
+    gardeAlertes = g;
+    g.p.catch(() => { if (gardeAlertes === g) gardeAlertes = null; });
+  }
+  return gardeAlertes.p;
 }
 
 export function ideesPosts(): Promise<ReponseIdees> {

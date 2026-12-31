@@ -40,7 +40,11 @@ const nextConfig = {
     return [{ source: '/prompts-meteo/', destination: '/prompts-meteo/index.html' }];
   },
   async redirects() {
-    return [{ source: '/outils/carte-meteo/video-weekend', destination: '/outils/carte-meteo/video/', permanent: true }];
+    return [
+      { source: '/outils/carte-meteo/video-weekend', destination: '/outils/carte-meteo/video/', permanent: true },
+      // Le Studio Presse est en entier sur la page des outils depuis le 31/12/2026 ; « ?carte=… » est gardé.
+      { source: '/outils/studio-presse', destination: '/outils/', permanent: false },
+    ];
   },
   async headers() {
     // EMBED_ALLOWED_ORIGINS : liste d'origines autorisées à intégrer /embed (défaut : toutes).

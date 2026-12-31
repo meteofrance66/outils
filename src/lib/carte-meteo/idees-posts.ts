@@ -324,7 +324,7 @@ function ideesFrance(e: EntreesIdees): Idee[] {
         pourquoi: POURQUOI_FRANCE[s.rubrique] ?? 'Un chiffre fort, un lieu, et une question pour lancer les commentaires.',
         source: mer ? 'Coefficients calculés pour Brest' : prevu ? 'Prévisions Alertes-Météo' : 'Météo-France',
         texte: composer(`${EMOJI[theme]} ${s.titre}`, '', s.texte, '', appel, '', TAGS.france), court: raccourcir(`${EMOJI[theme]} ${s.titre}`, appel),
-        lien: s.carte ? { href: `/outils/studio-presse/?carte=${s.carte}`, nom: 'Ouvrir la carte' } : s.lien,
+        lien: s.carte ? { href: `/outils/?carte=${s.carte}`, nom: 'Ouvrir la carte' } : s.lien,
       });
     }
     const h = histoireDuJour(d.stations, true);
@@ -334,7 +334,7 @@ function ideesFrance(e: EntreesIdees): Idee[] {
       l.push({
         id: 'histoire', zone: 'france', format: 'Histoire', theme: 'records', moment: 'midi', note: 56, titre: `Un ${quand} dans l’histoire`, source: 'Météo-France',
         pourquoi: 'Le passé rassemble : les anciens racontent, les autres s’étonnent. Fonctionne même un jour sans actualité.',
-        lignes: [ligne('Le plus chaud', h.haut), ligne('Le plus froid', h.bas)], lien: { href: '/outils/studio-presse/?carte=record-maxi-jour', nom: 'Ouvrir la carte' },
+        lignes: [ligne('Le plus chaud', h.haut), ligne('Le plus froid', h.bas)], lien: { href: '/outils/?carte=record-maxi-jour', nom: 'Ouvrir la carte' },
         texte: composer(`📜 Un ${quand} dans l’histoire`, '', `🔥 Le plus chaud : ${h.haut}`, `🧊 Le plus froid : ${h.bas}`, '', 'Parmi les stations suivies, à moins de 1000 m d’altitude.', '', 'Vous vous souvenez de ces années-là ? 👇', '', TAGS.france),
         court: raccourcir(`📜 Un ${quand} dans l’histoire`, `🔥 ${h.haut}`, `🧊 ${h.bas}`, 'Vous vous en souvenez ? 👇'),
       });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { PAR_ADRESSE } from '@/lib/studio/catalogue';
+import { PAR_ADRESSE, adresseActuelle } from '@/lib/studio/catalogue';
 
 /** Clés du navigateur : les mêmes qu'avant la refonte pour les favoris, afin de garder ceux déjà enregistrés. */
 const CLE_FAVORIS = 'mo:favoris';
@@ -31,7 +31,8 @@ function ecrire(cle: string, valeur: unknown) {
 
 function lireFavoris(): string[] {
   const memo = lire(CLE_FAVORIS);
-  let liste = Array.isArray(memo) ? memo.filter((h): h is string => typeof h === 'string' && PAR_ADRESSE.has(h)) : [];
+  // Anciennes adresses du Studio Presse ramenées à /outils/, doublons retirés.
+  let liste = Array.isArray(memo) ? [...new Set(memo.filter((h): h is string => typeof h === 'string').map(adresseActuelle))].filter((h) => PAR_ADRESSE.has(h)) : [];
   try {
     // Favoris proposés d'office, une seule fois par navigateur : retirés ensuite, ils ne reviennent pas.
     if (localStorage.getItem(CLE_FAVORIS_PROPOSES) == null) {
@@ -51,7 +52,11 @@ export interface Recent {
 function lireRecents(): Recent[] {
   const memo = lire(CLE_RECENTS);
   return Array.isArray(memo)
-    ? memo.filter((r): r is Recent => !!r && typeof r.href === 'string' && typeof r.quand === 'number' && PAR_ADRESSE.has(r.href)).slice(0, NB_RECENTS)
+    ? memo
+        .filter((r): r is Recent => !!r && typeof r.href === 'string' && typeof r.quand === 'number')
+        .map((r) => ({ ...r, href: adresseActuelle(r.href) }))
+        .filter((r, i, l) => PAR_ADRESSE.has(r.href) && l.findIndex((x) => x.href === r.href) === i)
+        .slice(0, NB_RECENTS)
     : [];
 }
 
