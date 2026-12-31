@@ -247,6 +247,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'pratique', rubrique: 'Maison et énergie', href: S('confort-nuit'), libelle: '😴 Dormir fenêtre ouverte ? Le confort de la nuit' },
   { famille: 'pratique', rubrique: 'Maison et énergie', href: S('surchauffe'), libelle: '🥵 Surchauffe des logements', mots: 'canicule chaleur' },
   { famille: 'pratique', rubrique: 'Maison et énergie', href: S('fissures'), libelle: '🏚️ Fissures des maisons (sols argileux)', mots: 'retrait gonflement argiles sécheresse' },
+  { famille: 'pratique', rubrique: 'Population', href: S('population-2070'), libelle: '🏘️ Population en 2030, 2050 ou 2070 par département (Insee)', mots: 'démographie habitants projections insee omphale départements qui se vident' },
   { famille: 'pratique', rubrique: 'Maison et énergie', href: S('chauffage'), libelle: 'Chauffage et climatisation d’une ville', mots: 'degrés-jours', menu: false },
   { famille: 'pratique', rubrique: 'Maison et énergie', href: S('production-solaire'), libelle: '☀️ Production solaire prévue', mots: 'photovoltaïque panneaux' },
   { famille: 'pratique', rubrique: 'Maison et énergie', href: S('production-eolienne'), libelle: '⚡ Production éolienne prévue', mots: 'éoliennes' },
