@@ -20,18 +20,21 @@ import {
   lienDecision,
   lienMotDePasse,
   noterConnexion,
+  noterEchec,
   supprimerCompte,
   verifier,
   type Compte,
 } from '@/lib/comptes';
 import { SITE_URL } from '@/lib/config';
 import { ecrireA, prevenirAdmin } from '@/lib/mail';
+import { noterConnexionCommune } from '@/lib/connexions-communes';
 import { rateLimit } from '@/lib/rate-limit';
 
 async function adresseIp(): Promise<string> {
   const h = await headers();
   return (h.get('x-forwarded-for') ?? '').split(',')[0].trim() || h.get('x-real-ip') || 'inconnue';
 }
+const navigateur = async () => ((await headers()).get('user-agent') ?? '').replace(/[\r\n]+/g, ' ').slice(0, 300);
 const nettoyer = (v: FormDataEntryValue | null, max: number) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, max);
 const optionsCookie = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/', maxAge: DUREE_COOKIE_S });
 const ouvrirSession = async (c: Compte) => (await cookies()).set(COOKIE_COMPTE, await jetonSession(c), optionsCookie());
@@ -52,22 +55,28 @@ export async function connexion(formData: FormData) {
     if (c && c.etat !== 'accepte') return echec(c.etat);
     if (c) {
       await ouvrirSession(c);
-      await noterConnexion(c.id);
+      await noterConnexion(c.id, await adresseIp(), await navigateur());
       await alerterConnexion(`${c.nom} <${c.email}>`, c.nom);
       redirect(suite);
     }
   }
   // Identifiant exigé seulement si SITE_IDENTIFIANT est défini dans le .env du serveur ; sinon, tout identifiant est accepté.
   const attendu = process.env.SITE_IDENTIFIANT;
-  if ((attendu && !egalSur(identifiant, attendu)) || !egalSur(saisi, commun)) return echec('1');
+  if ((attendu && !egalSur(identifiant, attendu)) || !egalSur(saisi, commun)) {
+    // Mauvais mot de passe pour un compte qui existe : noté pour la page d'administration.
+    const vise = emailValide(identifiant) ? await compteParEmail(identifiant) : null;
+    if (vise) await noterEchec(vise.id, await adresseIp(), await navigateur());
+    return echec('1');
+  }
   (await cookies()).set(COOKIE_ACCES, await cleAcces(commun), optionsCookie());
+  await noterConnexionCommune(identifiant, await adresseIp(), await navigateur());
   await alerterConnexion(`${identifiant || '(aucun identifiant)'}, avec le mot de passe commun`, 'mot de passe commun');
   redirect(suite);
 }
 
 /** Alerte à chaque connexion réussie ; un échec d'envoi n'empêche jamais la connexion. */
 async function alerterConnexion(qui: string, bref: string) {
-  const ua = ((await headers()).get('user-agent') ?? '').replace(/[\r\n]+/g, ' ').slice(0, 160);
+  const ua = (await navigateur()).slice(0, 160);
   const quand = new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
   await prevenirAdmin(
     'Connexion au site outils',
@@ -95,7 +104,7 @@ export async function inscrire(_: EtatInscription, formData: FormData): Promise<
   const faute = motDePasseRefuse(motDePasse, String(formData.get('confirmation') ?? ''), email);
   if (faute) return refus(faute);
   if (!rateLimit(`inscription:${await adresseIp()}`, 5, 3600_000)) return refus('Trop d’inscriptions depuis cette connexion : réessayez dans une heure.');
-  const c = await creerCompte({ nom, email, message, motDePasse });
+  const c = await creerCompte({ nom, email, message, motDePasse, ip: await adresseIp(), ua: await navigateur() });
   if (c) {
     await prevenirAdmin(
       `Compte à valider : ${nom}`,

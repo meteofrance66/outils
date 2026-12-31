@@ -46,6 +46,19 @@ async function tester() {
   await C.changerEtat(c.id, 'refuse');
   assert.equal(await acces(session2), false, 'accès retiré : session fermée aussitôt');
 
+  // Traces : IP et navigateur de l'inscription, des connexions (10 au plus) et des mauvais mots de passe (5 au plus).
+  const tracee = await C.creerCompte({ ...essai, email: 'trace@exemple.fr', ip: '203.0.113.7', ua: 'Navigateur de test' });
+  assert.deepEqual(tracee?.inscription, { ip: '203.0.113.7', ua: 'Navigateur de test' });
+  for (let i = 0; i < 12; i++) await C.noterConnexion(tracee!.id, `198.51.100.${i}`, 'UA');
+  for (let i = 0; i < 7; i++) await C.noterEchec(tracee!.id, '192.0.2.1', 'UA');
+  const lu = (await C.compteParId(tracee!.id))!;
+  assert.equal(lu.connexions, 12);
+  assert.equal(lu.traces?.length, 10);
+  assert.equal(lu.traces?.[0].ip, '198.51.100.11', 'la plus récente d’abord');
+  assert.equal(lu.vu, lu.traces?.[0].quand);
+  assert.equal(lu.echecs?.length, 5);
+  await C.supprimerCompte(tracee!.id);
+
   // Inscriptions simultanées : aucune perdue.
   await Promise.all(Array.from({ length: 8 }, (_, i) => C.creerCompte({ ...essai, email: `p${i}@exemple.fr` })));
   assert.equal((await C.listerComptes()).length, 9);

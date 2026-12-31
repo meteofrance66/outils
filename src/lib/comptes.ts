@@ -28,7 +28,24 @@ export interface Compte {
   cree: string;
   /** Dernière connexion. */
   vu?: string;
+  /** Adresse IP et navigateur de l'inscription. */
+  inscription?: { ip: string; ua: string };
+  /** Nombre de connexions réussies (depuis qu'il est compté). */
+  connexions?: number;
+  /** Dernières connexions réussies, la plus récente d'abord. */
+  traces?: Trace[];
+  /** Derniers essais avec un mauvais mot de passe, le plus récent d'abord. */
+  echecs?: Trace[];
 }
+/** Une connexion : date (ISO), adresse IP, navigateur (user-agent). */
+export interface Trace {
+  quand: string;
+  ip: string;
+  ua: string;
+}
+const TRACES_MAX = 10;
+const ECHECS_MAX = 5;
+const tracer = (liste: Trace[] | undefined, t: Trace, max: number) => [t, ...(liste ?? [])].slice(0, max);
 interface Fichier {
   secret: string;
   comptes: Compte[];
@@ -81,13 +98,23 @@ export const compteParId = async (id: string) => (await lire())?.comptes.find((c
 export const compteParEmail = async (email: string) => (await lire())?.comptes.find((c) => c.email === emailNormal(email)) ?? null;
 
 /** Nouveau compte, en attente de validation ; null si l'adresse a déjà un compte (laissé tel quel) ou si trop de demandes attendent. */
-export async function creerCompte(v: { nom: string; email: string; message: string; motDePasse: string }): Promise<Compte | null> {
+export async function creerCompte(v: { nom: string; email: string; message: string; motDePasse: string; ip?: string; ua?: string }): Promise<Compte | null> {
   const sel = randomBytes(16).toString('hex');
   const hash = await hacher(v.motDePasse, sel);
   return modifier((d) => {
     const email = emailNormal(v.email);
     if (d.comptes.some((c) => c.email === email) || d.comptes.filter((c) => c.etat === 'attente').length >= ATTENTE_MAX) return null;
-    const c: Compte = { id: randomUUID(), nom: v.nom, email, message: v.message, sel, hash, etat: 'attente', cree: new Date().toISOString() };
+    const c: Compte = {
+      id: randomUUID(),
+      nom: v.nom,
+      email,
+      message: v.message,
+      sel,
+      hash,
+      etat: 'attente',
+      cree: new Date().toISOString(),
+      ...(v.ip != null && { inscription: { ip: v.ip, ua: v.ua ?? '' } }),
+    };
     d.comptes.push(c);
     return c;
   });
@@ -114,10 +141,19 @@ export const changerEtat = (id: string, etat: EtatCompte) =>
     const c = d.comptes.find((x) => x.id === id);
     if (c) c.etat = etat;
   });
-export const noterConnexion = (id: string) =>
+export const noterConnexion = (id: string, ip: string, ua: string) =>
   modifier((d) => {
     const c = d.comptes.find((x) => x.id === id);
-    if (c) c.vu = new Date().toISOString();
+    if (!c) return;
+    c.vu = new Date().toISOString();
+    c.connexions = (c.connexions ?? 0) + 1;
+    c.traces = tracer(c.traces, { quand: c.vu, ip, ua }, TRACES_MAX);
+  });
+/** Mauvais mot de passe pour un compte existant (les adresses inconnues ne sont pas notées). */
+export const noterEchec = (id: string, ip: string, ua: string) =>
+  modifier((d) => {
+    const c = d.comptes.find((x) => x.id === id);
+    if (c) c.echecs = tracer(c.echecs, { quand: new Date().toISOString(), ip, ua }, ECHECS_MAX);
   });
 export const supprimerCompte = (id: string) =>
   modifier((d) => {

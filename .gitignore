@@ -5,6 +5,7 @@ node_modules
 *.tsbuildinfo
 data/acces-demandes.jsonl
 data/comptes.json*
+data/connexions-communes.json*
 next-env.d.ts
 .cache
 

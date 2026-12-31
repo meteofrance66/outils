@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { decider } from '@/app/acces/actions';
 import { messageMotDePasse, messageOuverture } from '@/lib/acces';
-import { lienMotDePasse, listerComptes, type Compte, type EtatCompte } from '@/lib/comptes';
+import { lienMotDePasse, listerComptes, type Compte, type EtatCompte, type Trace } from '@/lib/comptes';
+import { lireConnexionsCommunes } from '@/lib/connexions-communes';
 import { alertesParMail } from '@/lib/mail';
 
 export const dynamic = 'force-dynamic';
@@ -13,11 +14,43 @@ const GROUPES: { etat: EtatCompte; titre: string; vide: string }[] = [
   { etat: 'accepte', titre: 'Comptes ouverts', vide: 'Aucun compte ouvert.' },
   { etat: 'refuse', titre: 'Accès refusés', vide: 'Aucun.' },
 ];
+/** « Chrome · Windows » d'après le user-agent (le texte complet s'affiche au survol). */
+function navigateurCourt(ua: string): string {
+  if (!ua) return 'navigateur inconnu';
+  const nav =
+    /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox'
+    : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /bot|crawl|spider|curl|python|wget/i.test(ua) ? 'robot' : 'autre navigateur';
+  const sys =
+    /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : null;
+  return sys ? `${nav} · ${sys}` : nav;
+}
+/** Adresse IP, avec un lien pour voir le pays, la ville approximative et le fournisseur. */
+function Ip({ ip }: { ip: string }) {
+  if (!ip || ip === 'inconnue') return <>IP inconnue</>;
+  return (
+    <>
+      IP{' '}
+      <a href={`https://ipinfo.io/${encodeURIComponent(ip)}`} target="_blank" rel="noreferrer noopener" className="font-mono underline" title="Pays, ville approximative et fournisseur d’accès">
+        {ip}
+      </a>
+    </>
+  );
+}
+function LigneTrace({ t, extra }: { t: Trace; extra?: string }) {
+  return (
+    <li>
+      {quand(t.quand)}
+      {extra && <> · {extra}</>} · <Ip ip={t.ip} /> · <span title={t.ua}>{navigateurCourt(t.ua)}</span>
+    </li>
+  );
+}
 const quand = (d: string) => new Date(d).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'medium', timeStyle: 'short' });
 
 export default async function AdminComptes({ searchParams }: { searchParams: Promise<{ fait?: string; pour?: string; prevenu?: string; lien?: string; erreur?: string }> }) {
   const { fait, pour, prevenu, lien, erreur } = await searchParams;
   const comptes = await listerComptes();
+  const communes = await lireConnexionsCommunes();
   const concerne = comptes.find((c) => c.id === pour);
   const oublie = comptes.find((c) => c.id === lien && c.etat === 'accepte');
   const url = oublie ? await lienMotDePasse(oublie) : null;
@@ -85,6 +118,19 @@ export default async function AdminComptes({ searchParams }: { searchParams: Pro
           </section>
         );
       })}
+      <section className="card mt-6 p-4">
+        <h2 className="text-xl font-bold">Entrées avec le mot de passe commun ({communes.length})</h2>
+        <p className="mt-1 text-sm text-muted">Les 50 dernières, la plus récente d’abord, avec l’identifiant saisi.</p>
+        {communes.length === 0 ? (
+          <p className="mt-2 text-muted">Aucune entrée notée pour l’instant.</p>
+        ) : (
+          <ul className="mt-3 space-y-1 text-sm">
+            {communes.map((t, i) => (
+              <LigneTrace key={i} t={t} extra={t.identifiant ? `« ${t.identifiant} »` : '(aucun identifiant)'} />
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   );
 }
@@ -98,9 +144,55 @@ function Ligne({ c }: { c: Compte }) {
       </p>
       <p className="text-sm text-muted">
         Inscription : {quand(c.cree)}
-        {c.vu && <> · Dernière connexion : {quand(c.vu)}</>}
+        {c.inscription && (
+          <>
+            {' '}
+            (<Ip ip={c.inscription.ip} /> · <span title={c.inscription.ua}>{navigateurCourt(c.inscription.ua)}</span>)
+          </>
+        )}
       </p>
+      <p className="text-sm text-muted">
+        {c.vu ? <>Dernière connexion : {quand(c.vu)}</> : 'Jamais connecté'}
+        {c.traces?.[0] && (
+          <>
+            {' '}
+            (<Ip ip={c.traces[0].ip} /> · <span title={c.traces[0].ua}>{navigateurCourt(c.traces[0].ua)}</span>)
+          </>
+        )}
+        {c.connexions != null && <> · {c.connexions} connexion{c.connexions > 1 ? 's' : ''}</>}
+        {c.traces && new Set(c.traces.map((t) => t.ip)).size > 1 && <> · {new Set(c.traces.map((t) => t.ip)).size} adresses IP différentes</>}
+      </p>
+      {c.echecs?.[0] && (
+        <p className="text-sm text-danger">
+          {c.echecs.length} essai{c.echecs.length > 1 ? 's' : ''} avec un mauvais mot de passe, le dernier le {quand(c.echecs[0].quand)} (<Ip ip={c.echecs[0].ip} />)
+        </p>
+      )}
       {c.message && <p className="mt-1 text-sm">{c.message}</p>}
+      {((c.traces?.length ?? 0) > 1 || (c.echecs?.length ?? 0) > 0) && (
+        <details className="mt-1 text-sm">
+          <summary className="cursor-pointer text-muted">Historique</summary>
+          {c.traces && c.traces.length > 0 && (
+            <>
+              <p className="mt-2 font-semibold">Dernières connexions</p>
+              <ul className="mt-1 space-y-0.5">
+                {c.traces.map((t, i) => (
+                  <LigneTrace key={i} t={t} />
+                ))}
+              </ul>
+            </>
+          )}
+          {c.echecs && c.echecs.length > 0 && (
+            <>
+              <p className="mt-2 font-semibold">Mauvais mots de passe</p>
+              <ul className="mt-1 space-y-0.5">
+                {c.echecs.map((t, i) => (
+                  <LigneTrace key={i} t={t} />
+                ))}
+              </ul>
+            </>
+          )}
+        </details>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {c.etat !== 'accepte' && <Decision id={c.id} decision="accepte" libelle="Accepter" style="btn btn-primary" />}
         {c.etat !== 'refuse' && <Decision id={c.id} decision="refuse" libelle={c.etat === 'accepte' ? 'Retirer l’accès' : 'Refuser'} style={petit} />}
