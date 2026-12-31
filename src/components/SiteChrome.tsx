@@ -11,7 +11,7 @@ export function Header() {
           <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-brand text-sm text-white">☁</span>
           {SITE_NAME}
         </Link>
-        <Link href="/outils/" className="ml-auto text-sm font-semibold hover:underline">Tous les outils</Link>
+        <Link href="/outils/tous/" className="ml-auto text-sm font-semibold hover:underline">Tous les outils</Link>
         <ThemeToggle />
       </div>
     </header>

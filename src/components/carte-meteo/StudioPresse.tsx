@@ -92,6 +92,7 @@ import BulletinNeige from './BulletinNeige';
 import ElNino from './ElNino';
 import Retrospective, { demanderEpisode } from './Retrospective';
 import { anniversairesRetro, ZONES_RETRO } from '@/lib/carte-meteo/retro';
+import { periodeEnClair, sujetsAnniversaires } from '@/lib/carte-meteo/sujets-anniversaires';
 import { sujetNeigeSemaine } from '@/lib/carte-meteo/neige-semaine';
 import { sujetNoel } from '@/lib/carte-meteo/noel-blanc';
 import { bilanNouvelAn, jourNouvelAn, sujetNouvelAn } from '@/lib/carte-meteo/nouvel-an';
@@ -202,10 +203,14 @@ const boutonSimple = 'rounded-lg border border-border bg-bg px-3 py-1.5 text-sm 
 
 /** « /outils/studio-presse/?carte=meteo-routes » ouvre directement cette carte, aussi depuis le menu quand la page est déjà ouverte. */
 function CarteDemandee({ demander }: { demander: (c: IdCarte) => void }) {
-  const c = useSearchParams().get('carte');
+  const params = useSearchParams();
+  const c = params.get('carte');
+  // « &episode=po-froid-2010 » : la Rétrospective s'ouvre sur cet épisode (anniversaire choisi sur le tableau de bord).
+  const episode = params.get('episode');
   useEffect(() => {
+    if (c === 'retro' && episode) demanderEpisode(episode);
     if (c && Object.hasOwn(CARTES, c)) demander(c as IdCarte);
-  }, [c, demander]);
+  }, [c, episode, demander]);
   return null;
 }
 
@@ -395,23 +400,6 @@ function Chiffres({ titre, liste, ouvrir }: { titre: string; liste: Chiffre[]; o
  * Studio Presse : tableau de bord des sujets météo du jour pour la zone choisie. Sujets détectés et classés, chiffres d'aujourd'hui et de
  * la veille, ce jour dans l'histoire, sujets à venir, miniatures des vraies affiches d'Actu ; un clic ouvre l'affiche complète sur place.
  */
-/** Sujet du jour : un épisode célèbre dont l'anniversaire tombe aujourd'hui ou dans les deux jours (le bouton ouvre la Rétrospective sur lui). */
-function sujetsAnniversaires(jour: string): Sujet[] {
-  return anniversairesRetro(jour, 2).filter((a) => !a.enCours).map(({ e, ans, dans }) => ({
-    id: `anniv-${e.id}`, note: dans === 0 ? 62 : 48, rubrique: dans === 0 ? 'Il y a… : aujourd’hui' : `Il y a… : ${dans === 1 ? 'demain' : 'dans 2 jours'}`, couleur: '#7c3aed', carte: 'retro' as const,
-    titre: `Il y a ${ans} ans : ${e.nom}`,
-    texte: `${periodeEnClair(e.du, e.au).replace(/^./, (c) => c.toUpperCase())}, ${ZONES_RETRO.find((z) => z[0] === e.zone)?.[1] ?? e.zone}. La Rétrospective en fait l’affiche et la vidéo jour par jour.`,
-  }));
-}
-
-/** « du 3 au 17 janvier 1985 », « du 23 décembre 1996 au 17 janvier 1997 ». */
-function periodeEnClair(du: string, au: string): string {
-  const f = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { ...o, timeZone: 'UTC' }).replace(/^1 /, '1er ');
-  if (du === au) return `le ${f(du, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-  const debut = du.slice(0, 4) !== au.slice(0, 4) ? f(du, { day: 'numeric', month: 'long', year: 'numeric' }) : du.slice(5, 7) !== au.slice(5, 7) ? f(du, { day: 'numeric', month: 'long' }) : f(du, { day: 'numeric' });
-  return `du ${debut} au ${f(au, { day: 'numeric', month: 'long', year: 'numeric' })}`;
-}
-
 export default function StudioPresse() {
   const zone = useZone('studio-presse-zone');
   const contours = useContours(FICHIERS_CONTOURS.departements);

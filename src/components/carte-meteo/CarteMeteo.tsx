@@ -8,6 +8,7 @@ import { COORDS_DEPARTEMENTS } from '@/lib/carte-meteo/departements-coords';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { REGIONS_FR, departementsDeLaRegion } from '@/lib/carte-meteo/regions-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
+import { codesDeLaZone } from '@/lib/carte-meteo/zone-de-travail';
 import { CHEF_LIEU_PAR_DEPARTEMENT } from '@/lib/carte-meteo/chefs-lieux';
 import { ordreRepartition } from '@/lib/carte-meteo/echantillonnage';
 import { placerSansChevauchement, type Rect } from '@/lib/carte-meteo/placement';
@@ -443,12 +444,7 @@ export const normaliser = (t: string) => t.normalize('NFD').replace(/[\u0300-\u0
 /** Coordonnées d'un point : celles de la ville (vue département) ou le centre du département. */
 const coordsDe = (p: PointCarte) => (p.lat != null && p.lon != null ? { lat: p.lat, lon: p.lon } : COORDS_DEPARTEMENTS[p.code]);
 
-export function codesDeLaZone(zone: string): string[] {
-  if (zone === 'france') return CODES_DEPARTEMENTS;
-  if (zone.startsWith('reg:')) return departementsDeLaRegion(zone.slice(4));
-  if (zone.startsWith('gz:')) return grandeZone(zone.slice(3))?.departements ?? CODES_DEPARTEMENTS;
-  return [zone.slice(4)];
-}
+export { codesDeLaZone };
 
 const nombre = (s: string): number | null => {
   const n = Number(s.replace(',', '.'));

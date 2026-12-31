@@ -14,7 +14,7 @@ export default function PageIntrouvable() {
           <Link href="/" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">
             Accueil
           </Link>
-          <Link href="/outils/" className="rounded-lg border border-border px-4 py-2 text-sm font-semibold">
+          <Link href="/outils/tous/" className="rounded-lg border border-border px-4 py-2 text-sm font-semibold">
             Tous les outils
           </Link>
         </div>

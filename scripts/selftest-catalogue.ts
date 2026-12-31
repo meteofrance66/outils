@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { codesDeLaZone, dansLaZone, nomDeLaZone } from '../src/lib/carte-meteo/zone-de-travail';
+import { sujetsAnniversaires } from '../src/lib/carte-meteo/sujets-anniversaires';
 import { existsSync, readFileSync } from 'node:fs';
-import { CATALOGUE, FAMILLES, SITES, TABLEAUX_JOURS, TOUTES_ENTREES, cheminDe, normaliser } from '../src/lib/studio/catalogue';
+import { CATALOGUE, FAMILLES, PAR_ADRESSE, SITES, TABLEAUX_JOURS, TOUTES_ENTREES, cheminDe, normaliser } from '../src/lib/studio/catalogue';
 import { THEMES_DES_CARTES } from '../src/lib/carte-meteo/themes-presse';
 import { hubs } from '../src/lib/tools/hubs';
 import { chercher } from '../src/lib/studio/recherche';
@@ -84,5 +86,18 @@ assert.equal(entreeActive(TOUTES_ENTREES, '/outils/pyrenees-orientales', '', '')
 assert.equal(entreeActive(TOUTES_ENTREES, '/outils/carte-meteo/video/', 'zone=66&type=alerte&format=x', ''), '/outils/carte-meteo/video/?zone=66&type=alerte');
 assert.equal(entreeActive(TOUTES_ENTREES, '/outils/carte-meteo/video/', 'format=facebook&zone=66', ''), '/outils/carte-meteo/video/?format=facebook&zone=66');
 assert.equal(entreeActive(TOUTES_ENTREES, '/page-inconnue/', '', ''), null);
+
+// Tableau de bord à /outils/, l'ancienne liste de tous les outils à /outils/tous/.
+assert.equal(PAR_ADRESSE.get('/outils/')?.famille, 'accueil');
+assert.equal(PAR_ADRESSE.get('/outils/tous/')?.libelle, 'Tous les outils');
+// Zone du tableau de bord : départements et tournure, sans les contours.
+assert.deepEqual(codesDeLaZone('dep:66'), ['66']);
+assert.ok(codesDeLaZone('reg:Occitanie').includes('66') && codesDeLaZone('reg:Occitanie').length === 13);
+assert.equal(codesDeLaZone('france').length, 96);
+assert.equal(nomDeLaZone('departement', 'Occitanie', '66'), 'Pyrénées-Orientales');
+assert.equal(dansLaZone('region', 'Occitanie'), 'en Occitanie');
+assert.equal(dansLaZone('france', 'France'), 'en France');
+// Anniversaires : même sujet que le Studio, avec l'épisode dans l'identifiant (lien ?episode=).
+assert.ok(sujetsAnniversaires('2026-12-31').some((s) => s.id === 'anniv-neige-1984-12-31' && s.carte === 'retro'));
 
 console.log(`selftest-catalogue : OK (${CATALOGUE.length} entrées, ${SITES.length} sites liés, ${FAMILLES.length} familles)`);

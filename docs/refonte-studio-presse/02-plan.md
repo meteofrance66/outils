@@ -54,3 +54,9 @@ Les fonctions absentes (foudre, satellite, quiz supplémentaires…) restent dan
 - Tests : `selftest-catalogue` ajouté. `selftest-planning-posts` échoue déjà sur `main` (post du 31/12 « Il y a 60 ans : … »,
   espace avant les deux-points), sans lien avec la refonte.
 - Décision : le tableau de bord ira à `/outils/` (lot 4) ; la liste actuelle de tous les outils restera accessible.
+- Lot 4 fait. Tableau de bord à `/outils/` (`src/components/studio/TableauDeBord.tsx`) : à la une (3 sujets), chiffres du jour et de la veille,
+  autres sujets, à surveiller, ce jour dans l'histoire, reprendre (récents et favoris), accès rapides, familles. Une seule source
+  (`/api/studio-presse/`), filtrée par numéro de département, sans les contours : les autres sujets (neige, routes, mer, énergie,
+  réveillon…) restent dans le Studio Presse complet. Si la source manque, un message remplace les blocs de données, le reste s'affiche.
+- La liste de tous les outils est passée à `/outils/tous/`. « Créer la carte » ouvre `/outils/studio-presse/?carte=…` ; nouveau
+  paramètre `&episode=` pour ouvrir la Rétrospective sur un épisode. Fonctions mises en commun : `zone-de-travail.ts`, `sujets-anniversaires.ts`.
