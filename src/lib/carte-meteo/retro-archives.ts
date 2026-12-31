@@ -1,4 +1,5 @@
 import archives from '@/data/pluies-extremes-66.json';
+import relevesNeige from '@/data/neige-releves-66.json';
 import type { DonneesRetro, StationRetro } from './retro';
 
 /**
@@ -13,6 +14,18 @@ interface EpisodeArchive { id: string; nom: string; titreMF: string | null; date
 const DONNEES = archives as { source: string; episodes: EpisodeArchive[] };
 
 export const SOURCE_ARCHIVES = DONNEES.source;
+/**
+ * Neiges des Pyrénées-Orientales refaites d'après des hauteurs relevées sur place (observateurs, presse, agence routière), quand la grille
+ * SIM2 (carrés de 8 km) les écrase : même carte que les pluies (interpolation entre les relevés, coupée au département). `hors` : relevé
+ * d'un département voisin, qui colore les bords sans étiquette.
+ */
+/** Altitude (`alt`) : celle du centre de la commune. */
+interface PointNeige { n: string; la: number; lo: number; alt: number; cm: number; dep?: string; hors?: number }
+interface EpisodeNeige { id: string; nom: string; dates: string[]; points: PointNeige[] }
+const NEIGES = relevesNeige as { source: string; episodes: EpisodeNeige[] };
+export const SOURCE_NEIGES = NEIGES.source;
+export const EPISODES_NEIGES_RELEVES = NEIGES.episodes.map((e) => ({ id: e.id, nom: e.nom, du: e.dates[0], au: e.dates[e.dates.length - 1] }));
+
 export const EPISODES_ARCHIVES = DONNEES.episodes.map((e) => ({ id: e.id, nom: e.nom, du: e.dates[0], au: e.dates[e.dates.length - 1] }));
 
 /** Grille de 200 m sur le cadre des Pyrénées-Orientales. */
@@ -44,23 +57,12 @@ function parJour(e: EpisodeArchive): number[][] {
   });
 }
 
-const memo = new Map<string, DonneesRetro>();
-/** Données d'un épisode d'archive, au format de la rétrospective (null : inconnu). */
-export function donneesArchive(id: string): DonneesRetro | null {
-  if (memo.has(id)) return memo.get(id)!;
-  const e = DONNEES.episodes.find((x) => x.id === id);
-  if (!e) return null;
-  const { lat, lon } = grille();
-  const pts = e.points;
-  const jours = parJour(e);
-  // Chaque carré : moyenne des relevés pondérée par l'inverse du carré de la distance en km (+1 km² pour adoucir les pics),
-  // pour le cumul de l'épisode et le cumul à la fin de chaque jour, en un seul passage (la grille compte environ 210 000 carrés).
-  const n = e.dates.length;
-  const cumulsPoints: number[][] = [];
-  pts.forEach((_, i) => {
-    let c = 0;
-    cumulsPoints.push(jours[i].map((x) => (c += x)));
-  });
+/**
+ * Chaque carré de la grille : moyenne des relevés pondérée par l'inverse du carré de la distance en km (+1 km² pour adoucir les pics),
+ * pour le total et pour la valeur à la fin de chaque jour, en un seul passage (la grille compte environ 210 000 carrés).
+ */
+function interpoler(lat: number[], lon: number[], pts: { la: number; lo: number }[], totaux: number[], parJourPoints: number[][]) {
+  const n = parJourPoints[0]?.length ?? 0;
   const total = new Float64Array(lat.length);
   const parJourCarre = Array.from({ length: n }, () => new Float32Array(lat.length));
   const w = new Float64Array(pts.length);
@@ -73,14 +75,38 @@ export function donneesArchive(id: string): DonneesRetro | null {
       somme += w[i] = 1 / (dx * dx + dy * dy + 1);
     }
     let t = 0;
-    for (let i = 0; i < pts.length; i++) t += w[i] * pts[i].mm;
+    for (let i = 0; i < pts.length; i++) t += w[i] * totaux[i];
     total[c] = t / somme;
     for (let j = 0; j < n; j++) {
       let v = 0;
-      for (let i = 0; i < pts.length; i++) v += w[i] * cumulsPoints[i][j];
+      for (let i = 0; i < pts.length; i++) v += w[i] * parJourPoints[i][j];
       parJourCarre[j][c] = v / somme;
     }
   }
+  return { total, parJourCarre };
+}
+
+const memo = new Map<string, DonneesRetro>();
+/** Données d'un épisode d'archive (pluie « Pluies extrêmes » ou neige relevée sur place), au format de la rétrospective (null : inconnu). */
+export function donneesArchive(id: string): DonneesRetro | null {
+  if (memo.has(id)) return memo.get(id)!;
+  const neige = NEIGES.episodes.find((x) => x.id === id);
+  if (neige) {
+    const d = donneesNeige(neige);
+    memo.set(id, d);
+    return d;
+  }
+  const e = DONNEES.episodes.find((x) => x.id === id);
+  if (!e) return null;
+  const { lat, lon } = grille();
+  const pts = e.points;
+  const jours = parJour(e);
+  const cumulsPoints: number[][] = [];
+  pts.forEach((_, i) => {
+    let c = 0;
+    cumulsPoints.push(jours[i].map((x) => (c += x)));
+  });
+  const { total, parJourCarre } = interpoler(lat, lon, pts, pts.map((p) => p.mm), cumulsPoints);
   const idx: number[] = [];
   total.forEach((v, i) => v >= 1 && idx.push(i));
   // Film : rien, puis le cumul à la fin de chaque jour.
@@ -105,4 +131,23 @@ export function donneesArchive(id: string): DonneesRetro | null {
   };
   memo.set(id, d);
   return d;
+}
+
+/** Neige relevée sur place : hauteur au sol interpolée entre les relevés ; film : rien, puis la hauteur relevée le jour de l'épisode. */
+function donneesNeige(e: EpisodeNeige): DonneesRetro {
+  const { lat, lon } = grille();
+  const pts = e.points;
+  const { total } = interpoler(lat, lon, pts, pts.map((p) => p.cm), []);
+  const idx: number[] = [];
+  total.forEach((v, i) => v >= 1 && idx.push(i));
+  const h = idx.map((i) => Math.round(total[i]));
+  const film = { idx, jours: [{ date: e.dates[0], h: idx.map(() => 0) }, ...e.dates.map((date) => ({ date, h }))] };
+  const stations: StationRetro[] = pts
+    .filter((p) => !p.hors)
+    .map((p) => ({ nom: p.n, lat: p.la, lon: p.lo, alt: p.alt, dep: '66', tn: null, tx: null, rr: null, rrMax: null, sansDegel: 0, gel: 0, chaud: 0, neige: p.cm }));
+  return {
+    type: 'neige', zone: 'po', du: e.dates[0], au: e.dates[e.dates.length - 1], lat, lon, dep: lat.map(() => '66'), v: Array.from(total, (v) => (v >= 1 ? Math.round(v) : null)),
+    normale: null, stations, jours: [], neigeJours: null,
+    archive: { titreMF: null, edite: null, releves: stations.length, film, source: SOURCE_NEIGES },
+  };
 }

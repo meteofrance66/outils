@@ -2,7 +2,7 @@ import { typographieFr } from './affiche-textes';
 import type { EchelleSim, PointSim } from './carte-sim-dessin';
 import type { CaseClimat, CasesClimat } from './fiche-climat';
 import { periodePluie } from './pluie-totale';
-import { EPISODES_ARCHIVES } from './retro-archives';
+import { EPISODES_ARCHIVES, EPISODES_NEIGES_RELEVES } from './retro-archives';
 import EPISODES_REPERES from '@/data/retro-episodes.json';
 
 /**
@@ -35,7 +35,8 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'verglas-1978', nom: 'le réveillon de glace de 1978', type: 'verglas', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
   { id: 'froid-1978', nom: 'le plongeon du réveillon 1978', type: 'froid', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
   { id: 'temperature-1978', nom: 'les températures du réveillon 1978', type: 'temperature', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
-  { id: 'neige-2010', nom: 'la neige du 8 mars 2010', type: 'neige', du: '2010-03-07', au: '2010-03-09', zone: 'po' },
+  // Neige refaite d'après les hauteurs relevées sur place (la grille SIM2 l'écrase : 6 cm à Céret au lieu de 47).
+  ...EPISODES_NEIGES_RELEVES.map((e): EpisodeCelebre => ({ ...e, type: 'neige', zone: 'po', archive: e.id })),
   // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959 ; pour la pluie, surtout les
   // cartes Météo-France « Pluies extrêmes » (dès 1915), et la grille SIM2 pour les épisodes qu'elles n'ont pas.
   ...EPISODES_ARCHIVES.map((e): EpisodeCelebre => ({ ...e, id: e.id, type: 'pluie', zone: 'po', archive: e.id })),
@@ -105,6 +106,8 @@ export interface StationRetro {
   /** Jours de pluie ou de neige (0,5 mm ou plus) avec une minimale de 0°C ou moins ; plus forte chute (maxi d'un jour moins la mini qui suit, °C) et son jour. */
   verglas?: number;
   chute?: [number, string] | null;
+  /** Hauteur de neige relevée sur place (cm), épisodes de neige refaits d'après des relevés. */
+  neige?: number;
 }
 /** Moyenne des stations de la zone, jour par jour (stations mesurées toute la période). */
 export interface JourRetro { date: string; tn: number | null; tx: number | null; rr: number | null }
@@ -144,7 +147,8 @@ export interface DonneesRetro {
    * `fuseau` : décalage de l'heure légale (h) ; `villes` : stations dont la valeur est écrite (rang dans `stations`, nom affiché).
    */
   horaire?: { heures: string[]; fuseau: number; stations: { lat: number; lon: number; t: (number | null)[] }[]; villes: { rang: number; nom: string }[] } | null;
-  archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] } } | null;
+  /** `source` : épisode de neige refait d'après des relevés sur place (texte de la source), et non d'après une carte « Pluies extrêmes ». */
+  archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] }; source?: string } | null;
 }
 
 /** Cadre de chaque zone (degrés) : sud, nord, ouest, est ; null : toute la France. */
@@ -243,7 +247,7 @@ export function faitsRetro(d: DonneesRetro): FaitsRetro {
     pluie = { moyenne: m, pct: m != null && n ? (m / n) * 100 : null, jour: j };
   }
   let neige: FaitsRetro['neige'] = null;
-  if (d.type === 'neige') {
+  if (d.type === 'neige' && !d.archive) {
     let [t, n] = [0, 0];
     d.v.forEach((v, i) => {
       if (v != null && dansZoneRetro(d.zone, d.dep[i])) [t, n] = [t + (v > 0 ? 1 : 0), n + 1];
@@ -314,6 +318,16 @@ export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
     if (v.sur) c.push({ nom: 'Verglas possible', valeur: `${v.stations} stations`, detail: `sur ${v.sur} : pluie / glace`, ton: 'gel' });
     if (v.jour) c.push({ nom: 'Jour le plus touché', valeur: court(v.jour.date), detail: `${v.jour.n} station${v.jour.n > 1 ? 's' : ''} touchée${v.jour.n > 1 ? 's' : ''}`, ton: 'gel' });
     if (f.record) c.push({ nom: 'Le plus froid', valeur: degresRetro(f.record.v), detail: `${f.record.nom}, ${court(f.record.date)}`, ton: 'gel' });
+  } else if (d.type === 'neige' && d.archive) {
+    const releves = d.stations.filter((s) => s.neige != null).sort((a, b) => b.neige! - a.neige!);
+    const le = court(d.au);
+    if (releves[0]) c.push({ nom: 'Le plus enneigé', valeur: cm(releves[0].neige!), detail: `${releves[0].nom}, ${le}`, ton: 'gel' });
+    const bas = releves.find((s) => s.alt < 200);
+    if (bas) c.push({ nom: 'Sous 200 m', valeur: cm(bas.neige!), detail: bas.nom, ton: 'gel' });
+    const perpi = releves.find((s) => s.nom === 'Perpignan');
+    if (perpi && perpi !== bas) c.push({ nom: 'Perpignan', valeur: cm(perpi.neige!), detail: le, ton: 'gel' });
+    const n = releves.filter((s) => s.neige! >= 50).length;
+    c.push({ nom: '50\u00a0cm ou plus', valeur: `${n}`, detail: `relevé${n > 1 ? 's' : ''} sur ${releves.length}`, ton: 'gel' });
   } else if (d.type === 'neige' && f.neige) {
     if (f.neige.ville) c.push({ nom: 'En ville', valeur: cm(f.neige.ville.cm), detail: `${f.neige.ville.nom}, ${court(f.neige.ville.date)}`, ton: 'gel' });
     if (f.neige.pic) c.push({ nom: 'Au plus fort', valeur: `${Math.round(f.neige.pic.pct)}\u00a0%`, detail: `de la zone enneigée, ${court(f.neige.pic.date)}`, ton: 'gel' });
@@ -342,6 +356,10 @@ export function sousRetro(d: DonneesRetro, f: FaitsRetro): string {
   }
   if (d.type === 'temperature' && f.record && f.doux) return typographieFr(`${debut} : de ${degresRetro(f.doux.v)} à ${degresRetro(f.record.v)}`);
   if (d.type === 'verglas' && f.verglas?.chute) return typographieFr(`${debut} : jusqu’à ${virgule(f.verglas.chute.v)}°C de chute à ${f.verglas.chute.nom}`);
+  if (d.type === 'neige' && d.archive) {
+    const plus = d.stations.filter((s) => s.neige != null).sort((a, b) => b.neige! - a.neige!)[0];
+    if (plus) return typographieFr(`${debut} : jusqu’à ${cm(plus.neige!)} de neige à ${plus.nom}`);
+  }
   if (d.type === 'neige' && f.neige?.ville) return typographieFr(`${debut} : jusqu’à ${cm(f.neige.ville.cm)} de neige à ${f.neige.ville.nom}`);
   if (d.type === 'neige' && f.neige?.pic) return typographieFr(`${debut} : jusqu’à ${Math.round(f.neige.pic.pct)}\u00a0% de la zone sous la neige`);
   return typographieFr(debut);
@@ -354,6 +372,7 @@ export function sourceRetro(d: DonneesRetro): string {
   if (d.type === 'temperature')
     return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2, minimale de chaque jour, puis la plus basse de la période. Valeurs : relevés des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
   const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort sur la période, répartie sur le relief selon l’altitude des carrés' : 'jours avec au moins 1 cm de neige au sol';
+  if (d.archive?.source) return typographieFr(`Source : ${d.archive.source}. Carte refaite par Alertes-meteo.com à partir de ${d.archive.releves} relevés (couleurs interpolées entre eux).`);
   if (d.archive)
     return typographieFr(
       `Source : Météo-France, Pluies extrêmes (pluiesextremes.meteo.fr), carte « Cumuls pluviométriques »${d.archive.edite ? ` éditée le ${d.archive.edite}` : ''}. Carte refaite par Alertes-meteo.com à partir de ses ${d.archive.releves} relevés (couleurs interpolées entre eux).`
@@ -413,7 +432,7 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
     const seuils = [0.5, 1, 2, 5, 10, 20, 30];
     return { seuils, couleurs: ['#e0f7fa', '#b2ebf2', '#80deea', '#4dd0e1', '#0097a7', '#3949ab', '#4a148c'], libelles: ['0,5', '1', '2', '5', '10', '20', '30+'], titre: 'Pluie / glace (mm)' };
   }
-  if (d.type === 'neige' && d.neigeH) {
+  if (d.type === 'neige' && (d.neigeH || d.archive)) {
     const seuils = [1, 5, 10, 20, 30, 50, 100];
     return { seuils, couleurs: ['#e0f2fe', '#bae6fd', '#7dd3fc', '#38bdf8', '#0284c7', '#1e40af', '#4c1d95'], libelles: seuils.map((s, k) => `${s}${k === seuils.length - 1 ? '+' : ''}`), titre: 'Neige au sol (cm)' };
   }
@@ -429,8 +448,8 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
 export function pointsRetro(d: DonneesRetro): PointSim[] {
   const st = d.stations.filter((s) => enPlaine(d, s));
   const couleur = d.type === 'froid' || d.type === 'neige' || d.type === 'verglas' || d.type === 'temperature' ? '#3730a3' : d.type === 'chaleur' ? '#b91c1c' : '#08519c';
-  const valeur = (s: StationRetro): number | null => (d.type === 'verglas' ? (s.chute?.[0] ?? null) : d.type === 'froid' || d.type === 'neige' || d.type === 'temperature' ? (s.tn?.[0] ?? null) : d.type === 'chaleur' ? (s.tx?.[0] ?? null) : s.rr);
-  const texte = (v: number) => (d.type === 'pluie' ? mm(v) : d.type === 'verglas' ? `−${degresRetro(v)} en 24h` : degresRetro(v));
+  const valeur = (s: StationRetro): number | null => (d.type === 'neige' && d.archive ? (s.neige ?? null) : d.type === 'verglas' ? (s.chute?.[0] ?? null) : d.type === 'froid' || d.type === 'neige' || d.type === 'temperature' ? (s.tn?.[0] ?? null) : d.type === 'chaleur' ? (s.tx?.[0] ?? null) : s.rr);
+  const texte = (v: number) => (d.type === 'neige' ? cm(v) : d.type === 'pluie' ? mm(v) : d.type === 'verglas' ? `−${degresRetro(v)} en 24h` : degresRetro(v));
   const points: PointSim[] = [];
   const vus = new Set<string>();
   // À moins de 12 km d'une grande ville, la station prend son nom (« Paris » plutôt que « Luxembourg »).
@@ -445,7 +464,7 @@ export function pointsRetro(d: DonneesRetro): PointSim[] {
     vus.add(nom);
     points.push({ nom, lat: s.lat, lon: s.lon, valeur: texte(v), couleur, fort });
   };
-  if (d.type === 'neige') {
+  if (d.type === 'neige' && !d.archive) {
     // Grandes villes (grille SIM2) : la plus grande hauteur de neige, ou les jours de neige au sol.
     for (const [nom, lat, lon] of VILLES_RETRO[d.zone]) {
       const i = carreProche(d, lat, lon);

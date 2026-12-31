@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { donneesArchive } from '../src/lib/carte-meteo/retro-archives';
-import { ansDepuis, EPISODES_CELEBRES, casesRetro, echelleRetro, faitsRetro, pointsRetro, sousRetro, texteRetro, titreRetro, type DonneesRetro, type StationRetro } from '../src/lib/carte-meteo/retro';
+import { ansDepuis, EPISODES_CELEBRES, casesRetro, echelleRetro, faitsRetro, pointsRetro, sourceRetro, sousRetro, texteRetro, titreRetro, type DonneesRetro, type StationRetro } from '../src/lib/carte-meteo/retro';
 
 // Rétrospective : une vague de froid fictive, trois stations, la grille réduite à deux carrés.
 const st = (nom: string, lat: number, lon: number, alt: number, tn: number, sansDegel: number): StationRetro => ({
@@ -54,6 +54,25 @@ assert.equal(da.archive!.film.jours.length, 6, 'rien, puis la fin de chacun des 
 assert.deepEqual(da.archive!.film.jours[0].h.every((x) => x === 0), true);
 assert.ok(pointsRetro(da).some((p) => p.nom === 'Les Cortalets'), 'les noms de la carte, sans renommage par la grande ville voisine');
 assert.ok(!pointsRetro(da).some((p) => p.nom === 'Prades'));
-assert.ok(EPISODES_CELEBRES.filter((e) => e.archive).length === 15);
+assert.ok(EPISODES_CELEBRES.filter((e) => e.archive && e.type === 'pluie').length === 15);
 assert.doesNotMatch(texteRetro(da, fa, 'Titre'), /undefined|NaN|null/);
-console.log('rétrospective : OK', sousRetro(d, f), '|', sousRetro(dn, fn), '|', sousRetro(da, fa));
+
+// Neige du 8 mars 2010 refaite d'après les hauteurs relevées sur place (et non la grille SIM2, qui l'écrase).
+assert.equal(EPISODES_CELEBRES.find((e) => e.id === 'neige-2010')?.archive, 'neige-2010');
+const dr = donneesArchive('neige-2010')!;
+const fr = faitsRetro(dr);
+assert.equal(dr.type, 'neige');
+assert.match(sousRetro(dr, fr), /^Le 8 mars 2010 dans les Pyrénées-Orientales\s:\sjusqu’à 110\u00a0cm de neige à Caudiès-de-Conflent$/);
+assert.deepEqual(casesRetro(dr, fr).annee.map((c) => `${c.nom} ${c.valeur} ${c.detail}`), [
+  'Le plus enneigé 110\u00a0cm Caudiès-de-Conflent, 8 mars',
+  'Sous 200 m 81\u00a0cm Montesquieu-des-Albères',
+  'Perpignan 35\u00a0cm 8 mars',
+  '50\u00a0cm ou plus 13 relevés sur 21',
+]);
+const pr = pointsRetro(dr);
+assert.ok(pr.some((p) => p.nom === 'Céret' && p.valeur === '47\u00a0cm'));
+assert.ok(!pr.some((p) => p.nom === 'Ascou'), 'les relevés des départements voisins colorent les bords, sans étiquette');
+assert.match(sourceRetro(dr), /L’Indépendant/);
+assert.equal(echelleRetro(dr).titre, 'Neige au sol (cm)');
+assert.doesNotMatch(texteRetro(dr, fr, 'Titre'), /undefined|NaN|null/);
+console.log('rétrospective : OK', sousRetro(d, f), '|', sousRetro(dn, fn), '|', sousRetro(da, fa), '|', sousRetro(dr, fr));
