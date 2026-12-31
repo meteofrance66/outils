@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { codesDeLaZone, dansLaZone, nomDeLaZone } from '../src/lib/carte-meteo/zone-de-travail';
+import { mareesDeZone } from '../src/lib/carte-meteo/studio-presse';
 import { sujetsAnniversaires } from '../src/lib/carte-meteo/sujets-anniversaires';
 import { existsSync, readFileSync } from 'node:fs';
 import { CATALOGUE, FAMILLES, PAR_ADRESSE, SITES, TABLEAUX_JOURS, TOUTES_ENTREES, cheminDe, normaliser } from '../src/lib/studio/catalogue';
@@ -99,5 +100,12 @@ assert.equal(dansLaZone('region', 'Occitanie'), 'en Occitanie');
 assert.equal(dansLaZone('france', 'France'), 'en France');
 // Anniversaires : même sujet que le Studio, avec l'épisode dans l'identifiant (lien ?episode=).
 assert.ok(sujetsAnniversaires('2026-12-31').some((s) => s.id === 'anniv-neige-1984-12-31' && s.carte === 'retro'));
+
+// Grandes marées : pas sur la Méditerranée.
+const marees = [{ pic: '2027-01-24', coef: 107 }];
+assert.equal(mareesDeZone(marees, (d) => d === '66').length, 0);
+assert.equal(mareesDeZone(marees, (d) => codesDeLaZone('reg:Occitanie').includes(d)).length, 0);
+assert.equal(mareesDeZone(marees, (d) => codesDeLaZone('reg:Bretagne').includes(d)).length, 1);
+assert.equal(mareesDeZone(marees, () => true).length, 1);
 
 console.log(`selftest-catalogue : OK (${CATALOGUE.length} entrées, ${SITES.length} sites liés, ${FAMILLES.length} familles)`);

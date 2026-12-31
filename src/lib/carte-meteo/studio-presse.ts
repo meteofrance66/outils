@@ -357,6 +357,11 @@ export function sujetsPresse(d: DonneesPresse, stations: StationPresse[], record
     .sort((a, b) => b.note - a.note);
 }
 
+/** Départements des côtes de la mer du Nord, de la Manche et de l'Atlantique : là où le coefficient de marée a un sens (pas sur la Méditerranée). */
+export const DEPARTEMENTS_MAREES = new Set(['59', '62', '80', '76', '27', '14', '50', '35', '22', '29', '56', '44', '85', '17', '33', '40', '64']);
+/** Les grandes marées seulement si la zone touche ces côtes. */
+export const mareesDeZone = (marees: DonneesPresse['marees'], dans: (dep: string) => boolean) => ([...DEPARTEMENTS_MAREES].some(dans) ? marees : []);
+
 /** Prochains sujets : records possibles jour par jour, puis grandes marées. */
 export function sujetsAVenir(menaces: JourRecordsPresse[], marees: DonneesPresse['marees'], avecDep: boolean): Sujet[] {
   return [

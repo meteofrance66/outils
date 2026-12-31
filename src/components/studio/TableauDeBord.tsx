@@ -10,7 +10,7 @@ import { salut, texteAccueil, troisSujets } from '@/lib/carte-meteo/accueil-pres
 import { anniversairesRetro } from '@/lib/carte-meteo/retro';
 import { sujetsAnniversaires } from '@/lib/carte-meteo/sujets-anniversaires';
 import { sujetSoleil } from '@/lib/carte-meteo/soleil-week-end';
-import { chiffresDuJour, histoireDuJour, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type Sujet } from '@/lib/carte-meteo/studio-presse';
+import { chiffresDuJour, histoireDuJour, mareesDeZone, jourEnClair, sujetsAVenir, sujetsPresse, type Chiffre, type DonneesPresse, type IdCarte, type Sujet } from '@/lib/carte-meteo/studio-presse';
 import { sujetsTableaux } from '@/lib/carte-meteo/sujets-tableaux';
 import { sujetVerglas } from '@/lib/carte-meteo/verglas';
 import { codesDeLaZone, dansLaZone, nomDeLaZone } from '@/lib/carte-meteo/zone-de-travail';
@@ -208,7 +208,7 @@ export default function TableauDeBord() {
       une,
       autres: sujets.filter((s) => !une.includes(s)).slice(0, 6),
       chiffres: chiffresDuJour({ ...donnees, records }, stations, avecDep),
-      aVenir: sujetsAVenir(filtrer(donnees.menaces), donnees.marees, avecDep).sort((a, b) => b.note - a.note).slice(0, 5),
+      aVenir: sujetsAVenir(filtrer(donnees.menaces), mareesDeZone(donnees.marees, dans), avecDep).sort((a, b) => b.note - a.note).slice(0, 5),
       histoire: histoireDuJour(stations, avecDep),
       anniversaires: anniversairesRetro(donnees.jour).slice(0, 4),
     };
