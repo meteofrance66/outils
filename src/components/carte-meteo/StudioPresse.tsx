@@ -74,6 +74,7 @@ import { sujetEolien } from '@/lib/carte-meteo/production-eolienne';
 import VaguesPrevues, { chargerVagues } from './VaguesPrevues';
 import VaguesFrance from './VaguesFrance';
 import Population2070 from './Population2070';
+import IndicateurThermique from './IndicateurThermique';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
 import NeigeStations, { chargerStations } from './NeigeStations';
 import { sujetStations } from '@/lib/carte-meteo/neige-stations';
@@ -130,6 +131,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   vagues: { nom: 'Hauteur des vagues', props: {} },
   'vagues-france': { nom: 'Vagues autour de la France (animation)', props: {} },
   'population-2070': { nom: 'Population en 2070 par département (Insee)', props: {} },
+  'indicateur-thermique': { nom: 'Indicateur thermique national sur 10 jours', props: {} },
   'neige-stations': { nom: 'Neige dans les stations de ski', props: {} },
   'production-solaire': { nom: 'Production solaire prévue', props: {} },
   'production-eolienne': { nom: 'Production éolienne prévue', props: {} },
@@ -251,6 +253,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'neige-stations') return <NeigeStations logoId={logoId} miniature={miniature} />;
   if (carte === 'vagues') return <VaguesPrevues logoId={logoId} miniature={miniature} />;
   if (carte === 'vagues-france') return <VaguesFrance logoId={logoId} miniature={miniature} />;
+  if (carte === 'indicateur-thermique') return <IndicateurThermique logoId={logoId} miniature={miniature} />;
   if (carte === 'population-2070') return <Population2070 zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'temperature-mer') return <TemperatureMer zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'production-solaire') return <ProductionSolaire zone={zone} logoId={logoId} miniature={miniature} />;
@@ -685,24 +688,25 @@ export default function StudioPresse() {
           Actualiser
         </button>
         {donnees && <p className="pb-1.5 text-sm text-muted">Relevés de {heureParis(donnees.jusqua)}, {jourEnClair(donnees.jour)}. Mise à jour automatique toutes les 10 minutes.</p>}
-        <div role="group" aria-label="Afficher par thème" className="flex w-full flex-wrap items-center gap-1.5 border-t border-border pt-3">
-          <span className="mr-1 text-sm font-bold">Afficher par thème</span>
-          {[null, ...THEMES_PRESSE].map((t) => {
-            const actif = theme === (t?.[0] ?? null);
-            const n = t ? nbSujets(t[0]) : 0;
-            return (
-              <button key={t?.[0] ?? 'tous'} type="button" aria-pressed={actif} onClick={() => {
-                const nouveau = t?.[0] ?? null;
-                setTheme(nouveau);
-                // Une carte ouverte hors du thème choisi se ferme : elle ferait croire qu'elle en fait partie.
-                if (nouveau && ouverte && !THEMES_DES_CARTES[ouverte].includes(nouveau)) setOuverte(null);
-              }} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`}>
-                {t ? <><span aria-hidden="true">{t[1]}</span> {t[2]}</> : 'Tous les thèmes'}
-                {n > 0 && <span className={`ml-1.5 text-xs font-bold ${actif ? '' : 'text-muted'}`} title={`${n} sujet${n > 1 ? 's' : ''} du moment`}>{n}</span>}
-              </button>
-            );
-          })}
-        </div>
+        <label className="flex w-full flex-wrap items-center gap-2 border-t border-border pt-3 text-sm font-bold">
+          Afficher par thème
+          <select
+            value={theme ?? ''}
+            onChange={(e) => {
+              const nouveau = (e.target.value || null) as typeof theme;
+              setTheme(nouveau);
+              // Une carte ouverte hors du thème choisi se ferme : elle ferait croire qu'elle en fait partie.
+              if (nouveau && ouverte && !THEMES_DES_CARTES[ouverte].includes(nouveau)) setOuverte(null);
+            }}
+            className="min-w-56 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold"
+          >
+            <option value="">Tous les thèmes</option>
+            {THEMES_PRESSE.map((t) => {
+              const n = nbSujets(t[0]);
+              return <option key={t[0]} value={t[0]}>{t[1]} {t[2]}{n > 0 ? ` (${n} sujet${n > 1 ? 's' : ''})` : ''}</option>;
+            })}
+          </select>
+        </label>
       </div>
 
       {erreur && <p role="alert" className="rounded-lg border border-border bg-surface p-4 text-danger">{erreur}</p>}

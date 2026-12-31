@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import StudioPresse from '@/components/carte-meteo/StudioPresse';
 import AlertesDuJour from '@/components/studio/AlertesDuJour';
+import AlerteThermique from '@/components/studio/AlerteThermique';
 import SuiteAccueil from '@/components/studio/TableauDeBord';
 
 export const metadata: Metadata = {
@@ -24,6 +25,7 @@ export default function Page() {
         </Link>
       </div>
       <AlertesDuJour />
+      <AlerteThermique />
       <StudioPresse />
       <SuiteAccueil />
     </div>
