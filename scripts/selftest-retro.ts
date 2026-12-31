@@ -74,5 +74,17 @@ assert.ok(pr.some((p) => p.nom === 'Céret' && p.valeur === '47\u00a0cm'));
 assert.ok(!pr.some((p) => p.nom === 'Ascou'), 'les relevés des départements voisins colorent les bords, sans étiquette');
 assert.match(sourceRetro(dr), /L’Indépendant/);
 assert.equal(echelleRetro(dr).titre, 'Neige au sol (cm)');
+// La même neige en France, dans le sud et sur le pourtour méditerranéen : tous les relevés, étiquettes dans la zone seulement.
+for (const [z, n] of [['france', 159], ['sud', 149], ['mediterranee', 97]] as const) {
+  const dz = donneesArchive(`neige-2010-${z}`)!;
+  assert.equal(dz.zone, z);
+  assert.equal(EPISODES_CELEBRES.find((e) => e.id === `neige-2010-${z}`)?.zone, z);
+  const cz = casesRetro(dz, faitsRetro(dz)).annee;
+  assert.equal(cz[2].nom + ' ' + cz[2].valeur + ' ' + cz[2].detail, 'En ville 35\u00a0cm Perpignan', 'un relevé de la ville même, pas d’une commune voisine');
+  assert.equal(cz[3].detail, `relevés sur ${n}`);
+  assert.match(sourceRetro(dz), /jusqu’à 40 km d’un relevé/);
+  assert.equal(pointsRetro(dz).find((p) => p.fort)?.nom, 'Caudiès-de-Conflent', 'le plus enneigé mis en avant, même à 1 635 m');
+}
+assert.ok(!pointsRetro(donneesArchive('neige-2010-mediterranee')!).some((p) => p.nom === 'Toulouse'), 'Toulouse hors du pourtour méditerranéen');
 assert.doesNotMatch(texteRetro(dr, fr, 'Titre'), /undefined|NaN|null/);
 console.log('rétrospective : OK', sousRetro(d, f), '|', sousRetro(dn, fn), '|', sousRetro(da, fa), '|', sousRetro(dr, fr));

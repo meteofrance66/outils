@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TYPES = new Set(['froid', 'chaleur', 'pluie', 'neige', 'verglas', 'temperature']);
-const ZONES = new Set(['france', 'occitanie', 'po']);
+const ZONES = new Set(['france', 'sud', 'mediterranee', 'occitanie', 'po']);
 
 /** GET /api/retro/?type=froid|chaleur|pluie|neige|verglas|temperature&du=AAAA-MM-JJ&au=AAAA-MM-JJ&zone=france|occitanie|po : rétrospective d'un épisode (grille SIM2 et stations). */
 export async function GET(req: Request) {

@@ -3,6 +3,8 @@ import type { EchelleSim, PointSim } from './carte-sim-dessin';
 import type { CaseClimat, CasesClimat } from './fiche-climat';
 import { periodePluie } from './pluie-totale';
 import { EPISODES_ARCHIVES, EPISODES_NEIGES_RELEVES } from './retro-archives';
+import { cadreRetro, dansZoneRetro, departementsRetro, type ZoneRetro } from './retro-zones';
+export { cadreRetro, dansZoneRetro, departementsRetro, type ZoneRetro };
 import EPISODES_REPERES from '@/data/retro-episodes.json';
 
 /**
@@ -10,9 +12,14 @@ import EPISODES_REPERES from '@/data/retro-episodes.json';
  * Pyrénées-Orientales. Carte de la grille SIM2 de Météo-France (carrés de 8 km, depuis 1959) et valeurs mesurées aux stations, jour par jour.
  */
 export type TypeRetro = 'froid' | 'chaleur' | 'pluie' | 'neige' | 'verglas' | 'temperature';
-export type ZoneRetro = 'france' | 'occitanie' | 'po';
 export const TYPES_RETRO: [TypeRetro, string][] = [['froid', '❄️ Froid'], ['chaleur', '🔥 Chaleur'], ['pluie', '🌧️ Pluie'], ['neige', '🌨️ Neige'], ['verglas', '🧊 Verglas'], ['temperature', '🌡️ Températures']];
-export const ZONES_RETRO: [ZoneRetro, string][] = [['france', 'France'], ['occitanie', 'Occitanie'], ['po', 'Pyrénées-Orientales']];
+export const ZONES_RETRO: [ZoneRetro, string][] = [
+  ['france', 'France'],
+  ['sud', 'Sud de la France'],
+  ['mediterranee', 'Pourtour méditerranéen'],
+  ['occitanie', 'Occitanie'],
+  ['po', 'Pyrénées-Orientales'],
+];
 /** Première date possible (grille SIM2 complète) et plus longue période. */
 export const DEBUT_RETRO = '1959-01-01';
 export const JOURS_MAX_RETRO = 62;
@@ -36,7 +43,7 @@ export const EPISODES_CELEBRES: EpisodeCelebre[] = [
   { id: 'froid-1978', nom: 'le plongeon du réveillon 1978', type: 'froid', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
   { id: 'temperature-1978', nom: 'les températures du réveillon 1978', type: 'temperature', du: '1978-12-29', au: '1979-01-05', zone: 'france' },
   // Neige refaite d'après les hauteurs relevées sur place (la grille SIM2 l'écrase : 6 cm à Céret au lieu de 47).
-  ...EPISODES_NEIGES_RELEVES.map((e): EpisodeCelebre => ({ ...e, type: 'neige', zone: 'po', archive: e.id })),
+  ...EPISODES_NEIGES_RELEVES.map((e): EpisodeCelebre => ({ ...e, type: 'neige', archive: e.id })),
   // Pyrénées-Orientales : les plus gros épisodes des relevés des stations du département depuis 1959 ; pour la pluie, surtout les
   // cartes Météo-France « Pluies extrêmes » (dès 1915), et la grille SIM2 pour les épisodes qu'elles n'ont pas.
   ...EPISODES_ARCHIVES.map((e): EpisodeCelebre => ({ ...e, id: e.id, type: 'pluie', zone: 'po', archive: e.id })),
@@ -148,35 +155,20 @@ export interface DonneesRetro {
    */
   horaire?: { heures: string[]; fuseau: number; stations: { lat: number; lon: number; t: (number | null)[] }[]; villes: { rang: number; nom: string }[] } | null;
   /** `source` : épisode de neige refait d'après des relevés sur place (texte de la source), et non d'après une carte « Pluies extrêmes ». */
-  archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] }; source?: string } | null;
+  archive?: { titreMF: string | null; edite: string | null; releves: number; film: { idx: number[]; jours: { date: string; h: number[] }[] }; source?: string; demi?: number; distance?: number } | null;
 }
 
-/** Cadre de chaque zone (degrés) : sud, nord, ouest, est ; null : toute la France. */
-const CADRES_RETRO: Record<ZoneRetro, [number, number, number, number] | null> = {
-  po: [42.32, 42.98, 1.68, 3.22],
-  occitanie: [42.3, 45.1, -0.35, 4.9],
-  france: null,
-};
 /** Grandes villes de chaque zone. */
 export const VILLES_RETRO: Record<ZoneRetro, [string, number, number][]> = {
   po: [['Perpignan', 42.7, 2.9], ['Prades', 42.62, 2.42], ['Céret', 42.49, 2.75], ['Font-Romeu', 42.5, 2.04], ['Argelès', 42.55, 3.02], ['Rivesaltes', 42.77, 2.87]],
   occitanie: [['Perpignan', 42.7, 2.9], ['Montpellier', 43.61, 3.88], ['Toulouse', 43.6, 1.44], ['Nîmes', 43.84, 4.36], ['Carcassonne', 43.21, 2.35], ['Rodez', 44.35, 2.57], ['Tarbes', 43.23, 0.08], ['Mende', 44.52, 3.5]],
+  sud: [['Toulouse', 43.6, 1.44], ['Montpellier', 43.61, 3.88], ['Marseille', 43.3, 5.37], ['Nice', 43.7, 7.27], ['Perpignan', 42.7, 2.9], ['Nîmes', 43.84, 4.36], ['Avignon', 43.95, 4.81], ['Pau', 43.3, -0.37], ['Valence', 44.93, 4.89], ['Rodez', 44.35, 2.57]],
+  mediterranee: [['Perpignan', 42.7, 2.9], ['Narbonne', 43.18, 3.0], ['Montpellier', 43.61, 3.88], ['Nîmes', 43.84, 4.36], ['Avignon', 43.95, 4.81], ['Marseille', 43.3, 5.37], ['Toulon', 43.12, 5.93], ['Nice', 43.7, 7.27], ['Valence', 44.93, 4.89], ['Mende', 44.52, 3.5]],
   france: [['Paris', 48.86, 2.35], ['Lyon', 45.76, 4.84], ['Marseille', 43.3, 5.37], ['Bordeaux', 44.84, -0.58], ['Strasbourg', 48.57, 7.75], ['Lille', 50.63, 3.06], ['Brest', 48.39, -4.49], ['Nantes', 47.22, -1.55], ['Nice', 43.7, 7.27], ['Clermont-Ferrand', 45.78, 3.08], ['Toulouse', 43.6, 1.44], ['Dijon', 47.32, 5.04], ['Perpignan', 42.7, 2.9]],
 };
-/** Départements de la zone (toute la France : null). */
-const DEPS_RETRO: Record<ZoneRetro, Set<string> | null> = {
-  po: new Set(['66']),
-  occitanie: new Set(['09', '11', '12', '30', '31', '32', '34', '46', '48', '65', '66', '81', '82']),
-  france: null,
-};
 /** « dans les Pyrénées-Orientales », « en Occitanie », « en France ». */
-const CHEZ_RETRO: Record<ZoneRetro, string> = { po: 'dans les Pyrénées-Orientales', occitanie: 'en Occitanie', france: 'en France' };
+const CHEZ_RETRO: Record<ZoneRetro, string> = { po: 'dans les Pyrénées-Orientales', occitanie: 'en Occitanie', sud: 'dans le sud de la France', mediterranee: 'sur le pourtour méditerranéen', france: 'en France' };
 
-export const dansZoneRetro = (z: ZoneRetro, dep: string) => {
-  const d = DEPS_RETRO[z];
-  return !d || d.has(dep);
-};
-export const cadreRetro = (z: ZoneRetro) => CADRES_RETRO[z];
 
 const virgule = (v: number, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−');
 export const degresRetro = (v: number) => `${virgule(v)}°C`;
@@ -324,8 +316,10 @@ export function casesRetro(d: DonneesRetro, f: FaitsRetro): CasesClimat {
     if (releves[0]) c.push({ nom: 'Le plus enneigé', valeur: cm(releves[0].neige!), detail: `${releves[0].nom}, ${le}`, ton: 'gel' });
     const bas = releves.find((s) => s.alt < 200);
     if (bas) c.push({ nom: 'Sous 200 m', valeur: cm(bas.neige!), detail: bas.nom, ton: 'gel' });
-    const perpi = releves.find((s) => s.nom === 'Perpignan');
-    if (perpi && perpi !== bas) c.push({ nom: 'Perpignan', valeur: cm(perpi.neige!), detail: le, ton: 'gel' });
+    // Pyrénées-Orientales : Perpignan ; ailleurs, la grande ville la plus enneigée (relevé fait dans la ville même, pas dans une commune voisine).
+    const villes = releves.filter((s) => s !== bas && VILLES_RETRO[d.zone].some(([nom]) => nom === s.nom));
+    const ville = d.zone === 'po' ? villes.find((s) => s.nom === 'Perpignan') : villes[0];
+    if (ville) c.push({ nom: d.zone === 'po' ? ville.nom : 'En ville', valeur: cm(ville.neige!), detail: d.zone === 'po' ? le : ville.nom, ton: 'gel' });
     const n = releves.filter((s) => s.neige! >= 50).length;
     c.push({ nom: '50\u00a0cm ou plus', valeur: `${n}`, detail: `relevé${n > 1 ? 's' : ''} sur ${releves.length}`, ton: 'gel' });
   } else if (d.type === 'neige' && f.neige) {
@@ -372,7 +366,10 @@ export function sourceRetro(d: DonneesRetro): string {
   if (d.type === 'temperature')
     return typographieFr(`Source : Météo-France. Carte : réanalyse SIM2, minimale de chaque jour, puis la plus basse de la période. Valeurs : relevés des stations${d.zone === 'po' ? '' : ' (sans les sommets au-dessus de 1 000 m)'}.`);
   const carte = d.type === 'froid' ? 'écart à la normale 1991-2020 des minimales moyennes' : d.type === 'chaleur' ? 'écart à la normale 1991-2020 des maximales moyennes' : d.type === 'pluie' ? 'pluie tombée' : d.neigeH ? 'hauteur de neige au sol, jour par jour puis au plus fort sur la période, répartie sur le relief selon l’altitude des carrés' : 'jours avec au moins 1 cm de neige au sol';
-  if (d.archive?.source) return typographieFr(`Source : ${d.archive.source}. Carte refaite par Alertes-meteo.com à partir de ${d.archive.releves} relevés (couleurs interpolées entre eux).`);
+  if (d.archive?.source)
+    return typographieFr(
+      `Source : ${d.archive.source}. Carte refaite par Alertes-meteo.com à partir de ${d.archive.releves} relevés (couleurs interpolées entre eux${d.archive.distance ? `, jusqu’à ${d.archive.distance} km d’un relevé` : ''}).`
+    );
   if (d.archive)
     return typographieFr(
       `Source : Météo-France, Pluies extrêmes (pluiesextremes.meteo.fr), carte « Cumuls pluviométriques »${d.archive.edite ? ` éditée le ${d.archive.edite}` : ''}. Carte refaite par Alertes-meteo.com à partir de ses ${d.archive.releves} relevés (couleurs interpolées entre eux).`
@@ -446,7 +443,8 @@ export function echelleRetro(d: DonneesRetro): EchelleSim {
 
 /** Lieux écrits sur la carte : d'abord les valeurs les plus fortes (sans doublon de ville), puis les grandes villes de la zone. */
 export function pointsRetro(d: DonneesRetro): PointSim[] {
-  const st = d.stations.filter((s) => enPlaine(d, s));
+  // Neige relevée sur place : tous les relevés de la zone, même en altitude (le sous-titre et les cases les citent).
+  const st = d.type === 'neige' && d.archive ? d.stations : d.stations.filter((s) => enPlaine(d, s));
   const couleur = d.type === 'froid' || d.type === 'neige' || d.type === 'verglas' || d.type === 'temperature' ? '#3730a3' : d.type === 'chaleur' ? '#b91c1c' : '#08519c';
   const valeur = (s: StationRetro): number | null => (d.type === 'neige' && d.archive ? (s.neige ?? null) : d.type === 'verglas' ? (s.chute?.[0] ?? null) : d.type === 'froid' || d.type === 'neige' || d.type === 'temperature' ? (s.tn?.[0] ?? null) : d.type === 'chaleur' ? (s.tx?.[0] ?? null) : s.rr);
   const texte = (v: number) => (d.type === 'neige' ? cm(v) : d.type === 'pluie' ? mm(v) : d.type === 'verglas' ? `−${degresRetro(v)} en 24h` : degresRetro(v));

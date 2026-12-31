@@ -1,6 +1,7 @@
 import archives from '@/data/pluies-extremes-66.json';
-import relevesNeige from '@/data/neige-releves-66.json';
+import relevesNeige from '@/data/neige-releves.json';
 import type { DonneesRetro, StationRetro } from './retro';
+import { cadreRetro, dansZoneRetro, departementsRetro, type ZoneRetro } from './retro-zones';
 
 /**
  * Grands épisodes de pluie des Pyrénées-Orientales d'après les cartes « Cumuls pluviométriques » de Météo-France (Pluies extrêmes,
@@ -15,16 +16,34 @@ const DONNEES = archives as { source: string; episodes: EpisodeArchive[] };
 
 export const SOURCE_ARCHIVES = DONNEES.source;
 /**
- * Neiges des Pyrénées-Orientales refaites d'après des hauteurs relevées sur place (observateurs, presse, agence routière), quand la grille
- * SIM2 (carrés de 8 km) les écrase : même carte que les pluies (interpolation entre les relevés, coupée au département). `hors` : relevé
- * d'un département voisin, qui colore les bords sans étiquette.
+ * Neiges refaites d'après des hauteurs relevées sur place (observateurs, presse, agence routière), quand la grille SIM2 (carrés de 8 km)
+ * les écrase : même carte que les pluies (interpolation entre les relevés, coupée à la zone), pour chaque zone de `zones`. Tous les relevés
+ * colorent la carte ; seuls ceux de la zone ont une étiquette. Hors des Pyrénées-Orientales, rien au-delà de DISTANCE_NEIGE km d'un relevé.
  */
 /** Altitude (`alt`) : celle du centre de la commune. */
-interface PointNeige { n: string; la: number; lo: number; alt: number; cm: number; dep?: string; hors?: number }
-interface EpisodeNeige { id: string; nom: string; dates: string[]; points: PointNeige[] }
+interface PointNeige { n: string; dep: string; la: number; lo: number; alt: number; cm: number }
+interface EpisodeNeige { id: string; nom: string; dates: string[]; zones: ZoneRetro[]; points: PointNeige[] }
 const NEIGES = relevesNeige as { source: string; episodes: EpisodeNeige[] };
 export const SOURCE_NEIGES = NEIGES.source;
-export const EPISODES_NEIGES_RELEVES = NEIGES.episodes.map((e) => ({ id: e.id, nom: e.nom, du: e.dates[0], au: e.dates[e.dates.length - 1] }));
+export const DISTANCE_NEIGE = 40;
+/** Identifiant de l'épisode dans une zone : celui du fichier pour les Pyrénées-Orientales, suivi de la zone ailleurs. */
+const idNeige = (id: string, z: ZoneRetro) => (z === 'po' ? id : `${id}-${z}`);
+export const EPISODES_NEIGES_RELEVES = NEIGES.episodes.flatMap((e) =>
+  e.zones.map((zone) => ({ id: idNeige(e.id, zone), nom: e.nom, du: e.dates[0], au: e.dates[e.dates.length - 1], zone }))
+);
+/** Grille de chaque zone : cadre (sud, nord, ouest, est) et pas (degrés) ; 200 m dans les Pyrénées-Orientales, 1,5 à 3,5 km ailleurs. */
+function grilleZone(z: ZoneRetro): { lat: number[]; lon: number[]; demi: number } {
+  const cadre = cadreRetro(z) ?? [41.3, 51.15, -5.2, 9.6];
+  const [pasLat, pasLon] = z === 'po' ? [PAS_LAT, PAS_LON] : z === 'mediterranee' ? [0.012, 0.016] : z === 'france' ? [0.03, 0.04] : [0.016, 0.022];
+  const lat: number[] = [];
+  const lon: number[] = [];
+  for (let la = cadre[1]; la >= cadre[0] - pasLat; la -= pasLat)
+    for (let lo = cadre[2] - pasLon; lo <= cadre[3] + pasLon; lo += pasLon) {
+      lat.push(Math.round(la * 10000) / 10000);
+      lon.push(Math.round(lo * 10000) / 10000);
+    }
+  return { lat, lon, demi: z === 'po' ? DEMI_ARCHIVES : pasLat * 0.53 };
+}
 
 export const EPISODES_ARCHIVES = DONNEES.episodes.map((e) => ({ id: e.id, nom: e.nom, du: e.dates[0], au: e.dates[e.dates.length - 1] }));
 
@@ -90,9 +109,9 @@ const memo = new Map<string, DonneesRetro>();
 /** Données d'un épisode d'archive (pluie « Pluies extrêmes » ou neige relevée sur place), au format de la rétrospective (null : inconnu). */
 export function donneesArchive(id: string): DonneesRetro | null {
   if (memo.has(id)) return memo.get(id)!;
-  const neige = NEIGES.episodes.find((x) => x.id === id);
+  const neige = EPISODES_NEIGES_RELEVES.find((x) => x.id === id);
   if (neige) {
-    const d = donneesNeige(neige);
+    const d = donneesNeige(NEIGES.episodes.find((x) => id === x.id || id.startsWith(`${x.id}-`))!, neige.zone);
     memo.set(id, d);
     return d;
   }
@@ -134,20 +153,30 @@ export function donneesArchive(id: string): DonneesRetro | null {
 }
 
 /** Neige relevée sur place : hauteur au sol interpolée entre les relevés ; film : rien, puis la hauteur relevée le jour de l'épisode. */
-function donneesNeige(e: EpisodeNeige): DonneesRetro {
-  const { lat, lon } = grille();
+function donneesNeige(e: EpisodeNeige, zone: ZoneRetro): DonneesRetro {
+  const { lat, lon, demi } = grilleZone(zone);
   const pts = e.points;
   const { total } = interpoler(lat, lon, pts, pts.map((p) => p.cm), []);
+  // Loin de tout relevé, on ne sait pas : pas de couleur (sauf dans les Pyrénées-Orientales, où les relevés couvrent tout le département).
+  if (zone !== 'po')
+    for (let c = 0; c < lat.length; c++) {
+      const k = Math.cos((lat[c] * Math.PI) / 180);
+      let proche = Infinity;
+      for (const p of pts) proche = Math.min(proche, ((p.la - lat[c]) * 111) ** 2 + ((p.lo - lon[c]) * 111 * k) ** 2);
+      if (proche > DISTANCE_NEIGE ** 2) total[c] = 0;
+    }
   const idx: number[] = [];
   total.forEach((v, i) => v >= 1 && idx.push(i));
   const h = idx.map((i) => Math.round(total[i]));
   const film = { idx, jours: [{ date: e.dates[0], h: idx.map(() => 0) }, ...e.dates.map((date) => ({ date, h }))] };
   const stations: StationRetro[] = pts
-    .filter((p) => !p.hors)
-    .map((p) => ({ nom: p.n, lat: p.la, lon: p.lo, alt: p.alt, dep: '66', tn: null, tx: null, rr: null, rrMax: null, sansDegel: 0, gel: 0, chaud: 0, neige: p.cm }));
+    .filter((p) => dansZoneRetro(zone, p.dep))
+    .map((p) => ({ nom: p.n, lat: p.la, lon: p.lo, alt: p.alt, dep: p.dep, tn: null, tx: null, rr: null, rrMax: null, sansDegel: 0, gel: 0, chaud: 0, neige: p.cm }));
+  // Les carrés n'ont pas de département : ils comptent tous dans la zone (la carte est coupée à ses départements au dessin).
+  const depZone = departementsRetro(zone)?.[0] ?? '';
   return {
-    type: 'neige', zone: 'po', du: e.dates[0], au: e.dates[e.dates.length - 1], lat, lon, dep: lat.map(() => '66'), v: Array.from(total, (v) => (v >= 1 ? Math.round(v) : null)),
+    type: 'neige', zone, du: e.dates[0], au: e.dates[e.dates.length - 1], lat, lon, dep: lat.map(() => depZone), v: Array.from(total, (v) => (v >= 1 ? Math.round(v) : null)),
     normale: null, stations, jours: [], neigeJours: null,
-    archive: { titreMF: null, edite: null, releves: stations.length, film, source: SOURCE_NEIGES },
+    archive: { titreMF: null, edite: null, releves: stations.length, film, source: SOURCE_NEIGES, demi, distance: zone === 'po' ? undefined : DISTANCE_NEIGE },
   };
 }
