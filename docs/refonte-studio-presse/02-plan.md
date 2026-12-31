@@ -69,3 +69,6 @@ Les fonctions absentes (foudre, satellite, quiz supplémentaires…) restent dan
   ouverte. Le choix du format commun (26 outils) propose les destinations Presse, Site, Facebook, Instagram, TikTok, YouTube,
   Shorts, TV, chacune reliée à l'un des quatre formats existants ; la dernière destination est gardée (`mo:destination`).
   Les outils qui ont leur propre choix de format (tableaux J-1/J0…) le gardent.
+- Lot 8 (en partie). Compilation de production complète réussie (136 pages ; `/outils/` 210 Ko au premier chargement, le Studio
+  Presse 770 Ko). Rendus vérifiés à 390, 1440 et 1920 px, clair et sombre. Reste : lot 7 (à décider), puis fusion dans `main`
+  et mise en ligne, avec l'accord de Franck.
