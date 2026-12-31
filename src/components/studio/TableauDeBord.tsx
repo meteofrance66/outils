@@ -17,7 +17,8 @@ import { chiffresDuJour, histoireDuJour, mareesDeZone, jourEnClair, sujetsAVenir
 import { sujetsTableaux } from '@/lib/carte-meteo/sujets-tableaux';
 import { sujetVerglas } from '@/lib/carte-meteo/verglas';
 import { codesDeLaZone, dansLaZone, nomDeLaZone } from '@/lib/carte-meteo/zone-de-travail';
-import { CATALOGUE, FAMILLES, PAR_ADRESSE, familleDe } from '@/lib/studio/catalogue';
+import { CATALOGUE, FAMILLES, PAR_ADRESSE, TABLEAUX_JOURS, familleDe } from '@/lib/studio/catalogue';
+import { ideesCreations, type VeilleThemes } from '@/lib/studio/idees-creations';
 
 /**
  * Tableau de bord du Studio (/outils/) : les sujets du jour du territoire choisi, les chiffres, ce qui arrive, ce jour dans l'histoire,
@@ -113,6 +114,57 @@ function depuis(quand: number, maintenant: number): string {
   if (h < 24) return `il y a ${h} h`;
   const j = Math.round(h / 24);
   return j === 1 ? 'hier' : `il y a ${j} jours`;
+}
+
+/** Nom d'une carte du Studio, tel que dans le catalogue. */
+const nomCarte = (c: IdCarte) => PAR_ADRESSE.get(versCarte(c))?.libelle.replace(/^\P{L}+/u, '') ?? TABLEAUX_JOURS.find((t) => t.studio === c)?.court ?? c;
+
+/** Idées de créations : les thèmes dont parlent les autres sites météo (veille, nombres d'articles seulement) et les cartes qui y répondent. */
+function IdeesCreations({ sujets }: { sujets: Sujet[] }) {
+  const [veille, setVeille] = useState<VeilleThemes | null | undefined>(undefined);
+  useEffect(() => {
+    let fini = false;
+    fetch('/api/idees-posts/?veille=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { veille?: VeilleThemes | null } | null) => !fini && setVeille(d?.veille ?? null))
+      .catch(() => !fini && setVeille(null));
+    return () => {
+      fini = true;
+    };
+  }, []);
+  const idees = useMemo(() => ideesCreations(veille ?? null, sujets).slice(0, 5), [veille, sujets]);
+  if (veille === undefined) return <Chargement lignes={2} hauteur="h-10" libelle="Lecture de la veille" />;
+  if (!veille) return <p className="text-sm text-muted">La veille des autres sites ne répond pas pour l’instant.</p>;
+  if (idees.length === 0) return <p className="text-sm text-muted">Les autres sites météo ne parlent d’aucun thème en particulier depuis un jour et demi.</p>;
+  return (
+    <>
+      <ul className="grid gap-2">
+        {idees.map((i) => (
+          <li key={i.theme} className="border-b border-border pb-2 last:border-0">
+            <p className="text-sm">
+              <span aria-hidden="true">{i.icone}</span> <strong>{i.nom}</strong>
+              <span className="text-muted">
+                {' '}
+                · {i.articles} article{i.articles > 1 ? 's' : ''}
+                {i.po > 0 && <>, dont {i.po} sur les Pyrénées-Orientales</>}
+              </span>
+            </p>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+              {i.cartes.map((c) => (
+                <Link key={c} href={versCarte(c)} className="text-sm font-semibold text-brand hover:underline">
+                  {nomCarte(c)}
+                </Link>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted">
+        D’après les {veille.articles} articles récents de {veille.sites} sites et pages suivis, comptés par thème (sans leurs titres).{' '}
+        <Link href="/outils/studio-reseaux-sociaux/" className="font-semibold text-brand hover:underline">Idées de posts</Link>
+      </p>
+    </>
+  );
 }
 
 export default function TableauDeBord() {
@@ -247,6 +299,9 @@ export default function TableauDeBord() {
             <ul>{vue.autres.map((s) => <SujetLigne key={s.id} s={s} />)}</ul>
           </Bloc>
         )}
+        <Bloc titre="Idées de créations : ce dont parlent les autres">
+          <IdeesCreations sujets={vue ? [...vue.une, ...vue.autres] : []} />
+        </Bloc>
         {vue && vue.aVenir.length > 0 && (
           <Bloc titre="À surveiller">
             <ul>{vue.aVenir.map((s) => <SujetLigne key={s.id} s={s} />)}</ul>

@@ -8,6 +8,7 @@ import { THEMES_DES_CARTES } from '../src/lib/carte-meteo/themes-presse';
 import { hubs } from '../src/lib/tools/hubs';
 import { chercher } from '../src/lib/studio/recherche';
 import { entreeActive } from '../src/lib/studio/page-active';
+import { ideesCreations, lireVeilleThemes } from '../src/lib/studio/idees-creations';
 import { ajouterProduction, modeleValide, productionValide, resumeModele, territoireValide } from '../src/lib/studio/modeles';
 
 // --- Les adresses des anciens menus (MenuHaut, MenuLateral, NavPagesDeTravail au 31/12/2026) sont toutes reprises ---------------
@@ -128,5 +129,17 @@ const prod = { quand: '2026-12-31T16:00:00.000Z', ...productionValide({ outil: '
 assert.equal(ajouterProduction([prod], { ...prod, quand: '2026-12-31T16:00:05.000Z' }).length, 1);
 assert.equal(ajouterProduction([prod], { ...prod, quand: '2026-12-31T16:00:30.000Z' }).length, 2);
 assert.equal(resumeModele({ territoire: { niveau: 'departement', region: '', departement: '66' }, logo: 'pays-catalan-hd', destination: 'facebook' }, () => 'Pyrénées-Orientales'), 'Pyrénées-Orientales · Météo Pays Catalan (haute qualité) · Facebook');
+
+// Idées de créations : thèmes de la veille, du plus cité au moins cité, cartes nommées par le catalogue.
+const veille = { maj: '2026-12-31T14:40Z', sites: 4, articles: 6, articles_po: 1, france: { neige: 1, vent: 3, pluie: 5, feu: 1, mer: 1, records: 1, soleil: 1, froid: 1, chaleur: 1, secheresse: 1 }, po: { vent: 1 } };
+assert.equal(lireVeilleThemes(veille, Date.parse('2026-12-31T20:00Z')), veille);
+assert.equal(lireVeilleThemes(veille, Date.parse('2027-01-01T08:00Z')), null);
+const idees = ideesCreations(veille, [{ carte: 'retro' }, { carte: 'tempetes' }]);
+assert.deepEqual(idees.slice(0, 2).map((i) => i.theme), ['pluie', 'vent']);
+assert.equal(idees[1].po, 1);
+assert.equal(idees[1].cartes[0], 'tempetes');
+assert.ok(idees.every((i) => i.cartes.length > 0 && i.cartes.length <= 3));
+for (const c of idees.flatMap((i) => i.cartes)) assert.ok(PAR_ADRESSE.has(`/outils/studio-presse/?carte=${c}`) || TABLEAUX_JOURS.some((t) => t.studio === c), c);
+assert.deepEqual(ideesCreations(null), []);
 
 console.log(`selftest-catalogue : OK (${CATALOGUE.length} entrées, ${SITES.length} sites liés, ${FAMILLES.length} familles)`);

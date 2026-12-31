@@ -6,10 +6,11 @@ import { journee66 } from './le66-serveur';
 import { historique66 } from './le66-histo-serveur';
 import { preparerHisto } from './le66-suite';
 import { donneesPresse } from './studio-presse-donnees';
+import { lireVeilleThemes, type VeilleThemes } from '@/lib/studio/idees-creations';
 
 const BASE = (process.env.IDEES_POSTS_URL || 'https://data.alertes-meteo.com').replace(/\/$/, '');
 const DUREE = 10 * 60_000;
-export interface ReponseIdees { jour: string; maj: string; idees: Idee[]; /** Sources muettes : leurs idées manquent. */ absentes: string[]; veille: { sites: number; articles: number } | null; /** Vigilance du 66 ; null : bulletin illisible ou trop vieux. */ vigilance: Vigilance66 | null }
+export interface ReponseIdees { jour: string; maj: string; idees: Idee[]; /** Sources muettes : leurs idées manquent. */ absentes: string[]; veille: VeilleThemes | null; /** Vigilance du 66 ; null : bulletin illisible ou trop vieux. */ vigilance: Vigilance66 | null }
 
 async function json(chemin: string): Promise<unknown> {
   const r = await fetch(`${BASE}${chemin}`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
@@ -44,11 +45,22 @@ async function calculer(jour: string): Promise<ReponseIdees> {
     sur('veille', json('/idees-posts/veille.json').then((x) => lireVeille(x, t)), absentes),
     sur('vigilance', json('/vigilance/vigilance.json').then((x) => lireVigilance(x, t)), absentes),
   ]);
-  return { jour, maj: new Date(t).toISOString(), idees: ideesDuJour({ jour, hier66, direct66, histo, presse, monde, veille, vigilance }), absentes, veille: veille && { sites: veille.sites, articles: veille.articles }, vigilance: vigilance && vigilance66(vigilance) };
+  return { jour, maj: new Date(t).toISOString(), idees: ideesDuJour({ jour, hier66, direct66, histo, presse, monde, veille, vigilance }), absentes, veille: veille && { maj: veille.maj, sites: veille.sites, articles: veille.articles, articles_po: veille.articles_po, france: veille.france, po: veille.po }, vigilance: vigilance && vigilance66(vigilance) };
 }
 
 let garde: { jour: string; le: number; complet: boolean; p: Promise<ReponseIdees> } | null = null;
 /** Refait toutes les dix minutes, et chaque minute tant qu'une source manque. */
+let gardeVeille: { le: number; p: Promise<VeilleThemes | null> } | null = null;
+/** Seulement la veille (nombres d'articles par thème), pour les idées de créations du tableau de bord ; gardée 10 minutes. */
+export function veilleThemes(): Promise<VeilleThemes | null> {
+  if (!gardeVeille || Date.now() - gardeVeille.le > DUREE) {
+    const g = { le: Date.now(), p: json('/idees-posts/veille.json').then((x) => lireVeilleThemes(x, Date.now())) };
+    gardeVeille = g;
+    g.p.catch(() => { if (gardeVeille === g) gardeVeille = null; });
+  }
+  return gardeVeille.p;
+}
+
 export function ideesPosts(): Promise<ReponseIdees> {
   const jour = jourParis(Date.now());
   if (!garde || garde.jour !== jour || Date.now() - garde.le > (garde.complet ? DUREE : 60_000)) {
