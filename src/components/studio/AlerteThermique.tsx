@@ -27,12 +27,12 @@ export default function AlerteThermique() {
   const X = (k: number) => 6 + (k * 188) / Math.max(1, i.jours.length - 1);
   return (
     <section aria-label="Indicateur thermique national" className="flex flex-wrap items-center gap-4 rounded-2xl border-2 bg-surface p-4" style={{ borderColor: couleur }}>
-      <svg viewBox="0 0 200 52" className="h-14 w-52 shrink-0" aria-hidden="true">
+      <svg viewBox="0 0 200 52" className="h-14 w-full shrink-0 sm:w-52" aria-hidden="true">
         <polyline points={i.jours.map((j, k) => `${X(k)},${Y(j.normale)}`).join(' ')} fill="none" stroke="currentColor" strokeOpacity="0.5" strokeDasharray="4 3" strokeWidth="1.5" />
         <polyline points={i.jours.map((j, k) => `${X(k)},${Y(j.tm)}`).join(' ')} fill="none" stroke={couleur} strokeWidth="2.5" strokeLinejoin="round" />
         {i.jours.map((j, k) => <circle key={j.d} cx={X(k)} cy={Y(j.tm)} r="2.6" fill={j.tm >= j.normale ? '#d6312b' : '#2b6fd6'} />)}
       </svg>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-56">
         <p className="text-xs font-extrabold uppercase tracking-wide" style={{ color: couleur }}>
           🌡️ Indicateur thermique national
         </p>

@@ -86,7 +86,7 @@ export default function PassePrevision({ logoId, miniature }: { logoId: string; 
       erreur={erreur}
       texte={bilan ? textePasse(bilan, titre) : ''}
       reglages={
-        <label className="flex flex-wrap items-center gap-2 text-sm">
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-sm">
           Épisode du passé
           <select className={`${champFiche} max-w-full`} value={e.id} onChange={(ev) => setId(ev.target.value)}>
             {GROUPES.map(([t, nom]) => (

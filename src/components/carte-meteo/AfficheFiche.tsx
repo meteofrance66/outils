@@ -198,7 +198,7 @@ export default function AfficheFiche({ dessiner, aJour, titre: titreAuto, sous: 
 
   return (
     <div className="grid min-w-0 gap-4">
-      <div className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3">
+      <div className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-surface p-3 [&_*]:min-w-0 [&_select]:max-w-full">
         {reglages}
         <div role="group" aria-label="Format" className="flex flex-wrap gap-1.5">
           {MISES.map((m) => (

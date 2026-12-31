@@ -17,7 +17,7 @@ export const metadata: Metadata = {
  */
 export default function Page() {
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold">Studio Presse Alertes-Météo</h1>
         <Link href="/outils/actu/" className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold">

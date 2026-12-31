@@ -98,8 +98,8 @@ export default function SuiteAccueil() {
   const reprendre = recents.filter((r) => r.href !== '/outils/').slice(0, 6);
 
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-5 lg:grid-cols-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-3">
         <Bloc titre="Idées de créations : ce dont parlent les autres">
           <IdeesCreations />
         </Bloc>
@@ -107,7 +107,7 @@ export default function SuiteAccueil() {
           {reprendre.length === 0 && favoris.length === 0 ? (
             <p className="text-sm text-muted">Les outils que vous ouvrez apparaîtront ici, avec vos favoris (étoile dans le menu).</p>
           ) : (
-            <ul className="grid gap-1">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
               {reprendre.map((r) => {
                 const e = PAR_ADRESSE.get(r.href)!;
                 return (

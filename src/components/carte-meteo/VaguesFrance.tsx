@@ -61,9 +61,9 @@ export default function VaguesFrance({ logoId, miniature }: { logoId: string; mi
       erreur={erreur}
       texte={b ? texteVagues(b) : ''}
       reglages={v && b && (
-        <label className="text-sm font-medium">
+        <label className="min-w-0 max-w-full text-sm font-medium">
           <span className="mb-1 block">Image fixe (JPG)</span>
-          <select className={champFiche} value={fixe ?? ''} onChange={(e) => setFixe(e.target.value === '' ? null : Number(e.target.value))}>
+          <select className={`${champFiche} max-w-full`} value={fixe ?? ''} onChange={(e) => setFixe(e.target.value === '' ? null : Number(e.target.value))}>
             <option value="">Au plus fort sur les côtes ({momentVagues(v.index.echeances[b.pic])})</option>
             {v.index.echeances.map((e, k) => <option key={e} value={k}>{momentVagues(e)}</option>)}
           </select>
