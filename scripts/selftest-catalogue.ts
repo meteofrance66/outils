@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { CATALOGUE, FAMILLES, SITES, TABLEAUX_JOURS, TOUTES_ENTREES, cheminDe, normaliser } from '../src/lib/studio/catalogue';
+import { THEMES_DES_CARTES } from '../src/lib/carte-meteo/themes-presse';
+import { hubs } from '../src/lib/tools/hubs';
+import { chercher } from '../src/lib/studio/recherche';
+import { entreeActive } from '../src/lib/studio/page-active';
+
+// --- Les adresses des anciens menus (MenuHaut, MenuLateral, NavPagesDeTravail au 31/12/2026) sont toutes reprises ---------------
+const ANCIENNES = `/classements/ /outils/ /outils/actu/ /outils/actu/?carte=tableau-j-1-j0 /outils/actu/?carte=tableau-j-2-j-1 /outils/actu/?carte=tableau-j0-j1
+/outils/animation-releves/ /outils/calendrier-inondations/ /outils/carte-meteo-info/ /outils/carte-meteo-info/?cartes=alertes /outils/carte-meteo-info/?cartes=bilan
+/outils/carte-meteo-info/?cartes=bilan-mois /outils/carte-meteo-info/?cartes=europe /outils/carte-meteo-info/?cartes=france-isobares /outils/carte-meteo/
+/outils/carte-meteo/16-jours/ /outils/carte-meteo/animations/ /outils/carte-meteo/bilan-france/ /outils/carte-meteo/bilan-mois/ /outils/carte-meteo/carte-alerte/
+/outils/carte-meteo/carte-au-choix/ /outils/carte-meteo/studio-video/ /outils/carte-meteo/tendances-par-theme/ /outils/carte-meteo/tendances/ /outils/carte-meteo/video/
+/outils/carte-meteo/video/?format=facebook&zone=66 /outils/carte-meteo/video/?format=facebook&zone=FR /outils/carte-meteo/video/?zone=66&abonne=1
+/outils/carte-meteo/video/?zone=66&special=ete /outils/carte-meteo/video/?zone=66&special=montagne /outils/carte-meteo/video/?zone=66&type=alerte
+/outils/carte-meteo/video/?zone=66&type=cartes /outils/carte-meteo/video/?zone=66&type=tendance /outils/climat-2100/ /outils/coefficients-maree/ /outils/dicrim/
+/outils/eau-qui-manque/ /outils/gelees-et-canicules/ /outils/graph/ /outils/graph/?graphique=annees-chaudes /outils/graph/?graphique=annees-chaudes&forme=rayures
+/outils/le-66-en-chiffres/ /outils/neige-3d/ /outils/neige-france/ /outils/neige-noel/ /outils/nuits-tropicales/ /outils/observations-en-direct/ /outils/ombres-europe/
+/outils/pluies-et-secheresses/ /outils/previsions-saisonnieres/ /outils/probabilite-neige/ /outils/pyrenees-orientales/ /outils/pyrenees-orientales/#animation
+/outils/pyrenees-orientales/#animation-releves /outils/pyrenees-orientales/#carte /outils/pyrenees-orientales/#infos /outils/pyrenees-orientales/#planche
+/outils/pyrenees-orientales/#planche-champs /outils/records-temperature/ /outils/releves-en-direct/ /outils/studio-presse/ /outils/studio-reseaux-sociaux/
+/outils/tab-val/ /outils/temperature-mondiale/ /outils/temperatures-en-direct/ /outils/tendance-9-mois-france/ /outils/vagues-chaleur-froid/`
+  .split(/\s+/)
+  .filter(Boolean);
+const CARTES_ANCIENNES = 'abri-vent activites altitude-zero amplitude brouillard bulletin-neige confort-nuit contraste el-nino fissures gelees-evolution jours-sans-degel meteo-routes neige-semaine neige-stations nouvel-an pluie-365 pluies-extremes production-eolienne production-solaire quiz retro surchauffe temperature-mer vacances-routes vagues'.split(' ');
+const adresses = new Set(TOUTES_ENTREES.map((e) => e.href));
+for (const a of [...ANCIENNES, ...CARTES_ANCIENNES.map((c) => `/outils/studio-presse/?carte=${c}`)]) assert.ok(adresses.has(a), `adresse perdue : ${a}`);
+
+// --- Chaque adresse interne mène à une page qui existe ------------------------------------------------------------------------
+const idsActu = new Set([...readFileSync('src/components/carte-meteo/ActuAffiches.tsx', 'utf8').matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]));
+const slugsHubs = new Set(hubs.map((h) => h.slug));
+for (const e of CATALOGUE) {
+  assert.ok(e.href.startsWith('/') && !e.externe, `adresse interne attendue : ${e.href}`);
+  const chemin = cheminDe(e.href);
+  const page = chemin === '/outils' ? 'src/app/(site)/outils/page.tsx' : `src/app/(site)${chemin}/page.tsx`;
+  const hub = /^\/[a-z-]+$/.test(chemin) && slugsHubs.has(chemin.slice(1));
+  assert.ok(existsSync(page) || hub, `page absente pour ${e.href}`);
+  assert.ok(e.href.split('#')[0].split('?')[0].endsWith('/'), `barre finale manquante (trailingSlash) : ${e.href}`);
+  const carte = new URLSearchParams(e.href.split('?')[1] ?? '').get('carte');
+  if (chemin === '/outils/studio-presse' && carte) assert.ok(Object.hasOwn(THEMES_DES_CARTES, carte), `carte du Studio inconnue : ${carte}`);
+  if (chemin === '/outils/actu' && carte) assert.ok(idsActu.has(carte), `affiche d'Actu inconnue : ${carte}`);
+}
+for (const e of SITES) assert.ok(e.externe && e.href.startsWith('https://'), `site lié : ${e.href}`);
+
+// --- Chaque carte du Studio est trouvable (catalogue, ou tableaux des jours ouverts dans Actu) --------------------------------
+const tableaux = new Set<string>(TABLEAUX_JOURS.map((t) => t.studio));
+for (const c of Object.keys(THEMES_DES_CARTES)) {
+  assert.ok(tableaux.has(c) || adresses.has(`/outils/studio-presse/?carte=${c}`), `carte du Studio absente du catalogue : ${c}`);
+}
+
+// --- Pas de doublon, chaque famille a ses outils, libellés non vides --------------------------------------------------------
+const vus = new Set<string>();
+for (const e of TOUTES_ENTREES) {
+  assert.ok(!vus.has(e.href), `adresse en double : ${e.href}`);
+  vus.add(e.href);
+  assert.ok(e.libelle.trim().length > 2, `libellé vide : ${e.href}`);
+  assert.ok(FAMILLES.some((f) => f.id === e.famille), `famille inconnue : ${e.famille}`);
+}
+for (const f of FAMILLES) assert.ok(TOUTES_ENTREES.some((e) => e.famille === f.id), `famille vide : ${f.id}`);
+
+// --- Recherche : accents, synonymes, plusieurs mots -------------------------------------------------------------------------
+assert.equal(normaliser('Marées’été'), 'marees ete');
+const premiers = (q: string) => chercher(q, TOUTES_ENTREES).slice(0, 5).map((e) => e.href);
+assert.ok(premiers('marees').includes('/outils/coefficients-maree/'), 'marées');
+assert.ok(premiers('tramontane').length > 0, 'tramontane');
+assert.ok(premiers('pare-brise').includes('/outils/studio-presse/?carte=gelee-blanche'), 'pare-brise');
+assert.ok(premiers('etat des routes').includes('/outils/studio-presse/?carte=meteo-routes'), 'état des routes');
+assert.ok(premiers('quiz').includes('/outils/studio-presse/?carte=quiz'), 'quiz');
+assert.ok(premiers('records').length >= 3, 'records');
+assert.equal(premiers('neige')[0] !== undefined, true, 'neige');
+assert.deepEqual(chercher('', TOUTES_ENTREES), []);
+assert.deepEqual(chercher('zzzzqqq', TOUTES_ENTREES), []);
+// Le libellé passe avant les mots-clés : « Rafales d’hier » avant une carte qui ne cite les rafales que dans ses mots.
+const rafales = chercher('rafales', TOUTES_ENTREES);
+assert.ok(normaliser(rafales[0].libelle).includes('rafales'), 'rafales : libellé en tête');
+
+// --- Page active : les paramètres et l'ancre l'emportent sur la page seule -----------------------------------------------
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/studio-presse/', 'carte=quiz', ''), '/outils/studio-presse/?carte=quiz');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/studio-presse/', '', ''), '/outils/studio-presse/');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/studio-presse/', 'carte=inconnue', ''), '/outils/studio-presse/');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/pyrenees-orientales/', '', 'planche'), '/outils/pyrenees-orientales/#planche');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/pyrenees-orientales', '', ''), '/outils/pyrenees-orientales/');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/carte-meteo/video/', 'zone=66&type=alerte&format=x', ''), '/outils/carte-meteo/video/?zone=66&type=alerte');
+assert.equal(entreeActive(TOUTES_ENTREES, '/outils/carte-meteo/video/', 'format=facebook&zone=66', ''), '/outils/carte-meteo/video/?format=facebook&zone=66');
+assert.equal(entreeActive(TOUTES_ENTREES, '/page-inconnue/', '', ''), null);
+
+console.log(`selftest-catalogue : OK (${CATALOGUE.length} entrées, ${SITES.length} sites liés, ${FAMILLES.length} familles)`);

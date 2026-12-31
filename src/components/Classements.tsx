@@ -9,7 +9,6 @@ import { SITE_NAME, SITE_URL } from '@/lib/config';
 import { REGIONS } from '@/lib/obs/regions';
 import { DEPARTEMENTS, prettyStationName } from '@/lib/obs/meteofrance';
 import AutoSubmit from '@/components/AutoSubmit';
-import NavPagesDeTravail from '@/components/NavPagesDeTravail';
 import { getRecords, getSix, getSnapshot, obsConfigured } from '@/lib/obs/store';
 
 /** Altitudes maximales proposées (m). */
@@ -104,10 +103,7 @@ export default async function ClassementsView({ sp, base = '/classements/', embe
 
   return (
     <>
-      {!embed && <>
-        <h1 className="text-3xl font-extrabold">Classements des stations météo</h1>
-        <NavPagesDeTravail />
-      </>}
+      {!embed && <h1 className="text-3xl font-extrabold">Classements des stations météo</h1>}
 
 
       {showMenu && <div className={`${embed ? '' : 'mt-8 '}space-y-3`}>

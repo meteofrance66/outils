@@ -1,0 +1,313 @@
+/**
+ * Catalogue unique des pages de travail : le menu latéral, le tiroir du téléphone, les pages de famille et la recherche le lisent tous.
+ * Ajouter un outil = ajouter une ligne ici. `scripts/selftest-catalogue.ts` vérifie que chaque adresse mène à une page existante
+ * et qu'aucune adresse des anciens menus ne s'est perdue.
+ */
+
+export type FamilleId =
+  | 'accueil'
+  | 'po'
+  | 'observations'
+  | 'previsions'
+  | 'climatologie'
+  | 'radar'
+  | 'mer'
+  | 'pratique'
+  | 'histoire'
+  | 'jeux'
+  | 'studio'
+  | 'calculateurs'
+  | 'sites';
+
+export type IconeId = 'accueil' | 'po' | 'obs' | 'prev' | 'clim' | 'radar' | 'mer' | 'prat' | 'hist' | 'jeux' | 'studio' | 'calc' | 'lien';
+
+export interface Famille {
+  id: FamilleId;
+  titre: string;
+  icone: IconeId;
+  /** Couleur de la famille (pastille, liseré des cartes). */
+  couleur: string;
+  description: string;
+  /** Section du menu : les familles de données, puis la production. */
+  section: 'haut' | 'donnees' | 'production' | 'bas';
+}
+
+export interface Entree {
+  href: string;
+  libelle: string;
+  famille: FamilleId;
+  /** Intertitre dans la famille. */
+  rubrique?: string;
+  /** Mots de la recherche en plus du libellé (synonymes, vents locaux, formats…). */
+  mots?: string;
+  /** false : seulement dans la page de la famille et la recherche, pas dans le menu latéral. */
+  menu?: boolean;
+  /** Lien vers un autre site (nouvel onglet). */
+  externe?: boolean;
+  /** Rubrique d'alerte ou de travail du jour : en rouge. */
+  rouge?: boolean;
+  logo?: string;
+}
+
+export const LOGO_66 = '/logos/meteo-pays-catalan-hd.png';
+
+export const FAMILLES: Famille[] = [
+  { id: 'accueil', titre: 'Accueil', icone: 'accueil', couleur: '#e00020', section: 'haut', description: 'Les sujets du jour et les accès rapides.' },
+  { id: 'po', titre: 'Pyrénées-Orientales', icone: 'po', couleur: '#d4a017', section: 'haut', description: 'Cartes, tableaux, vidéos et animations du département.' },
+  { id: 'observations', titre: 'Observations', icone: 'obs', couleur: '#2563eb', section: 'donnees', description: 'Relevés des stations en direct, d’aujourd’hui et d’hier, classements et extrêmes.' },
+  { id: 'previsions', titre: 'Prévisions', icone: 'prev', couleur: '#7c3aed', section: 'donnees', description: 'Cartes du jour, de plusieurs jours, du week-end, neige, vent et tendances.' },
+  { id: 'climatologie', titre: 'Climatologie', icone: 'clim', couleur: '#d97706', section: 'donnees', description: 'Bilans, normales et écarts, records, sécheresses et évolution du climat.' },
+  { id: 'radar', titre: 'Radar et animations', icone: 'radar', couleur: '#0d9488', section: 'donnees', description: 'Pluie en direct au radar, animations et vidéos des relevés et des prévisions.' },
+  { id: 'mer', titre: 'Mer et littoral', icone: 'mer', couleur: '#0891b2', section: 'donnees', description: 'Marées, vagues et température de la mer.' },
+  { id: 'pratique', titre: 'Météo pratique', icone: 'prat', couleur: '#16a34a', section: 'donnees', description: 'Routes, activités dehors, maison, énergie et qualité de l’air.' },
+  { id: 'histoire', titre: 'Histoire et culture', icone: 'hist', couleur: '#92400e', section: 'donnees', description: 'Épisodes du passé, tempêtes, inondations, Noëls blancs et dictons.' },
+  { id: 'jeux', titre: 'Jeux et quiz', icone: 'jeux', couleur: '#db2777', section: 'donnees', description: 'Quiz météo à publier.' },
+  { id: 'studio', titre: 'Studio de production', icone: 'studio', couleur: '#e00020', section: 'production', description: 'Cartes, alertes, vidéos, tableaux et publications pour les réseaux.' },
+  { id: 'calculateurs', titre: 'Calculateurs', icone: 'calc', couleur: '#475569', section: 'bas', description: 'Convertisseurs et calculateurs : météo, assurance, risques, climat, BTP.' },
+  { id: 'sites', titre: 'Sites Alertes-Météo', icone: 'lien', couleur: '#475569', section: 'bas', description: 'Les autres sites d’Alertes-Météo.' },
+];
+
+const S = (carte: string) => `/outils/studio-presse/?carte=${carte}`;
+const A = (carte: string) => `/outils/actu/?carte=${carte}`;
+const V = (q: string) => `/outils/carte-meteo/video/?${q}`;
+
+/** Tableaux des températures de deux journées, ouverts directement dans Actu (boutons des jours et accès rapides). */
+export const TABLEAUX_JOURS: { href: string; libelle: string; court: string; studio: 'tableau-j2-j1' | 'tableau-j1-j0' | 'deux-jours' }[] = [
+  { href: A('tableau-j-2-j-1'), libelle: '🌡️ T° J-2 et J-1 (avant-hier et hier)', court: 'J-2 et J-1 : avant-hier et hier', studio: 'tableau-j2-j1' },
+  { href: A('tableau-j-1-j0'), libelle: '🌡️ T° J-1 et J0 (hier et aujourd’hui)', court: 'J-1 et J0 : hier et aujourd’hui', studio: 'tableau-j1-j0' },
+  { href: A('tableau-j0-j1'), libelle: '🌡️ T° J0 et J+1 (aujourd’hui et le jour suivant)', court: 'J0 et J+1 : aujourd’hui et le jour suivant', studio: 'deux-jours' },
+];
+
+export const CATALOGUE: Entree[] = [
+  // ─── Accueil : le travail du jour ───
+  { famille: 'accueil', href: '/outils/', libelle: 'Tous les outils', mots: 'liste accueil sommaire' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[0].href, libelle: TABLEAUX_JOURS[0].libelle, mots: 'tableau températures avant-hier hier écart' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[1].href, libelle: TABLEAUX_JOURS[1].libelle, mots: 'tableau températures hier aujourd’hui écart' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: TABLEAUX_JOURS[2].href, libelle: TABLEAUX_JOURS[2].libelle, mots: 'tableau températures demain écart prévision' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/studio-presse/', libelle: '🗞️ Studio Presse : les sujets du jour', mots: 'journalistes articles sujets du jour records chiffres' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/actu/', libelle: '📱 Actu : affiches des températures et radar', mots: 'affiches visuels du moment relevés' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/studio-reseaux-sociaux/', libelle: '💡 Studio réseaux sociaux : les idées de posts du jour', mots: 'facebook instagram planning posts dicton' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/carte-meteo-info/?cartes=alertes', libelle: '⚠️ Cartes Alertes', mots: 'vigilance orange rouge' },
+  { famille: 'accueil', rubrique: 'Accès rapides', rouge: true, href: '/outils/carte-meteo/carte-alerte/', libelle: '🚨 Alertes réseaux', mots: 'tiktok facebook alerte record orage vigilance' },
+
+  // ─── Pyrénées-Orientales ───
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/', libelle: 'Vue d’ensemble Pyrénées-Orientales', mots: '66 catalogne perpignan roussillon' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/le-66-en-chiffres/', libelle: '🏆 Le 66 en chiffres : extrêmes et classements', mots: 'classement extrêmes perpignan' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/#carte', libelle: 'Carte du jour avec pictos' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/#planche', libelle: 'Planche par jour et tableau' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/#infos', libelle: 'Cartes infos du département' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/#animation-releves', libelle: 'Relevés animés (observations)' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/#animation', libelle: 'Animations pluie, vent, températures', mots: 'tramontane gif mp4' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/pyrenees-orientales/#planche-champs', libelle: '🎨 Cartes en couleurs (image) : Pyrénées-Orientales' },
+  { famille: 'po', logo: LOGO_66, href: '/outils/carte-meteo/bilan-mois/', libelle: 'Bilan du mois : Pyrénées-Orientales', mots: 'bilan mensuel' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: '/outils/carte-meteo/video/', libelle: '🎬 Vidéo TikTok du week-end', mots: 'tiktok week-end short' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('format=facebook&zone=66'), libelle: '📘 Vidéo Facebook : Pyrénées-Orientales' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('zone=66&special=montagne'), libelle: '🏔️ Vidéo spéciale montagne : Pyrénées-Orientales', mots: 'ski canigou cerdagne' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('zone=66&special=ete'), libelle: '🏖️ Vidéo spéciale été : Pyrénées-Orientales', mots: 'plage été' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('zone=66&abonne=1'), libelle: '🔔 Vidéo TikTok + Abonnez-vous : Pyrénées-Orientales' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('zone=66&type=alerte'), libelle: '⚠️ Vidéo TikTok alertes orange : Pyrénées-Orientales', mots: 'vigilance' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('zone=66&type=tendance'), libelle: '📈 Vidéo TikTok tendance : Pyrénées-Orientales' },
+  { famille: 'po', logo: LOGO_66, rubrique: 'Vidéos', href: V('zone=66&type=cartes'), libelle: '🎨 Vidéo TikTok cartes en couleurs : Pyrénées-Orientales' },
+
+  // ─── Observations ───
+  { famille: 'observations', rubrique: 'En direct', href: '/outils/observations-en-direct/', libelle: 'Observations en direct', mots: 'pluie rafales pression humidex ressenti radar direct' },
+  { famille: 'observations', rubrique: 'En direct', href: '/outils/temperatures-en-direct/', libelle: 'Températures en direct', mots: 'records battus direct' },
+  { famille: 'observations', rubrique: 'En direct', href: '/outils/releves-en-direct/', libelle: 'Super tableau des relevés', mots: 'tableau stations météo-france' },
+  { famille: 'observations', rubrique: 'En direct', href: '/outils/animation-releves/', libelle: 'Animation des relevés', mots: 'heure par heure gif mp4' },
+  { famille: 'observations', rubrique: 'Aujourd’hui', href: S('direct'), libelle: 'Températures en direct (affiche)', menu: false },
+  { famille: 'observations', rubrique: 'Aujourd’hui', href: S('maxi'), libelle: 'Maxi du jour', mots: 'température maximale', menu: false },
+  { famille: 'observations', rubrique: 'Aujourd’hui', href: S('mini'), libelle: 'Mini du jour', mots: 'température minimale', menu: false },
+  { famille: 'observations', rubrique: 'Aujourd’hui', href: S('pluie-jour'), libelle: 'Pluie depuis minuit', mots: 'précipitations cumul', menu: false },
+  { famille: 'observations', rubrique: 'Aujourd’hui', href: S('rafales-jour'), libelle: 'Rafales depuis minuit', mots: 'vent tramontane mistral autan', menu: false },
+  { famille: 'observations', rubrique: 'Aujourd’hui', href: S('variation'), libelle: 'Variation en 24, 48 ou 72 heures', mots: 'hausse baisse températures', menu: false },
+  { famille: 'observations', rubrique: 'Hier', href: S('tx'), libelle: 'Maxi d’hier', mots: 'température maximale', menu: false },
+  { famille: 'observations', rubrique: 'Hier', href: S('tn'), libelle: 'Mini d’hier', mots: 'température minimale', menu: false },
+  { famille: 'observations', rubrique: 'Hier', href: S('pluie'), libelle: 'Pluie d’hier', mots: 'précipitations cumul', menu: false },
+  { famille: 'observations', rubrique: 'Hier', href: S('rafales'), libelle: 'Rafales d’hier', mots: 'vent tramontane mistral autan', menu: false },
+  { famille: 'observations', rubrique: 'Hier', href: S('soleil'), libelle: 'Soleil d’hier', mots: 'ensoleillement heures de soleil', menu: false },
+  { famille: 'observations', rubrique: 'Hier', href: S('amplitude'), libelle: '🌡️ Amplitude thermique d’hier' },
+  { famille: 'observations', rubrique: 'Hier', href: S('contraste'), libelle: '↕️ Contrastes de température d’hier' },
+  { famille: 'observations', rubrique: 'Pluie et gel', href: S('pluie-totale'), libelle: 'Pluie totale en 30 jours', mots: 'cumul précipitations', menu: false },
+  { famille: 'observations', rubrique: 'Pluie et gel', href: S('pluie-365'), libelle: '🌧️ Pluie totale en 365 jours', mots: 'cumul précipitations année' },
+  { famille: 'observations', rubrique: 'Pluie et gel', href: S('sans-pluie'), libelle: 'Depuis combien de jours il n’a pas plu', mots: 'sécheresse', menu: false },
+  { famille: 'observations', rubrique: 'Pluie et gel', href: S('sans-gel'), libelle: 'Depuis quand il n’a pas gelé', mots: 'gelée', menu: false },
+  { famille: 'observations', rubrique: 'Pluie et gel', href: S('premieres-gelees'), libelle: 'Première gelée de l’hiver', mots: 'gel gelées', menu: false },
+  { famille: 'observations', rubrique: 'Pluie et gel', href: S('derniere-neige'), libelle: 'La dernière neige au sol', mots: 'neige observée', menu: false },
+  { famille: 'observations', rubrique: 'Classements', href: '/classements/', libelle: 'Classements', mots: 'palmarès stations' },
+  { famille: 'observations', rubrique: 'Classements', href: S('palmares'), libelle: 'Palmarès : les températures les plus élevées du mois', menu: false },
+  { famille: 'observations', rubrique: 'Classements', href: S('palmares-froid'), libelle: 'Palmarès : les températures les plus basses du mois', menu: false },
+  { famille: 'observations', rubrique: 'Classements', href: '/outils/records-temperature/', libelle: 'Records de température', mots: 'records chaleur froid nuits tropicales extrêmes' },
+  { famille: 'observations', rubrique: 'Classements', href: '/outils/carte-meteo-info/?cartes=bilan', libelle: 'Bilans des stations (cartes)', mots: 'extrêmes' },
+
+  // ─── Prévisions ───
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/carte-au-choix/', libelle: '🔎 Une carte au choix', mots: 'maxi mini pluie rafales neige orages thème' },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/', libelle: 'Carte météo (pictos)', mots: 'carte du jour prévisions journalières' },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/16-jours/', libelle: 'Cartes à 16 jours', mots: 'cep gfs plusieurs jours' },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/tendances/', libelle: 'Planches tendances', mots: 'plusieurs jours' },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/tendances-par-theme/', libelle: '🗺️ Tendances par thème' },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo-info/', libelle: 'Cartes infos' },
+  { famille: 'previsions', rubrique: 'Cartes', href: A('semaine'), libelle: 'Météo à plusieurs jours (affiche)', menu: false },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo-info/?cartes=europe', libelle: 'Europe : isobares', mots: 'pression dépression anticyclone' },
+  { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo-info/?cartes=france-isobares', libelle: 'France : isobares', mots: 'pression dépression anticyclone' },
+  { famille: 'previsions', rubrique: 'Week-end', href: S('soleil-week-end'), libelle: 'Soleil du week-end', mots: 'samedi dimanche', menu: false },
+  { famille: 'previsions', rubrique: 'Week-end', href: S('ciel-gris'), libelle: 'Carte météo : gris ou soleil ?', mots: 'anticyclone nuages', menu: false },
+  { famille: 'previsions', rubrique: 'Week-end', href: S('gris-anticyclone'), libelle: 'Pourquoi fait-il gris sous un anticyclone ?', menu: false },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: '/outils/probabilite-neige/', libelle: '❄️ Probabilité de neige (France, Europe)' },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: S('neige-semaine'), libelle: '❄️ Probabilité qu’il neige cette semaine' },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: S('bulletin-neige'), libelle: '🌨️ Bulletin « Neige possible »', mots: 'flux d’air dépression' },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: S('pluie-neige'), libelle: 'Limite pluie-neige', menu: false },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: S('altitude-zero'), libelle: '🏔️ À quelle altitude gèle-t-il ?', mots: 'isotherme zéro' },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: '/outils/neige-3d/', libelle: '🏔️ Neige en 3D (PO, Aude, Ariège)' },
+  { famille: 'previsions', rubrique: 'Vent et orages', href: S('risque-tempete'), libelle: 'Risque de tempête sur 3, 5, 7 et 10 jours', mots: 'rafales vent tramontane mistral' },
+  { famille: 'previsions', rubrique: 'Vent et orages', href: A('rafales-video'), libelle: 'Rafales prévues (vidéo et carte)', mots: 'vent tramontane mistral', menu: false },
+  { famille: 'previsions', rubrique: 'Vent et orages', href: A('orages'), libelle: 'Précipitations et orages (vidéo et carte)', mots: 'orage foudre', menu: false },
+  { famille: 'previsions', rubrique: 'Vent et orages', href: A('precipitations'), libelle: 'Total des précipitations prévues', mots: 'pluie cumul', menu: false },
+  { famille: 'previsions', rubrique: 'Long terme', href: '/outils/previsions-saisonnieres/', libelle: 'Prévisions saisonnières' },
+  { famille: 'previsions', rubrique: 'Long terme', href: '/outils/tendance-9-mois-france/', libelle: 'Tendance à 9 mois : France' },
+  { famille: 'previsions', rubrique: 'Long terme', href: S('el-nino'), libelle: '🌊 El Niño dans le Pacifique', mots: 'la niña enso' },
+
+  // ─── Climatologie ───
+  { famille: 'climatologie', rubrique: 'Bilans', href: '/outils/carte-meteo/bilan-france/', libelle: 'Bilan du mois : France (planche)', mots: 'bilan mensuel' },
+  { famille: 'climatologie', rubrique: 'Bilans', href: '/outils/carte-meteo-info/?cartes=bilan-mois', libelle: 'Bilan du mois : France (cartes)', mots: 'bilan mensuel' },
+  { famille: 'climatologie', rubrique: 'Bilans', href: S('bilan-annee'), libelle: 'Le bilan de l’année', mots: 'bilan annuel' },
+  { famille: 'climatologie', rubrique: 'Bilans', href: S('mois-annee'), libelle: 'L’année mois par mois', menu: false },
+  { famille: 'climatologie', rubrique: 'Bilans', href: S('bilan-passe'), libelle: 'Bilan d’un mois ou d’une année depuis 1959', menu: false },
+  { famille: 'climatologie', rubrique: 'Bilans', href: S('bilan-departement'), libelle: 'Bilan d’un département depuis 1959', menu: false },
+  { famille: 'climatologie', rubrique: 'Bilans', href: S('jour-passe'), libelle: 'Carte d’un jour passé', menu: false },
+  { famille: 'climatologie', rubrique: 'Normales et écarts', href: S('ecart'), libelle: 'Écart à la normale, hier', mots: 'anomalie' },
+  { famille: 'climatologie', rubrique: 'Normales et écarts', href: S('ecart-mois'), libelle: 'Écart à la normale du mois', mots: 'anomalie' },
+  { famille: 'climatologie', rubrique: 'Normales et écarts', href: S('pluie-normale'), libelle: 'Pluie par rapport à la normale', menu: false },
+  { famille: 'climatologie', rubrique: 'Normales et écarts', href: S('jours-gel'), libelle: 'Jours de gel et normale', menu: false },
+  { famille: 'climatologie', rubrique: 'Normales et écarts', href: S('jours-chaud'), libelle: 'Jours de chaleur (30°C ou plus) et normale', mots: 'canicule', menu: false },
+  { famille: 'climatologie', rubrique: 'Normales et écarts', href: S('fiche-climat'), libelle: 'Fiche climat d’une ville', mots: 'normales climatiques', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: S('record-maxi-jour'), libelle: 'Maxi record du jour', mots: 'records journaliers', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: S('record-mini-jour'), libelle: 'Mini record du jour', mots: 'records journaliers', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: A('record-maxi-mois'), libelle: 'Maxi record du mois', mots: 'records mensuels', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: A('record-mini-mois'), libelle: 'Mini record du mois', mots: 'records mensuels', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: S('jamais-temperature'), libelle: 'Température du mois : du jamais vu depuis…', mots: 'record', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: S('jamais-pluie'), libelle: 'Pluie du mois : du jamais vu depuis…', mots: 'record', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: S('jamais-temperature-annee'), libelle: 'Température de l’année : du jamais vu depuis…', mots: 'record', menu: false },
+  { famille: 'climatologie', rubrique: 'Records', href: S('jamais-pluie-annee'), libelle: 'Pluie de l’année : du jamais vu depuis…', mots: 'record', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: '/outils/pluies-et-secheresses/', libelle: 'Pluies et sécheresses depuis 1959' },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: '/outils/eau-qui-manque/', libelle: 'L’eau qui manque (restrictions d’eau)', mots: 'sécheresse arrêtés' },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('sols'), libelle: 'Sécheresse des sols', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('nappes'), libelle: 'Niveau des nappes', mots: 'eaux souterraines', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('eau'), libelle: 'Pluie moins évaporation', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('pluie-manque'), libelle: 'Manque de pluie : la courbe d’une ville', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('croise-temps'), libelle: 'Température et pluie croisées', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('croise-sols'), libelle: 'Sols et pluie à venir', menu: false },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: '/outils/climat-2100/', libelle: 'Ma commune en 2100', mots: 'réchauffement drias' },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: '/outils/graph/', libelle: 'Graph : ITN, températures, pluie', mots: 'graphique indicateur thermique national' },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: '/outils/graph/?graphique=annees-chaudes', libelle: '🔥 Les 10 années les plus chaudes', menu: false },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: '/outils/graph/?graphique=annees-chaudes&forme=rayures', libelle: '🌈 Les années en rayures', mots: 'warming stripes', menu: false },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: S('jours-sans-degel'), libelle: '🧊 Jours sans dégel et jours de gel : 1961-1990 contre 1996-2025' },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: S('gelees-evolution'), libelle: '🍂 Premières et dernières gelées : 1961-1990 contre 1996-2025' },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: S('pluies-extremes'), libelle: '⛈️ Pluies extrêmes : 1961-1990 contre 1996-2025' },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: S('evolution-saisons'), libelle: 'Évolution du climat par saison', menu: false },
+  { famille: 'climatologie', rubrique: 'Évolution du climat', href: S('duree-saisons'), libelle: 'La durée des étés et des hivers', menu: false },
+  { famille: 'climatologie', rubrique: 'Gel, chaleur et neige', href: '/outils/gelees-et-canicules/', libelle: 'Gelées, nuits tropicales et canicules depuis 1959' },
+  { famille: 'climatologie', rubrique: 'Gel, chaleur et neige', href: '/outils/nuits-tropicales/', libelle: 'Nuits tropicales' },
+  { famille: 'climatologie', rubrique: 'Gel, chaleur et neige', href: S('nuits-ville'), libelle: 'Nuits tropicales d’une ville', menu: false },
+  { famille: 'climatologie', rubrique: 'Gel, chaleur et neige', href: '/outils/neige-france/', libelle: 'La neige en France depuis 1958', mots: 'enneigement historique' },
+  { famille: 'climatologie', rubrique: 'Gel, chaleur et neige', href: S('premier-40'), libelle: 'Le premier 40°C', mots: 'canicule record', menu: false },
+  { famille: 'climatologie', rubrique: 'Une ville, une station', href: S('histoire-station'), libelle: 'Histoire d’une station météo', menu: false },
+  { famille: 'climatologie', rubrique: 'Une ville, une station', href: S('bulles-annees'), libelle: 'Une bulle par année : température et pluie', menu: false },
+  { famille: 'climatologie', rubrique: 'Monde', href: '/outils/temperature-mondiale/', libelle: 'Température mondiale depuis 1850', mots: 'réchauffement global' },
+
+  // ─── Radar et animations ───
+  { famille: 'radar', rubrique: 'Radar', href: A('radar'), libelle: '📡 Radar de la pluie en direct', mots: 'précipitations image mp4 gif extrapolation' },
+  { famille: 'radar', rubrique: 'Radar', href: A('pluies-tombees'), libelle: '☔ Pluies tombées (hier…)', mots: 'cumuls observés' },
+  { famille: 'radar', rubrique: 'Radar', href: A('neige-tombee'), libelle: '❄️ Neige tombée (hier…)', mots: 'neige observée' },
+  { famille: 'radar', rubrique: 'Animations', href: '/outils/carte-meteo/animations/', libelle: 'Animations GIF / MP4', mots: 'pluie vent 1 à 5 jours' },
+  { famille: 'radar', rubrique: 'Animations', href: A('neige'), libelle: 'Chutes de neige (vidéo et carte)', menu: false },
+  { famille: 'radar', rubrique: 'Animations', href: A('pluie-neige'), libelle: 'Pluie / neige (vidéo et carte)', menu: false },
+
+  // ─── Mer et littoral ───
+  { famille: 'mer', href: '/outils/coefficients-maree/', libelle: '🌊 Coefficients de marée', mots: 'marées horaires pleine mer grandes marées shom' },
+  { famille: 'mer', href: S('temperature-mer'), libelle: '🌊 Température de la mer', mots: 'baignade eau' },
+  { famille: 'mer', href: S('vagues'), libelle: '🏄 Hauteur des vagues, de Cerbère à Sète', mots: 'houle surf' },
+
+  // ─── Météo pratique ───
+  { famille: 'pratique', rubrique: 'Routes', href: S('meteo-routes'), libelle: '🚗 Météo des routes (verglas, brouillard, vent…)', mots: 'état des routes conditions circulation' },
+  { famille: 'pratique', rubrique: 'Routes', href: S('vacances-routes'), libelle: '🧳 Départs et retours de vacances : la météo des routes' },
+  { famille: 'pratique', rubrique: 'Routes', href: S('verglas'), libelle: 'Verglas : les heures à risque', mots: 'gel route', menu: false },
+  { famille: 'pratique', rubrique: 'Routes', href: S('brouillard'), libelle: '🌫️ Brouillard : où verra-t-on mal ?', mots: 'visibilité' },
+  { famille: 'pratique', rubrique: 'Routes', href: S('aquaplanage'), libelle: 'Aquaplanage : où lever le pied ?', mots: 'pluie route', menu: false },
+  { famille: 'pratique', rubrique: 'Routes', href: S('vent-routes'), libelle: 'Vent de travers sur les autoroutes', mots: 'rafales camions', menu: false },
+  { famille: 'pratique', rubrique: 'Routes', href: S('gelee-blanche'), libelle: 'Gelée blanche : faut-il gratter ?', mots: 'pare-brise givré givre voiture' },
+  { famille: 'pratique', rubrique: 'Dehors', href: S('activites'), libelle: '🥾 Activités dehors (randonnée, vélo, linge…)', mots: 'loisirs terrasse plein air' },
+  { famille: 'pratique', rubrique: 'Dehors', href: S('abri-vent'), libelle: '💨 Où s’abriter du vent ?', mots: 'tramontane mistral' },
+  { famille: 'pratique', rubrique: 'Dehors', href: S('neige-stations'), libelle: '⛷️ Neige dans les stations de ski', mots: 'montagne enneigement ski' },
+  { famille: 'pratique', rubrique: 'Dehors', href: '/outils/ombres-europe/', libelle: '🧍 Longueur des ombres (Europe, France)', mots: 'soleil hauteur' },
+  { famille: 'pratique', rubrique: 'Dehors', href: A('air'), libelle: '🍃 Qualité de l’air', mots: 'pollution ozone particules atmo' },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('confort-nuit'), libelle: '😴 Dormir fenêtre ouverte ? Le confort de la nuit' },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('surchauffe'), libelle: '🥵 Surchauffe des logements', mots: 'canicule chaleur' },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('fissures'), libelle: '🏚️ Fissures des maisons (sols argileux)', mots: 'retrait gonflement argiles sécheresse' },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('chauffage'), libelle: 'Chauffage et climatisation d’une ville', mots: 'degrés-jours', menu: false },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('production-solaire'), libelle: '☀️ Production solaire prévue', mots: 'photovoltaïque panneaux' },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('production-eolienne'), libelle: '⚡ Production éolienne prévue', mots: 'éoliennes' },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('solaire-france'), libelle: 'Énergie solaire en France et records', menu: false },
+  { famille: 'pratique', rubrique: 'Maison et énergie', href: S('energie-solaire'), libelle: 'Énergie solaire reçue dans une ville', menu: false },
+  { famille: 'pratique', rubrique: 'Agriculture', href: S('froid'), libelle: 'Heures de froid des vergers', mots: 'arboriculture jardinage', menu: false },
+  { famille: 'pratique', rubrique: 'Risques', href: '/outils/dicrim/', libelle: 'Risques majeurs : DICRIM renseigné ?', mots: 'gaspar commune' },
+
+  // ─── Histoire et culture ───
+  { famille: 'histoire', href: S('retro'), libelle: '🕰️ Rétrospective : un épisode du passé', mots: 'ce jour dans l’histoire canicule froid pluie neige événements marquants' },
+  { famille: 'histoire', href: S('tempetes'), libelle: 'Les tempêtes depuis 1950', mots: 'grandes tempêtes' },
+  { famille: 'histoire', href: '/outils/vagues-chaleur-froid/', libelle: 'Vagues de chaleur et de froid depuis 1958', mots: 'canicules historiques' },
+  { famille: 'histoire', href: '/outils/calendrier-inondations/', libelle: 'Calendrier des inondations', mots: 'crues' },
+  { famille: 'histoire', href: '/outils/neige-noel/', libelle: 'Neige à Noël depuis 1958', mots: 'noël blanc' },
+  { famille: 'histoire', href: S('noel-blanc'), libelle: 'Le dernier Noël blanc', menu: false },
+  { famille: 'histoire', href: S('nouvel-an'), libelle: '🎆 Le Nouvel An le plus perturbé depuis 1950', mots: 'réveillon 31 décembre' },
+  { famille: 'histoire', href: S('reveillon'), libelle: 'Quel temps pour le réveillon ?', menu: false },
+
+  // ─── Jeux et quiz ───
+  { famille: 'jeux', href: S('quiz'), libelle: '🧩 Quiz météo : questions puis réponses', mots: 'jeu devinette' },
+
+  // ─── Studio de production ───
+  { famille: 'studio', rubrique: 'Cartes et tableaux', href: '/outils/tab-val/', libelle: '📋 Tab Val : tableau à partir d’une liste de valeurs', mots: 'infographie tableau' },
+  { famille: 'studio', rubrique: 'Vidéos', href: '/outils/carte-meteo/studio-video/', libelle: '🎞️ Studio vidéo (montage)', mots: 'bandeau transitions voix off youtube' },
+  { famille: 'studio', rubrique: 'Vidéos', href: V('format=facebook&zone=FR'), libelle: '📘 Vidéo Facebook : France' },
+
+  // ─── Calculateurs (les outils eux-mêmes viennent du registre, dans la recherche) ───
+  { famille: 'calculateurs', href: '/meteo/', libelle: '🌦️ Météo', mots: 'convertisseurs pluie vent température humidité' },
+  { famille: 'calculateurs', href: '/assurance/', libelle: '🛡️ Assurance', mots: 'grêle tempête indemnisation franchise' },
+  { famille: 'calculateurs', href: '/risques/', libelle: '⚠️ Risques naturels', mots: 'inondation submersion' },
+  { famille: 'calculateurs', href: '/climat/', libelle: '🌍 Climat', mots: 'empreinte carbone co2' },
+  { famille: 'calculateurs', href: '/btp/', libelle: '🏗️ BTP', mots: 'chantier intempéries météo btp' },
+];
+
+/** Sites liés d'Alertes-Météo (ex-menu « Liens » de l'en-tête). */
+export const SITES: Entree[] = [
+  { href: 'https://vigilance-meteo.alertes-meteo.com/', libelle: '🚨 Vigilance météo' },
+  { href: 'https://air-vigilance.alertes-meteo.com/', libelle: '🌫️ Air et vigilance pollution', mots: 'qualité de l’air' },
+  { href: 'https://carte-pollen.alertes-meteo.com/', libelle: '🌼 Carte des pollens', mots: 'allergies' },
+  { href: 'https://carte-crues.alertes-meteo.com/', libelle: '🌊 Carte des crues', mots: 'inondations vigicrues' },
+  { href: 'https://secheresse.alertes-meteo.com/', libelle: '🏜️ Sécheresse' },
+  { href: 'https://feux-de-foret.alertes-meteo.com/', libelle: '🔥 Feux de forêt', mots: 'incendies' },
+  { href: 'https://evenements-majeurs.alertes-meteo.com/', libelle: '⚡ Événements majeurs' },
+  { href: 'https://changement-climatique.alertes-meteo.com/', libelle: '🌍 Changement climatique' },
+  { href: 'https://outre-mers.alertes-meteo.com/', libelle: '🌴 Outre-mer', mots: 'cyclones antilles réunion' },
+  { href: 'https://alertes-meteo.systeme.io/meteodujour', libelle: '✉️ Météo du jour par mail', mots: 'newsletter' },
+  { href: 'https://dicton-du-jour.alertes-meteo.com/', libelle: '📜 Dicton du jour', mots: 'dictons proverbes' },
+].map((e) => ({ ...e, famille: 'sites' as const, externe: true }));
+
+export const familleDe = (id: FamilleId) => FAMILLES.find((f) => f.id === id)!;
+
+/** Toutes les entrées (catalogue et sites liés). */
+export const TOUTES_ENTREES: Entree[] = [...CATALOGUE, ...SITES];
+
+/** Libellé et logo de chaque adresse (favoris, outils récents). Première occurrence gagnante. */
+export const PAR_ADRESSE: Map<string, Entree> = new Map();
+for (const e of TOUTES_ENTREES) if (!PAR_ADRESSE.has(e.href)) PAR_ADRESSE.set(e.href, e);
+
+/** Minuscules sans accents, pour la recherche. */
+export const normaliser = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’']/g, ' ')
+    .toLowerCase();
+
+/** Adresse sans ancre ni paramètres, sans barre finale : pour repérer la page ouverte. */
+export const cheminDe = (href: string) => href.split('#')[0].split('?')[0].replace(/\/$/, '') || '/';

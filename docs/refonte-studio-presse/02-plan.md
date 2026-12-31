@@ -43,3 +43,14 @@ Réglages enregistrés (logo, couleurs, typo, signature, format), puis historiqu
 ## Ce qui reste hors de la refonte
 
 Les fonctions absentes (foudre, satellite, quiz supplémentaires…) restent dans la feuille de route de l'audit : pas de bouton tant qu'elles n'existent pas.
+
+## Avancement
+
+**31/12/2026, branche `refonte-studio` (rien sur `main`)**
+- Lots 1 à 3 faits. 173 outils au catalogue (`src/lib/studio/catalogue.ts`) et 11 sites liés, en 13 familles ; chaque famille a sa page
+  (`/outils/famille/<famille>/`). Le menu latéral ne montre que les outils principaux, la page de la famille et la recherche montrent tout.
+- Anciens menus supprimés (`MenuHaut`, `MenuLateral`, `NavPagesDeTravail`, `GrilleOutils`). Favoris repris (`mo:favoris`).
+- Territoire commun `mo:territoire`, visible et modifiable dans la barre du haut ; l'ancienne mémoire de chaque outil est reprise à la première visite.
+- Tests : `selftest-catalogue` ajouté. `selftest-planning-posts` échoue déjà sur `main` (post du 31/12 « Il y a 60 ans : … »,
+  espace avant les deux-points), sans lien avec la refonte.
+- Décision : le tableau de bord ira à `/outils/` (lot 4) ; la liste actuelle de tous les outils restera accessible.

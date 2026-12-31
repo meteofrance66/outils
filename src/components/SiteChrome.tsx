@@ -1,34 +1,19 @@
 import Link from 'next/link';
-import { categories } from '@/lib/tools/categories';
 import { SITE_NAME } from '@/lib/config';
-import MenuHaut, { MenuLiens } from './MenuHaut';
 import ThemeToggle from './ThemeToggle';
 
+/** En-tête simple des pages hors coquille (page 404) : le menu des outils est dans la coquille du site (CoquilleStudio). */
 export function Header() {
   return (
-    <header className="relative z-40 border-b md:sticky md:top-0 border-border bg-surface">
-      <div className="mx-auto flex h-11 max-w-[1700px] items-center xl:max-w-none gap-4 px-4">
-        <Link href="/" className="flex shrink-0 items-center gap-2 text-[15px] font-extrabold">
-          <span aria-hidden className="grid h-7 w-7 place-items-center rounded-md bg-[#e00020] text-sm text-white">☁</span>
+    <header className="border-b border-border bg-surface">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5 text-[15px] font-extrabold">
+          <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-brand text-sm text-white">☁</span>
           {SITE_NAME}
         </Link>
-        <nav aria-label="Catégories" className="min-w-0 flex-1 overflow-x-auto">
-          <ul className="flex gap-0.5 text-[13px] font-medium">
-            <li><Link href="/outils/" className="block whitespace-nowrap rounded-md px-2.5 py-1.5 hover:bg-bg">Tous les outils</Link></li>
-            <li><Link href="/classements/" className="block whitespace-nowrap rounded-md px-2.5 py-1.5 hover:bg-bg">Classements</Link></li>
-            {categories.map((c) => (
-              <li key={c.slug}><Link href={`/${c.slug}/`} className="block whitespace-nowrap rounded-md px-2.5 py-1.5 hover:bg-bg">{c.name}</Link></li>
-            ))}
-          </ul>
-        </nav>
-        <div className="flex shrink-0 items-center gap-3 text-[13px] font-medium">
-          <MenuLiens />
-          <a href="https://alertes-meteo.systeme.io/meteodujour" className="hidden hover:underline md:inline">Météo par mail</a>
-          <Link href="/acces/compte/" prefetch={false} className="whitespace-nowrap hover:underline">Mon compte</Link>
-          <ThemeToggle />
-        </div>
+        <Link href="/outils/" className="ml-auto text-sm font-semibold hover:underline">Tous les outils</Link>
+        <ThemeToggle />
       </div>
-      <MenuHaut />
     </header>
   );
 }

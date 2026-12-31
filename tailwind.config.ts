@@ -11,6 +11,7 @@ export default {
         bg: v('bg'), surface: v('surface'), text: v('text'), muted: v('muted'),
         border: v('border'), primary: v('primary'), danger: v('danger'),
         ok: v('ok'), warn: v('warn'), anthracite: v('anthracite'),
+        brand: v('brand'), 'brand-soft': v('brand-soft'),
       },
       borderRadius: { xl: '14px' },
     },

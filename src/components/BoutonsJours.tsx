@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { TABLEAUX_JOURS } from './NavPagesDeTravail';
+import { TABLEAUX_JOURS } from '@/lib/studio/catalogue';
 
 /** Accès direct aux tableaux des températures de deux journées (J-2, J-1, J0, J+1), en haut des pages de relevés. */
 export default function BoutonsJours({ ouvrir }: { /** Studio Presse : le tableau s'ouvre sur place. */ ouvrir?: (carte: 'tableau-j2-j1' | 'tableau-j1-j0' | 'deux-jours') => void }) {

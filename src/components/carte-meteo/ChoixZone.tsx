@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { DEPARTEMENTS_FR } from '@/lib/carte-meteo/departements-fr';
 import { REGIONS_FR, estRegionConnue } from '@/lib/carte-meteo/regions-fr';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
@@ -10,35 +10,87 @@ import { CODES_DEPARTEMENTS } from '@/lib/carte-meteo/previsions-modeles';
 type Niveau = 'france' | 'region' | 'departement';
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
+/** Mémoire commune du territoire : choisi dans un outil, il est repris par les autres (et par la barre du haut). */
+export const CLE_TERRITOIRE = 'mo:territoire';
+/** Événement envoyé quand le territoire commun change : les sélecteurs ouverts sur la page suivent. */
+export const EVT_TERRITOIRE = 'mo:territoire';
+export interface MemoTerritoire {
+  niveau: Niveau;
+  region: string;
+  departement: string;
+}
+
+/** Territoire mémorisé, vérifié (région, grande zone ou département connus) ; null si rien d'utilisable. */
+export function lireTerritoire(cle = CLE_TERRITOIRE): Partial<MemoTerritoire> | null {
+  try {
+    const memo = JSON.parse(localStorage.getItem(cle) ?? 'null') as Partial<MemoTerritoire> | null;
+    if (!memo || !['france', 'region', 'departement'].includes(memo.niveau ?? '')) return null;
+    return {
+      niveau: memo.niveau,
+      region: memo.region && (estRegionConnue(memo.region) || (memo.region.startsWith('gz:') && grandeZone(memo.region.slice(3)))) ? memo.region : undefined,
+      departement: memo.departement && CODES_DEPARTEMENTS.includes(memo.departement) ? memo.departement : undefined,
+    };
+  } catch {
+    // Stockage indisponible (navigation privée…).
+    return null;
+  }
+}
+
+/** Nom court du territoire, pour la barre du haut. */
+export function nomTerritoire(t: MemoTerritoire): string {
+  if (t.niveau === 'france') return 'France';
+  if (t.niveau === 'region') return t.region.startsWith('gz:') ? grandeZone(t.region.slice(3))?.nom ?? t.region : t.region;
+  return DEPARTEMENTS_FR[t.departement] ?? t.departement;
+}
+
 /**
  * Zone des cartes de stations (« france », « reg:<région> » ou « dep:<code> ») : en région ou en département, toutes les
  * stations trouvent leur place (sur la carte de France, un petit département comme les Pyrénées-Orientales n'en garde
- * que deux ou trois). Le choix est mémorisé dans le navigateur (`cle`).
+ * que deux ou trois). Le choix est mémorisé dans le navigateur : dans la mémoire commune à tous les outils
+ * (`mo:territoire`), et dans celle de l'outil (`cle`), lue seulement tant que la mémoire commune est vide.
  */
 export function useZone(cle: string, departementImpose?: string) {
   const [niveau, setNiveau] = useState<Niveau>(departementImpose ? 'departement' : 'france');
   const [region, setRegion] = useState(REGIONS_FR[0]);
   const [departement, setDepartement] = useState(departementImpose ?? '66');
+  // Rien n'est écrit avant la lecture de la mémoire : sinon la valeur par défaut (France) écraserait le choix
+  // enregistré, et un deuxième sélecteur de la même page la lirait. Sans mémoire du tout, la valeur par défaut
+  // n'est pas écrite non plus : elle effacerait l'ancien choix d'un autre outil, pas encore repris en commun.
+  const [lu, setLu] = useState(false);
+  const sansMemo = useRef(false);
 
   useEffect(() => {
     if (departementImpose) return;
-    try {
-      const memo = JSON.parse(localStorage.getItem(cle) ?? 'null') as { niveau?: Niveau; region?: string; departement?: string } | null;
+    const appliquer = (memo: Partial<MemoTerritoire> | null) => {
       if (memo?.niveau) setNiveau(memo.niveau);
-      if (memo?.region && (estRegionConnue(memo.region) || (memo.region.startsWith('gz:') && grandeZone(memo.region.slice(3))))) setRegion(memo.region);
-      if (memo?.departement && CODES_DEPARTEMENTS.includes(memo.departement)) setDepartement(memo.departement);
-    } catch {
-      // Stockage indisponible (navigation privée…) : France par défaut.
-    }
+      if (memo?.region) setRegion(memo.region);
+      if (memo?.departement) setDepartement(memo.departement);
+    };
+    const memo = lireTerritoire() ?? lireTerritoire(cle);
+    sansMemo.current = !memo;
+    appliquer(memo);
+    setLu(true);
+    const suivre = (e: Event) => appliquer((e as CustomEvent<MemoTerritoire>).detail);
+    window.addEventListener(EVT_TERRITOIRE, suivre);
+    return () => window.removeEventListener(EVT_TERRITOIRE, suivre);
   }, [cle, departementImpose]);
   useEffect(() => {
-    if (departementImpose) return;
+    if (departementImpose || !lu) return;
+    if (sansMemo.current) {
+      sansMemo.current = false;
+      return;
+    }
+    const memo: MemoTerritoire = { niveau, region, departement };
+    const texte = JSON.stringify(memo);
     try {
-      localStorage.setItem(cle, JSON.stringify({ niveau, region, departement }));
+      localStorage.setItem(cle, texte);
+      if (localStorage.getItem(CLE_TERRITOIRE) === texte) return;
+      localStorage.setItem(CLE_TERRITOIRE, texte);
     } catch {
       // Sans stockage, le choix vaut pour la visite.
     }
-  }, [cle, niveau, region, departement, departementImpose]);
+    window.dispatchEvent(new CustomEvent(EVT_TERRITOIRE, { detail: memo }));
+  }, [cle, niveau, region, departement, departementImpose, lu]);
 
   // Région, ou grande zone (« gz:moitie-nord », « gz:quart-se »… : Nord, Sud, NO, NE, SO, SE).
   const zone = niveau === 'france' ? 'france' : niveau === 'region' ? (region.startsWith('gz:') ? region : `reg:${region}`) : `dep:${departement}`;
