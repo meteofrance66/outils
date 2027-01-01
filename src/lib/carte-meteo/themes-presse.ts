@@ -102,6 +102,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'population-2070': ['territoire'],
   'tempete-europe': ['vent', 'pluie', 'neige', 'previsions'],
   'vent-littoral': ['vent', 'mer', 'previsions'],
+  'vrai-faux': ['quiz', 'climat', 'records', 'histoire'],
   'indicateur-thermique': ['temperatures', 'froid', 'chaleur', 'previsions'],
   'production-solaire': ['soleil', 'previsions'],
   'production-eolienne': ['vent', 'previsions'],
