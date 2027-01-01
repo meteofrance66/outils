@@ -79,6 +79,7 @@ import TempeteEurope from './TempeteEurope';
 import PassePrevision from './PassePrevision';
 import VentLittoral from './VentLittoral';
 import VraiFaux from './VraiFaux';
+import PleineLune from './PleineLune';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
 import NeigeStations, { chargerStations } from './NeigeStations';
 import { sujetStations } from '@/lib/carte-meteo/neige-stations';
@@ -163,6 +164,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   contraste: { nom: 'Contrastes de température d’hier : le plus chaud, le plus froid', props: {} },
   quiz: { nom: 'Quiz météo : questions puis réponses', props: {} },
   'vrai-faux': { nom: 'Vrai ou faux ? Le climat en une affirmation (vidéo avec la réponse)', props: {} },
+  'pleine-lune': { nom: 'Pleine Lune : son nom, l’heure de son lever et le ciel prévu', props: {} },
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
   'el-nino': { nom: 'El Niño dans le Pacifique', props: {} },
@@ -279,6 +281,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'pluies-extremes') return <PluiesExtremesEvolution zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'quiz') return <QuizMeteo zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'vrai-faux') return <VraiFaux zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'pleine-lune') return <PleineLune zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'amplitude' || carte === 'contraste') return <AmplitudeContraste key={carte} sorte={carte} zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'bulletin-neige') return <BulletinNeige logoId={logoId} miniature={miniature} />;
