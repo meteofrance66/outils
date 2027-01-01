@@ -173,6 +173,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'previsions', rubrique: 'Long terme', href: '/outils/previsions-saisonnieres/', libelle: 'Prévisions saisonnières' },
   { famille: 'previsions', rubrique: 'Long terme', href: '/outils/tendance-9-mois-france/', libelle: 'Tendance à 9 mois : France' },
   { famille: 'previsions', rubrique: 'Long terme', href: S('nao-zonal'), libelle: '🌀 Indice NAO et flux d’ouest (15 jours)', mots: 'nao oscillation nord atlantique flux zonal ouest blocage régime de temps tendance gefs' },
+  { famille: 'previsions', rubrique: 'Long terme', href: S('regimes-temps'), libelle: '🧭 Régimes de temps sur l’Europe (15 jours)', mots: 'régimes de temps ecmwf blocage scandinave groenlandais dorsale atlantique zonal creux tendance ensemble 15 jours' },
   { famille: 'previsions', rubrique: 'Long terme', href: S('el-nino'), libelle: '🌊 El Niño dans le Pacifique', mots: 'la niña enso' },
 
   // ─── Climatologie ───
