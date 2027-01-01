@@ -26,7 +26,7 @@ export interface PhenomeneAlerte {
 }
 
 const PHENOMENES: Record<string, { icone: string; cartes: IdCarte[] }> = {
-  '1': { icone: '💨', cartes: ['tempete-europe', 'risque-tempete', 'rafales-jour', 'abri-vent', 'vagues-france'] },
+  '1': { icone: '💨', cartes: ['tempete-europe', 'vent-littoral', 'risque-tempete', 'rafales-jour', 'abri-vent', 'vagues-france'] },
   '2': { icone: '🌧️', cartes: ['pluie-jour', 'pluie', 'aquaplanage', 'tempete-europe'] },
   '3': { icone: '⛈️', cartes: ['pluie-jour', 'pluie'] },
   '4': { icone: '🌊', cartes: ['pluie', 'pluie-totale'] },
@@ -34,7 +34,7 @@ const PHENOMENES: Record<string, { icone: string; cartes: IdCarte[] }> = {
   '6': { icone: '🔥', cartes: ['maxi', 'tableau-j1-j0', 'passe-prevision'] },
   '7': { icone: '❄️', cartes: ['mini', 'verglas', 'passe-prevision'] },
   '8': { icone: '🏔️', cartes: ['neige-stations', 'neige-semaine'] },
-  '9': { icone: '🌊', cartes: ['vagues-france', 'risque-tempete', 'rafales-jour'] },
+  '9': { icone: '🌊', cartes: ['vagues-france', 'vent-littoral', 'risque-tempete', 'rafales-jour'] },
 };
 
 export const COULEURS_VIGILANCE = ['', '#2fa84f', '#f2c400', '#ff8c00', '#e00020'];

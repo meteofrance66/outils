@@ -231,6 +231,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'mer', href: '/outils/coefficients-maree/', libelle: '🌊 Coefficients de marée', mots: 'marées horaires pleine mer grandes marées shom' },
   { famille: 'mer', href: S('temperature-mer'), libelle: '🌊 Température de la mer', mots: 'baignade eau' },
   { famille: 'mer', href: S('vagues-france'), libelle: '🌊 Vagues autour de la France, animation sur 48 h', mots: 'houle tempête submersion manche atlantique méditerranée' },
+  { famille: 'mer', href: S('vent-littoral'), libelle: '💨 Vent sur le littoral : rafales, force et vagues sur 3 jours', mots: 'bulletin marine côte rafales beaufort coup de vent manche atlantique méditerranée corse' },
   { famille: 'mer', href: S('vagues'), libelle: '🏄 Hauteur des vagues, de Cerbère à Sète', mots: 'houle surf' },
 
   // ─── Météo pratique ───

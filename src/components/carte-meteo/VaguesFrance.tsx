@@ -9,7 +9,7 @@ import { dessinateurVagues, DUREE_VAGUES } from '@/lib/carte-meteo/vagues-france
 
 /** Les grilles, lues une fois par prévision (une demi-heure au plus). */
 let recu: { a: number; p: Promise<Donnees> } | null = null;
-function chargerVagues(): Promise<Donnees> {
+export function chargerVagues(): Promise<Donnees> {
   if (recu && Date.now() - recu.a < 30 * 60_000) return recu.p;
   const p = (async () => {
     const r = await fetch(`${ADRESSE_VAGUES_FRANCE}index.json`, { cache: 'no-store' });

@@ -24,7 +24,7 @@ const THEMES: Record<ThemeIdee, { nom: string; icone: string; presse: ThemePress
   chaleur: { nom: 'Chaleur et douceur', icone: '🔥', presse: 'chaleur', cartes: ['maxi', 'tableau-j1-j0', 'ecart', 'premier-40', 'passe-prevision'] },
   secheresse: { nom: 'Sécheresse et eau', icone: '🏜️', presse: 'secheresse', cartes: ['sans-pluie', 'pluie-manque', 'sols', 'nappes'] },
   feu: { nom: 'Feux de forêt', icone: '🚒', presse: 'secheresse', cartes: ['sans-pluie', 'sols', 'pluie-manque'] },
-  mer: { nom: 'Mer et vagues', icone: '🌊', presse: 'mer', cartes: ['vagues-france', 'vagues', 'temperature-mer'] },
+  mer: { nom: 'Mer et vagues', icone: '🌊', presse: 'mer', cartes: ['vagues-france', 'vent-littoral', 'vagues', 'temperature-mer'] },
   records: { nom: 'Records', icone: '🏆', presse: 'records', cartes: ['record-maxi-jour', 'record-mini-jour', 'palmares'] },
   soleil: { nom: 'Soleil et ciel', icone: '☀️', presse: 'soleil', cartes: ['soleil', 'soleil-week-end', 'brouillard', 'ciel-gris'] },
 };
