@@ -356,6 +356,10 @@ body {
 .cmap-mode-ajout { cursor: crosshair; }
 /* Textes et icônes posés à la main : centrés sur le point du clic, déplaçables (voir Annotations.tsx). */
 .cmap-texte-libre .cmap-supprimer { display: none; z-index: 22; }
+/* Textes et icônes posés sur la carte météo : croix « Retirer » hors du texte, au survol ou à la sélection seulement (pas sur la première lettre). */
+.cmap-annotation-calque > .cmap-supprimer { display: none; z-index: 22; top: -0.9em; left: -0.9em; }
+.cmap-annotation-calque:hover > .cmap-supprimer, .cmap-annotation-calque.cmap-annotation-sel > .cmap-supprimer { display: block; }
+@media (hover: none) { .cmap-annotation-calque > .cmap-supprimer { display: block; } }
 .cmap-texte-libre .cmap-annotation:hover .cmap-supprimer, .cmap-texte-libre .cmap-annotation-sel .cmap-supprimer { display: block; }
 @media (hover: none) { .cmap-texte-libre .cmap-supprimer { display: block; } }
 .cmap-export-en-cours .cmap-sans-export { display: none !important; }

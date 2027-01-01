@@ -249,7 +249,7 @@ export function CalqueAnnotations({ annotations, facteur, selection, enExport, o
       {annotations.flatMap((a) => (a.type === 'trait' ? (!enExport && selection === a.id ? (['trait', 'poignees'] as const) : (['trait'] as const)) : (['objet'] as const)).map((couche) => (
         <div
           key={`${a.id}${couche}`}
-          className="cmap-annotation"
+          className={`cmap-annotation cmap-annotation-calque ${!enExport && selection === a.id ? 'cmap-annotation-sel' : ''}`}
           style={{
             left: a.x,
             top: a.y,
