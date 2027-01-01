@@ -81,6 +81,7 @@ import VentLittoral from './VentLittoral';
 import VraiFaux from './VraiFaux';
 import PleineLune from './PleineLune';
 import DuelVilles from './DuelVilles';
+import TourMeteo from './TourMeteo';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
 import NeigeStations, { chargerStations } from './NeigeStations';
 import { sujetStations } from '@/lib/carte-meteo/neige-stations';
@@ -167,6 +168,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'vrai-faux': { nom: 'Vrai ou faux ? Le climat en une affirmation (vidéo avec la réponse)', props: {} },
   'pleine-lune': { nom: 'Pleine Lune : son nom, l’heure de son lever et le ciel prévu', props: {} },
   'duel-villes': { nom: 'Duel de deux villes : qui aura le meilleur temps ?', props: {} },
+  'tour-meteo': { nom: 'Tour météo : le temps ville par ville sur la carte', props: {} },
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
   'el-nino': { nom: 'El Niño dans le Pacifique', props: {} },
@@ -285,6 +287,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'vrai-faux') return <VraiFaux zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'pleine-lune') return <PleineLune zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'duel-villes') return <DuelVilles zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'tour-meteo') return <TourMeteo zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'amplitude' || carte === 'contraste') return <AmplitudeContraste key={carte} sorte={carte} zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'bulletin-neige') return <BulletinNeige logoId={logoId} miniature={miniature} />;

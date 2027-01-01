@@ -148,6 +148,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/carte-au-choix/', libelle: '🔎 Une carte au choix', mots: 'maxi mini pluie rafales neige orages thème' },
   { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/', libelle: 'Carte météo (pictos)', mots: 'carte du jour prévisions journalières' },
   { famille: 'previsions', rubrique: 'Cartes', href: S('tempete-europe'), libelle: '🌀 Pluie, neige, isobares et vent sur 48 h (animation)', mots: 'tempête dépression précipitations neige verglas isobares vent europe cep' },
+  { famille: 'previsions', rubrique: 'Cartes', href: S('tour-meteo'), libelle: '🗺️ Tour météo : le temps ville par ville (vidéo)', mots: 'tour de france régions villes capitales parcours prévision du jour demain maxi mini vidéo tiktok' },
   { famille: 'previsions', rubrique: 'Cartes', href: S('indicateur-thermique'), libelle: '🌡️ Indicateur thermique national sur 10 jours', mots: 'température moyenne france normale coup de froid redoux tendance itn' },
   { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/16-jours/', libelle: 'Cartes à 16 jours', mots: 'cep gfs plusieurs jours' },
   { famille: 'previsions', rubrique: 'Cartes', href: '/outils/carte-meteo/tendances/', libelle: 'Planches tendances', mots: 'plusieurs jours' },

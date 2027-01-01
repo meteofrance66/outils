@@ -105,6 +105,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'vrai-faux': ['quiz', 'climat', 'records', 'histoire'],
   'pleine-lune': ['soleil', 'loisirs', 'previsions'],
   'duel-villes': ['previsions', 'loisirs'],
+  'tour-meteo': ['previsions'],
   'indicateur-thermique': ['temperatures', 'froid', 'chaleur', 'previsions'],
   'production-solaire': ['soleil', 'previsions'],
   'production-eolienne': ['vent', 'previsions'],
