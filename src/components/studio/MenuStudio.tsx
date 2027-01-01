@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { CATALOGUE, FAMILLES, PAR_ADRESSE, SITES, type Entree, type Famille, type FamilleId } from '@/lib/studio/catalogue';
 import Icone from './Icone';
 import { useMemoire, usePreference } from './memoire';
@@ -19,8 +20,18 @@ export default function MenuStudio({ actif, replie = false, naviguer }: { actif:
   const { favoris, recents, basculerFavori } = useMemoire();
   const [ouvertes, setOuvertes] = usePreference<string[]>('mo:menu-familles', OUVERTES_PAR_DEFAUT);
   const familleActive = actif ? PAR_ADRESSE.get(actif)?.famille : undefined;
-  const estOuverte = (id: FamilleId) => ouvertes.includes(id) || id === familleActive;
-  const basculer = (id: FamilleId) => setOuvertes(estOuverte(id) ? ouvertes.filter((x) => x !== id) : [...ouvertes, id]);
+  // La famille de la page ouverte est dépliée d'office, mais on peut la replier (jusqu'au changement de page).
+  const [fermee, setFermee] = useState<{ page: string | null; id: FamilleId } | null>(null);
+  const estOuverte = (id: FamilleId) => ouvertes.includes(id) || (id === familleActive && !(fermee?.id === id && fermee.page === actif));
+  const basculer = (id: FamilleId) => {
+    if (estOuverte(id)) {
+      setOuvertes(ouvertes.filter((x) => x !== id));
+      if (id === familleActive) setFermee({ page: actif, id });
+    } else {
+      setOuvertes([...ouvertes, id]);
+      if (fermee?.id === id) setFermee(null);
+    }
+  };
 
   const ligne = (e: Entree, cle = e.href) => {
     const estActif = actif === e.href;
