@@ -12,17 +12,18 @@ import { VILLES_REPERES } from '@/lib/carte-meteo/villes-coords';
 import { calculerTour, distanceKm, ordreDuTour, sourceTour, sousTour, texteTour, titreTour, TOUR_DE_FRANCE, villesEspacees, type DonneesTour, type VilleTour } from '@/lib/carte-meteo/tour-meteo';
 import { dessinateurTour, dureeTour } from '@/lib/carte-meteo/tour-meteo-dessin';
 
-type Communes = Awaited<ReturnType<typeof chargerCommunes>>;
+export type Communes = Awaited<ReturnType<typeof chargerCommunes>>;
 
 /** Les villes du tour : les capitales régionales pour la France ; six communes bien réparties pour un département ; sinon une grande ville par département. */
-function villesDuTour(zone: string, communes: Communes): VilleTour[] {
+export function villesDuTour(zone: string, communes: Communes, nDep = 6, nZone = 12, ordonner = true): VilleTour[] {
+  const ordre = ordonner ? ordreDuTour : (l: VilleTour[]) => l;
   if (zone === 'france') return TOUR_DE_FRANCE;
   const codes = codesDeLaZone(zone);
   const commune = (dep: string, c: [string, number, number, ...unknown[]]): VilleTour => ({ nom: c[0], dep, lat: c[1], lon: c[2] });
   if (codes.length === 1) {
     const dep = codes[0];
     const liste = communes[dep] ?? [];
-    const l = villesEspacees(liste.map((c) => commune(dep, c)), 6, 12);
+    const l = villesEspacees(liste.map((c) => commune(dep, c)), nDep, 12);
     // En montagne, la commune la plus haute parmi les cent plus peuplées remplace la dernière : le contraste de la vallée à la station.
     const haute = liste.slice(0, 100).reduce<(typeof liste)[number] | null>((m, c) => ((c[3] ?? 0) > (m?.[3] ?? 0) ? c : m), null);
     if (haute && (haute[3] ?? 0) >= 800 && l.length >= 4 && !l.some((v) => v.nom === haute[0])) {
@@ -30,7 +31,7 @@ function villesDuTour(zone: string, communes: Communes): VilleTour[] {
       l.splice(l.length - 1, 1);
       if (!l.some((v) => distanceKm(v, h) < 8)) l.push(h);
     }
-    return ordreDuTour(l);
+    return ordre(l);
   }
   const rang = (v: VilleTour) => {
     const i = VILLES_REPERES.findIndex((r) => r[0] === v.nom && r[3] === v.dep);
@@ -42,7 +43,7 @@ function villesDuTour(zone: string, communes: Communes): VilleTour[] {
     const c = communes[dep]?.[0];
     return c ? [commune(dep, c)] : [];
   });
-  return ordreDuTour(villesEspacees(une.sort((a, b) => rang(a) - rang(b)), 12, 35));
+  return ordre(villesEspacees(une.sort((a, b) => rang(a) - rang(b)), nZone, 35));
 }
 
 /** « Tour météo » : une ville après l'autre sur la carte de la zone, son temps, sa maxi et sa mini (JPG, MP4, GIF). */

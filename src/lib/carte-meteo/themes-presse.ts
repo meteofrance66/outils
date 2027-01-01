@@ -107,6 +107,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'duel-villes': ['previsions', 'loisirs'],
   'tour-meteo': ['previsions'],
   'nao-zonal': ['previsions'],
+  'soleil-lever': ['soleil', 'loisirs'],
   'indicateur-thermique': ['temperatures', 'froid', 'chaleur', 'previsions'],
   'production-solaire': ['soleil', 'previsions'],
   'production-eolienne': ['vent', 'previsions'],

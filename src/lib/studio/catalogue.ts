@@ -249,6 +249,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'pratique', rubrique: 'Dehors', href: S('activites'), libelle: '🥾 Activités dehors (randonnée, vélo, linge…)', mots: 'loisirs terrasse plein air' },
   { famille: 'pratique', rubrique: 'Dehors', href: S('abri-vent'), libelle: '💨 Où s’abriter du vent ?', mots: 'tramontane mistral' },
   { famille: 'pratique', rubrique: 'Dehors', href: S('neige-stations'), libelle: '⛷️ Neige dans les stations de ski', mots: 'montagne enneigement ski' },
+  { famille: 'pratique', rubrique: 'Dehors', href: S('soleil-lever'), libelle: '🌅 Lever et coucher du soleil : le jour gagné depuis le solstice', mots: 'soleil lever coucher aube crépuscule durée du jour jours rallongent raccourcissent solstice heure' },
   { famille: 'pratique', rubrique: 'Dehors', href: S('pleine-lune'), libelle: '🌕 Pleine Lune : l’heure de son lever et le ciel prévu', mots: 'lune astronomie super lune lever nuit ciel éclipse photo' },
   { famille: 'pratique', rubrique: 'Dehors', href: '/outils/ombres-europe/', libelle: '🧍 Longueur des ombres (Europe, France)', mots: 'soleil hauteur' },
   { famille: 'pratique', rubrique: 'Dehors', href: A('air'), libelle: '🍃 Qualité de l’air', mots: 'pollution ozone particules atmo' },
