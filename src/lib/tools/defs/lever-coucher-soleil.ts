@@ -117,7 +117,7 @@ export const leverCoucherSoleil: ToolDefinition = {
     const off = parisOffset(y, m, d);
     const s = sunTimes(y, m, d, c.lat, c.lon);
     const prev = sunTimes(new Date(Date.UTC(y, m - 1, d - 1)).getUTCFullYear(), new Date(Date.UTC(y, m - 1, d - 1)).getUTCMonth() + 1, new Date(Date.UTC(y, m - 1, d - 1)).getUTCDate(), c.lat, c.lon);
-    const dateFr = new Date(`${p.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    const dateFr = new Date(`${p.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
     if (s.polar) {
       return { level: { label: s.polar === 'jour' ? 'Jour polaire' : 'Nuit polaire', tone: 'info' }, headline: { label: 'Soleil', value: s.polar === 'jour' ? 'Ne se couche pas' : 'Ne se lève pas' }, shareText: `${c.label}, ${dateFr} : ${s.polar === 'jour' ? 'jour polaire' : 'nuit polaire'}.` };
     }

@@ -453,7 +453,7 @@ const nombre = (s: string): number | null => {
 
 export function libelleJour(dateISO: string): string {
   return new Date(`${dateISO}T12:00:00Z`)
-    .toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ')
     .toUpperCase();
 }
 
@@ -818,7 +818,7 @@ export default function CarteMeteo({ aujourdhui, initial, initialVilles = null, 
       }
     } else {
       setFigee(true);
-      setFigeeLe(new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }));
+      setFigeeLe(new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er '));
     }
   }
 

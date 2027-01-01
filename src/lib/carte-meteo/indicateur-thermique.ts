@@ -116,6 +116,6 @@ export function texteIndicateur(i: Indicateur, b: BilanIndicateur): string {
     `Le jour le plus froid : ${jourLong(b.froid.d)}, avec ${degres(b.froid.tm)} (${ecartSigne(b.froid.ecart)} par rapport à la normale).`,
     `Le jour le plus doux : ${jourLong(b.doux.d)}, avec ${degres(b.doux.tm)} (${ecartSigne(b.doux.ecart)}).`,
     '',
-    `Prévision du ${new Date(i.genere).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' })} : au-delà de 5 jours, c’est une tendance.`,
+    `Prévision du ${new Date(i.genere).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ')} : au-delà de 5 jours, c’est une tendance.`,
   ].join('\n');
 }

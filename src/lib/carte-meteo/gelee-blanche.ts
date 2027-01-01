@@ -94,7 +94,7 @@ export const titreGivre = (b: BilanGivre, lieu: string) =>
 export const sousGivre = (g: GivrePrevu, lieu: string) => typographieFr(`Matin du ${joursEnClair([g.jour]).toLowerCase()}, ${ou(lieu)}`);
 export const sourceGivre = (g: GivrePrevu) => {
   const p = new Date(g.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision Météo-France (${g.modele}${quand}). Estimation pour une voiture garée dehors, d’après le ciel, le vent, le froid et l’humidité.`);
 };
 export function casesGivre(b: BilanGivre, lieu: string): CasesClimat {

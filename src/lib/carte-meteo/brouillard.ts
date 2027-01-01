@@ -53,7 +53,7 @@ export const titreBrouillard = (b: BilanBrouillard, lieu: string) =>
 export const sousBrouillard = (p: BrouillardPrevu, lieu: string) => typographieFr(`${quand(p)}, ${ou(lieu)}`);
 export const sourceBrouillard = (p: BrouillardPrevu) => {
   const d = new Date(p.passage);
-  const calcul = Number.isNaN(d.getTime()) ? '' : `, calcul du ${d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const calcul = Number.isNaN(d.getTime()) ? '' : `, calcul du ${d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision du modèle européen HARMONIE (KNMI${calcul}). Estimation : le brouillard peut être très local.`);
 };
 export function casesBrouillard(b: BilanBrouillard, lieu: string): CasesClimat {

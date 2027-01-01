@@ -31,7 +31,7 @@ const ROTATION = 26;
 /** Instants de la rotation où l'on vérifie que les étiquettes ne se touchent pas. */
 const VUES = [1, 0.8, 0.6, 0.4, 0.2, 0];
 
-const jourLong = (d: number | string) => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+const jourLong = (d: number | string) => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 const heure = (d: number | string) => `${Number(new Date(d).toLocaleString('fr-FR', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }).replace(/\D/g, ''))} h`;
 const soleilPour = (v: Vue3D): [number, number] => {
   // Soleil d'hiver, d'est à ouest par le sud, plutôt de côté que dans le dos ou de face.

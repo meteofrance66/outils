@@ -25,7 +25,7 @@ const THEMES_TENDANCES = [
 ] as const;
 
 const jourCourt = (dateISO: string) =>
-  new Date(`${dateISO}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).toUpperCase();
+  new Date(`${dateISO}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase();
 
 const ajouterJours = (dateISO: string, n: number) => new Date(Date.parse(`${dateISO}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 

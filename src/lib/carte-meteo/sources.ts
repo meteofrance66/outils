@@ -1131,7 +1131,7 @@ export async function chargerPointsNeige(modele: ModeleSource, deps: string[], d
       const passage = Date.parse(runTime.split('|')[0]);
       // Un flux arrêté : on dit depuis quand, plutôt qu'une panne sans explication.
       if (Number.isFinite(passage) && debut - passage > 2 * 86_400_000) {
-        const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(passage));
+        const jour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(passage)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
         throw new PrevisionsIndisponibles(`${LIBELLES[modele]} n’est plus mis à jour : son dernier passage publié date du ${jour}. Choisissez un autre modèle.`);
       }
       throw new PrevisionsIndisponibles(`${LIBELLES[modele]} n’a rien publié pour cette zone et cette période. Choisissez un autre modèle.`);

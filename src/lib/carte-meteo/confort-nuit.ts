@@ -49,7 +49,7 @@ export function nuitEnClair(soir: string): string {
 export const titreNuit = (b: BilanNuit, lieu: string) =>
   typographieFr(`Dormir fenêtre ouverte ?\n${b.tropicales >= 1 ? `Nuit trop chaude sur ${b.tropicales} % ${surQuoi(lieu)}` : `Nuit ${CLASSES_NUIT[classeNuit(b.ville.mini)].mot} à ${b.ville.nom} : ${degres(b.ville.mini)}`}`);
 export const sousNuit = (n: NuitPrevue, lieu: string) => typographieFr(`${nuitEnClair(n.jour)}, au plus frais, ${ou(lieu)}`);
-export const sourceNuit = (n: NuitPrevue) => typographieFr(`Prévision Météo-France (${n.modele}, calcul du ${new Date(n.passage).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}). Température dehors ; en centre-ville, il fait souvent plus chaud.`);
+export const sourceNuit = (n: NuitPrevue) => typographieFr(`Prévision Météo-France (${n.modele}, calcul du ${new Date(n.passage).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}). Température dehors ; en centre-ville, il fait souvent plus chaud.`);
 const phrases = (b: BilanNuit, lieu: string) => [
   b.tropicales >= 1 ? `La température ne descendra pas sous 20°C sur ${b.tropicales} % ${surQuoi(lieu)} : c’est une nuit tropicale.` : '',
   `${b.ville.nom} : ${degres(b.ville.coucher)} vers 23 h, ${degres(b.ville.mini)} au plus frais (${conseilNuit(b.ville)}).`,

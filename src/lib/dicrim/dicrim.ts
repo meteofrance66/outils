@@ -198,6 +198,6 @@ export const nombre = (n: number) => n.toLocaleString('fr-FR');
 export const pourcent = (x: number, decimales = 0) => `${(x * 100).toFixed(decimales).replace('.', ',')} %`;
 /** « 2 novembre 2026 » (« 1er » pour le premier du mois). */
 export function dateLongue(iso: string) {
-  const t = new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const t = new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   return t.replace(/^1 /, '1er ');
 }

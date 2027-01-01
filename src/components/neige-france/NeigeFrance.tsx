@@ -618,7 +618,7 @@ export default function NeigeFrance() {
   const bouton = (actif: boolean) => `rounded-full border px-3 py-1 text-[13px] font-semibold ${actif ? 'border-brand bg-brand text-white' : 'border-border bg-bg hover:border-brand'}`;
   const champ = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
   const iso = (n: number) => (d ? dateDuJour(d, n).toISOString().slice(0, 10) : '');
-  const dateLongue = (n: number) => (d ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(dateDuJour(d, n)) : '');
+  const dateLongue = (n: number) => (d ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(dateDuJour(d, n)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ') : '');
   const largeurApercu = video ? 540 : Math.min(900, format.L);
 
   if (erreur) return <p role="alert" className="text-sm text-danger">{erreur}</p>;

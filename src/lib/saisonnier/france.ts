@@ -11,7 +11,7 @@ export type SaisonnierFrance = { init: string; hebdo: EcheanceFrance[]; mensuel:
 
 const nombre = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-const jourCourt = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const jourCourt = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 
 const libelleMois = (aaaamm: string) => {
   const t = new Date(`${aaaamm}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });

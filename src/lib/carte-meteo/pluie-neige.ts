@@ -100,7 +100,7 @@ export const titreLimite = (b: BilanLimite) =>
 export const sousLimite = (l: LimitePrevue, lieu: string) => typographieFr(`${joursEnClair([l.jour])}, ${ou(lieu)}`);
 export const sourceLimite = (l: LimitePrevue) => {
   const p = new Date(l.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision Météo-France (${l.modele}${quand}). Estimation : environ ${SOUS_ZERO} m sous l’altitude du 0°C, à 200 m près.`);
 };
 export function casesLimite(b: BilanLimite): CasesClimat {

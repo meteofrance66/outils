@@ -25,7 +25,7 @@ const dateSurDeuxLignes = (dateISO: string) => {
   const date = new Date(`${dateISO}T12:00:00Z`);
   return [
     date.toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'UTC' }).toUpperCase(),
-    date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).toUpperCase(),
+    date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase(),
   ];
 };
 

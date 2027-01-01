@@ -234,4 +234,4 @@ export const METHODE_COURTE = `Date de début de chaque événement (jamais cell
 export const MENTION_CATNAT = 'Événements reconnus en catastrophe naturelle : ces données ne recensent pas toutes les inondations survenues.';
 
 /** « 2 novembre 2026 » */
-export const dateLongue = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+export const dateLongue = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');

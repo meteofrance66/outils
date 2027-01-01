@@ -55,7 +55,7 @@ export function lastUtcHour(ms: number, hour: number): number {
 export type Window = { start: number; end: number; final: boolean; label: string };
 
 const hm = (ms: number) =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+  new Intl.DateTimeFormat('fr-FR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 const win = (start: number, end: number, now: number): Window => ({
   start, end, final: end <= now, label: `du ${hm(start)} au ${hm(end)} (heure de Paris)`,
 });

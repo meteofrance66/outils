@@ -80,7 +80,7 @@ export function periodeEcart(e: EcartNormale): string {
 }
 
 export function pastilleEcart(e: EcartNormale): [string, string] {
-  if (e.type === 'jour') return [new Date(`${e.au}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).toUpperCase(), 'ÉCART'];
+  if (e.type === 'jour') return [new Date(`${e.au}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase(), 'ÉCART'];
   return [`${mois(e.du).toUpperCase()} ${e.du.slice(0, 4)}`, e.entier ? 'MOIS ENTIER' : `DU ${q(e.du)} AU ${q(e.au)}`];
 }
 

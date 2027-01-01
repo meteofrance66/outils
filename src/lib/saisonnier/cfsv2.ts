@@ -30,7 +30,7 @@ function cellules(c: unknown): Cellule[] {
   return c.filter((x): x is unknown[] => Array.isArray(x) && x.length >= 4 && nombre(x[0]) !== null && nombre(x[1]) !== null).map((x) => [x[0] as number, x[1] as number, nombre(x[2]), nombre(x[3])]);
 }
 
-const jourCourt = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const jourCourt = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 const libelleMois = (aaaamm: string) => {
   const t = new Date(`${aaaamm}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return t.charAt(0).toUpperCase() + t.slice(1);

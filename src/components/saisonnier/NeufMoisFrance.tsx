@@ -133,7 +133,7 @@ export default function NeufMoisFrance({ donnees, traces, masque, avecSemaines =
     valeurs.sort((a, b) => b.valeur - a.valeur);
     return { type: 'Prévisions saisonnières, écart à la normale', titre: variable === 't' ? 'Écart de température à la normale' : 'Écart de pluie à la normale', periode: pas === 'hebdo' ? '8 prochaines semaines' : `${nMois} prochains mois`, zone: 'France', source: `modèle ${m.nom}, ${m.run}`, rubriques: [{ nom: variable === 't' ? 'Écart de température' : 'Écart de pluie', unite: variable === 't' ? '°C' : '%', ecart: true, sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
   };
-  const jourRun = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const jourRun = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   const m: ModeleFrance = modele ?? { id: 'cfsv2', nom: 'CFSv2 (NOAA)', run: `run du ${jourRun}`, detail: 'mailles d’environ 1°' };
   const nMois = donnees.mensuel.length;
   const avecSimulations = echeances.some((e) => e.simulations);

@@ -51,7 +51,7 @@ const chez = (l: LieuEolien, parCommune: boolean) => (parCommune ? `à ${l.nom}`
 export const titreEolien = (b: BilanEolien) => typographieFr(`Que vont produire les éoliennes ?\n${pour(b.part)} de leur puissance, soit ${energie(b.gwh)}`);
 export const sousEolien = (jour: string, lieu: string) => typographieFr(`${joursEnClair([jour])}, toute la journée, ${ou(lieu)}`);
 export function sourceEolien(f: Pick<FichierEolien, 'run'>): string {
-  const quand = new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ');
+  const quand = new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ');
   return typographieFr(`Vent à 100 m prévu par Météo-France (ARPEGE 0,1°, calcul du ${quand}). Production estimée, réglée sur les chiffres de RTE. Parcs : registre national.`);
 }
 export function casesEolien(b: BilanEolien): CasesClimat {

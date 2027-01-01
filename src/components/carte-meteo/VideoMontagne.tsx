@@ -347,7 +347,7 @@ export default function VideoMontagne({ logoId = 'aucun', grandeur, dejaTombe = 
   const joursMax = Math.max(1, joursModele - decalage);
   const joursRetenus = releves || tombe ? (periode ? (periode.fin - periode.debut) / 86_400_000 : 1) : Math.min(jours, joursMax);
   /** « dim. 20 déc. » d'un jour de la période proposée. */
-  const jourDuDebut = (k: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(minuitDepart + k * 86_400_000 + 12 * 3_600_000));
+  const jourDuDebut = (k: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(minuitDepart + k * 86_400_000 + 12 * 3_600_000)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   // « Modèle CEP (ECMWF) », ou « Moyenne de 12 modèles » (leur liste est écrite sous les boutons : trop longue pour l'image).
   const moyennes = points?.modeles?.map((m) => `${infoModeleVideo(m).libelle}${points.runs?.[m] ? ` (${texteRun(points.runs[m], true)})` : ''}`).join(', ');
   // Passage (run) du modèle choisi.

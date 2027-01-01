@@ -96,7 +96,7 @@ const pareil = (b: BilanVagues) => arrondi(b.haut.h) === arrondi(b.bas.h);
 export const titreVagues = (b: BilanVagues) => typographieFr(`Quelle hauteur de vagues ?\nJusqu’à ${hauteur(b.haut.h)} ${aVille(b.haut.nom)}`);
 export const sousVagues = (jour: string, cote: CoteVagues) => typographieFr(`${joursEnClair([jour])}, au plus fort de la journée, ${cote.ou}`);
 export function sourceVagues(f: Pick<FichierVagues, 'run'>): string {
-  const quand = new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ').replace(/, 0(?=\d)/, ', ');
+  const quand = new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ').replace(/, 0(?=\d)/, ', ');
   return typographieFr(`Prévision Météo-France (modèle de vagues côtier, calcul du ${quand}), à 1 ou 2 km du bord. Ce n’est pas la vigilance officielle.`);
 }
 export function casesVagues(b: BilanVagues): CasesClimat {

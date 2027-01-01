@@ -68,7 +68,7 @@ export const titreEau = (b: BilanEau) =>
 export const sousEau = (v: AquaplanagePrevu, lieu: string) => typographieFr(`${joursEnClair([v.jour])}, de ${v.de} h à ${v.a} h, ${ou(lieu)}`);
 export const sourceEau = (v: AquaplanagePrevu) => {
   const p = new Date(v.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision Météo-France (${v.modele}${quand}). Tracé des routes : © contributeurs OpenStreetMap. Estimation, ne remplace pas la vigilance officielle.`);
 };
 export function casesEau(b: BilanEau): CasesClimat {

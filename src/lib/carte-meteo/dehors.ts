@@ -60,7 +60,7 @@ const surQuoi = (lieu: string, a?: Activite) => (a === 'plage' ? 'du littoral' :
 export const sousDehors = (d: DehorsPrevu, lieu: string) => typographieFr(`${joursEnClair([d.jour])}, entre ${MATIN_DEHORS} h et ${SOIR_DEHORS} h, ${ou(lieu)}`);
 const source = (d: DehorsPrevu, fin: string) => {
   const p = new Date(d.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision Météo-France (${d.modele}${quand}). ${fin}`);
 };
 export const sourceActivite = (d: DehorsPrevu) => source(d, 'Indice calculé avec la température, la pluie, le vent et le ciel.');

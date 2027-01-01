@@ -109,7 +109,7 @@ export default function PrevisionsSaisonnieres({ donnees, traces, masque }: { do
     valeurs.sort((a, b) => b.valeur - a.valeur);
     return { type: 'Prévisions saisonnières (CFSv2), écart à la normale', titre: variable === 't' ? 'Écart de température à la normale' : 'Écart de pluie à la normale', periode: pas === 'hebdo' ? '8 prochaines semaines' : '9 prochains mois', zone: 'Occitanie', source: 'modèle CFSv2', rubriques: [{ nom: variable === 't' ? 'Écart de température' : 'Écart de pluie', unite: variable === 't' ? '°C' : '%', ecart: true, sens: 'plus hautes', preposition: 'pour', classement: valeurs, stats: statsDe(valeurs.map((v) => v.valeur)) }] };
   };
-  const run = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const run = new Date(`${donnees.init}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 
   const formatExport = useFormatExport('origine');
   const exporter = async (noeud: HTMLDivElement | null, nom: string) => {

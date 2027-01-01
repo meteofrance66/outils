@@ -126,7 +126,7 @@ export const titreRoutes = (b: BilanRoutes, vacances?: GrandJour) =>
 export const sousRoutes = (r: RoutesPrevues, lieu: string) => typographieFr(`${joursEnClair([r.jour])}, de ${r.de} h à ${r.a} h, ${ou(lieu)}${r.vacances?.zones ? ` : ${r.vacances.zones}` : ''}${tendance(r) ? ' (tendance, à confirmer)' : ''}`);
 export const sourceRoutes = (r: RoutesPrevues) => {
   const p = new Date(r.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision ${tendance(r) ? 'du Centre européen' : 'Météo-France'} (${r.modele}${quand})${r.brouillard ? ' ; brouillard : HARMONIE (KNMI)' : ' ; brouillard non calculé pour ce jour'}. Routes : © OpenStreetMap. Estimation, pas la vigilance officielle.`);
 };
 export function casesRoutes(b: BilanRoutes): CasesClimat {

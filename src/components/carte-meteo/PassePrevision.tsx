@@ -15,7 +15,7 @@ import type { Relief } from '@/lib/carte-meteo/video-neige';
 
 const GROUPES: [string, string][] = [['froid', 'Vagues de froid'], ['neige', 'Neige'], ['chaleur', 'Canicules']];
 /** « 9 janv. 1960 ». */
-const dateCourte = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dateCourte = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 
 /** « Le passé face à la prévision » : un épisode célèbre en France, et « Est-ce possible ces prochains jours ? » (JPG, MP4, GIF). */
 export default function PassePrevision({ logoId, miniature }: { logoId: string; miniature?: boolean }) {

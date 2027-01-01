@@ -17,7 +17,7 @@ export const resume = (m: Pick<Modele, 'territoire' | 'logo' | 'destination'>) =
 export function quandEnClair(iso: string): string {
   const d = new Date(iso);
   const heure = `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
-  const jour = d.toDateString() === new Date().toDateString() ? 'aujourd’hui' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const jour = d.toDateString() === new Date().toDateString() ? 'aujourd’hui' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   return `${jour} à ${heure}`;
 }
 

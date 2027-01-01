@@ -135,7 +135,7 @@ export function chercherStations(stations: StationNuits[], requete: string, max 
 export function jourMois(date: string): string {
   const [a, m, j] = date.split('-').map(Number);
   if (!a || !m || !j) return date;
-  return new Date(Date.UTC(a, m - 1, j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return new Date(Date.UTC(a, m - 1, j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 }
 
 /** Nom lisible d'une station : « Perpignan » plutôt que « PERPIGNAN ». */

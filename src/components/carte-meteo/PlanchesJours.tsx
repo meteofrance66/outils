@@ -84,7 +84,7 @@ const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 /** « SAMEDI 14 NOVEMBRE 2026 » : le jour avec son année. */
 const jourLibelleAnnee = (dateISO: string) => `${jourLibelle(dateISO)} ${dateISO.slice(0, 4)}`;
 const jourLibelle = (dateISO: string) =>
-  new Date(`${dateISO}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).toUpperCase().replace(/ 1 /, ' 1ER ');
+  new Date(`${dateISO}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase().replace(/ 1 /, ' 1ER ');
 /** Cours d'eau : tracés arrondis d'épaisseur constante à l'écran. */
 const COURS_EAU = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const;
 
@@ -560,7 +560,7 @@ export default function PlanchesJours({ aujourdhui, modele, jours: joursBruts, z
   const nomZone = parQuarts ? 'France' : zone === 'france' ? 'France' : zone.startsWith('reg:') ? zone.slice(4) : `${DEPARTEMENTS_FR[zone.slice(4)] ?? zone.slice(4)} (${zone.slice(4)})`;
   /** Données du texte automatique : températures maximales des premiers jours de la planche. */
   const donneesTexte = (lignes = lignesTableau): CarteTexte | null => {
-    const jourLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    const jourLong = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
     const rubriques = dates.slice(0, 4).flatMap((d, k): RubriqueTexte[] => {
       const valeurs = lignes.flatMap((l) => (l.cellules[k]?.maxi != null ? [{ lieu: l.nom, valeur: l.cellules[k]!.maxi as number }] : []));
       if (valeurs.length === 0) return [];

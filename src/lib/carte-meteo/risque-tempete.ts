@@ -123,7 +123,7 @@ const court = (iso: string) => jour(iso, { day: 'numeric', month: 'short' });
 export const sousRisqueZone = (b: BilanRisque, nom: string) => typographieFr(`Rafales dès ${b.seuil} km/h, ${court(b.du)} au ${court(b.au)}, ${nom}`);
 export const sousRisque = (b: BilanRisque, lieu: string) => typographieFr(`Rafales de ${b.seuil} km/h ou plus, ${periode(b)}, ${ou(lieu)}`);
 export const sourceRisque = (f: FichierRisque) =>
-  typographieFr(`${f.membres} simulations du Centre européen (CEP), calcul du ${new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}. Estimation, ne remplace pas la vigilance de Météo-France.`);
+  typographieFr(`${f.membres} simulations du Centre européen (CEP), calcul du ${new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}. Estimation, ne remplace pas la vigilance de Météo-France.`);
 
 export function casesRisque(b: BilanRisque): CasesClimat {
   return {

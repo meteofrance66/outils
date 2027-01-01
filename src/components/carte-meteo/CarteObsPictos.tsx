@@ -47,7 +47,7 @@ const PAS_DEGRADE = 4;
 
 /** « BALAN_AERO » → « Balan Aero ». */
 const pluiePicto = (mm: number | null) => (mm == null ? null : mm > 1 ? mm : 0);
-const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const jourLong = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 const heureParis = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).replace(':', 'h').replace(/h00$/, 'h');
 
 /** Le ciel d'une station est connu : ensoleillement mesuré, ou pluie à signaler. */

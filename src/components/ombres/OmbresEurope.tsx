@@ -155,7 +155,7 @@ export default function OmbresEurope({ aujourdhui }: { aujourdhui: string }) {
           <button type="button" className={bouton(jour === aujourdhui)} aria-pressed={jour === aujourdhui} onClick={() => setJour(aujourdhui)}>Aujourd’hui</button>
           {dates.map((d) => (
             <button key={d.jour} type="button" className={bouton(jour === d.jour)} aria-pressed={jour === d.jour} onClick={() => setJour(d.jour)}>
-              {d.nom} ({new Date(`${d.jour}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })})
+              {d.nom} ({new Date(`${d.jour}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ')})
             </button>
           ))}
         </div>

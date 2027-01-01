@@ -47,7 +47,7 @@ export function titreProduction(b: BilanProduction, kwc: Puissance): string {
 }
 export const sousProduction = (jour: string, kwc: Puissance, lieu: string) => typographieFr(`${joursEnClair([jour])}, installation de ${kwc} kWc, ${ou(lieu)}`);
 export function sourceProduction(f: Pick<FichierSolaire, 'run'>): string {
-  const quand = new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ');
+  const quand = new Date(f.run).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ');
   return typographieFr(`Rayonnement prévu par Météo-France (ARPEGE 0,1°, calcul du ${quand}). Production estimée : panneaux plein sud à 30°, sans ombre ni neige.`);
 }
 export function casesProduction(b: BilanProduction, kwc: Puissance): CasesClimat {

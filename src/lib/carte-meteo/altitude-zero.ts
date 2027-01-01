@@ -54,7 +54,7 @@ export function bilanZero(points: PointZero[], lieux: LieuZero[]): BilanZero | n
 const ou = (lieu: string) => lieu.replace(/^sur (?=l)/, 'dans ');
 export const titreZero = (b: BilanZero) => typographieFr(`À quelle altitude gèle-t-il ?\n${b.haut - b.bas > 400 ? `Entre ${metres(b.bas)} et ${metres(b.haut)} selon les secteurs` : `Vers ${metres(b.milieu)}`}`);
 export const sousZero = (z: ZeroPrevu, lieu: string) => typographieFr(`Altitude du 0°C, ${joursEnClair([z.jour]).toLowerCase()} à 13 h, ${ou(lieu)}`);
-export const sourceZero = (z: ZeroPrevu) => typographieFr(`Prévision Météo-France (${z.modele}, calcul du ${new Date(z.passage).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}), à 200 m près, dans l’air libre.`);
+export const sourceZero = (z: ZeroPrevu) => typographieFr(`Prévision Météo-France (${z.modele}, calcul du ${new Date(z.passage).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}), à 200 m près, dans l’air libre.`);
 const phrases = (b: BilanZero) => [
   b.haut - b.bas > 400 ? `Le 0°C se trouve entre ${metres(b.bas)} et ${metres(b.haut)} selon les secteurs.` : `Le 0°C se trouve vers ${metres(b.milieu)}.`,
   `Près de ${b.ville.nom} : ${metres(b.ville.midi)} à 13 h${cent(b.ville.max) - cent(b.ville.min) >= 300 ? `, entre ${metres(b.ville.min)} et ${metres(b.ville.max)} dans la journée` : ''}.`,

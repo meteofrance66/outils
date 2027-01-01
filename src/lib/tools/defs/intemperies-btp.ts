@@ -72,7 +72,7 @@ export const intemperiesBtp: ToolDefinition = {
     const frost = (p.tmin as number) <= (p.sGel as number);
     const n = Number(rain) + Number(wind) + Number(frost);
     const w = WORKS[p.travaux as string] ?? WORKS.autre;
-    const date = new Date(`${p.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    const date = new Date(`${p.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
     const verdict = n > 0 ? 'Conditions météorologiques potentiellement défavorables au chantier.' : 'Aucun des seuils choisis n’est atteint.';
     const notes = ['Indicatif : ce résultat n’est pas une preuve juridique.'];
     if (w.hint) notes.unshift(`${w.label} : ${w.hint}`);

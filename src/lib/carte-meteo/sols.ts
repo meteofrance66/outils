@@ -136,7 +136,7 @@ const enLettres = (iso: string, semaine: boolean) =>
 /** « mardi 22 décembre 2026 ». */
 export const jourSols = (iso: string) => enLettres(iso, true);
 /** « 22 DÉC. 2026 » : pastille de l'affiche. */
-export const dateSols = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
+export const dateSols = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase();
 
 /** « 4e année la plus sèche à cette date depuis 1959 » ; vide dans la moitié du milieu. */
 export function phraseRang(b: BilanSols, r: Pick<RapportSols, 'annees' | 'premiere'>): string {

@@ -181,7 +181,7 @@ export async function POST(req: Request) {
   const sansTendance = (t: string) => (climat ? sansOrganismes(t.replace(/[^\n.!?]*tendance qui reste à affiner[^\n]*\n*/giu, '')).trim() : t);
   const nettoyer = (t: string) => sansTendance(aerer(majusculeVents(narration ? nettoyerNarration(t) : nettoyerTexte(t, { arrondirTemperatures: prevision, garderEmojis: reseaux }))));
   // Date du jour (heure de Paris) : sans elle, l'IA invente des dates (« jeudi 3 octobre »).
-  const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  const aujourdhui = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   const annonce = demande.carte.rubriques.some((r) => /^Pr[ée]vision/i.test(r.nom));
   const quand = climat
     ? `Toutes les années de la série sont passées : leurs valeurs sont des observations${annonce ? ', sauf la rubrique « Prévision… », qui annonce une année à venir' : ", aucune n'est une prévision"}.`

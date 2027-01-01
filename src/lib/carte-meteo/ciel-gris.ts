@@ -68,7 +68,7 @@ const ou = (lieu: string) => lieu.replace(/^sur (?=l)/, 'dans ');
 export const sousCiel = (jour: string, lieu: string) => `${joursEnClair([jour])} ${ou(lieu)} : ciel et température`;
 export const sourceCiel = (c: CielPrevu, pression: boolean) => {
   const p = new Date(c.passage.split('|')[0]);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`Prévision Météo-France (${c.modele}${quand}). Estimation d’après les nuages prévus : gris, moins d’un quart de la journée au soleil.${pression ? ' Lignes : pression en hPa.' : ''}`);
 };
 export function casesCiel(b: BilanCiel, lieu: string): CasesClimat {

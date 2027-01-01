@@ -12,7 +12,7 @@ import TableauRetro from './TableauRetro';
 import { chargerRelief, type Relief } from '@/lib/carte-meteo/video-neige';
 
 /** « 9 janv. 1960 ». */
-const dateCourte = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dateCourte = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 
 /** Relief des cartes de neige (le plus fin d'abord), chargé une fois. */
 export const RELIEFS: Record<ZoneRetro, string[]> = { france: ['relief-pyrenees', 'relief-alpes', 'relief-france'], occitanie: ['relief-pyrenees', 'relief-france'], sud: ['relief-pyrenees', 'relief-alpes', 'relief-france'], mediterranee: ['relief-pyrenees', 'relief-alpes', 'relief-france'], po: ['relief-pyrenees', 'relief-france'] };

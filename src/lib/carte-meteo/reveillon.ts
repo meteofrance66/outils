@@ -91,7 +91,7 @@ export const titreSoir = (jour: string, b: BilanSoir, lieu: string) => typograph
 export const sousSoir = (jour: string, lieu: string) => typographieFr(`Soirée du ${joursEnClair([jour]).toLowerCase()}, de 19 h à 1 h, ${ou(lieu)}`);
 export const sourceSoir = (s: SoireePrevue) => {
   const p = new Date(s.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
   return typographieFr(`${s.modele === 'CEP' ? 'Tendance, à confirmer : prévision' : 'Prévision'} ${s.source} (${s.modele}${quand}). Température à minuit, plus forte rafale de la soirée.`);
 };
 export function casesSoir(b: BilanSoir, lieu: string): CasesClimat {

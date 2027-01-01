@@ -135,7 +135,7 @@ const CLE_CARTE_CHOIX = 'carte-au-choix-choix-v1';
 /** « DU MAR. 3 NOV. 18 H AU MER. 4 NOV. 18 H » : fenêtre de N heures qui commence maintenant (heure de Paris, arrondie à l'heure) ; `depuis` : instant de départ (carte figée). */
 const fenetreDepuisMaintenant = (heures: number, depuis = Date.now()) => {
   const fmt = (ms: number) =>
-    new Date(ms).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', timeZone: 'Europe/Paris' }).replace(':00', '').replace(/\s+/g, ' ').replace(/\s*h$/i, '').toUpperCase(); // le « h » est ajouté plus bas (certains navigateurs l'ajoutent déjà)
+    new Date(ms).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(':00', '').replace(/\s+/g, ' ').replace(/\s*h$/i, '').toUpperCase(); // le « h » est ajouté plus bas (certains navigateurs l'ajoutent déjà)
   const debut = Math.round(depuis / 3_600_000) * 3_600_000;
   return `DU ${fmt(debut)} H AU ${fmt(debut + heures * 3_600_000)} H`;
 };
@@ -143,7 +143,7 @@ const fenetreDepuisMaintenant = (heures: number, depuis = Date.now()) => {
 /** « DU MAR. 3 NOV. 15 H À MINUIT » : de maintenant (heure de Paris, arrondie à l'heure) à la fin du jour. */
 const depuisMaintenantJusquaMinuit = (depuis = Date.now()) => {
   const debut = Math.round(depuis / 3_600_000) * 3_600_000;
-  const fmt = new Date(debut).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', timeZone: 'Europe/Paris' }).replace(':00', '').replace(/\s+/g, ' ').replace(/\s*h$/i, '').toUpperCase();
+  const fmt = new Date(debut).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(':00', '').replace(/\s+/g, ' ').replace(/\s*h$/i, '').toUpperCase();
   return `DU ${fmt} H À MINUIT`;
 };
 
@@ -202,7 +202,7 @@ const finDuRun = (points: PointCarte[], libelleModele: string) => {
   const pts = points.filter((p) => p.debutRun && p.finRun);
   if (!pts.length) return null;
   const fin = new Date(Math.max(...pts.map((p) => Date.parse(p.finRun as string))));
-  const jour = fin.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+  const jour = fin.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   const heure = new Intl.DateTimeFormat('fr-FR', { hour: 'numeric', hour12: false, timeZone: 'Europe/Paris' }).format(fin).replace(/\D/g, ''); // chiffres seuls : le format français ajoute déjà « h »
   const debut = new Date(Math.min(...pts.map((p) => Date.parse(p.debutRun as string))));
   const dateHeure = (d: Date) => d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
@@ -211,7 +211,7 @@ const finDuRun = (points: PointCarte[], libelleModele: string) => {
 
 /** « SAMEDI 11 OCTOBRE » */
 const jourCourt = (dateISO: string) =>
-  new Date(`${dateISO}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).toUpperCase();
+  new Date(`${dateISO}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase();
 
 /** Date locale (Paris) d'un instant ISO, pour la fin réelle de la prévision. */
 const dateParis = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
@@ -1019,7 +1019,7 @@ export default function CartesInfo({ aujourdhui: aujourdhuiServeur, modeInitial,
       regler({ elaboreeLe: undefined });
     } else {
       setFigee(true);
-      setFigeeLe(new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }));
+      setFigeeLe(new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er '));
       regler({ elaboreeLe: new Date().toISOString() });
       // Seules les retouches de la carte affichée sont gardées.
       setRetouchesCartes((r) => (carteEffective && r[carteEffective.id] ? { [carteEffective.id]: r[carteEffective.id] } : {}));

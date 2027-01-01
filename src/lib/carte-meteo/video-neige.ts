@@ -1386,7 +1386,7 @@ function dessinerCleOrages(ctx: CanvasRenderingContext2D, hab: Habillage, x: num
   });
 }
 
-const dateCourte = (ms: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(ms)).toUpperCase();
+const dateCourte = (ms: number) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(ms)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase();
 
 const ROUGE = '#e00020';
 /** Largeurs réservées au jour et à l'heure : les plus grandes de la vidéo, pour que le cadre reste immobile. */

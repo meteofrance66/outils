@@ -59,7 +59,7 @@ const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', A
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 const champTexte = 'w-full rounded-lg border border-border bg-surface p-1.5 text-sm';
 
-const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).toUpperCase();
+const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase();
 
 /** Texte lisible sur une couleur : sombre sur les teintes claires, blanc sur les teintes foncées. */
 function encreSur(couleur: string, sombre: string): string {

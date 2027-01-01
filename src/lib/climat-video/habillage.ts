@@ -368,7 +368,7 @@ function dessinerLegende(ctx: CanvasRenderingContext2D, s: SujetClimat, c: Confi
 }
 
 function dessinerEvenement(ctx: CanvasRenderingContext2D, s: SujetClimat, e: Evenement, m: MiseClimat, a: number, f: number) {
-  const nom = e.nom.trim() || new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${e.date}T12:00:00Z`));
+  const nom = e.nom.trim() || new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${e.date}T12:00:00Z`)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
   ctx.save();
   ctx.translate(m.evenement.x, m.evenement.y);
   ctx.scale(m.u, m.u);
