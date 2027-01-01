@@ -308,6 +308,26 @@ export const familleDe = (id: FamilleId) => FAMILLES.find((f) => f.id === id)!;
 /** Toutes les entrées (catalogue et sites liés). */
 export const TOUTES_ENTREES: Entree[] = [...CATALOGUE, ...SITES];
 
+/** Pages autonomes et ce qu'elles exportent : une image seule, ou une image et une vidéo (MP4 ou GIF). Relevé dans leur code. */
+const SORTIES_PAGES: Record<string, 'photo' | 'video'> = {
+  '/outils/animation-releves/': 'video', '/outils/calendrier-inondations/': 'photo', '/outils/carte-meteo-info/': 'video', '/outils/carte-meteo/': 'photo',
+  '/outils/carte-meteo/16-jours/': 'photo', '/outils/carte-meteo/animations/': 'video', '/outils/carte-meteo/bilan-france/': 'photo', '/outils/carte-meteo/bilan-mois/': 'photo',
+  '/outils/carte-meteo/carte-au-choix/': 'photo', '/outils/carte-meteo/studio-video/': 'video', '/outils/carte-meteo/tendances-par-theme/': 'photo', '/outils/carte-meteo/tendances/': 'photo',
+  '/outils/carte-meteo/video/': 'video', '/outils/climat-2100/': 'photo', '/outils/coefficients-maree/': 'video', '/outils/dicrim/': 'photo', '/outils/eau-qui-manque/': 'photo',
+  '/outils/gelees-et-canicules/': 'video', '/outils/graph/': 'photo', '/outils/le-66-en-chiffres/': 'video', '/outils/neige-3d/': 'video', '/outils/neige-france/': 'video',
+  '/outils/neige-noel/': 'video', '/outils/observations-en-direct/': 'photo', '/outils/ombres-europe/': 'video', '/outils/pluies-et-secheresses/': 'video',
+  '/outils/probabilite-neige/': 'video', '/outils/releves-en-direct/': 'photo', '/outils/tab-val/': 'photo', '/outils/temperature-mondiale/': 'video',
+  '/outils/temperatures-en-direct/': 'photo', '/outils/vagues-chaleur-froid/': 'video',
+};
+
+/** Ce que l'outil exporte : « photo » (image seule), « video » (image et vidéo), null pour une page à consulter ou une page d'accueil. */
+export function sortieDe(e: Entree): 'photo' | 'video' | null {
+  if (e.externe) return null;
+  // Cartes du Studio et affiches de la page Actu : JPG, vidéo MP4 et GIF.
+  if (/^\/outils\/(actu\/)?\?carte=/.test(e.href)) return 'video';
+  return SORTIES_PAGES[e.href.split(/[?#]/)[0]] ?? null;
+}
+
 /** Libellé et logo de chaque adresse (favoris, outils récents). Première occurrence gagnante. */
 export const PAR_ADRESSE: Map<string, Entree> = new Map();
 for (const e of TOUTES_ENTREES) if (!PAR_ADRESSE.has(e.href)) PAR_ADRESSE.set(e.href, e);

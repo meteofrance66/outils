@@ -2,7 +2,18 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Icone from '@/components/studio/Icone';
-import { FAMILLES, TOUTES_ENTREES, familleDe, type FamilleId } from '@/lib/studio/catalogue';
+import { FAMILLES, TOUTES_ENTREES, familleDe, sortieDe, type Entree, type FamilleId } from '@/lib/studio/catalogue';
+
+/** Pastille de ce que l'outil exporte : image seule, ou image et vidéo. */
+function Sortie({ e }: { e: Entree }) {
+  const s = sortieDe(e);
+  if (!s) return null;
+  return s === 'video' ? (
+    <span className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">🎬 Photo + vidéo</span>
+  ) : (
+    <span className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">📷 Photo</span>
+  );
+}
 
 type Props = { params: Promise<{ famille: string }> };
 
@@ -48,6 +59,7 @@ export default async function PageFamille({ params }: Props) {
                           <img src={e.logo} alt="" className="h-5 w-5 shrink-0 object-contain" />
                         ) : null}
                         {e.libelle}
+                        <Sortie e={e} />
                       </Link>
                     )}
                   </li>

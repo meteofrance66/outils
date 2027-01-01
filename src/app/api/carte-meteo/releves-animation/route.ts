@@ -27,6 +27,8 @@ export async function GET(req: Request) {
   const snap = await getSnapshot();
   let fin = 0;
   for (const liste of Object.values(snap.obs)) fin = Math.max(fin, Date.parse(liste[liste.length - 1]?.time ?? '') || 0);
+  // Grille calée sur l'heure pile : un relevé de 12h10 ne doit pas décaler toutes les heures (plus aucun relevé de 12h00 n'y tombait).
+  fin = Math.floor(fin / 3600_000) * 3600_000;
   if (!fin) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
 
   const cle = `${snap.updatedAt}|${fin}`;
@@ -41,8 +43,11 @@ export async function GET(req: Request) {
       const rr: (number | null)[] = Array(HEURES).fill(null);
       let utile = false;
       for (const o of snap.obs[s.id] ?? []) {
-        const k = indice.get(Date.parse(o.time));
+        const ms = Date.parse(o.time);
+        const k = indice.get(Math.floor(ms / 3600_000) * 3600_000);
         if (k == null) continue;
+        // Le relevé de l'heure pile passe avant un relevé intermédiaire de la même heure.
+        if (ms % 3600_000 !== 0 && (t[k] != null || raf[k] != null || rr[k] != null)) continue;
         t[k] = arrondi(o.t);
         raf[k] = arrondi(snap.rafH?.[s.id]?.[o.time] ?? o.fxi ?? o.gust);
         rr[k] = arrondi(o.rr1);
