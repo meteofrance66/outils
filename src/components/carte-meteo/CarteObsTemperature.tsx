@@ -11,6 +11,9 @@ import { DUREE_FIN, avecFin } from '@/lib/carte-meteo/ecran-fin';
 import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import BoutonGif from './BoutonGif';
+
+/** Grandeurs de la journée en cours qui ont une vidéo heure par heure. */
+const GRANDEURS_HEURE: readonly string[] = ['rafales', 'pluie'];
 import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixFin, { policesFin, useEcranFin } from './ChoixFin';
 import { DPI_IMPRESSION } from '@/lib/carte-meteo/formats-export';
@@ -1048,6 +1051,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const [piedSaisi, setPiedSaisi] = useState<string | null>(null);
   const [largeurColonne, setLargeurColonne] = useState(800);
   const [enExport, setEnExport] = useState(false);
+  /** Export en cours : le renouvellement automatique des relevés attend (la vidéo heure par heure remplace les données un moment). */
+  const exportEnCours = useRef(false);
+  exportEnCours.current = enExport;
   /** Animation en cours de création (MP4 ou GIF) et son avancement (0 à 1), null hors création. */
   const [creation, setCreation] = useState<{ sortie: SortieVideo; part: number } | null>(null);
   const [erreurExport, setErreurExport] = useState<string | null>(null);
@@ -1107,7 +1113,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   useEffect(() => {
     if (jour === -1 || (bilan && bilan.type !== 'mois')) return;
     const id = setInterval(() => {
-      if (document.hidden || titreSaisi != null || sousSaisi != null) return;
+      if (document.hidden || titreSaisi != null || sousSaisi != null || exportEnCours.current) return;
       fetch(urlDonnees(0))
         .then((r) => (r.ok ? lireJson<ReponseTemperature>(r) : null))
         .then((json) => json?.stations && setDonnees(json))
@@ -1859,6 +1865,64 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     }
   }
 
+  /** Rafales ou pluie de la journée en cours : une image par heure depuis minuit, fondues l'une dans l'autre (MP4 ou GIF). */
+  const heureParHeure = !!grandeur && GRANDEURS_HEURE.includes(grandeur) && jour === 0 && !bilan && !jourPasse;
+  async function exporterHeures(sortie: SortieVideo) {
+    const noeud = carteRef.current;
+    if (!noeud || bloque || !recus) return;
+    setErreurExport(null);
+    setEnExport(true);
+    const avancer = (part: number) => setCreation({ sortie, part });
+    avancer(0);
+    const ratio = sortie === 'gif' ? 960 / Math.max(mise.L, mise.H) : tailleSortie(mise, largeurCm).ratio;
+    const origine = recus;
+    const images: HTMLCanvasElement[] = [];
+    try {
+      const r = await fetch(`${urlDonnees(0)}&heures=1`);
+      const json = await lireJson<ReponseTemperature & { erreur?: string }>(r).catch(() => null);
+      if (!r.ok || !json?.heures?.length) throw new Error(json?.erreur ?? 'Relevés heure par heure indisponibles.');
+      const heures = json.heures;
+      for (let k = 0; k < heures.length; k++) {
+        const stations = json.stations.flatMap((st) => {
+          const p = st.pas?.filter((x) => x[0] <= k).pop();
+          return p ? [{ ...st, v: p[1], h: p[2], pas: undefined }] : [];
+        });
+        flushSync(() => setDonnees({ ...json, stations, jusqua: heures[k], heures: undefined }));
+        await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+        images.push(await capturerCanevas(noeud, mise.L, mise.H, ratio, hab.mer));
+        avancer((0.6 * (k + 1)) / heures.length);
+      }
+      flushSync(() => setDonnees(origine));
+      if (final.fin) await policesFin();
+      // Chaque heure tient un peu plus d'une demi-seconde ; la dernière reste à l'écran.
+      const PAS = 0.6;
+      const FONDU = 0.25;
+      const duree = images.length * PAS + 2.5;
+      const dessiner = (ctx: CanvasRenderingContext2D, t: number) => {
+        const i = Math.min(images.length - 1, Math.floor(t / PAS));
+        ctx.globalAlpha = 1;
+        ctx.drawImage(images[i], 0, 0);
+        const f = (t - i * PAS - (PAS - FONDU)) / FONDU;
+        if (i + 1 < images.length && f > 0) {
+          ctx.globalAlpha = Math.min(1, f);
+          ctx.drawImage(images[i + 1], 0, 0);
+          ctx.globalAlpha = 1;
+        }
+      };
+      const ralenti = aVitesse(duree, dessiner, allure.vitesse);
+      const anime = avecFin(ralenti.duree, ralenti.dessiner, final.fin, mise.L, mise.H, ratio);
+      const blob = await encoderAnime(sortie, anime.duree, images[0].width, images[0].height, anime.dessiner, { progres: (p) => avancer(0.6 + 0.4 * p) });
+      telechargerBlob(blob, `${nomExport(mise)}-heure-par-heure.${sortie}`);
+    } catch (e) {
+      console.error('Animation heure par heure', e);
+      flushSync(() => setDonnees(origine));
+      setErreurExport(e instanceof Error && /indisponibles/.test(e.message) ? e.message : `${sortie === 'gif' ? 'Le GIF n’a pas pu être créé' : 'La vidéo n’a pas pu être créée (Chrome ou Edge à jour nécessaire)'}. Réessayez dans un instant.`);
+    } finally {
+      setCreation(null);
+      setEnExport(false);
+    }
+  }
+
   /** Les trois formats numériques, l'un après l'autre (le navigateur peut demander d'autoriser plusieurs téléchargements). */
   async function exporterTous() {
     if (bloque) return;
@@ -2428,6 +2492,16 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                 🎬 Vidéo MP4
               </button>
               <BoutonGif onClick={() => exporterAnime('gif')} disabled={enExport || !donnees || bloque} className="!px-3 !py-1.5" />
+            </>
+          )}
+          {formatId !== 'print' && heureParHeure && (
+            <>
+              <button type="button" onClick={() => exporterHeures('mp4')} disabled={enExport || !donnees || bloque} title="La carte heure par heure depuis minuit, en vidéo sans son" className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+                ⏱️ {grandeur === 'rafales' ? 'Rafales' : 'Pluie'} heure par heure (MP4)
+              </button>
+              <button type="button" onClick={() => exporterHeures('gif')} disabled={enExport || !donnees || bloque} title="La carte heure par heure depuis minuit, en GIF animé" className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
+                ⏱️ Heure par heure (GIF)
+              </button>
             </>
           )}
           {creation && (

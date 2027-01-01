@@ -79,6 +79,8 @@ export async function GET(req: Request) {
   const jour = mode !== 'direct' && url.searchParams.get('jour') === '-1' ? -1 : 0;
   // Pluie, rafales : la veille par défaut, la journée en cours sur demande.
   const jourGrandeur = url.searchParams.get('jour') === '0' ? 0 : -1;
+  // Journée en cours heure par heure, pour la vidéo de la pluie ou des rafales depuis minuit.
+  const parHeure = jourGrandeur === 0 && url.searchParams.get('heures') === '1';
   // Maximales : journée de 0 h à 24 h (par défaut) ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France).
   const journee: JourneeTemperature = mode === 'maxi' && url.searchParams.get('journee') === '6-6' ? '6-6' : '0-24';
 
@@ -156,10 +158,10 @@ export async function GET(req: Request) {
     const variation = DUREES_VARIATION.find((d) => url.searchParams.get('variation') === `${d}h`);
     const gel = url.searchParams.get('depuis') === 'gel';
     const sec = url.searchParams.get('depuis') === 'pluie';
-    const nom = sec ? `sec|${jourParis(Date.now())}` : gel ? `gel|${jourParis(Date.now())}` : variation ? `variation|${variation}` : grandeur ? `${grandeur}|${jourGrandeur}` : `${mode}|${jour}|${journee}`;
+    const nom = sec ? `sec|${jourParis(Date.now())}` : gel ? `gel|${jourParis(Date.now())}` : variation ? `variation|${variation}` : grandeur ? `${grandeur}|${jourGrandeur}|${parHeure}` : `${mode}|${jour}|${journee}`;
     let cache = caches.get(nom);
     if (cache?.cle !== cle) {
-      const reponse = sec ? await depuisDernierePluie(snap) : gel ? await depuisDernierGel(snap, getSix()) : variation ? variation24h(snap, getSix(), variation) : grandeur ? veilleObservee(snap, getSix(), grandeur, jourGrandeur) : temperaturesObservees(snap, getSix(), mode, jour, journee);
+      const reponse = sec ? await depuisDernierePluie(snap) : gel ? await depuisDernierGel(snap, getSix()) : variation ? variation24h(snap, getSix(), variation) : grandeur ? veilleObservee(snap, getSix(), grandeur, jourGrandeur, parHeure) : temperaturesObservees(snap, getSix(), mode, jour, journee);
       if (!reponse) return NextResponse.json({ erreur: 'Observations momentanément indisponibles.' }, { status: 503 });
       cache = { cle, reponse };
       caches.set(nom, cache);

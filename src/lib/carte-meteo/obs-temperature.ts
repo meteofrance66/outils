@@ -54,6 +54,11 @@ export interface ReleveTemperature {
   moment?: string;
   /** Station secondaire (réseau « étendu » de Météo-France). */
   secondaire?: boolean;
+  /**
+   * Journée en cours heure par heure (`&heures=1`) : chaque fois que la valeur change, [indice de l'heure dans `heures`, valeur, instant].
+   * La valeur d'une heure est celle du dernier pas à cette heure ou avant ; aucune avant le premier pas.
+   */
+  pas?: [number, number, string | null][];
   /** Écart à la normale : les températures mesurées, maxi et mini (moyennes sur un mois). */
   mesures?: { tx?: number; tn?: number };
 }
@@ -68,6 +73,8 @@ export interface ReponseTemperature {
   /** Fin de la période, ou du dernier relevé si elle n'est pas terminée (ISO). */
   jusqua: string;
   complete: boolean;
+  /** Journée en cours heure par heure (`&heures=1`) : fin de chaque heure depuis minuit (ISO), la dernière étant celle en cours. */
+  heures?: string[];
   /** Journée des extrêmes (absente en direct). */
   journee?: JourneeTemperature;
   /** Pluie (mm), rafale maximale (km/h) ou ensoleillement (h) de la veille au lieu de la température : `v` est cette grandeur. */
