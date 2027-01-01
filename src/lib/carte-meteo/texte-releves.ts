@@ -41,7 +41,8 @@ export function nomStation(brut: string, communes: string[]): string {
   });
 }
 
-export async function texteReleves(releves: Releve[], unite: string, decimales: number, signe = false): Promise<string | null> {
+/** `avecDep` : le numéro du département entre parenthèses après le nom (« à Tour Eiffel (75) »). */
+export async function texteReleves(releves: Releve[], unite: string, decimales: number, signe = false, avecDep = true): Promise<string | null> {
   // Les cumuls nuls (pluie, soleil) ne sont pas des relevés à annoncer.
   const retenus = releves.filter((r) => !((unite === 'mm' || unite === 'h') && r.valeur <= 0)).slice(0, NOMBRE);
   if (!retenus.length) return null;
@@ -55,6 +56,6 @@ export async function texteReleves(releves: Releve[], unite: string, decimales: 
     })
   );
   const suffixe = unite === '°' ? '°C' : unite === '%' ? '%' : unite ? ` ${unite}` : '';
-  const lignes = retenus.map((r) => `➡️${signe && r.valeur > 0 ? '+' : ''}${r.valeur.toFixed(decimales)}${suffixe} à ${nomStation(r.nom, communes.get(r.dep) ?? [])}`);
+  const lignes = retenus.map((r) => `➡️${signe && r.valeur > 0 ? '+' : ''}${r.valeur.toFixed(decimales)}${suffixe} à ${nomStation(r.nom, communes.get(r.dep) ?? [])}${avecDep && r.dep ? ` (${r.dep})` : ''}`);
   return ['On a pu relever :', ...lignes].join('\n');
 }

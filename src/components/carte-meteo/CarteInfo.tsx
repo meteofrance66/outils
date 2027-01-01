@@ -285,6 +285,20 @@ export default function CarteInfo({ zonageRegion = false, listeReleves, plafondS
   const emplacementTexte = useRef<HTMLDivElement>(null);
   const colonneRef = useRef<HTMLDivElement>(null);
   const [facteur, setFacteur] = useState(1);
+  // Texte « On a pu relever » : le département entre parenthèses, ou non (choix gardé dans le navigateur).
+  const [avecDep, setAvecDep] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('releves-sans-dep') === '1') setAvecDep(false);
+    } catch {}
+  }, []);
+  const changerAvecDep = (v: boolean) => {
+    setAvecDep(v);
+    try {
+      if (v) localStorage.removeItem('releves-sans-dep');
+      else localStorage.setItem('releves-sans-dep', '1');
+    } catch {}
+  };
   const [enExport, setEnExport] = useState(false);
   // Minimales de la nuit et de ce matin : « (PROVISOIRES) » disparaît à 8 h, puis à 10 h (heure de Paris). Heure lue après l'affichage (pas de décalage serveur / navigateur), revue toutes les 5 minutes.
   const [heureLue, setHeureLue] = useState<number | null>(null);
@@ -1031,7 +1045,13 @@ export default function CarteInfo({ zonageRegion = false, listeReleves, plafondS
         <div className="flex flex-wrap gap-2 [&_button]:whitespace-nowrap">
           {caseNom}
           {texteIA.bouton}
-          <TexteSurCarte cible={carteRef} donnees={texteIA.construire} redacteur={listeReleves ? () => texteReleves(triesClassement.filter((p) => !p.neige), theme.unite, theme.decimales, theme.signe) : undefined} enLigne emplacement={emplacementTexte} />
+          <TexteSurCarte cible={carteRef} donnees={texteIA.construire} redacteur={listeReleves ? () => texteReleves(triesClassement.filter((p) => !p.neige), theme.unite, theme.decimales, theme.signe, avecDep) : undefined} enLigne emplacement={emplacementTexte} />
+          {listeReleves && (
+            <label className="flex items-center gap-1.5 text-sm">
+              <input type="checkbox" checked={avecDep} onChange={(e) => changerAvecDep(e.target.checked)} />
+              Département entre parenthèses
+            </label>
+          )}
           <button
             type="button"
             aria-pressed={edition}
