@@ -276,6 +276,7 @@ export const CATALOGUE: Entree[] = [
   // ─── Jeux et quiz ───
   { famille: 'jeux', href: S('quiz'), libelle: '🧩 Quiz météo : questions puis réponses', mots: 'jeu devinette' },
   { famille: 'jeux', href: S('vrai-faux'), libelle: '❓ Vrai ou faux ? Le climat en une affirmation', mots: 'jeu devinette quiz record année mois plus chaud froid pluvieux réseaux vidéo' },
+  { famille: 'jeux', href: S('duel-villes'), libelle: '🥊 Duel de deux villes : qui aura le meilleur temps ?', mots: 'duel match comparer deux villes versus vs jeu meilleur temps soleil pluie prévisions' },
 
   // ─── Studio de production ───
   { famille: 'studio', rubrique: 'Cartes et tableaux', href: '/outils/tab-val/', libelle: '📋 Tab Val : tableau à partir d’une liste de valeurs', mots: 'infographie tableau' },
