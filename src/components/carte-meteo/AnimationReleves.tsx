@@ -59,6 +59,11 @@ export default function AnimationReleves({ departementImpose }: { departementImp
   const bas = basCarte(hauteur);
   const zone = useZone('zone-animation-releves', departementImpose);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // « ?parametre=raf » ou « ?parametre=rr » : l'animation s'ouvre sur les rafales ou la pluie (liens des cartes du Studio).
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get('parametre');
+    if (p === 'raf' || p === 'rr' || p === 't') setParam(p);
+  }, []);
 
   useEffect(() => {
     if (donnees) return;

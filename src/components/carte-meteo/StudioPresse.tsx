@@ -296,7 +296,21 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'nuits-ville') return <NuitsVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'pluie-manque') return <ManquePluieVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
-  return <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} sousSujet={sousSujet} recordsCoches={recordsCoches} logoId={logoId} nomFichier="affiche" />;
+  const affiche = <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} sousSujet={sousSujet} recordsCoches={recordsCoches} logoId={logoId} nomFichier="affiche" />;
+  // Rafales et pluie relevées : l'animation heure par heure, station par station, est une autre page.
+  const anime = carte === 'rafales-jour' || carte === 'rafales' ? 'raf' : carte === 'pluie-jour' || carte === 'pluie' ? 'rr' : null;
+  if (!anime || miniature) return affiche;
+  return (
+    <>
+      <p className="mb-3 text-sm">
+        <Link href={`/outils/animation-releves/?parametre=${anime}`} className="font-semibold text-brand underline">
+          {anime === 'raf' ? '💨 Voir l’animation des rafales heure par heure' : '🌧️ Voir l’animation de la pluie heure par heure'}
+        </Link>{' '}
+        <span className="text-muted">(chaque station, sur 6 à 48 heures, en GIF ou MP4)</span>
+      </p>
+      {affiche}
+    </>
+  );
 }
 
 /** Miniature de la vraie affiche, dessinée seulement quand elle arrive à l'écran. */

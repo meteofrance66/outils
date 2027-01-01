@@ -117,6 +117,8 @@ export const CATALOGUE: Entree[] = [
   { famille: 'observations', rubrique: 'En direct', href: '/outils/temperatures-en-direct/', libelle: 'Températures en direct', mots: 'records battus direct' },
   { famille: 'observations', rubrique: 'En direct', href: '/outils/releves-en-direct/', libelle: 'Super tableau des relevés', mots: 'tableau stations météo-france' },
   { famille: 'observations', rubrique: 'En direct', href: '/outils/animation-releves/', libelle: 'Animation des relevés', mots: 'heure par heure gif mp4' },
+  { famille: 'observations', rubrique: 'En direct', href: '/outils/animation-releves/?parametre=raf', libelle: '💨 Animation des rafales heure par heure', mots: 'vent rafales animé tramontane mistral tempête gif mp4' },
+  { famille: 'observations', rubrique: 'En direct', href: '/outils/animation-releves/?parametre=rr', libelle: '🌧️ Animation de la pluie heure par heure', mots: 'pluie précipitations animée gif mp4', menu: false },
   { famille: 'observations', rubrique: 'Aujourd’hui', href: S('direct'), libelle: 'Températures en direct (affiche)', menu: false },
   { famille: 'observations', rubrique: 'Aujourd’hui', href: S('maxi'), libelle: 'Maxi du jour', mots: 'température maximale', menu: false },
   { famille: 'observations', rubrique: 'Aujourd’hui', href: S('mini'), libelle: 'Mini du jour', mots: 'température minimale', menu: false },
