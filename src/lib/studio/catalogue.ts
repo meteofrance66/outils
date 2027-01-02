@@ -183,6 +183,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'climatologie', rubrique: 'Bilans', href: '/outils/carte-meteo/bilan-france/', libelle: 'Bilan du mois : France (planche)', court: 'Bilan du mois (planche)', mots: 'bilan mensuel' },
   { famille: 'climatologie', rubrique: 'Bilans', href: '/outils/carte-meteo-info/?cartes=bilan-mois', libelle: 'Bilan du mois : France (cartes)', court: 'Bilan du mois (cartes)', mots: 'bilan mensuel' },
   { famille: 'climatologie', rubrique: 'Bilans', href: S('bilan-annee'), libelle: 'Le bilan de l’année', mots: 'bilan annuel' },
+  { famille: 'climatologie', rubrique: 'Bilans', href: S('annee-departements'), libelle: '🗺️ Maxi et mini de l’année par département', court: '🗺️ Maxi et mini de l’année', mots: 'bilan annuel température la plus haute la plus basse de l’année département carte chaleur froid canicule vague de froid 2026' },
   { famille: 'climatologie', rubrique: 'Bilans', href: S('mois-annee'), libelle: 'L’année mois par mois', menu: false },
   { famille: 'climatologie', rubrique: 'Bilans', href: S('bilan-passe'), libelle: 'Bilan d’un mois ou d’une année depuis 1959', menu: false },
   { famille: 'climatologie', rubrique: 'Bilans', href: S('bilan-departement'), libelle: 'Bilan d’un département depuis 1959', menu: false },

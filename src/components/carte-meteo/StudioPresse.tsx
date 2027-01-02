@@ -87,6 +87,7 @@ import RegimesTemps from './RegimesTemps';
 import FroidNuits from './FroidNuits';
 import SoleilCarte from './SoleilCarte';
 import RecordsDepartements from './RecordsDepartements';
+import AnneeDepartements from './AnneeDepartements';
 import VigilancesRouges from './VigilancesRouges';
 import SoleilLever from './SoleilLever';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
@@ -182,6 +183,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'soleil-carte': { nom: 'Le soleil sur la carte : lever le plus tardif, jour le plus court, changement d’heure', props: {} },
   'records-departements': { nom: 'Records absolus par département : froid et chaleur', props: {} },
   'vigilances-rouges': { nom: 'Vigilances rouges par département depuis 2001', props: {} },
+  'annee-departements': { nom: 'Maxi et mini de l’année par département', props: {} },
   'soleil-lever': { nom: 'Lever et coucher du soleil : le jour gagné depuis le solstice', props: {} },
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
@@ -308,6 +310,7 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'soleil-carte') return <SoleilCarte logoId={logoId} miniature={miniature} />;
   if (carte === 'records-departements') return <RecordsDepartements zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'vigilances-rouges') return <VigilancesRouges zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'annee-departements') return <AnneeDepartements zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'soleil-lever') return <SoleilLever zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'amplitude' || carte === 'contraste') return <AmplitudeContraste key={carte} sorte={carte} zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;

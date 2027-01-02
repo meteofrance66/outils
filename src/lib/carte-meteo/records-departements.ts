@@ -40,7 +40,8 @@ type Communes = Record<string, [nom: string, lat: number, lon: number, alt: numb
 const NOMS_CONNUS: Record<string, string> = {
   verargues: 'Vérargues', 'saint mars la jail': 'Saint-Mars-la-Jaille', superbagneres: 'Superbagnères', beille: 'Plateau de Beille',
   valleraugue: 'Valleraugue', 'mont aigoual': 'Mont Aigoual', '92|fontenay': 'Fontenay-aux-Roses', '40|aire': 'Aire-sur-l’Adour',
-  '18|saint amand': 'Saint-Amand-Montrond',
+  '18|saint amand': 'Saint-Amand-Montrond', 'chalmazel ra': 'Chalmazel', 'oderen vallee': 'Oderen', 'gavarnie especieres': 'Gavarnie',
+  '75|luxembourg': 'Paris-Luxembourg', '75|longchamp': 'Paris-Longchamp',
 };
 const PETITS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'sur', 'sous', 'en', 'et', 'les', 'lez', 'au', 'aux', 'a']);
 /** Sigles et mots techniques écrits après le nom du lieu (« JOUE-LES-TOURS OB », « AIRE CNES », « FEURS SMMA », « ST SEGAL S A »). */
@@ -67,9 +68,11 @@ const abrege = (a: string, b: string, coupe: boolean) => {
 /**
  * Nom d'une station de record pour l'affiche : la commune dont elle porte le nom abrégé (« Essey-et-Maize. » → « Essey-et-Maizerais »,
  * « Vitry/loire » → « Vitry-sur-Loire »), sinon son nom sans sigle, avec les accents des communes du département (« Vannes-Séné »).
+ * Le lieu-dit entre parenthèses est laissé de côté (« Val Cenis (La Berche) » → « Val-Cenis »).
  */
 export function nomRecord(r: Pick<RecordDepartement, 'nom' | 'dep' | 'lat' | 'lon'> & { brut?: string }, communes: Communes | null): string {
-  let mots = motsDe(r.nom);
+  const base = r.nom.replace(/\s*\([^)]*\)\s*$/, '').trim() || r.nom;
+  let mots = motsDe(base);
   while (mots.length > 1 && SUFFIXES.test(mots[mots.length - 1])) mots = mots.slice(0, -1);
   const cle = mots.join(' ');
   const connu = NOMS_CONNUS[`${r.dep}|${cle}`] ?? NOMS_CONNUS[cle];
@@ -89,7 +92,7 @@ export function nomRecord(r: Pick<RecordDepartement, 'nom' | 'dep' | 'lat' | 'lo
   }
   if (choix) return choix;
   // Le nom de la station, coupé de ses sigles, avec les accents des communes voisines.
-  let garde = r.nom.trim().replace(/[.\s]+$/, '');
+  let garde = base.trim().replace(/[.\s]+$/, '');
   for (let m = garde.match(/^(.*\S)[\s\-_/]+([^\s\-_/]+)$/); m && SUFFIXES.test(sansAccents(m[2])); m = garde.match(/^(.*\S)[\s\-_/]+([^\s\-_/]+)$/)) garde = m[1];
   const accents = new Map(liste.flatMap(([nom]) => nom.split(/[\s'’-]+/)).filter((m) => m.length >= 4).map((m) => [sansAccents(m), m]));
   return garde.replace(/\p{L}{4,}/gu, (mot) => {
@@ -153,7 +156,7 @@ export function classesRecords(valeurs: number[], sens: SensPalmares, sombre = f
   const debut = utiles.length >= rampe.length ? 0 : 1;
   return utiles.map((c, i) => ({ ...c, couleur: rampe[utiles.length === 1 ? rampe.length - 1 : Math.round(debut + (i * (rampe.length - 1 - debut)) / (utiles.length - 1))] }));
 }
-const classeDe = (classes: ClasseRecord[], v: number, sens: SensPalmares) => {
+export const classeRecord = (classes: ClasseRecord[], v: number, sens: SensPalmares) => {
   const w = (sens === 'x' ? 1 : -1) * v;
   return classes.find((c) => w >= c.min && w < c.max) ?? classes[classes.length - 1];
 };
@@ -260,7 +263,7 @@ export function carteRecords(b: BilanRecords, nom: (r: RecordDepartement) => str
   const couleurs: Record<string, string> = {};
   const textes: Record<string, string> = {};
   for (const l of b.liste) {
-    couleurs[l.dep] = classeDe(classes, l.v, b.sens).couleur;
+    couleurs[l.dep] = classeRecord(classes, l.v, b.sens).couleur;
     textes[l.dep] = nombre(l.v);
   }
   const ville = (r: RecordDepartement): VilleCarte => ({ nom: nom(r), lat: r.lat, lon: r.lon, valeur: degRecord(r.v), detail: datePalmares(r.jour) });
