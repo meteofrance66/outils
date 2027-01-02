@@ -95,6 +95,31 @@ export interface Comparaison {
   groupes: { deps: string; n: number; moyennes: number[]; pluie?: number }[];
 }
 
+/**
+ * Place de l'année `annee` parmi les années de la normale (1991-2020), maille par maille : nombre d'années de la normale au moins aussi basses,
+ * et au moins aussi hautes. L'année elle-même n'est pas comptée si elle en fait partie (`annees` : années comparées).
+ */
+export function placeNormale(v: Int16Array | Float64Array, n: number, premiere: number, annee: number): { debut: number; fin: number; annees: number; bas: number[]; hauts: number[] } {
+  const total = v.length / n;
+  const rang = annee - premiere;
+  if (rang < 0 || rang >= total) throw new Error(`année ${annee} absente`);
+  const [r0, r1] = [Math.max(0, REFERENCE[0] - premiere), Math.min(total - 1, REFERENCE[1] - premiere)];
+  const bas = new Array<number>(n).fill(0);
+  const hauts = new Array<number>(n).fill(0);
+  let annees = 0;
+  for (let a = r0; a <= r1; a++) {
+    if (a === rang) continue;
+    annees++;
+    for (let i = 0; i < n; i++) {
+      const x = v[a * n + i];
+      const jour = v[rang * n + i];
+      if (x <= jour) bas[i]++;
+      if (x >= jour) hauts[i]++;
+    }
+  }
+  return { debut: REFERENCE[0], fin: REFERENCE[1], annees, bas, hauts };
+}
+
 /** Compare l'année `annee` à toutes les autres. `v` : une ligne de `n` valeurs par année depuis `premiere`. */
 export function comparer(v: Int16Array | Float64Array, n: number, premiere: number, annee: number, deps: string[]): Comparaison {
   const annees = v.length / n;

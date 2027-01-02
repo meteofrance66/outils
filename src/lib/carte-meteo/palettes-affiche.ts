@@ -6,7 +6,7 @@
 import { DEGRADE_LEGENDE, REPERES, T_TABLE_MIN, T_TABLE_PAS, rvbTemperature, tableCouleurs } from './palette-affiche';
 import type { MesureJamais, VueJamais } from './jamais-vu';
 import type { GrandeurVeille } from './obs-temperature';
-import type { VueSols } from './sols';
+import { classeSols, type VueSols } from './sols';
 
 export interface PaletteAffiche {
   rvb: (v: number) => [number, number, number];
@@ -217,10 +217,11 @@ export const PALETTE_ECART = paliers(
 );
 
 /** Classes franches : une couleur entre deux seuils (inclus dans la classe au-dessus), un repère à chaque seuil, ou un texte par classe. */
-function classes(seuils: number[], couleurs: string[], [tableMin, tableMax, pas]: [number, number, number], textes?: string[]): PaletteAffiche {
+/** `classe` : rang de la couleur d'une valeur, quand des seuils ne suffisent pas à le dire (bornes comprises d'un seul côté) ; les seuils placent alors la légende. */
+function classes(seuils: number[], couleurs: string[], [tableMin, tableMax, pas]: [number, number, number], textes?: string[], classe?: (v: number) => number): PaletteAffiche {
   const teintes = couleurs.map(hex);
   const n = teintes.length;
-  const rvb = (v: number) => teintes[seuils.filter((s) => v >= s).length];
+  const rvb = (v: number) => teintes[classe ? classe(v) : seuils.filter((s) => v >= s).length];
   return {
     rvb,
     degrade: `linear-gradient(90deg, ${couleurs.map((c, i) => `${c} ${(i / n) * 100}% ${((i + 1) / n) * 100}%`).join(', ')})`,
@@ -244,11 +245,16 @@ function palettePlace(couleurs: string[]): PaletteAffiche {
   return classes([1.5, 5, 10, 20, 80, 90, 95, 98.5], couleurs, [0, 100, 0.25], ['record', '1/20', '1/10', '1/5', 'habituel', '1/5', '1/10', '1/20', 'record']);
 }
 
-/** Sécheresse des sols : l'humidité (%), l'écart à la normale (%), et la place parmi toutes les années (0 : jamais aussi sec, 100 : jamais aussi humide). */
+/**
+ * Sécheresse des sols : l'humidité (%), l'écart à la normale (%), la place parmi toutes les années (0 : jamais aussi sec, 100 : jamais aussi humide)
+ * et les classes de Météo-France, d'après la place parmi les années de la normale (une année sur 25, 10, 5 au plus ; `classeSols`).
+ */
 export const PALETTES_SOLS: Record<VueSols, PaletteAffiche> = {
   humidite: classes([10, 20, 30, 40, 50, 60, 70, 80, 90, 100], ['#6f1d10', '#a5371b', '#dd7a3e', '#e9a15c', '#f5cf8c', '#f5edc6', '#d2e4b4', '#9acb9f', '#5fb0ab', '#2a74a8', '#1b417f'], [0, 200, 1]),
   ecart: classes([-60, -40, -20, -10, 10, 20, 40, 60], ['#6f1d10', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e'], [-100, 300, 1]),
   rarete: palettePlace(['#4a0f07', '#a5371b', '#dd7a3e', '#f2b27c', '#f4eedd', '#b5dbea', '#63add9', '#2668b3', '#152f6e']),
+  // Sept repères courts : tous tiennent, même sur la légende étroite du 16:9.
+  classes: { ...classes([4, 10, 20, 80, 90, 96], ['#a1170f', '#e8601c', '#f5bd3d', '#f4eedd', '#93c6e4', '#4a8bc9', '#1c447f'], [0, 100, 0.25], ['1/25', '1/10', '1/5', 'normale', '1/5', '1/10', '1/25'], classeSols), serres: true },
 };
 
 /** Du jamais vu : position des années sur l'échelle de `echelleAge` (un cran à 5, 10, 20 et 30 ans, record aux deux bouts). */

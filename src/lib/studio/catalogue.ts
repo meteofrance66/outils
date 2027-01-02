@@ -207,6 +207,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: '/outils/pluies-et-secheresses/', libelle: 'Pluies et sécheresses depuis 1959', court: 'Pluies et sécheresses' },
   { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: '/outils/eau-qui-manque/', libelle: 'L’eau qui manque (restrictions d’eau)', court: 'L’eau qui manque', mots: 'sécheresse arrêtés' },
   { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('sols'), libelle: 'Sécheresse des sols', menu: false },
+  { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('sols-normale'), libelle: '🌱 Sols plus secs que la normale : la part du territoire', court: '🌱 Sols plus secs que la normale', mots: 'sécheresse des sols humidité SWI pourcentage part du territoire classes bulletin situation hydrologique exceptionnellement inhabituellement sec humide' },
   { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('nappes'), libelle: 'Niveau des nappes', mots: 'eaux souterraines', menu: false },
   { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('eau'), libelle: 'Pluie moins évaporation', menu: false },
   { famille: 'climatologie', rubrique: 'Sécheresse et eau', href: S('pluie-manque'), libelle: 'Manque de pluie : la courbe d’une ville', menu: false },

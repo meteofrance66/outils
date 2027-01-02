@@ -208,6 +208,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'pluie-365': { nom: 'Pluie totale en 365 jours', props: { pluieTotale: true, dureePluie: '365j' } },
   'pluie-normale': { nom: 'Pluie par rapport à la normale', props: { pluieNormale: true } },
   sols: { nom: 'Sécheresse des sols', props: { sols: true } },
+  'sols-normale': { nom: 'Sols plus secs que la normale : la part du territoire', props: { sols: true, vueSolsDepart: 'classes' } },
   verglas: { nom: 'Verglas : les heures à risque', props: { verglas: true } },
   'soleil-week-end': { nom: 'Soleil du week-end', props: { soleilPrevu: true } },
   'sans-pluie': { nom: 'Depuis combien de jours il n’a pas plu', props: { sansPluie: true } },

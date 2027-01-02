@@ -1,8 +1,8 @@
 // Sécheresse des sols (Actu, Studio Presse) : place parmi les années, normale, 29 février, zone, textes, contrôle, couleurs.
 // npx tsx --conditions=react-server scripts/selftest-sols.ts
 import assert from 'node:assert/strict';
-import { bilanSols, dateSols, ecartSols, ecrireSols, humidite, jourSols, phraseRang, place, propositionsSols, valeurSols, verifierSols, type RapportSols } from '../src/lib/carte-meteo/sols';
-import { comparer } from '../src/lib/carte-meteo/depot-sim';
+import { bilanSols, classeSols, CLASSES_SOLS, dateSols, ecartSols, ecrireSols, humidite, jourSols, partsSols, phraseRang, place, propositionsSols, resumeClassesSols, solsSecs, valeurSols, verifierSols, type BilanSols, type RapportSols } from '../src/lib/carte-meteo/sols';
+import { comparer, placeNormale } from '../src/lib/carte-meteo/depot-sim';
 import { completerBissextile } from '../src/lib/carte-meteo/sols-sim';
 import { PALETTES_SOLS } from '../src/lib/carte-meteo/palettes-affiche';
 import { contraste } from '../src/lib/carte-meteo/affiche-controle';
@@ -95,7 +95,7 @@ for (const [vue, textes] of [['humidite', t], ['rarete', tr], ['rarete', th]] as
 
 // Couleurs : sec en rouge, humide en bleu, texte lisible sur chaque classe ; un repère écrit par classe pour la rareté.
 const encre = [1, 3, 5].map((i) => parseInt(HABILLAGES.journal.encreSurClair.slice(i, i + 2), 16));
-for (const [vue, essais] of [['humidite', [5, 15, 25, 35, 45, 55, 65, 75, 85, 95, 120]], ['ecart', [-80, -50, -30, -15, 0, 15, 30, 50, 80]], ['rarete', [0.7, 3, 8, 15, 50, 85, 92, 97, 99.3]]] as const) {
+for (const [vue, essais] of [['humidite', [5, 15, 25, 35, 45, 55, 65, 75, 85, 95, 120]], ['ecart', [-80, -50, -30, -15, 0, 15, 30, 50, 80]], ['rarete', [0.7, 3, 8, 15, 50, 85, 92, 97, 99.3]], ['classes', [1, 7, 15, 50, 85, 93, 99]]] as const) {
   const pal = PALETTES_SOLS[vue];
   assert.equal(new Set(essais.map((x) => pal.rvb(x).join())).size, essais.length, vue);
   for (const x of essais) assert.ok(Math.max(contraste([255, 255, 255], pal.rvb(x)), contraste(encre, pal.rvb(x))) >= 4.5, `contraste ${vue} ${x}`);
@@ -105,4 +105,58 @@ for (const [vue, essais] of [['humidite', [5, 15, 25, 35, 45, 55, 65, 75, 85, 95
 assert.equal(PALETTES_SOLS.rarete.reperes.length, 9);
 assert.deepEqual(PALETTES_SOLS.rarete.rvb(place(0, 67, 68)), PALETTES_SOLS.rarete.rvb(0));
 assert.notDeepEqual(PALETTES_SOLS.rarete.rvb(place(1, 66, 68)), PALETTES_SOLS.rarete.rvb(0));
+// Classes de Météo-France : place du jour parmi les 30 années 1991-2020 (sans l'année de la carte si elle en fait partie).
+const ref = placeNormale(v, n, premiere, 2026);
+assert.deepEqual([ref.debut, ref.fin, ref.annees, ref.bas, ref.hauts], [1991, 2020, 30, [30, 0, 30], [0, 30, 30]]);
+assert.equal(placeNormale(v, n, premiere, 2000).annees, 29);
+assert.throws(() => placeNormale(v, n, premiere, 2027));
+// La plus sèche des 30 années : une sur 25 au moins ; 2e ou 3e : une sur 10 ; 4e à 6e : une sur 5 ; 7e : normale. De même côté humide.
+assert.deepEqual([0, 1, 2, 3, 5, 6, 15].map((k) => classeSols(place(k, 30 - k, 31))), [0, 1, 1, 2, 2, 3, 3]);
+assert.deepEqual([0, 1, 2, 3, 5, 6].map((k) => classeSols(place(30 - k, k, 31))), [6, 5, 5, 4, 4, 3]);
+assert.deepEqual([0, 1, 2, 5, 6].map((k) => classeSols(place(k, 29 - k, 30))), [0, 1, 1, 2, 3]);
+assert.deepEqual([classeSols(4), classeSols(4.01), classeSols(10), classeSols(20), classeSols(20.01), classeSols(50), classeSols(80), classeSols(79.99), classeSols(96)], [0, 1, 1, 2, 3, 3, 4, 3, 6]);
+assert.equal(CLASSES_SOLS.length, 7);
+const mn = { ...m, secsNormale: ref.bas, humidesNormale: ref.hauts };
+const pn = [0, 1, 2].map((i) => valeurSols('classes', mn, i, 68, 30)!);
+assert.deepEqual(pn.map((x) => ecrireSols('classes', x, 68)), [['1/25', 'humide'], ['1/25', 'sec'], ['normal', '']]);
+assert.deepEqual([ecrireSols('classes', place(1, 29, 31), 68), ecrireSols('classes', place(25, 5, 31), 68)], [['1/10', 'sec'], ['1/5', 'humide']]);
+// Réponse plus ancienne (sans la place parmi la normale) : carrés gris, pas de classes.
+assert.equal(valeurSols('classes', m, 0, 68, 30), null);
+assert.equal(valeurSols('classes', mn, 0, 68), null);
+
+// Parts de la zone dans chaque classe ; côté mis en avant, parts sous 20 % : proche de la normale.
+const rn: RapportSols = { ...rapport, mailles: mn, periodeNormale: { debut: 1991, fin: 2020, annees: 30 } };
+assert.deepEqual(bilanSols(rn, new Set(['11']))!.classes, [50, 0, 0, 50, 0, 0, 0]);
+assert.deepEqual(bilanSols(rn, new Set(['66']))!.classes, [50, 0, 0, 0, 0, 0, 50]);
+assert.equal(bilanSols(rapport, new Set(['11']))!.classes, null);
+const avec = (classes: number[]): BilanSols => ({ ...po, classes });
+const sec = avec([4.2, 10.1, 21.4, 62.2, 1.6, 0.5, 0]);
+assert.deepEqual([partsSols(sec)!.sens, partsSols(sec)!.chiffre], ['sec', '35,7 %']);
+assert.deepEqual([partsSols(avec([1, 2, 5, 80, 8, 3, 1]))!.sens, partsSols(avec([0, 0, 1, 40, 30, 20, 9]))!.sens], ['normale', 'humide']);
+assert.equal(partsSols(po), null);
+const titreClasses = (b: BilanSols, lieuZone = 'en France', r: RapportSols = rn) => propositionsSols(r, 'classes', b, villes, lieuZone, true)?.observees;
+const tc = titreClasses(sec)!;
+assert.equal(tc.titre, '[35,7 %] des sols plus secs que la normale\nDont [4,2 %] exceptionnellement secs (1 an sur 25)\nPlus humides que la normale : 2,1 %');
+assert.equal(tc.sous, 'Le 22 décembre 2026, comparé à la même date de 1991 à 2020');
+assert.equal(titreClasses(avec([0, 0, 1, 40, 30, 20, 9]))!.titre, '[59 %] des sols plus humides que la normale\nDont [9 %] exceptionnellement humides (1 an sur 25)\nPlus secs que la normale : 1 %');
+assert.equal(propositionsSols(rn, 'classes', avec([0, 3.3, 20, 76.7, 0, 0, 0]), villes, 'sur les Pyrénées-Orientales', false)!.observees.titre, '[23,3 %] des sols plus secs que la normale dans les Pyrénées-Orientales\nDont [3,3 %] inhabituellement secs (1 an sur 10)');
+assert.equal(titreClasses(avec([1, 2, 5, 80, 8, 3, 1]))!.titre, 'Humidité des sols proche de la normale\nSur [80 %] du territoire\nPlus secs : 8 %, plus humides : 12 %');
+assert.equal(propositionsSols(rn, 'classes', po, villes, 'en France', true), null);
+assert.equal(titreClasses(sec, 'en France', rapport), undefined);
+assert.equal(resumeClassesSols(sec), '35,7 % du territoire plus sec que la normale (classes de Météo-France), 2,1 % plus humide');
+assert.equal(resumeClassesSols(po), '');
+assert.deepEqual([solsSecs('classes', sec), solsSecs('classes', avec([0, 0, 1, 40, 30, 20, 9])), solsSecs('rarete', avec([0, 0, 1, 40, 30, 20, 9])), solsSecs('classes', null)], [true, false, true, true]);
+for (const classes of [[100, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 100], [0, 0, 100, 0, 0, 0, 0], [5, 5, 5, 70, 5, 5, 5], [33.3, 33.3, 0, 0, 0, 0, 33.4]]) {
+  for (const ligne of titreClasses(avec(classes), 'en Occitanie')!.titre.split('\n').slice(1)) assert.ok(ligne.replace(/[[\]]/g, '').length <= 54, ligne);
+}
+const controleClasses = (titre: string) => verifierSols({ rapport: { ...grand, periodeNormale: rn.periodeNormale }, vue: 'classes', bilan: sec, titre, sous: tc.sous, pied: 'Source : Météo-France', saisi: false, maintenant: Date.parse('2026-12-24T10:00:00Z') });
+assert.deepEqual(controleClasses(tc.titre).filter((x) => x.obtenus < x.points).map((x) => x.libelle), []);
+assert.ok(controleClasses('[34,7 %] des sols plus secs que la normale').some((x) => x.bloque));
+
+// Couleurs des classes : celles de `classeSols`, partout entre 0 et 100.
+const pc = PALETTES_SOLS.classes;
+const teintes = [1, 7, 15, 50, 85, 93, 99].map((x) => pc.rvb(x).join());
+assert.equal(new Set(teintes).size, 7);
+for (let x = 0; x <= 100; x += 0.05) assert.equal(pc.rvb(x).join(), teintes[classeSols(x)], `couleur ${x}`);
+assert.deepEqual(pc.reperes.map((r) => r.texte), ['1/25', '1/10', '1/5', 'normale', '1/5', '1/10', '1/25']);
 console.log('✓ sécheresse des sols');

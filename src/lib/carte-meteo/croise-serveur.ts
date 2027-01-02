@@ -134,7 +134,11 @@ export async function deuxMesures(type: TypeCroise, periode: string, attendre = 
   }
   const { sols, ...reste } = await humiditeDesSols('dernier');
   const pluie = await pluiePrevue(sols!.mailles, periode === '7' ? 7 : 3, attendre);
-  return pluie && { ...reste, majA: pluie.passage, croise: { type, sols: sols!, pluie } };
+  // La place parmi les années de la normale ne sert qu'à la carte des sols : autant de moins à envoyer.
+  const mailles = { ...sols!.mailles };
+  delete mailles.secsNormale;
+  delete mailles.humidesNormale;
+  return pluie && { ...reste, majA: pluie.passage, croise: { type, sols: { ...sols!, mailles }, pluie } };
 }
 
 export async function preparerPluie(): Promise<void> {

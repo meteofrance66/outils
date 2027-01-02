@@ -1,11 +1,12 @@
 import 'server-only';
-import { comparer, depotSim } from './depot-sim';
+import { comparer, depotSim, placeNormale } from './depot-sim';
 import type { ReponseTemperature } from './obs-temperature';
 import { ajouterJours } from './pluie-totale';
 
 /**
  * Humidité des sols de chaque maille SIM de Météo-France, un jour donné, et la même date de toutes les années depuis 1959 : un fichier par jour du
- * calendrier, préparé chaque nuit sur le VPS (scripts/vagues-sim2/sols.py). Les derniers demandés restent en mémoire.
+ * calendrier, préparé chaque nuit sur le VPS (scripts/vagues-sim2/sols.py). Les derniers demandés restent en mémoire. La place du jour parmi
+ * les années de la normale (1991-2020) donne les classes du bulletin de situation hydrologique de Météo-France.
  */
 const VIDE = -32768;
 /** Cartes gardées en mémoire (environ 1 Mo chacune). */
@@ -38,9 +39,13 @@ export async function humiditeDesSols(demande: string): Promise<ReponseTemperatu
     const cle = jour.slice(5);
     const [g, v] = await Promise.all([depot.grille(n), cle === '02-29' ? Promise.all([lireJour(cle, n), lireJour('02-28', n)]).then(([a, b]) => completerBissextile(a, b, n)) : lireJour(cle, n)]);
     const { annees, rang, groupes, mailles: { valeur, normale, bas, hauts } } = comparer(v, n, ix.premiere, Number(jour.slice(0, 4)), g.deps);
+    const ref = placeNormale(v, n, ix.premiere, Number(jour.slice(0, 4)));
     r = {
       majA: ix.maj, mode: 'maxi', jour, debut: `${jour}T06:00:00Z`, jusqua: `${ajouterJours(jour, 1)}T06:00:00Z`, complete: true, stations: [], ecartees: [],
-      sols: { jour, min: ix.debut, max: ix.fin, premiere: ix.premiere, annees, rang, groupes, mailles: { ...g, valeur, normale, secs: bas, humides: hauts } },
+      sols: {
+        jour, min: ix.debut, max: ix.fin, premiere: ix.premiere, annees, rang, groupes, periodeNormale: { debut: ref.debut, fin: ref.fin, annees: ref.annees },
+        mailles: { ...g, valeur, normale, secs: bas, humides: hauts, secsNormale: ref.bas, humidesNormale: ref.hauts },
+      },
     };
     if (cartes.size >= MAX_CARTES) cartes.delete(cartes.keys().next().value!);
     cartes.set(jour, r);
