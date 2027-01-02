@@ -30,6 +30,7 @@ import { CarteEurope, MODELES_EUROPE, NOM_MODELE, chargerFond } from './CartesEu
 import CarteInfo, { AffichageContexte, type AffichageCarte, type PointInfo } from './CarteInfo';
 import ComparaisonModeles, { type ModeleCompare } from './ComparaisonModeles';
 import PlancheRetenir from './PlancheRetenir';
+import { nomDossier, type ThemeDossier } from '@/lib/carte-meteo/dossiers-themes';
 
 type PointRecu = PointCarte & { dep?: string };
 type Reponse = { points: PointRecu[] } | { erreur: string };
@@ -54,13 +55,13 @@ const COMPARABLES: { id: string; libelle: string; theme: ThemePrevision; titre: 
 /** Neige fraîche en montagne (communes à 1 000 m et plus) : lue à part, les points de la période sont ceux de plaine. */
 const NEIGE_MONTAGNE = themeDe('neige-montagne-periode');
 /** Thèmes du dossier : les cartes de la période, la grandeur comparée entre modèles et le texte « à retenir » changent avec le thème. */
-const THEMES_DOSSIER: { id: string; libelle: string; cartes: ThemePrevision[]; comparaison: string }[] = [
-  { id: 'tempete', libelle: '🌪️ Tempête', cartes: [RAFALES, themeDe('risque-tempete-periode'), PLUIE], comparaison: 'rafales' },
-  { id: 'orages', libelle: '⛈️ Orages', cartes: [themeDe('orages'), PLUIE, RAFALES], comparaison: 'pluie' },
-  { id: 'canicules', libelle: '🔥 Canicules', cartes: [themeDe('tmax-periode'), themeDe('tmin-periode'), themeDe('risque-chaleur-periode')], comparaison: 'tmax' },
-  { id: 'pluies', libelle: '🌧️ Fortes pluies', cartes: [PLUIE, themeDe('risque-pluie-periode'), RAFALES], comparaison: 'pluie' },
-  { id: 'froid', libelle: '🥶 Vagues de froid', cartes: [themeDe('tmin-periode'), themeDe('tmax-periode'), themeDe('risque-froid-periode')], comparaison: 'tmin' },
-  { id: 'neige', libelle: '🌨️ Neige', cartes: [NEIGE_MONTAGNE, themeDe('neige-periode'), themeDe('tmin-periode')], comparaison: 'neige' },
+const THEMES_DOSSIER: { id: ThemeDossier; libelle: string; cartes: ThemePrevision[]; comparaison: string }[] = [
+  { id: 'tempete', libelle: nomDossier('tempete'), cartes: [RAFALES, themeDe('risque-tempete-periode'), PLUIE], comparaison: 'rafales' },
+  { id: 'orages', libelle: nomDossier('orages'), cartes: [themeDe('orages'), PLUIE, RAFALES], comparaison: 'pluie' },
+  { id: 'canicules', libelle: nomDossier('canicules'), cartes: [themeDe('tmax-periode'), themeDe('tmin-periode'), themeDe('risque-chaleur-periode')], comparaison: 'tmax' },
+  { id: 'pluies', libelle: nomDossier('pluies'), cartes: [PLUIE, themeDe('risque-pluie-periode'), RAFALES], comparaison: 'pluie' },
+  { id: 'froid', libelle: nomDossier('froid'), cartes: [themeDe('tmin-periode'), themeDe('tmax-periode'), themeDe('risque-froid-periode')], comparaison: 'tmin' },
+  { id: 'neige', libelle: nomDossier('neige'), cartes: [NEIGE_MONTAGNE, themeDe('neige-periode'), themeDe('tmin-periode')], comparaison: 'neige' },
 ];
 const infos = (m: string) => MODELES.find((x) => x.id === m)!;
 const CLE_CHOIX_DOSSIER = 'dossier-cartes-choix-v1';
@@ -72,7 +73,7 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
   const [zone, setZone] = useState('france');
   const [zonageFin, setZonageFin] = useState(false);
   const [zonageRegion, setZonageRegion] = useState(false);
-  const [themeId, setThemeId] = useState('tempete');
+  const [themeId, setThemeId] = useState<string>('tempete');
   const [date, setDate] = useState(aujourdhui);
   const [debut, setDebut] = useState(aujourdhui);
   const [fin, setFin] = useState(ajouterJours(aujourdhui, 2));
@@ -108,6 +109,12 @@ export default function DossierCartes({ aujourdhui }: { aujourdhui: string }) {
       }
     } catch {
       // rien de gardé ou stockage bloqué
+    }
+    // « ?theme=neige » (liens des dossiers en haut du Studio) : ce thème, quel que soit celui gardé.
+    const demande = THEMES_DOSSIER.find((t) => t.id === new URLSearchParams(window.location.search).get('theme'));
+    if (demande) {
+      setThemeId(demande.id);
+      setGrandeur(demande.comparaison);
     }
     setChoixLus(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps

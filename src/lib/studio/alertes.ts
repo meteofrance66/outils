@@ -26,7 +26,7 @@ export interface PhenomeneAlerte {
 }
 
 const PHENOMENES: Record<string, { icone: string; cartes: IdCarte[] }> = {
-  '1': { icone: '💨', cartes: ['tempete-europe', 'vent-littoral', 'risque-tempete', 'rafales-jour', 'abri-vent', 'vagues-france'] },
+  '1': { icone: '💨', cartes: ['tempete-europe', 'vent-littoral', 'risque-tempete', 'rafales-jour', 'rafales-heures', 'abri-vent', 'vagues-france'] },
   '2': { icone: '🌧️', cartes: ['pluie-jour', 'pluie', 'aquaplanage', 'tempete-europe'] },
   '3': { icone: '⛈️', cartes: ['pluie-jour', 'pluie'] },
   '4': { icone: '🌊', cartes: ['pluie', 'pluie-totale'] },

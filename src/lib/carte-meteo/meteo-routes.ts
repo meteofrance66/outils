@@ -74,18 +74,20 @@ const couleur = (p: PointMeteoRoute) => (niveau(p) === 0 ? VERT : niveau(p) === 
 const NOMS: Record<Danger, string> = { verglas: 'Verglas', neige: 'Neige', brouillard: 'Brouillard', vent: 'Vent', pluie: 'Pluie' };
 const nombre = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 const visibilite = (m: number) => (m < 100 ? 'moins de 100 m' : `${Math.round(m / 100) * 100} m`);
-const mesure = ([d, , v, h]: DangerPrevu) => [`vers ${h} h`, `${nombre(v)} cm/h`, v < 100 ? '< 100 m' : visibilite(v), `${v} km/h`, `${nombre(v)} mm/h`][d];
+/** Vent de côté par paliers de 5 km/h, arrondi au palier du dessous (82 km/h s'écrit 80) : comme les seuils des couleurs (50, 65, 100). */
+export const palierVent = (v: number) => Math.floor(v / 5) * 5;
+const mesure = ([d, , v, h]: DangerPrevu) => [`vers ${h}h00`, `${nombre(v)} cm/h`, v < 100 ? '< 100 m' : visibilite(v), `${palierVent(v)} km/h`, `${nombre(v)} mm/h`][d];
 const FORCES = ['', 'faible', 'modéré', 'fort', 'sévère'];
-/** « vent de côté de 82 km/h vers 15 h ». */
+/** « vent de côté de 80 km/h vers 15h00 ». */
 export function dangerEnClair([d, , v, h]: DangerPrevu): string {
   const quoi = [
     `risque ${FORCES[v]} de verglas`,
     `neige, ${nombre(v)} cm en une heure`,
     `brouillard, visibilité ${v < 100 ? 'inférieure à 100 m' : `de ${visibilite(v)}`}`,
-    `vent de côté de ${v} km/h`,
+    `vent de côté de ${palierVent(v)} km/h`,
     `${v >= 4 ? 'forte pluie' : 'pluie'}, ${nombre(v)} mm en une heure`,
   ][d];
-  return `${quoi} vers ${h} h`;
+  return `${quoi} vers ${h}h00`;
 }
 export const conditionEnClair = (p: PointMeteoRoute) => (p.dangers.length ? p.dangers.map(dangerEnClair).join(' ; ') : 'pas de gêne prévue');
 
@@ -123,10 +125,10 @@ const AU: Record<Danger, string> = { verglas: 'au verglas', neige: 'à la neige'
 const LE: Record<Danger, string> = { verglas: 'verglas', neige: 'neige', brouillard: 'brouillard', vent: 'vent de côté', pluie: 'forte pluie' };
 export const titreRoutes = (b: BilanRoutes, vacances?: GrandJour) =>
   typographieFr(`${vacances?.nom ?? 'Météo des routes'}\n${b.parDanger.length ? `Attention ${b.parDanger.slice(0, 2).map((x) => AU[x.danger]).join(' et ')}` : b.prudence > 0 ? 'Un peu de prudence par endroits' : 'Pas de gêne prévue'}`);
-export const sousRoutes = (r: RoutesPrevues, lieu: string) => typographieFr(`${joursEnClair([r.jour])}, de ${r.de} h à ${r.a} h, ${ou(lieu)}${r.vacances?.zones ? ` : ${r.vacances.zones}` : ''}${tendance(r) ? ' (tendance, à confirmer)' : ''}`);
+export const sousRoutes = (r: RoutesPrevues, lieu: string) => typographieFr(`${joursEnClair([r.jour])}, de ${r.de}h00 à ${r.a}h00, ${ou(lieu)}${r.vacances?.zones ? ` : ${r.vacances.zones}` : ''}${tendance(r) ? ' (tendance, à confirmer)' : ''}`);
 export const sourceRoutes = (r: RoutesPrevues) => {
   const p = new Date(r.passage);
-  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ')}`;
+  const quand = Number.isNaN(p.getTime()) ? '' : `, calcul du ${p.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: 'numeric', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').replace(' à ', ', ').replace(/(\d) h$/, '$1h00')}`;
   return typographieFr(`Prévision ${tendance(r) ? 'du Centre européen' : 'Météo-France'} (${r.modele}${quand})${r.brouillard ? ' ; brouillard : HARMONIE (KNMI)' : ' ; brouillard non calculé pour ce jour'}. Routes : © OpenStreetMap. Estimation, pas la vigilance officielle.`);
 };
 export function casesRoutes(b: BilanRoutes): CasesClimat {
@@ -158,7 +160,7 @@ const CONSEILS: Record<Danger, string> = {
 export const texteRoutes = (r: RoutesPrevues, b: BilanRoutes, lieu: string, lieux: PointMeteoRoute[]) => {
   const genes = lieux.filter((p) => p.dangers.length);
   return typographieFr([
-    `${r.vacances ? `${r.vacances.nom} : la météo des routes` : 'Météo des routes'} ${ou(lieu)}, ${joursEnClair([r.jour]).toLowerCase()}, de ${r.de} h à ${r.a} h`, '', phrases(b),
+    `${r.vacances ? `${r.vacances.nom} : la météo des routes` : 'Météo des routes'} ${ou(lieu)}, ${joursEnClair([r.jour]).toLowerCase()}, de ${r.de}h00 à ${r.a}h00`, '', phrases(b),
     ...(tendance(r) ? ['', 'C’est une tendance : à cette échéance, l’heure et l’endroit exacts peuvent encore changer. À vérifier la veille du départ.'] : []),
     ...(genes.length ? ['', 'Route par route :', ...genes.map((p) => `${p.route}, ${p.lieu} : ${conditionEnClair(p)}.`)] : []),
     ...(b.parDanger.length ? ['', ...b.parDanger.slice(0, 3).map((x) => CONSEILS[x.danger])] : []),

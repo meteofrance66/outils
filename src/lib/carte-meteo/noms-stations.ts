@@ -33,7 +33,7 @@ const ACCENTS: Record<string, string> = {
   aero: 'Aéro', aerodrome: 'Aérodrome', aeroport: 'Aéroport', ile: 'Île', iles: 'Îles', eglise: 'Église', etang: 'Étang', ecole: 'École',
   chateau: 'Château', cote: 'Côte', cotes: 'Côtes', foret: 'Forêt', etienne: 'Étienne', tete: 'Tête', radome: 'Radôme', orleans: 'Orléans',
   nimes: 'Nîmes', beziers: 'Béziers', perigueux: 'Périgueux', montelimar: 'Montélimar', angouleme: 'Angoulême', chalons: 'Châlons',
-  macon: 'Mâcon', creteil: 'Créteil', evreux: 'Évreux', etretat: 'Étretat', remy: 'Rémy', hopital: 'Hôpital', vinca: 'Vinça', bear: 'Béar', ceret: 'Céret', dels: 'dels',
+  macon: 'Mâcon', creteil: 'Créteil', crete: 'Crête', vallee: 'Vallée', evreux: 'Évreux', etretat: 'Étretat', remy: 'Rémy', hopital: 'Hôpital', vinca: 'Vinça', bear: 'Béar', ceret: 'Céret', dels: 'dels',
 };
 
 /**

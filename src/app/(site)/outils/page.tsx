@@ -4,6 +4,7 @@ import StudioPresse from '@/components/carte-meteo/StudioPresse';
 import AlertesDuJour from '@/components/studio/AlertesDuJour';
 import AlerteThermique from '@/components/studio/AlerteThermique';
 import SuiteAccueil from '@/components/studio/TableauDeBord';
+import { lienDossier, THEMES_DOSSIER_NOMS } from '@/lib/carte-meteo/dossiers-themes';
 
 export const metadata: Metadata = {
   title: 'Studio Presse Alertes-Météo : alertes et sujets météo du jour',
@@ -24,6 +25,15 @@ export default function Page() {
           Toutes les affiches (Actu)
         </Link>
       </div>
+      {/* Tout en haut : les dossiers complets d'un épisode (cartes de la période, modèles comparés, ce qu'il faut retenir). */}
+      <nav aria-label="Dossiers complets" className="-mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-bold">🗂️ Dossiers complets :</span>
+        {THEMES_DOSSIER_NOMS.map(([id, nom]) => (
+          <Link key={id} href={lienDossier(id)} className="rounded-full border-2 border-brand/30 bg-surface px-3 py-1 text-sm font-semibold hover:border-brand">
+            {nom}
+          </Link>
+        ))}
+      </nav>
       <AlertesDuJour />
       <AlerteThermique />
       <StudioPresse />

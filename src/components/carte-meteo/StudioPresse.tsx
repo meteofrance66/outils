@@ -196,6 +196,7 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   variation: { nom: 'Variation en 24, 48 ou 72 heures', props: { variation: true } },
   'pluie-jour': { nom: 'Pluie depuis minuit', props: { grandeurDuJour: 'pluie' } },
   'rafales-jour': { nom: 'Rafales depuis minuit', props: { grandeurDuJour: 'rafales' } },
+  'rafales-heures': { nom: 'Rafales heure par heure : l’affiche animée', props: { grandeurDuJour: 'rafales', animation: true } },
   tx: { nom: 'Maxi d’hier', props: { veille: 'tx' } },
   tn: { nom: 'Mini d’hier', props: { veille: 'tn' } },
   pluie: { nom: 'Pluie d’hier', props: { veille: 'pluie' } },
@@ -327,16 +328,23 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'pluie-manque') return <ManquePluieVille departements={departements} logoId={logoId} miniature={miniature} />;
   if (carte === 'fiche-climat') return <FicheClimatVille departements={departements} logoId={logoId} miniature={miniature} />;
   const affiche = <CarteObsTemperature {...CARTES[carte].props} zoneCommune={zone} miniature={miniature} sousSujet={sousSujet} recordsCoches={recordsCoches} logoId={logoId} nomFichier="affiche" />;
-  // Rafales et pluie relevées : l'animation heure par heure, station par station, est une autre page.
-  const anime = carte === 'rafales-jour' || carte === 'rafales' ? 'raf' : carte === 'pluie-jour' || carte === 'pluie' ? 'rr' : null;
+  // Rafales et pluie relevées : l'affiche animée heure par heure est une autre carte, l'animation station par station une autre page.
+  const anime = carte === 'rafales-jour' || carte === 'rafales' || carte === 'rafales-heures' ? 'raf' : carte === 'pluie-jour' || carte === 'pluie' ? 'rr' : null;
   if (!anime || miniature) return affiche;
   return (
     <>
-      <p className="mb-3 text-sm">
-        <Link href={`/outils/animation-releves/?parametre=${anime}`} className="font-semibold text-brand underline">
-          {anime === 'raf' ? '💨 Voir l’animation des rafales heure par heure' : '🌧️ Voir l’animation de la pluie heure par heure'}
-        </Link>{' '}
-        <span className="text-muted">(chaque station, sur 6 à 48 heures, en GIF ou MP4)</span>
+      <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {anime === 'raf' && carte !== 'rafales-heures' && (
+          <Link href="/outils/?carte=rafales-heures" className="font-semibold text-brand underline">
+            🎬 L’affiche animée : les rafales heure par heure
+          </Link>
+        )}
+        <span>
+          <Link href={`/outils/animation-releves/?parametre=${anime}`} className="font-semibold text-brand underline">
+            {anime === 'raf' ? '💨 L’animation des rafales station par station' : '🌧️ Voir l’animation de la pluie heure par heure'}
+          </Link>{' '}
+          <span className="text-muted">(sur 6 à 48 heures, en GIF ou MP4)</span>
+        </span>
       </p>
       {affiche}
     </>

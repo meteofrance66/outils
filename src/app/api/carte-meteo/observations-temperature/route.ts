@@ -63,7 +63,7 @@ async function envoyerGrille(req: Request, reponse: ReponseTemperature) {
  * ?depuis=gel : nombre de jours depuis la dernière minimale de 0°C ou moins ; ?depuis=pluie : depuis le dernier jour de 1 mm ou plus.
  * ?soleil=week-end|AAAA-MM-JJ : durée de soleil prévue le week-end qui vient (ou un seul de ses jours), d'après ARPEGE, sinon le CEP.
  * ?verglas=nuit|AAAA-MM-JJ : risque de verglas de la nuit qui vient (ou de celle qui commence ce jour-là), d'après les prévisions de Météo-France.
- * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris).
+ * avec &jour=0, pluie ou rafales de la journée en cours, depuis minuit (heure de Paris) ; &heures=1 ou &heures=chaque : heure par heure.
  */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
@@ -79,8 +79,10 @@ export async function GET(req: Request) {
   const jour = mode !== 'direct' && url.searchParams.get('jour') === '-1' ? -1 : 0;
   // Pluie, rafales : la veille par défaut, la journée en cours sur demande.
   const jourGrandeur = url.searchParams.get('jour') === '0' ? 0 : -1;
-  // Heure par heure, pour la vidéo de la pluie ou des rafales : depuis minuit, ou toute la journée de la veille.
-  const parHeure = url.searchParams.get('heures') === '1';
+  // Heure par heure, pour la vidéo de la pluie ou des rafales : depuis minuit, ou toute la journée de la veille ; la plus forte depuis
+  // le début (`heures=1`) ou la valeur de chaque heure seule (`heures=chaque`).
+  const demandeHeures = url.searchParams.get('heures');
+  const parHeure = demandeHeures === '1' ? 'cumul' : demandeHeures === 'chaque' ? 'chaque' : false;
   // Maximales : journée de 0 h à 24 h (par défaut) ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France).
   const journee: JourneeTemperature = mode === 'maxi' && url.searchParams.get('journee') === '6-6' ? '6-6' : '0-24';
 

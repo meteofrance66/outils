@@ -18,6 +18,9 @@ export default function CarteAuChoix({ aujourdhui }: { aujourdhui: string }) {
   const [vue, setVue] = useState<Vue>('infos');
   // Le type de carte choisi est retrouvé en revenant sur la page, même après avoir fermé l'onglet.
   useEffect(() => {
+    // « ?vue=dossier » (liens des dossiers en haut du Studio) : cette vue, quelle que soit celle gardée.
+    const demandee = new URLSearchParams(window.location.search).get('vue');
+    if (demandee === 'infos' || demandee === 'pictos' || demandee === 'dossier') return setVue(demandee);
     try {
       const v = localStorage.getItem('carte-au-choix-vue') ?? sessionStorage.getItem('carte-au-choix-vue');
       if (v === 'infos' || v === 'pictos' || v === 'dossier') setVue(v);

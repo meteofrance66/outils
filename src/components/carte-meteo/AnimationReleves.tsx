@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { clicPause } from '@/lib/clic-pause';
 import { grandeZone } from '@/lib/carte-meteo/grandes-zones';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -281,6 +282,14 @@ export default function AnimationReleves({ departementImpose }: { departementImp
 
   return (
     <div>
+      {param === 'raf' && (
+        <p className="mt-4 text-sm">
+          <Link href="/outils/?carte=rafales-heures" className="font-semibold text-brand underline">
+            🎬 Autre carte : les rafales heure par heure en affiche du Studio
+          </Link>{' '}
+          <span className="text-muted">(titre, plus forte rafale de l’heure, couleurs qui suivent le vent)</span>
+        </p>
+      )}
       <div className="mt-6 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl border border-border bg-surface p-4">
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Paramètre</legend>

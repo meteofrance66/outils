@@ -11,9 +11,6 @@ import { DUREE_FIN, avecFin } from '@/lib/carte-meteo/ecran-fin';
 import { avancementVideo, encoderAnime, type SortieVideo } from '@/lib/carte-meteo/video-gif';
 import { telechargerBlob } from '@/lib/carte-meteo/video-mp4';
 import BoutonGif from './BoutonGif';
-
-/** Grandeurs qui ont une vidéo heure par heure (journée en cours ou veille). */
-const GRANDEURS_HEURE: readonly string[] = ['rafales', 'pluie'];
 import ChoixVitesse, { useVitesse } from './ChoixVitesse';
 import ChoixFin, { policesFin, useEcranFin } from './ChoixFin';
 import { DPI_IMPRESSION } from '@/lib/carte-meteo/formats-export';
@@ -61,6 +58,38 @@ import TexteSurCarte from './TexteSurCarte';
 import PostesManquants, { usePostesManquants } from './PostesManquants';
 import { statsDe, type CarteTexte, type RubriqueTexte } from '@/lib/carte-meteo/texte-ia';
 
+/** Grandeurs qui ont une vidéo heure par heure (journée en cours ou veille). */
+const GRANDEURS_HEURE: readonly string[] = ['rafales', 'pluie'];
+/** Vidéo heure par heure : la valeur de chaque heure seule (les couleurs montent et redescendent), ou la plus forte depuis le début. */
+type SorteHeures = 'chaque' | 'cumul';
+
+/**
+ * Image de l'heure `k` d'une réponse heure par heure : chaque station avec sa valeur de cette heure seule (« chaque », bornée à l'heure)
+ * ou la plus forte depuis le début (« cumul », la journée s'arrêtant à la fin de l'heure).
+ */
+function imageHeure(json: ReponseTemperature, k: number, sorte: SorteHeures): ReponseTemperature {
+  const heures = json.heures ?? [];
+  const stations = json.stations.flatMap((st) => {
+    const p = sorte === 'chaque' ? st.pas?.find((x) => x[0] === k) : st.pas?.filter((x) => x[0] <= k).pop();
+    return p ? [{ ...st, v: p[1], h: p[2], pas: undefined }] : [];
+  });
+  if (sorte === 'chaque') return { ...json, stations, debut: k > 0 ? heures[k - 1] : json.debut, jusqua: heures[k], heures: undefined, heureSeule: true };
+  // Veille : journée « en cours » jusqu'à la dernière image, pour que le sous-titre suive l'heure.
+  return { ...json, stations, jusqua: heures[k], heures: undefined, complete: json.complete && k === heures.length - 1 };
+}
+
+/**
+ * Heure montrée d'abord : la plus venteuse (le plus de stations à 80 km/h ou plus, puis la rafale la plus forte) parmi les stations
+ * gardées (celles de la zone), ou la dernière en cumul.
+ */
+function heureForte(json: ReponseTemperature, sorte: SorteHeures, garder: (s: ReleveTemperature) => boolean = () => true): number {
+  const n = json.heures?.length ?? 0;
+  if (sorte === 'cumul' || n === 0) return Math.max(0, n - 1);
+  const note = Array.from({ length: n }, () => [0, 0]);
+  for (const st of json.stations) if (garder(st)) for (const [k, v] of st.pas ?? []) if (note[k]) note[k] = [note[k][0] + (v >= 80 ? 1 : 0), Math.max(note[k][1], v)];
+  return note.reduce((m, x, k) => (x[0] > note[m][0] || (x[0] === note[m][0] && x[1] > note[m][1]) ? k : m), 0);
+}
+
 const POLICE = "Inter, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
 const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
@@ -96,6 +125,8 @@ interface VilleChiffree {
 }
 
 const dateCourte = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ').toUpperCase();
+/** « 14h », ou « 13h42 » pour une heure entamée (pastille d'une heure seule : « 14h–15h »). */
+const heureCourte = (iso: string) => heureParis(iso).replace(/h00$/, 'h');
 const jourCourt = (iso: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso)).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
 /** Moment d'un extrême : l'heure exacte, ou l'heure complète qui le contient (« 0h–1h »). */
 function momentExtreme(r: ReleveTemperature): string {
@@ -463,7 +494,7 @@ const jusquaVeille = (debut: string, jusqua: string) => {
  * Titre et sous-titre de l'affiche de la veille (pluie, rafales, soleil), d'après les relevés : la valeur la plus forte et sa station,
  * puis un chiffre de contexte. Le titre « observé » par défaut ; une même autre formulation pour les trois autres styles.
  */
-function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], altMax: number, lieu: string, debut: string, jusqua: string, aujourdhui: boolean, avecDep: boolean, fmt: (v: number) => string, complete = true): Propositions | null {
+function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], altMax: number, lieu: string, debut: string, jusqua: string, aujourdhui: boolean, avecDep: boolean, fmt: (v: number) => string, complete = true, heureSeule = false): Propositions | null {
   const base = stations.filter((s) => (s.alt ?? 0) <= altMax).sort((a, b) => b.v - a.v);
   if (base.length < 5) return null;
   const top = base[0];
@@ -471,13 +502,17 @@ function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], al
   // Le département seulement si le titre reste court (deux lignes) : « Aix en Provence (Bouches-du-Rhône) » le ferait passer à trois.
   const ou = aLieu(`${nomPropre(top.nom)}${avecDep && dep && nomPropre(top.nom).length + dep.length <= 24 ? ` (${dep})` : ''}`);
   const u = INFOS_VEILLE[g].unite;
+  // Image d'une heure seule (vidéo « chaque heure ») : l'heure en tête du titre, le jour dans le sous-titre.
+  const heure = `de ${heureParis(debut)} à ${heureParis(jusqua)}`;
   // Vidéo heure par heure de la veille : la journée s'arrête à l'heure de l'image.
-  const periode = aujourdhui ? `de 0h00 à ${heureParis(jusqua)}` : complete ? `du ${jourCourt(debut)}, ${heureParis(debut)}, au lendemain ${heureParis(debut)}` : `du ${jourCourt(debut)}, ${heureParis(debut)}, ${jusquaVeille(debut, jusqua)}`;
-  /** « hier » ou « aujourd'hui » dans le titre. */
-  const quand = aujourdhui ? 'aujourd’hui' : 'hier';
+  const periode = heureSeule ? jourCourt(debut) : aujourdhui ? `de 0h00 à ${heureParis(jusqua)}` : complete ? `du ${jourCourt(debut)}, ${heureParis(debut)}, au lendemain ${heureParis(debut)}` : `du ${jourCourt(debut)}, ${heureParis(debut)}, ${jusquaVeille(debut, jusqua)}`;
+  /** « hier » ou « aujourd'hui » dans le titre (l'heure, pour une heure seule). */
+  const quand = heureSeule ? heure : aujourdhui ? 'aujourd’hui' : 'hier';
   const n = (seuil: number) => base.filter((s) => s.v >= seuil).length;
   // Titre par défaut : ce qui est observé (et où, hors France entière), puis la valeur la plus forte et son lieu.
-  const sujet = aujourdhui
+  const sujet = heureSeule
+    ? `${g === 'pluie' ? 'Pluie' : 'Rafales'} ${heure}`
+    : aujourdhui
     ? g === 'pluie'
       ? 'Pluie de la journée'
       : 'Rafales de la journée'
@@ -486,7 +521,8 @@ function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], al
       : g === 'rafales'
         ? 'Rafales observées'
         : 'Ensoleillement observé';
-  const entete = lieu === 'en France' ? sujet : `${sujet} ${lieu}`;
+  // Une heure seule : la zone passe dans le sous-titre, l'heure tient seule sur la première ligne.
+  const entete = lieu === 'en France' || heureSeule ? sujet : `${sujet} ${lieu}`;
   const lieuTop = aLieu(`${nomPropre(top.nom)}${avecDep && dep ? ` (${dep})` : ''}`);
   const sec = g === 'pluie' && top.v < 1;
   const extreme = g === 'pluie' ? 'Le plus arrosé' : g === 'rafales' ? 'La plus forte' : 'Le plus ensoleillé';
@@ -495,17 +531,17 @@ function propositionsVeille(g: GrandeurVeille, stations: ReleveTemperature[], al
   if (g === 'pluie') {
     p =
       top.v < 1
-        ? { titre: `${aujourdhui ? 'Aujourd’hui' : 'Hier'}, [temps sec] ${lieu}`, sous: `Pas plus de ${fmt(top.v)} ${u} relevés ${periode}` }
+        ? { titre: `${heureSeule ? `${heure.replace(/^d/, 'D')}` : aujourdhui ? 'Aujourd’hui' : 'Hier'}, [temps sec] ${lieu}`, sous: `Pas plus de ${fmt(top.v)} ${u} relevés ${heureSeule ? `${heure}, ${periode}` : periode}` }
         : { titre: `Jusqu’à [${fmt(top.v)} ${u}] de pluie ${quand} ${ou}`, sous: `${n(1)} station${n(1) > 1 ? 's' : ''} sur ${base.length} à 1 ${u} ou plus ${lieu}, ${periode}` };
   } else if (g === 'rafales') {
     const fortes = n(80);
-    p = { titre: `Rafales jusqu’à [${fmt(top.v)} ${u}] ${quand} ${ou}`, sous: fortes ? `${fortes} station${fortes > 1 ? 's' : ''} à 80 ${u} ou plus ${lieu}, ${periode}` : `Rafales maximales relevées ${lieu}, ${periode}` };
+    p = { titre: `Rafales jusqu’à [${fmt(top.v)} ${u}] ${quand} ${ou}`, sous: fortes ? `${fortes} station${fortes > 1 ? 's' : ''} à 80 ${u} ou plus ${lieu}, ${periode}` : heureSeule ? `Relevés de ${base.length} stations ${lieu}, ${periode}` : `Rafales maximales relevées ${lieu}, ${periode}` };
   } else {
     const moyenne = base.reduce((a, s) => a + s.v, 0) / base.length;
     p = { titre: `Jusqu’à [${fmt(top.v)} ${u}] de soleil hier ${ou}`, sous: `En moyenne ${fmt(moyenne)} ${u} ${lieu}, ${periode}` };
   }
-  const observees = { titre: titreObserve, sous: sec ? `Relevés ${periode}` : p.sous };
-  return { observees, presse: p, reseaux: p, institutionnel: p, choix: 'observees', raison: `la grandeur observée, puis la valeur la plus forte ${aujourdhui ? 'de la journée' : 'de la veille'}` };
+  const observees = { titre: titreObserve, sous: sec ? `Relevés ${heureSeule ? `${heure}, ${periode}` : periode}` : p.sous };
+  return { observees, presse: p, reseaux: p, institutionnel: p, choix: 'observees', raison: `la grandeur observée, puis la valeur la plus forte ${heureSeule ? 'de l’heure' : aujourdhui ? 'de la journée' : 'de la veille'}` };
 }
 
 /** Dates de début et de fin d'une période (`unAn` : un an au plus) ; la carte n'est relue qu'une fois les deux dates choisies et validées. */
@@ -826,6 +862,11 @@ interface Props {
   carteDuJour?: ModeTemperature;
   /** Pluie ou rafales de la journée en cours, depuis minuit (onglet « Aujourd'hui » d'Actu) : sans boutons de carte ni de jour. */
   grandeurDuJour?: 'pluie' | 'rafales';
+  /**
+   * Avec `grandeurDuJour` : l'affiche animée heure par heure (carte « Rafales heure par heure »). Elle se lit dans la page ; la journée
+   * (aujourd'hui ou hier) et les couleurs (la valeur de chaque heure, ou la plus forte depuis le début) se choisissent au-dessus.
+   */
+  animation?: boolean;
   /** Maxi ou mini du mois, ou records de climatologie d'un mois ou d'un jour (Actu) : la période se choisit au-dessus de l'affiche. */
   bilan?: { type: TypeBilan; mode: 'maxi' | 'mini' };
   /** Pluie additionnée entre deux dates (Actu) : la période se choisit au-dessus de l'affiche. */
@@ -880,7 +921,7 @@ interface Props {
  * la légende, un titre en haut à surligner. Trois cartes : la température du moment, la plus haute ou la plus basse de la journée.
  * Un contrôle qualité note l'affiche sur 100 et bloque l'export en cas d'incohérence scientifique majeure.
  */
-export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, bilan, pluieTotale, dureePluie = '30j', ecart, variation, sansGel, sansPluie, froid, nappes, solaire, jourPasse, croise, verglas, soleilPrevu, pluieNormale, sols, jamais, periodeJamais = 'auto', bilanPasse, sousSujet, recordsCoches, zoneCommune, miniature }: Props) {
+export default function CarteObsTemperature({ logoId, nomFichier, veille, carteDuJour, grandeurDuJour, animation = false, bilan, pluieTotale, dureePluie = '30j', ecart, variation, sansGel, sansPluie, froid, nappes, solaire, jourPasse, croise, verglas, soleilPrevu, pluieNormale, sols, jamais, periodeJamais = 'auto', bilanPasse, sousSujet, recordsCoches, zoneCommune, miniature }: Props) {
   const [mesurePasse, setMesurePasse] = useState<MesurePasse>('tx');
   /** Pluie, rafales ou soleil de la veille, ou pluie et rafales du jour ; nul pour la température. */
   const grandeur: GrandeurVeille | null = veille && veille !== 'tx' && veille !== 'tn' ? veille : pluieTotale || (jourPasse && mesurePasse === 'rr') ? 'pluie' : jourPasse && mesurePasse === 'sol' ? 'soleil' : (grandeurDuJour ?? null);
@@ -926,6 +967,13 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const [modeChoisi, setMode] = useState<ModeTemperature>(bilan ? bilan.mode : veille === 'tn' ? 'mini' : veille || grandeurDuJour || pluieTotale || (relatif && !variation && !duree && !froid && !nappes && !solaire) ? 'maxi' : carteDuJour ?? 'direct');
   const mode: ModeTemperature = jourPasse ? (mesurePasse === 'tn' ? 'mini' : 'maxi') : modeChoisi;
   const [jour, setJour] = useState<0 | -1>(veille || jourPasse || pluieTotale || (relatif && !variation && !duree && !froid && !nappes && !solaire) ? -1 : 0);
+  /** Affiche animée : couleurs de chaque heure ou la plus forte depuis le début ; relevés heure par heure chargés ; heure montrée ; lecture. */
+  const [sorteHeures, setSorteHeures] = useState<SorteHeures>('chaque');
+  const [anim, setAnim] = useState<{ json: ReponseTemperature; sorte: SorteHeures } | null>(null);
+  const [heureVue, setHeureVue] = useState(0);
+  const [lecture, setLecture] = useState(false);
+  /** L'heure a été choisie (curseur, lecture) : elle ne suit plus la zone. */
+  const heureChoisie = useRef(false);
   /** Maximales : journée de 6 h UTC à 6 h UTC (journée climatologique de Météo-France, par défaut) ou de 0 h à 24 h. */
   const [journee, setJournee] = useState<JourneeTemperature>('6-6');
   const parametreJournee = !grandeur && !bilan && !relatif && !jourPasse && mode === 'maxi' && journee === '6-6' ? '&journee=6-6' : '';
@@ -1100,24 +1148,33 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     setDonnees(null);
     setTitreSaisi(null);
     setSousSaisi(null);
-    fetch(urlDonnees(jour), { signal: controleur.signal })
+    setLecture(false);
+    setAnim(null);
+    // Affiche animée : tous les relevés heure par heure, puis l'heure la plus venteuse à l'écran.
+    fetch(animation ? `${urlDonnees(jour)}&heures=${sorteHeures === 'chaque' ? 'chaque' : '1'}` : urlDonnees(jour), { signal: controleur.signal })
       .then(async (r) => {
         const json = await lireJson<ReponseTemperature & { erreur?: string }>(r).catch(() => null);
         // Requête remplacée entre-temps (changement de carte) : sa réponse ne compte plus.
         if (controleur.signal.aborted) return;
         if (!r.ok || !json?.stations) throw new Error(json?.erreur ?? 'Observations momentanément indisponibles.');
-        setDonnees(json);
+        if (!animation) return setDonnees(json);
+        if (!json.heures?.length) throw new Error('Relevés heure par heure indisponibles pour l’instant. Réessayez dans quelques minutes.');
+        const k = heureForte(json, sorteHeures);
+        heureChoisie.current = false;
+        setAnim({ json, sorte: sorteHeures });
+        setHeureVue(k);
+        setDonnees(imageHeure(json, k, sorteHeures));
       })
       .catch((e: Error) => {
         if (e.name !== 'AbortError' && !controleur.signal.aborted) setErreur(e.message);
       });
     return () => controleur.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, jour, parametreJournee, essai, grandeur, periode, mesureEcart, mesureJamais, mesurePasse]);
+  }, [mode, jour, parametreJournee, essai, grandeur, periode, mesureEcart, mesureJamais, mesurePasse, sorteHeures]);
 
-  // Le direct et la journée en cours se renouvellent tout seuls.
+  // Le direct et la journée en cours se renouvellent tout seuls (l'affiche animée garde les relevés lus : « Relire les relevés »).
   useEffect(() => {
-    if (jour === -1 || (bilan && bilan.type !== 'mois')) return;
+    if (jour === -1 || animation || (bilan && bilan.type !== 'mois')) return;
     const id = setInterval(() => {
       if (document.hidden || titreSaisi != null || sousSaisi != null || exportEnCours.current) return;
       fetch(urlDonnees(0))
@@ -1128,6 +1185,29 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, jour, parametreJournee, titreSaisi, sousSaisi, grandeur, periode]);
+
+  /** Affiche animée : dernière heure lue, et l'heure `k` à l'écran (curseur, lecture). */
+  const derniereHeure = Math.max(0, (anim?.json.heures?.length ?? 1) - 1);
+  /** Début de la journée climatologique de la veille, heure de Paris (6 h UTC : 7h00 l'hiver, 8h00 l'été). */
+  const heureSixUtc = heureParis(new Date(Math.floor(maintenant / 86_400_000) * 86_400_000 + 6 * 3600_000).toISOString());
+  /** « vendredi 1er janvier, de 18h00 à 19h00 », ou « vendredi 1er janvier à 19h00 » (la plus forte depuis le début). */
+  const momentAnime = !recus?.jusqua ? '' : recus.heureSeule ? `${jourCourt(recus.debut)}, de ${heureParis(recus.debut)} à ${heureParis(recus.jusqua)}` : `${jourCourt(recus.jusqua)} à ${heureParis(recus.jusqua)}`;
+  const montrerHeure = (k: number) => {
+    if (!anim) return;
+    setHeureVue(k);
+    setDonnees(imageHeure(anim.json, k, anim.sorte));
+  };
+  // Lecture dans la page : une heure toutes les 0,9 seconde, jusqu'à la dernière ; rien pendant un export.
+  useEffect(() => {
+    if (!lecture || !anim || enExport) return;
+    if (heureVue >= derniereHeure) {
+      setLecture(false);
+      return;
+    }
+    const id = setTimeout(() => montrerHeure(heureVue + 1), 900);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lecture, heureVue, anim, enExport, derniereHeure]);
 
   const contoursDep = useContours(FICHIERS_CONTOURS.departements);
   const terres = useTerres(true);
@@ -1151,6 +1231,13 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
 
   /** Stations de la zone (toutes celles du pays quand c'est la France entière). */
   const stationsZone = useMemo(() => (!donnees || !dansZone ? [] : surGrille ? donnees.stations : donnees.stations.filter((s) => dansZone(s.lat, s.lon))), [donnees, dansZone, surGrille]);
+  // Affiche animée : l'heure la plus venteuse de la zone choisie, tant qu'aucune heure n'a été choisie à la main.
+  useEffect(() => {
+    if (!animation || !anim || !dansZone || heureChoisie.current) return;
+    const k = heureForte(anim.json, anim.sorte, (s) => dansZone(s.lat, s.lon));
+    if (k !== heureVue) montrerHeure(k);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anim, dansZone]);
   /** Pluie et normale de toute la zone (moyenne de ses mailles). */
   const bilanZone = useMemo(() => (donnees?.rapport ? bilanPluie(donnees.rapport.mailles, niveau === 'france' ? null : selection) : null), [donnees, niveau, selection]);
   /** Humidité des sols de toute la zone, et sa place parmi toutes les années. */
@@ -1564,7 +1651,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         : donnees.bilan
           ? propositionsBilan(donnees.bilan, donnees.mode, stationsZone, altMax, lieu ?? 'en France', niveau !== 'departement')
         : grandeur
-          ? propositionsVeille(grandeur, stationsZone, altMax, lieu ?? 'en France', donnees.debut, donnees.jusqua, jour === 0, niveau !== 'departement', fmt, donnees.complete)
+          ? propositionsVeille(grandeur, stationsZone, altMax, lieu ?? 'en France', donnees.debut, donnees.jusqua, jour === 0, niveau !== 'departement', fmt, donnees.complete, donnees.heureSeule)
           : propositionsTitres({ mode: donnees.mode, jour, stations: stationsZone, altMax, complete: donnees.complete, jusqua: donnees.jusqua, debut: donnees.debut, journee: donnees.journee, lieu, sansDepartement: niveau === 'departement' }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [recordsZone, familleRecords, lieuxAffiches, donnees, jour, altMax, stationsZone, lieu, niveau, grandeur, bilanZone, bilanSolsZone, vueSols, bilanJamaisZone, vueJamais, autreBilan, froidZone, nappesZone, vueNappes, solaireZone, vueSolaire, bilanCroiseZone]
@@ -1572,7 +1659,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const styleEffectif: StyleTitre = style === 'auto' ? (propositions?.choix ?? 'presse') : style;
   const proposition = propositions?.[styleEffectif] ?? { titre: '', sous: '' };
   const titreBrut = titreSaisi ?? proposition.titre;
-  const sousBrut = sousSaisi ?? sousSujet ?? proposition.sous;
+  // Affiche animée : le sous-titre suit l'heure, jamais la phrase d'un sujet du Studio.
+  const sousBrut = sousSaisi ?? (animation ? null : sousSujet) ?? proposition.sous;
 
   const infoMode = MODES.find((m) => m.id === mode)!;
   /** Pluie totale : 15 repères, sur toute la largeur du pied. */
@@ -1581,7 +1669,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const jusqua = donnees?.jusqua ?? '';
   const jourEntier = !!donnees && donnees.mode !== 'direct' && donnees.complete;
   const enCours = !!donnees && donnees.mode !== 'direct' && !donnees.complete && jour === 0;
-  const pastille = !donnees ? ['', ''] : donnees.croise ? pastilleCroise(donnees.croise) : donnees.passe ? pastillePasse(donnees.passe) : donnees.solaire ? pastilleSolaireFrance(donnees.solaire) : donnees.nappes ? pastilleNappes(donnees.nappes) : donnees.froid ? pastilleFroid(donnees.froid) : donnees.cumul ? ['PLUIE TOTALE', `${nbJours(donnees.cumul)} JOUR${nbJours(donnees.cumul) > 1 ? 'S' : ''}`] : donnees.jamais ? (bilanPasse ? ['BILAN', pastilleJamais(donnees.jamais)[1]] : pastilleJamais(donnees.jamais)) : donnees.sols ? ['SOLS', dateSols(donnees.sols.jour)] : donnees.rapport ? ['PLUIE ET NORMALE', `${nbJours(donnees.rapport)} JOUR${nbJours(donnees.rapport) > 1 ? 'S' : ''}`] : donnees.verglas ? pastilleVerglas(donnees.verglas) : donnees.soleil ? pastilleSoleil(donnees.soleil) : donnees.sansPluie ? pastilleSec(donnees.sansPluie) : donnees.sansGel ? pastilleGel(donnees.sansGel) : donnees.variation ? pastilleVariation(donnees.variation) : donnees.ecart ? pastilleEcart(donnees.ecart) : donnees.bilan ? pastilleBilan(donnees.bilan) : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
+  const pastille = !donnees ? ['', ''] : donnees.croise ? pastilleCroise(donnees.croise) : donnees.passe ? pastillePasse(donnees.passe) : donnees.solaire ? pastilleSolaireFrance(donnees.solaire) : donnees.nappes ? pastilleNappes(donnees.nappes) : donnees.froid ? pastilleFroid(donnees.froid) : donnees.cumul ? ['PLUIE TOTALE', `${nbJours(donnees.cumul)} JOUR${nbJours(donnees.cumul) > 1 ? 'S' : ''}`] : donnees.jamais ? (bilanPasse ? ['BILAN', pastilleJamais(donnees.jamais)[1]] : pastilleJamais(donnees.jamais)) : donnees.sols ? ['SOLS', dateSols(donnees.sols.jour)] : donnees.rapport ? ['PLUIE ET NORMALE', `${nbJours(donnees.rapport)} JOUR${nbJours(donnees.rapport) > 1 ? 'S' : ''}`] : donnees.verglas ? pastilleVerglas(donnees.verglas) : donnees.soleil ? pastilleSoleil(donnees.soleil) : donnees.sansPluie ? pastilleSec(donnees.sansPluie) : donnees.sansGel ? pastilleGel(donnees.sansGel) : donnees.variation ? pastilleVariation(donnees.variation) : donnees.ecart ? pastilleEcart(donnees.ecart) : donnees.bilan ? pastilleBilan(donnees.bilan) : donnees.heureSeule ? [dateCourte(donnees.debut), typographieFr(`${heureCourte(donnees.debut)}–${heureCourte(jusqua)}`)] : jourEntier ? [dateCourte(donnees.debut), 'JOURNÉE'] : [dateCourte(jusqua), typographieFr(heureParis(jusqua))];
   // Journée de 6 h UTC à 6 h UTC : on écrit les heures de Paris réelles (7 h en hiver, 8 h en été).
   const sixASix = !!donnees && donnees.journee === '6-6';
   const heureDebut = sixASix ? heureParis(donnees!.debut) : '0h00';
@@ -1625,7 +1713,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     : donnees.bilan
     ? legendeBilan(donnees.bilan)
     : grandeur
-      ? jour === 0
+      ? donnees.heureSeule
+        ? `${unite}, de ${heureParis(donnees.debut)} à ${heureParis(jusqua)}${jour === 0 ? ' · données provisoires' : ''}`
+        : jour === 0
         ? `${unite}, de 0h00 à ${heureParis(jusqua)} · données provisoires`
         : donnees.complete
           ? `${unite}, du ${dateCourte(donnees.debut).toLowerCase()} ${heureParis(donnees.debut)} au lendemain`
@@ -1885,26 +1975,28 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
     const ratio = sortie === 'gif' ? 960 / Math.max(mise.L, mise.H) : tailleSortie(mise, largeurCm).ratio;
     const origine = recus;
     const images: HTMLCanvasElement[] = [];
-    try {
-      const r = await fetch(`${urlDonnees(jour)}&heures=1`);
+    setLecture(false);
+    const sorte: SorteHeures = animation ? sorteHeures : 'cumul';
+    const lireHeures = async () => {
+      const r = await fetch(`${urlDonnees(jour)}&heures=${sorte === 'chaque' ? 'chaque' : '1'}`);
       const json = await lireJson<ReponseTemperature & { erreur?: string }>(r).catch(() => null);
       if (!r.ok || !json?.heures?.length) throw new Error(json?.erreur ?? 'Relevés heure par heure indisponibles.');
-      const heures = json.heures;
+      return json;
+    };
+    try {
+      // Affiche animée : les relevés déjà lus, pour que la vidéo soit exactement celle de la page.
+      const json = animation && anim?.sorte === sorte ? anim.json : await lireHeures();
+      const heures = json.heures ?? [];
       for (let k = 0; k < heures.length; k++) {
-        const stations = json.stations.flatMap((st) => {
-          const p = st.pas?.filter((x) => x[0] <= k).pop();
-          return p ? [{ ...st, v: p[1], h: p[2], pas: undefined }] : [];
-        });
-        // Veille : journée « en cours » jusqu'à la dernière image, pour que le sous-titre suive l'heure.
-        flushSync(() => setDonnees({ ...json, stations, jusqua: heures[k], heures: undefined, complete: json.complete && k === heures.length - 1 }));
+        flushSync(() => setDonnees(imageHeure(json, k, sorte)));
         await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
         images.push(await capturerCanevas(noeud, mise.L, mise.H, ratio, hab.mer));
         avancer((0.6 * (k + 1)) / heures.length);
       }
       flushSync(() => setDonnees(origine));
       if (final.fin) await policesFin();
-      // Chaque heure tient un peu plus d'une demi-seconde ; la dernière reste à l'écran.
-      const PAS = 0.6;
+      // Chaque heure tient un peu plus d'une demi-seconde (0,8 s quand les couleurs montent et redescendent) ; la dernière reste à l'écran.
+      const PAS = sorte === 'chaque' ? 0.8 : 0.6;
       const FONDU = 0.25;
       const duree = images.length * PAS + 2.5;
       const dessiner = (ctx: CanvasRenderingContext2D, t: number) => {
@@ -1921,7 +2013,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
       const ralenti = aVitesse(duree, dessiner, allure.vitesse);
       const anime = avecFin(ralenti.duree, ralenti.dessiner, final.fin, mise.L, mise.H, ratio);
       const blob = await encoderAnime(sortie, anime.duree, images[0].width, images[0].height, anime.dessiner, { progres: (p) => avancer(0.6 + 0.4 * p) });
-      telechargerBlob(blob, `${nomExport(mise)}-heure-par-heure.${sortie}`);
+      telechargerBlob(blob, `${nomExport(mise)}-${sorte === 'chaque' ? 'chaque-heure' : 'heure-par-heure'}.${sortie}`);
     } catch (e) {
       console.error('Animation heure par heure', e);
       flushSync(() => setDonnees(origine));
@@ -2015,7 +2107,9 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         : donnees.bilan
         ? `${records ? 'records depuis le début des mesures, ' : ''}${periodeEnLettres(donnees.bilan)}${donnees.bilan.enCours ? ' (données provisoires)' : ''}`
         : grandeur
-        ? jour === 0
+        ? donnees.heureSeule
+          ? `${jourCourt(donnees.debut)}, de ${heureParis(donnees.debut)} à ${heureParis(jusqua)}${jour === 0 ? ' (données provisoires)' : ''}`
+          : jour === 0
           ? `aujourd’hui de 0h00 à ${heureParis(jusqua)} (données provisoires)`
           : `journée climatologique Météo-France du ${jourCourt(donnees.debut)} ${heureParis(donnees.debut)} au lendemain ${heureParis(donnees.debut)}`
         : mode === 'direct'
@@ -2098,6 +2192,26 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
                 {libelle}
               </button>
             ))}
+          </div>
+        )}
+        {animation && (
+          <div className="flex w-full flex-wrap items-end gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Journée">
+              <span className="text-sm font-medium">Journée :</span>
+              {([[0, 'Aujourd’hui, depuis minuit'], [-1, `Hier, de ${heureSixUtc} à ${heureSixUtc}`]] as const).map(([j, libelle]) => (
+                <button key={j} type="button" aria-pressed={jour === j} onClick={() => setJour(j)} className={bouton(jour === j)}>
+                  {libelle}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Couleurs">
+              <span className="text-sm font-medium">Couleurs :</span>
+              {([['chaque', grandeur === 'pluie' ? 'La pluie de chaque heure' : 'La rafale de chaque heure'], ['cumul', grandeur === 'pluie' ? 'Le cumul depuis le début' : 'La plus forte depuis le début']] as const).map(([id, libelle]) => (
+                <button key={id} type="button" aria-pressed={sorteHeures === id} onClick={() => setSorteHeures(id)} className={bouton(sorteHeures === id)}>
+                  {libelle}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {variation && (
@@ -2505,11 +2619,11 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           )}
           {formatId !== 'print' && heureParHeure && (
             <>
-              <button type="button" onClick={() => exporterHeures('mp4')} disabled={enExport || !donnees || bloque} title={jour === 0 ? 'La carte heure par heure depuis minuit, en vidéo sans son' : 'La journée d’hier heure par heure, de 7h00 à 7h00, en vidéo sans son'} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
-                ⏱️ {grandeur === 'rafales' ? 'Rafales' : 'Pluie'} heure par heure (MP4)
+              <button type="button" onClick={() => exporterHeures('mp4')} disabled={enExport || !donnees || bloque} title={jour === 0 ? 'La carte heure par heure depuis minuit, en vidéo sans son' : `La journée d’hier heure par heure, de ${heureSixUtc} à ${heureSixUtc}, en vidéo sans son`} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-60">
+                {animation ? '🎬 Animation (MP4)' : `⏱️ ${grandeur === 'rafales' ? 'Rafales' : 'Pluie'} heure par heure (MP4)`}
               </button>
-              <button type="button" onClick={() => exporterHeures('gif')} disabled={enExport || !donnees || bloque} title={jour === 0 ? 'La carte heure par heure depuis minuit, en GIF animé' : 'La journée d’hier heure par heure, de 7h00 à 7h00, en GIF animé'} className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
-                ⏱️ Heure par heure (GIF)
+              <button type="button" onClick={() => exporterHeures('gif')} disabled={enExport || !donnees || bloque} title={jour === 0 ? 'La carte heure par heure depuis minuit, en GIF animé' : `La journée d’hier heure par heure, de ${heureSixUtc} à ${heureSixUtc}, en GIF animé`} className="rounded-lg border border-red-600 px-3 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-60">
+                {animation ? '🎬 Animation (GIF)' : '⏱️ Heure par heure (GIF)'}
               </button>
             </>
           )}
@@ -2536,7 +2650,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
           <div className="grid gap-3">
             <label className="text-sm font-medium">
               <span className="mb-1 block">Sous-titre</span>
-              <input lang="fr" spellCheck value={sousSaisi ?? sousSujet ?? proposition.sous} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
+              <input lang="fr" spellCheck value={sousBrut} onChange={(e) => setSousSaisi(e.target.value)} className={champTexte} />
             </label>
             <label className="text-sm font-medium">
               <span className="mb-1 block">Source et mentions techniques</span>
@@ -2563,6 +2677,49 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
         </p>
       )}
 
+      {animation && anim && !miniature && !erreur && donnees && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border-2 border-red-600/40 bg-surface p-3" role="group" aria-label="Lecture heure par heure">
+          <button
+            type="button"
+            onClick={() => {
+              heureChoisie.current = true;
+              if (!lecture && heureVue >= derniereHeure) montrerHeure(0);
+              setLecture(!lecture);
+            }}
+            disabled={enExport || derniereHeure === 0}
+            className="rounded-lg bg-red-600 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {lecture ? '⏸ Pause' : heureVue >= derniereHeure && derniereHeure > 0 ? '▶ Rejouer l’animation' : '▶ Lire l’animation'}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={derniereHeure}
+            step={1}
+            value={heureVue}
+            onChange={(e) => {
+              heureChoisie.current = true;
+              setLecture(false);
+              montrerHeure(Number(e.target.value));
+            }}
+            disabled={enExport || derniereHeure === 0}
+            aria-label="Heure montrée"
+            aria-valuetext={momentAnime}
+            className="min-w-40 flex-1 accent-red-600"
+          />
+          <span className="text-sm font-semibold tabular-nums">
+            {momentAnime} <span className="font-normal text-muted">({heureVue + 1}/{derniereHeure + 1})</span>
+          </span>
+          <button type="button" onClick={() => setEssai((n) => n + 1)} disabled={enExport || lecture} title="Relire les derniers relevés" className="rounded-lg border border-border px-2.5 py-1 text-sm disabled:opacity-60">
+            ↻ Relire les relevés
+          </button>
+          <p className="w-full text-xs text-muted">
+            {sorteHeures === 'chaque'
+              ? `Chaque image : la ${grandeur === 'pluie' ? 'pluie tombée' : 'plus forte rafale relevée'} dans l’heure, station par station. Les couleurs montent et redescendent avec ${grandeur === 'pluie' ? 'la pluie' : 'le vent'}. Vidéo : boutons « Animation » plus haut.`
+              : `Chaque image : ${grandeur === 'pluie' ? 'la pluie tombée' : 'la plus forte rafale relevée'} depuis le début de la journée. Vidéo : boutons « Animation » plus haut.`}
+          </p>
+        </div>
+      )}
       {erreur ? (
         <p role="alert" className="flex items-center gap-3 rounded-lg border border-border bg-surface p-4 text-danger">
           {erreur}

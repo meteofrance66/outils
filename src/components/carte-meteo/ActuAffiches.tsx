@@ -35,7 +35,7 @@ const selectBarre = 'rounded-lg border border-border bg-surface p-1.5 text-sm';
 
 type Visuel =
   | { id: string; type: 'jour'; mode: ModeTemperature }
-  | { id: string; type: 'jour-obs'; grandeur: 'pluie' | 'rafales' }
+  | { id: string; type: 'jour-obs'; grandeur: 'pluie' | 'rafales'; animation?: boolean }
   | { id: string; type: 'hier'; carte: 'tx' | 'tn' | GrandeurVeille }
   | { id: string; type: 'bilan'; bilan: TypeBilan; mode: 'maxi' | 'mini' }
   | { id: string; type: 'pluie-totale' }
@@ -204,6 +204,7 @@ const LIGNES: Ligne[] = [
     // France, Pyrénées, Alpes, Pyrénées-Orientales (seules ou avec l'Aude et l'Ariège), pourtour méditerranéen : la zone se choisit sous le menu.
     visuels: [
       { id: 'pluies-tombees', type: 'video', grandeur: 'pluie-obs', icone: '☔', libelle: 'Pluies tombées (hier…)' },
+      { id: 'rafales-heures', type: 'jour-obs', grandeur: 'rafales', animation: true, icone: '🎬', libelle: 'Rafales relevées heure par heure' },
       { id: 'neige-tombee', type: 'video', grandeur: 'neige', dejaTombe: true, icone: '❄️', libelle: 'Neige tombée (hier…)' },
       { id: 'neige', type: 'video', grandeur: 'neige', icone: '❄️', libelle: 'Chutes de neige' },
       { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
@@ -404,7 +405,7 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
       ) : visuel.type === 'bilan' ? (
         <CarteObsTemperature key={visuel.id} bilan={{ type: visuel.bilan, mode: visuel.mode }} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'jour-obs' ? (
-        <CarteObsTemperature key={visuel.id} grandeurDuJour={visuel.grandeur} logoId={logoId} nomFichier="affiche" />
+        <CarteObsTemperature key={visuel.id} grandeurDuJour={visuel.grandeur} animation={visuel.animation} logoId={logoId} nomFichier="affiche" />
       ) : visuel.type === 'hier' ? (
         <CarteObsTemperature key={visuel.id} veille={visuel.carte} recordsCoches logoId={logoId} nomFichier="affiche" />
       ) : (

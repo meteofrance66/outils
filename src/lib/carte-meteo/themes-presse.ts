@@ -89,6 +89,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'pluie-manque': ['secheresse', 'pluie', 'ville'],
   'croise-temps': ['temperatures', 'pluie', 'climat'],
   'rafales-jour': ['vent'],
+  'rafales-heures': ['vent'],
   rafales: ['vent'],
   'vent-routes': ['vent', 'routes', 'previsions'],
   'meteo-routes': ['routes', 'previsions'],
