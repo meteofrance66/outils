@@ -9,6 +9,17 @@ import { useMemoire, usePreference } from './memoire';
 const ENTREES_PAR_FAMILLE = new Map<FamilleId, Entree[]>(FAMILLES.map((f) => [f.id, [...CATALOGUE, ...SITES].filter((e) => e.famille === f.id)]));
 const SECTIONS: { id: Famille['section']; titre?: string }[] = [{ id: 'haut' }, { id: 'donnees', titre: 'Données' }, { id: 'production', titre: 'Production' }, { id: 'bas', titre: 'Autres outils' }];
 
+/**
+ * Variante cachée d'une page du menu (« Animation des rafales » : « Animation des relevés » réglée sur les rafales) : c'est la page du
+ * menu qui s'allume, sans seconde ligne pour la même page. Une carte cachée du Studio (« /outils/?carte=… ») reste montrée à sa place.
+ */
+function pageDuMenu(href: string | null): string | null {
+  const e = href ? PAR_ADRESSE.get(href) : undefined;
+  if (!href || !e || e.menu !== false || !href.includes('?')) return href;
+  const base = PAR_ADRESSE.get(href.split('?')[0]);
+  return base && base.menu !== false && base.famille === e.famille ? base.href : href;
+}
+
 /** Rubriques ouvertes par défaut, avant tout choix de l'utilisateur. */
 const OUVERTES_PAR_DEFAUT: FamilleId[] = ['accueil'];
 
@@ -16,7 +27,8 @@ const OUVERTES_PAR_DEFAUT: FamilleId[] = ['accueil'];
  * Menu des outils par familles (menu latéral des grands écrans et tiroir du téléphone).
  * Replié : une icône par famille, qui mène à la page de la famille.
  */
-export default function MenuStudio({ actif, replie = false, naviguer }: { actif: string | null; replie?: boolean; naviguer?: () => void }) {
+export default function MenuStudio({ actif: page, replie = false, naviguer }: { actif: string | null; replie?: boolean; naviguer?: () => void }) {
+  const actif = pageDuMenu(page);
   const { favoris, recents, basculerFavori } = useMemoire();
   const [ouvertes, setOuvertes] = usePreference<string[]>('mo:menu-familles', OUVERTES_PAR_DEFAUT);
   const familleActive = actif ? PAR_ADRESSE.get(actif)?.famille : undefined;

@@ -80,37 +80,43 @@ type Visuel =
   | { id: string; type: 'temperature-mondiale' }
   // dejaTombe : la vidéo ne montre que ce qui est déjà tombé (radar, pluviomètres, AROME, stations), sans le choix « Prévu ».
   | { id: string; type: 'video'; grandeur: GrandeurVideo; dejaTombe?: boolean };
-type Ligne = { titre: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
+type Ligne = { titre: string; icone: string; couleur: string; visuels: (Visuel & { icone: string; libelle: string })[] };
 
-/** Toutes les affiches, rangées par moment : un clic = une affiche. */
+/**
+ * Toutes les affiches, rangées par moment puis par thème : un menu déroulant par ligne. Le nom de chaque affiche se lit seul, menu refermé
+ * (« Maxi du jour », « Pluie d’hier »), et chaque identifiant est unique : c'est lui que porte l'adresse (?carte=…).
+ */
 const LIGNES: Ligne[] = [
   {
     titre: 'Aujourd’hui',
+    icone: '📍',
     couleur: '#f59e0b',
     visuels: [
       { id: 'tableau-j-1-j0', type: 'deux-jours', debut: -1, icone: '📋', libelle: 'Tableau J-1 et J0 : écart' },
-      { id: 'direct', type: 'jour', mode: 'direct', icone: '🌡️', libelle: 'En direct' },
-      { id: 'maxi', type: 'jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi' },
-      { id: 'mini', type: 'jour', mode: 'mini', icone: '❄️', libelle: 'Mini' },
+      { id: 'direct', type: 'jour', mode: 'direct', icone: '🌡️', libelle: 'Température en direct' },
+      { id: 'maxi', type: 'jour', mode: 'maxi', icone: '🔥', libelle: 'Maxi du jour' },
+      { id: 'mini', type: 'jour', mode: 'mini', icone: '❄️', libelle: 'Mini du jour' },
       { id: 'variation', type: 'variation', icone: '↕️', libelle: 'Variation en 24, 48, 72 h' },
-      { id: 'pluie-jour', type: 'jour-obs', grandeur: 'pluie', icone: '💧', libelle: 'Pluie' },
-      { id: 'rafales-jour', type: 'jour-obs', grandeur: 'rafales', icone: '💨', libelle: 'Rafales' },
+      { id: 'pluie-jour', type: 'jour-obs', grandeur: 'pluie', icone: '💧', libelle: 'Pluie depuis minuit' },
+      { id: 'rafales-jour', type: 'jour-obs', grandeur: 'rafales', icone: '💨', libelle: 'Rafales depuis minuit' },
     ],
   },
   {
     titre: 'Hier',
+    icone: '⏪',
     couleur: '#64748b',
     visuels: [
       { id: 'tableau-j-2-j-1', type: 'deux-jours', debut: -2, icone: '📋', libelle: 'Tableau J-2 et J-1 : écart' },
-      { id: 'tx', type: 'hier', carte: 'tx', icone: '🔥', libelle: 'Maxi' },
-      { id: 'tn', type: 'hier', carte: 'tn', icone: '❄️', libelle: 'Mini' },
-      { id: 'pluie', type: 'hier', carte: 'pluie', icone: '💧', libelle: 'Pluie' },
-      { id: 'rafales', type: 'hier', carte: 'rafales', icone: '💨', libelle: 'Rafales' },
-      { id: 'soleil', type: 'hier', carte: 'soleil', icone: '☀️', libelle: 'Soleil' },
+      { id: 'tx', type: 'hier', carte: 'tx', icone: '🔥', libelle: 'Maxi d’hier' },
+      { id: 'tn', type: 'hier', carte: 'tn', icone: '❄️', libelle: 'Mini d’hier' },
+      { id: 'pluie', type: 'hier', carte: 'pluie', icone: '💧', libelle: 'Pluie d’hier' },
+      { id: 'rafales', type: 'hier', carte: 'rafales', icone: '💨', libelle: 'Rafales d’hier' },
+      { id: 'soleil', type: 'hier', carte: 'soleil', icone: '☀️', libelle: 'Soleil d’hier' },
     ],
   },
   {
     titre: 'Pluie et sols',
+    icone: '🌧️',
     couleur: '#1d4ed8',
     visuels: [
       { id: 'pluie-totale', type: 'pluie-totale', icone: '🌧️', libelle: 'Pluie totale sur une période' },
@@ -120,6 +126,7 @@ const LIGNES: Ligne[] = [
   },
   {
     titre: 'Mois',
+    icone: '🗓️',
     couleur: '#b45309',
     visuels: [
       { id: 'maxi-mois', type: 'bilan', bilan: 'mois', mode: 'maxi', icone: '🔥', libelle: 'Maxi du mois' },
@@ -128,6 +135,7 @@ const LIGNES: Ligne[] = [
   },
   {
     titre: 'Climatologie',
+    icone: '📚',
     couleur: '#7c3aed',
     visuels: [
       { id: 'palmares', type: 'palmares', icone: '🏆', libelle: 'Palmarès des températures d’un mois' },
@@ -162,6 +170,7 @@ const LIGNES: Ligne[] = [
   },
   {
     titre: 'Prévisions',
+    icone: '🔮',
     couleur: '#6366f1',
     visuels: [
       { id: 'semaine', type: 'semaine', icone: '📆', libelle: 'Météo à plusieurs jours' },
@@ -172,21 +181,25 @@ const LIGNES: Ligne[] = [
   },
   {
     titre: 'Mer',
+    icone: '🌊',
     couleur: '#0369a1',
     visuels: [{ id: 'marees', type: 'marees', icone: '🌊', libelle: 'Coefficients de marée' }],
   },
   {
     titre: 'Radar',
+    icone: '📡',
     couleur: '#10b981',
     visuels: [{ id: 'radar', type: 'radar', icone: '📡', libelle: 'Pluie en direct' }],
   },
   {
     titre: 'Air',
+    icone: '🍃',
     couleur: '#0ea5e9',
     visuels: [{ id: 'air', type: 'air', icone: '🍃', libelle: 'Qualité de l’air' }],
   },
   {
     titre: 'Vidéo / Carte fixe',
+    icone: '🎬',
     couleur: '#ec4899',
     // France, Pyrénées, Alpes, Pyrénées-Orientales (seules ou avec l'Aude et l'Ariège), pourtour méditerranéen : la zone se choisit sous le menu.
     visuels: [
@@ -196,19 +209,20 @@ const LIGNES: Ligne[] = [
       { id: 'pluie-neige', type: 'video', grandeur: 'pluie-neige', icone: '🌨️', libelle: 'Pluie / neige' },
       { id: 'precipitations', type: 'video', grandeur: 'total', icone: '💧', libelle: 'Total précipitations (mm)' },
       { id: 'orages', type: 'video', grandeur: 'orages', icone: '⛈️', libelle: 'Précipitations et orages' },
-      { id: 'froid', type: 'video', grandeur: 'froid', icone: '🥶', libelle: 'Vague de froid' },
+      { id: 'vague-froid', type: 'video', grandeur: 'froid', icone: '🥶', libelle: 'Vague de froid' },
       { id: 'rafales-video', type: 'video', grandeur: 'rafales', icone: '💨', libelle: 'Rafales (km/h)' },
     ],
   },
   {
     titre: 'Climat',
+    icone: '🌍',
     couleur: '#2563eb',
     visuels: [
       { id: 'neige-france', type: 'neige-france', icone: '🏔️', libelle: 'La neige en France depuis 1958' },
       { id: 'noel-blanc', type: 'noel-blanc', icone: '🎄', libelle: 'Neige à Noël depuis 1958' },
       { id: 'vagues', type: 'vagues', icone: '🌡️', libelle: 'Vagues de chaleur et de froid depuis 1958' },
       { id: 'temperatures', type: 'temperatures', icone: '❄️', libelle: 'Gelées, nuits tropicales et canicules depuis 1959' },
-      { id: 'precipitations', type: 'precipitations', icone: '🌧️', libelle: 'Pluies et sécheresses depuis 1959' },
+      { id: 'pluies-secheresses', type: 'precipitations', icone: '🌧️', libelle: 'Pluies et sécheresses depuis 1959' },
       { id: 'temperature-mondiale', type: 'temperature-mondiale', icone: '🌍', libelle: 'Température mondiale depuis 1850' },
     ],
   },
@@ -232,7 +246,7 @@ function CarteDemandee({ choix, ouvrir }: { choix: string; ouvrir: (id: string) 
   useEffect(() => {
     if (!demandee || demandee === choix) return;
     ouvrir(demandee);
-    // Venu du menu : l'affiche est sous la longue liste de boutons.
+    // Venu du menu : l'affiche est sous les menus déroulants.
     const attente = setTimeout(() => document.getElementById('affiche-choisie')?.scrollIntoView({ behavior: 'smooth' }), 300);
     return () => clearTimeout(attente);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -254,34 +268,31 @@ export default function ActuAffiches({ marees }: { marees: ComponentProps<typeof
     <div id="carte-observations" className="mx-auto max-w-5xl">
       <Suspense fallback={null}><CarteDemandee choix={choix} ouvrir={setChoix} /></Suspense>
       <div className="mb-4 rounded-xl border border-border bg-surface p-3">
-        <div role="group" aria-label="Affiche" className="grid gap-2">
-          {LIGNES.map((l) => (
-            <div key={l.titre} className="flex flex-wrap items-center gap-1.5">
-              <span className="w-28 shrink-0 text-xs font-extrabold uppercase tracking-wide" style={{ color: l.couleur }}>
-                {l.titre}
-              </span>
-              {l.visuels.map((v) => {
-                const actif = v.id === visuel.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    aria-pressed={actif}
-                    aria-label={`${v.libelle}${l.titre === 'Hier' ? ' d’hier' : l.titre === 'Aujourd’hui' ? ' d’aujourd’hui' : ''}`}
-                    onClick={() => {
-                      setChoix(v.id);
-                      window.history.replaceState(null, '', `?carte=${v.id}`);
-                    }}
-                    className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${actif ? 'text-white shadow' : 'border-border bg-bg hover:text-text'}`}
-                    style={actif ? { background: l.couleur, borderColor: l.couleur } : undefined}
-                  >
-                    <span aria-hidden="true" className="mr-1">{v.icone}</span>
-                    {v.libelle}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+        {/* Un menu déroulant par moment ou par thème, comme dans le Studio : le menu de l'affiche ouverte la garde écrite et ressort en couleur. */}
+        <div role="group" aria-label="Affiche" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {LIGNES.map((l) => {
+            const choisie = l.visuels.some((v) => v.id === visuel.id) ? visuel.id : '';
+            return (
+              <label key={l.titre} className="block">
+                <span className="sr-only">{l.titre}</span>
+                <select
+                  value={choisie}
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    setChoix(e.target.value);
+                    window.history.replaceState(null, '', `?carte=${e.target.value}`);
+                  }}
+                  className={`w-full rounded-lg border-2 px-3 py-2 text-sm font-semibold ${choisie ? '' : 'border-border bg-bg'}`}
+                  style={choisie ? { borderColor: l.couleur, background: `color-mix(in srgb, ${l.couleur} 12%, transparent)` } : undefined}
+                >
+                  <option value="">{l.icone} {l.titre} ({l.visuels.length})</option>
+                  {l.visuels.map((v) => (
+                    <option key={v.id} value={v.id}>{v.icone} {v.libelle}</option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
         </div>
         {/* La carte des marées a son propre choix de logo. */}
         {visuel.type !== 'marees' && (

@@ -28,6 +28,17 @@ export default async function Home() {
 
   return (
     <>
+      {/* En tête de page : le tableau de bord du Studio Presse, où se font les cartes et les sujets du jour. */}
+      <Link href="/outils/" className="mb-6 flex items-center justify-between gap-4 rounded-2xl bg-brand px-5 py-4 text-white shadow-sm hover:shadow-md sm:px-8">
+        <span className="flex min-w-0 items-center gap-3">
+          <span aria-hidden className="text-3xl">📰</span>
+          <span className="min-w-0">
+            <strong className="block text-lg sm:text-xl">Studio Presse Alertes-Météo</strong>
+            <span className="block text-sm text-white/85">Les alertes en cours, les sujets météo du jour et les cartes prêtes à publier</span>
+          </span>
+        </span>
+        <span className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-sm font-bold text-brand">Ouvrir →</span>
+      </Link>
       <section className="rounded-2xl bg-anthracite px-5 py-10 text-white sm:px-10">
         <h1 className="max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">Calculateurs météo, climat, assurance et risques naturels</h1>
         <p className="mt-4 max-w-2xl text-lg text-gray-300">Des outils simples et gratuits pour comprendre la météo, évaluer les risques et mieux préparer vos démarches.</p>
