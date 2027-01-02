@@ -84,6 +84,8 @@ import DuelVilles from './DuelVilles';
 import TourMeteo from './TourMeteo';
 import NaoZonal from './NaoZonal';
 import RegimesTemps from './RegimesTemps';
+import FroidNuits from './FroidNuits';
+import SoleilCarte from './SoleilCarte';
 import SoleilLever from './SoleilLever';
 import { pointsVagues, sujetVagues } from '@/lib/carte-meteo/vagues-prevues';
 import NeigeStations, { chargerStations } from './NeigeStations';
@@ -174,6 +176,8 @@ const CARTES: Record<IdCarte, { nom: string; props: Partial<ComponentProps<typeo
   'tour-meteo': { nom: 'Tour météo : le temps ville par ville sur la carte', props: {} },
   'nao-zonal': { nom: 'Indice NAO et flux d’ouest sur un même graphique', props: {} },
   'regimes-temps': { nom: 'Régimes de temps sur l’Europe (15 jours, ensemble ECMWF)', props: {} },
+  'froid-nuits': { nom: 'Le froid qui arrive : les 7 prochaines nuits commune par commune', props: {} },
+  'soleil-carte': { nom: 'Le soleil sur la carte : lever le plus tardif, jour le plus court, changement d’heure', props: {} },
   'soleil-lever': { nom: 'Lever et coucher du soleil : le jour gagné depuis le solstice', props: {} },
   'neige-semaine': { nom: 'Probabilité qu’il neige cette semaine', props: {} },
   'bulletin-neige': { nom: 'Bulletin « Neige possible »', props: {} },
@@ -296,6 +300,8 @@ function Affiche({ carte, zone, logoId, miniature, sousSujet, recordsCoches }: {
   if (carte === 'tour-meteo') return <TourMeteo zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'nao-zonal') return <NaoZonal logoId={logoId} miniature={miniature} />;
   if (carte === 'regimes-temps') return <RegimesTemps logoId={logoId} miniature={miniature} />;
+  if (carte === 'froid-nuits') return <FroidNuits zone={zone} logoId={logoId} miniature={miniature} />;
+  if (carte === 'soleil-carte') return <SoleilCarte logoId={logoId} miniature={miniature} />;
   if (carte === 'soleil-lever') return <SoleilLever zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'amplitude' || carte === 'contraste') return <AmplitudeContraste key={carte} sorte={carte} zone={zone} logoId={logoId} miniature={miniature} />;
   if (carte === 'neige-semaine') return <NeigeSemaine zone={zone} logoId={logoId} miniature={miniature} />;

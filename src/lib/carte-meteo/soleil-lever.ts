@@ -48,13 +48,13 @@ export function dateSoleil(j: string, avecJour = true): string {
 
 const FORMAT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 /** Jour (AAAA-MM-JJ) et minutes depuis minuit, heure de Paris. */
-function paris(d: Date): { jour: string; min: number } {
+export function paris(d: Date): { jour: string; min: number } {
   const p = Object.fromEntries(FORMAT.formatToParts(d).map((x) => [x.type, x.value]));
   return { jour: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) + Number(p.second) / 60 };
 }
 
 /** Lever (+1) ou coucher (−1) du soleil, en minutes depuis minuit à Paris ; null sans lever ni coucher ce jour-là. */
-function instant(v: VilleSoleil, jour: string, sens: 1 | -1): number | null {
+export function instant(v: Pick<VilleSoleil, 'lat' | 'lon'>, jour: string, sens: 1 | -1): number | null {
   const t = A.SearchRiseSet(A.Body.Sun, new A.Observer(v.lat, v.lon, 0), sens, new Date(Date.parse(`${jour}T00:00:00Z`) - 3 * 3_600_000), 1.2);
   if (!t) return null;
   const p = paris(t.date);
