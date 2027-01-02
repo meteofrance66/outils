@@ -2142,6 +2142,8 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
   const [enTete, ...lignesDetail] = titre.split('\n');
   const structure = lignesDetail.length > 0;
   const morceaux = (ligne: string) => ligne.split(/(\[[^\]]*\])/).filter((m) => m !== '');
+  /** En-tête en capitales : le « h » des heures reste en minuscule (« 18h00 », « 18h–19h »), comme dans la pastille. */
+  const heuresMinuscules = (texte: string) => texte.split(/(\dh(?=\d|\b))/).map((m, i) => (/^\dh$/.test(m) ? <span key={i}>{m[0]}<span style={{ textTransform: 'none' }}>h</span></span> : m));
   /** En-tête : sur une ligne tant que sa longueur le permet. */
   const tailleEnTete = Math.round(Math.max(30, Math.min(T.titre * 0.85, T.w / (enTete.length * 0.68))));
   /** Lignes suivantes, grille SIM : un peu plus petites quand cela suffit à les garder sur une ligne (noms de villes longs). */
@@ -2859,7 +2861,7 @@ export default function CarteObsTemperature({ logoId, nomFichier, veille, carteD
               </div>
               <div ref={titreRef} style={{ marginTop: 18, fontWeight: 800, letterSpacing: '-0.015em', whiteSpace: 'pre-wrap' }}>
                 <div style={structure ? { fontSize: tailleEnTete, lineHeight: 1.15, textTransform: 'uppercase' } : { fontSize: T.titre, lineHeight: `${T.interligne}px` }}>
-                  {morceaux(enTete).map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{m.slice(1, -1)}</span> : <span key={i}>{m}</span>))}
+                  {morceaux(enTete).map((m, i) => (m.startsWith('[') && m.endsWith(']') ? <span key={i} style={styleSurlignage}>{heuresMinuscules(m.slice(1, -1))}</span> : <span key={i}>{heuresMinuscules(m)}</span>))}
                 </div>
                 {lignesDetail.map((ligne, n) => (
                   <div key={n} style={{ marginTop: n === 0 ? 10 : 4, fontSize: tailleLigne(ligne), fontWeight: 700, lineHeight: 1.4, letterSpacing: 0 }}>
