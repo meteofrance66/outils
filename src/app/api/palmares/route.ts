@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { ALTITUDES_PALMARES, DEBUTS_PALMARES, type FichierPalmares } from '@/lib/carte-meteo/palmares';
+import { ALTITUDES_PALMARES, type FichierPalmares } from '@/lib/carte-meteo/palmares';
+import { nomFichierPalmares, reglagePalmares, telechargerPalmares } from '@/lib/carte-meteo/palmares-serveur';
 import { rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-const SOURCE = process.env.PALMARES_URL || 'https://data.alertes-meteo.com/palmares';
 const DUREE = 30 * 60_000;
 /** Fichiers gardés en mémoire : les derniers demandés. */
 const NB_GARDES = 16;
@@ -19,16 +19,12 @@ export async function GET(req: Request) {
   const alt = Number(q.get('alt') ?? ALTITUDES_PALMARES[0][0]);
   const depuis = Number(q.get('depuis') ?? 0);
   if (!Number.isInteger(mois) || mois < 1 || mois > 12) return NextResponse.json({ erreur: 'Mois inconnu.' }, { status: 400 });
-  if (!ALTITUDES_PALMARES.some(([a]) => a === alt) || !DEBUTS_PALMARES.includes(depuis)) return NextResponse.json({ erreur: 'Réglage inconnu.' }, { status: 400 });
-  const nom = `${String(mois).padStart(2, '0')}${alt === ALTITUDES_PALMARES[0][0] && !depuis ? '' : `-${alt}-${depuis}`}`;
+  if (!reglagePalmares(alt, depuis)) return NextResponse.json({ erreur: 'Réglage inconnu.' }, { status: 400 });
+  const nom = nomFichierPalmares(mois, alt, depuis);
   let garde = gardes.get(nom);
   if (!garde || Date.now() - garde.lu > DUREE) {
     try {
-      const r = await fetch(`${SOURCE}/${nom}.json`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const { fin, stations, x, n, xs, ns } = (await r.json()) as FichierPalmares;
-      if (!fin || !(Object.keys(x ?? {}).length > 80) || !n) throw new Error('fichier incomplet');
-      garde = { lu: Date.now(), fichier: { fin, stations, x, n, xs, ns } };
+      garde = { lu: Date.now(), fichier: await telechargerPalmares(nom) };
       gardes.delete(nom);
       gardes.set(nom, garde);
       if (gardes.size > NB_GARDES) gardes.delete(gardes.keys().next().value!);

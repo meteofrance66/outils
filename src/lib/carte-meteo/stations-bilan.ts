@@ -6,6 +6,16 @@ import { CHEF_LIEU_PAR_DEPARTEMENT } from './chefs-lieux';
 /** Les stations de Corse sont rattachées au « 20 » : on les répartit entre la Corse-du-Sud et la Haute-Corse. */
 export const depStation = (dep: string, lat: number) => (dep === '20' ? (lat < 42.2 ? '2A' : '2B') : dep.padStart(2, '0'));
 
+/** Numéros des communes de Corse-du-Sud (code INSEE sans « 2A ») ; les deux départements n'en partagent aucun. */
+const COMMUNES_2A = new Set(
+  '001 004 006 008 011 014 017 018 019 021 022 024 026 027 028 031 032 035 038 040 041 048 056 060 061 062 064 065 066 070 071 085 089 090 091 092 094 098 099 100 103 104 108 114 115 117 118 119 127 128 129 130 131 132 133 139 141 142 144 146 154 158 160 163 174 181 186 189 191 196 197 198 200 203 204 209 211 212 215 228 232 240 247 249 253 254 258 259 262 266 268 269 270 271 272 276 278 279 282 284 285 288 295 300 308 310 312 322 323 324 326 330 331 336 345 348 349 351 357 358 359 360 362 363'.split(' '),
+);
+/**
+ * Département d'un poste Météo-France d'après son numéro : les deux premiers chiffres, et en Corse la commune qui suit
+ * (la station « SOLENZARA » est à Ventiseri, en Haute-Corse, plus au sud qu'Ajaccio).
+ */
+export const depPoste = (poste: string) => (poste.startsWith('20') ? (COMMUNES_2A.has(poste.slice(2, 5)) ? '2A' : '2B') : poste.slice(0, 2));
+
 /**
  * Contrôle de cohérence des températures observées : une station qui s'écarte de plus de 8° de la médiane de ses voisines
  * (8 plus proches à moins de 80 km et à ±300 m d'altitude, pour ne pas comparer une vallée à des sommets) est écartée

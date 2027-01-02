@@ -45,7 +45,10 @@ export default function MenuStudio({ actif, replie = false, naviguer }: { actif:
           // eslint-disable-next-line @next/next/no-img-element
           <img src={e.logo} alt="" className="h-4 w-4 shrink-0 object-contain" />
         ) : null}
-        <span className="min-w-0">{e.libelle}</span>
+        {/* Une seule ligne : l'intitulé court du menu, le libellé complet en bulle d'aide. */}
+        <span className="min-w-0 truncate" title={e.libelle}>
+          {e.court ?? e.libelle}
+        </span>
         {e.externe && <span aria-hidden className="text-xs opacity-60">↗</span>}
       </>
     );

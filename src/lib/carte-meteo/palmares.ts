@@ -2,7 +2,7 @@ import { nombre, typographieFr } from './affiche-textes';
 import { MOIS_FR } from './bilans-temperature';
 import { nomStation } from './fiche-climat';
 import { distanceKm } from './radar';
-import { depStation } from './stations-bilan';
+import { depPoste, depStation } from './stations-bilan';
 
 /** « Palmarès des températures » : les plus hautes (ou les plus basses) jamais mesurées un mois donné, préparé chaque matin sur le VPS (scripts/palmares). */
 export type SensPalmares = 'x' | 'n';
@@ -57,22 +57,31 @@ const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`;
 /** Communes de la même ville, pour « une seule ligne par ville ». */
 const cleLieu = (l: LignePalmares) => `${l.dep}|${l.nom.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase()}`;
 
+/** Valeurs de chaque département ; avec `records`, aussi le record de chacune de ses 30 premières stations (une valeur par station et par jour). */
+const listesPalmares = (f: FichierPalmares, sens: SensPalmares, records: Record<string, BrutPalmares[]> | undefined) =>
+  Object.entries(f[sens]).map(([dep, l]) => [dep, [...new Map([...l, ...(records?.[dep] ?? [])].map((b) => [`${b[1]}|${b[2]}`, b])).values()]] as const);
+
+/** Une valeur est-elle confirmée ce jour-là par les autres stations du département ou par une voisine ? */
+function confirmation(f: FichierPalmares, sens: SensPalmares, donnees: ReturnType<typeof listesPalmares>) {
+  const parJour = new Map<string, { v: number; poste: string }[]>();
+  for (const [, l] of donnees) for (const b of l) parJour.set(b[1], [...(parJour.get(b[1]) ?? []), { v: b[0], poste: b[2] }]);
+  return (b: BrutPalmares) => {
+    const s = f.stations[b[2]];
+    return proche(b, sens, s[3]) || parJour.get(b[1])!.some((x) => {
+      const w = f.stations[x.poste];
+      return x.poste !== b[2] && !!w && Math.abs(x.v - b[0]) <= VOISINE[sens] && distanceKm(s[1], s[2], w[1], w[2]) <= VOISINE.km;
+    });
+  };
+}
+
 /** Les `nb` premières valeurs, et les mesures récentes qui n'y entrent pas (la plus forte seulement), à écrire sous le palmarès. */
 export function palmares(f: FichierPalmares, o: OptionsPalmares, recentes: LignePalmares[] = [], veille = '9999'): { lignes: LignePalmares[]; hors: LignePalmares | null } {
   const signe = o.sens === 'x' ? 1 : -1;
   const altMax = o.altMax ?? ALTITUDE_MAX;
-  const parJour = new Map<string, { v: number; poste: string }[]>();
   // Une ligne par ville : aussi le record de chaque station, sinon les 60 premières valeurs peuvent venir de quelques stations seulement.
   const records = o.unique ? f[`${o.sens}s`] : undefined;
-  const donnees = Object.entries(f[o.sens]).map(([dep, l]) => [dep, [...new Map([...l, ...(records?.[dep] ?? [])].map((b) => [`${b[1]}|${b[2]}`, b])).values()]] as const);
-  for (const [, l] of donnees) for (const b of l) parJour.set(b[1], [...(parJour.get(b[1]) ?? []), { v: b[0], poste: b[2] }]);
-  const confirmee = (b: BrutPalmares) => {
-    const s = f.stations[b[2]];
-    return proche(b, o.sens, s[3]) || parJour.get(b[1])!.some((x) => {
-      const w = f.stations[x.poste];
-      return x.poste !== b[2] && !!w && Math.abs(x.v - b[0]) <= VOISINE[o.sens] && distanceKm(s[1], s[2], w[1], w[2]) <= VOISINE.km;
-    });
-  };
+  const donnees = listesPalmares(f, o.sens, records);
+  const confirmee = confirmation(f, o.sens, donnees);
   const toutes: LignePalmares[] = [];
   // Dernière valeur de la liste d'un département : au-delà, d'autres valeurs plus fortes ne sont pas dans le fichier, le rang serait faux.
   const limites = new Map<string, number>();
@@ -102,6 +111,38 @@ export function palmares(f: FichierPalmares, o: OptionsPalmares, recentes: Ligne
     return true;
   }).slice(0, o.nb).map((l, i, tous) => ({ ...l, rang: tous.findIndex((x) => x.v === l.v) + 1 }));
   return { lignes, hors: lignes.some((l) => l.recente) ? null : (vives[0] ?? null) };
+}
+
+/** Record d'un département : la valeur, la station et sa position. */
+export interface RecordDepartement extends LignePalmares {
+  lat: number;
+  lon: number;
+  /** Nom de la station dans les fichiers de Météo-France (« ESSEY-ET-MAIZE. »). */
+  brut: string;
+}
+
+/**
+ * Record absolu de chaque département sur l'année : la plus forte (ou la plus basse) des valeurs confirmées des douze fichiers mensuels,
+ * avec les mêmes protections que le palmarès. À égalité, la première date. Les stations corses sont rangées d'après leur commune.
+ */
+export function recordsDepartements(fichiers: FichierPalmares[], sens: SensPalmares, altMax = ALTITUDE_MAX, depuis = 0): Record<string, RecordDepartement> {
+  const signe = sens === 'x' ? 1 : -1;
+  const meilleurs: Record<string, RecordDepartement> = {};
+  for (const f of fichiers) {
+    const donnees = listesPalmares(f, sens, f[`${sens}s`]);
+    const confirmee = confirmation(f, sens, donnees);
+    for (const [, l] of donnees) {
+      for (const b of l) {
+        const s = f.stations[b[2]];
+        if (!s || Number(b[1].slice(0, 4)) < depuis || s[3] > altMax || !confirmee(b)) continue;
+        const dep = depPoste(b[2]);
+        const jour = iso(b[1]);
+        const m = meilleurs[dep];
+        if (!m || signe * (b[0] - m.v) > 0 || (b[0] === m.v && jour < m.jour)) meilleurs[dep] = { v: b[0], jour, nom: nomPalmares(s[0]), dep, alt: s[3], lat: s[1], lon: s[2], brut: s[0] };
+      }
+    }
+  }
+  return meilleurs;
 }
 
 export const degPalmares = (v: number) => `${nombre(v)}°C`;

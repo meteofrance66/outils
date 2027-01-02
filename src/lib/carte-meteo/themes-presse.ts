@@ -110,6 +110,7 @@ export const THEMES_DES_CARTES: Record<IdCarte, ThemePresse[]> = {
   'regimes-temps': ['previsions'],
   'froid-nuits': ['froid', 'previsions'],
   'soleil-carte': ['soleil', 'territoire'],
+  'records-departements': ['records', 'temperatures', 'froid', 'chaleur', 'territoire', 'climat'],
   'soleil-lever': ['soleil', 'loisirs'],
   'indicateur-thermique': ['temperatures', 'froid', 'chaleur', 'previsions'],
   'production-solaire': ['soleil', 'previsions'],
