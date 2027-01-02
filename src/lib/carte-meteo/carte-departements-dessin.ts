@@ -43,6 +43,11 @@ export interface CarteDepartements {
   encart?: boolean;
   /** Étiquettes des villes posées hors de la France (mer, pays voisins), pour ne pas cacher les valeurs des départements. */
   large?: boolean;
+  /**
+   * Zones plus fines que le département (communes réunies), posées sur lui (repère monde, un chemin par polygone, trous en pair-impair) :
+   * elles apparaissent avec leur département.
+   */
+  zones?: { dep: string; couleur: string; d: string }[];
 }
 
 export interface FondDepartements {
@@ -67,6 +72,8 @@ interface Prepare {
   /** Valeurs des départements, placées au premier dessin : sur la carte, puis dans le médaillon. */
   valeurs?: Map<string, Valeur>;
   valeursEncart?: Map<string, Valeur>;
+  /** Chemins des zones, faits au premier dessin (les mêmes pour les deux habillages). */
+  zones?: Path2D[];
 }
 
 /** Luminance (0 à 1) d'une couleur « #rrggbb » ou « rgb(r,g,b) ». */
@@ -182,6 +189,7 @@ export function dessinerCarteDepartements(o: Outils, g: Bloc, format: string, ca
   const { ctx, t, sombre, ecrire } = o;
   const fixe = !Number.isFinite(t);
   const p = preparerCarte(cache, format, g, carte, fond);
+  if (carte.zones && !p.zones) p.zones = carte.zones.map((z) => new Path2D(z.d));
   const { vue, chemins, france, terres, frontieres, encart } = p;
   const texte = sombre ? '#e6ecf5' : '#1d2433';
   const doux = sombre ? '#9fb0cf' : '#5b6577';
@@ -218,6 +226,16 @@ export function dessinerCarteDepartements(o: Outils, g: Bloc, format: string, ca
         ctx.fill(ch);
         ctx.globalAlpha = 1;
       }
+    }
+    if (carte.zones && p.zones) {
+      carte.zones.forEach((z, i) => {
+        const a = filtre(z.dep) ? apparition(z.dep) : 0;
+        if (a <= 0) return;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = z.couleur;
+        ctx.fill(p.zones![i], 'evenodd');
+      });
+      ctx.globalAlpha = 1;
     }
     ctx.lineJoin = 'round';
     ctx.strokeStyle = sombre ? 'rgba(10,18,36,0.75)' : 'rgba(255,255,255,0.9)';

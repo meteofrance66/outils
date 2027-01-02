@@ -30,7 +30,7 @@ const PHENOMENES: Record<string, { icone: string; cartes: IdCarte[] }> = {
   '2': { icone: '🌧️', cartes: ['pluie-jour', 'pluie', 'aquaplanage', 'tempete-europe'] },
   '3': { icone: '⛈️', cartes: ['pluie-jour', 'pluie'] },
   '4': { icone: '🌊', cartes: ['pluie', 'pluie-totale'] },
-  '5': { icone: '🌨️', cartes: ['neige-semaine', 'verglas', 'pluie-neige', 'tempete-europe', 'passe-prevision'] },
+  '5': { icone: '🌨️', cartes: ['neige-semaine', 'verglas', 'loi-montagne', 'pluie-neige', 'tempete-europe', 'passe-prevision'] },
   '6': { icone: '🔥', cartes: ['maxi', 'tableau-j1-j0', 'passe-prevision'] },
   '7': { icone: '❄️', cartes: ['mini', 'verglas', 'passe-prevision'] },
   '8': { icone: '🏔️', cartes: ['neige-stations', 'neige-semaine'] },

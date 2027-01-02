@@ -249,6 +249,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'pratique', rubrique: 'Routes', href: S('meteo-routes'), libelle: '🚗 Météo des routes (verglas, brouillard, vent…)', court: '🚗 Météo des routes', mots: 'état des routes conditions circulation' },
   { famille: 'pratique', rubrique: 'Routes', href: S('vacances-routes'), libelle: '🧳 Départs et retours de vacances : la météo des routes', court: '🧳 Routes des vacances' },
   { famille: 'pratique', rubrique: 'Routes', href: S('verglas'), libelle: 'Verglas : les heures à risque', mots: 'gel route', menu: false },
+  { famille: 'pratique', rubrique: 'Routes', href: S('loi-montagne'), libelle: '⛓️ Pneus hiver ou chaînes obligatoires : les communes (loi montagne)', court: '⛓️ Pneus hiver ou chaînes', mots: 'loi montagne équipements hivernaux pneus neige chaussettes 3PMSF obligation 1er novembre 31 mars communes zone carte' },
   { famille: 'pratique', rubrique: 'Routes', href: S('brouillard'), libelle: '🌫️ Brouillard : où verra-t-on mal ?', court: '🌫️ Brouillard', mots: 'visibilité' },
   { famille: 'pratique', rubrique: 'Routes', href: S('aquaplanage'), libelle: 'Aquaplanage : où lever le pied ?', mots: 'pluie route', menu: false },
   { famille: 'pratique', rubrique: 'Routes', href: S('vent-routes'), libelle: 'Vent de travers sur les autoroutes', mots: 'rafales camions', menu: false },
