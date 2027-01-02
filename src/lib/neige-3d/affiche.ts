@@ -39,7 +39,7 @@ export function neigeDuLieu(neige: Float32Array, cadre: CadreRelief, l: Lieu3D):
 const quand = (ms: number) => {
   const d = new Date(ms);
   const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', ...o });
-  return [f({ weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase(), `${Number(f({ hour: '2-digit', hourCycle: 'h23' }).replace(/\D/g, ''))} H`];
+  return [f({ weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase(), `${Number(f({ hour: '2-digit', hourCycle: 'h23' }).replace(/\D/g, ''))}h00`];
 };
 
 /** Coupe un texte en lignes ; les mots entre crochets sont surlignés et ne se séparent pas du crochet. */
@@ -188,7 +188,7 @@ export function dessinerNeige3D(ctx: CanvasRenderingContext2D, s: Scene, vue: Vu
   const avant = Math.floor(rang);
   const date = quand(champ.t[avant] + (champ.t[Math.min(champ.t.length - 1, avant + 1)] - champ.t[avant]) * (rang - avant));
   ctx.font = `800 19px ${POLICE}`;
-  const [l1, l2] = [ctx.measureText('MER. 30 DÉC.').width + 26, ctx.measureText('23 H').width + 26];
+  const [l1, l2] = [ctx.measureText('MER. 30 DÉC.').width + 26, ctx.measureText('23h00').width + 26];
   const x0 = L - T.x - l1 - l2;
   ctx.fillStyle = hab.date.fond;
   ctx.beginPath();

@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import type { PointsNeige } from '../src/lib/carte-meteo/sources';
 import { arrondirNeige, calculerChamp, decoderRelief, lire, neigeAu, placeDans, type CadreRelief, type NeigeAuSol } from '../src/lib/neige-3d/calcul';
 import { lieu3D, SECTEURS_3D } from '../src/lib/neige-3d/secteurs';
+import { LIEUX_TEXTE, texteNeige3D } from '../src/lib/neige-3d/texte';
 import MAILLES from '../src/lib/neige-3d/mailles.json';
 
 const index = JSON.parse(readFileSync('public/geo/neige-3d/index.json', 'utf8')) as Record<string, CadreRelief>;
@@ -54,4 +55,19 @@ const station = { nom: 'Essai', lat: 42.52, lon: 1.98, alt: 2000, cm: 2 * lire(a
 const corrige = calculerChamp(points(0, 0), c, { ...sol, stations: [station] }, debut);
 assert.ok(lire(corrige.neige[0], 0.5, 0.5, 2000) > 1.4 * lire(avec.neige[0], 0.5, 0.5, 2000));
 assert.deepEqual([0.3, 7.4, 13, 62].map(arrondirNeige), [0, 7, 15, 60]);
+
+// Texte à publier : lieu par lieu, « pas de neige » plutôt que 0 cm, au plus LIEUX_TEXTE lieux, typographie française.
+const cerdagne = SECTEURS_3D.find((s) => s.id === 'cerdagne-capcir')!;
+const epais = (bas: number, haut: number | null = null) => ({ bas, haut });
+const lignes = cerdagne.lieux.map((nom, i) => ({ l: lieu3D(nom), debut: i === 0 ? epais(1, 10) : epais(0), fin: i === 0 ? epais(9, 25) : i === 1 ? epais(12) : epais(0) }));
+const auSol = texteNeige3D({ auSol: true, ou: cerdagne.ou, sousTitre: 'Jusqu’à 20 cm de plus d’ici mercredi 6 janvier', jourFin: 'mercredi 6 janvier', lignes, source: 'Source.' });
+const net = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
+assert.match(net(auSol), /^❄️ Neige au sol en Cerdagne et en Capcir : jusqu’à 20 cm de plus d’ici mercredi 6 janvier\./);
+assert.match(net(auSol), /⛷️ Font-Romeu \(1750 à 2213 m\) : 1 à 10 cm → 9 à 25 cm\n/);
+assert.match(net(auSol), /⛷️ Les Angles \(1600 à 2400 m\) : pas de neige → 10 cm\n/);
+assert.match(net(auSol), /⛷️ Formiguères \(1700 à 2350 m\) : pas de neige\n/);
+assert.equal(auSol.split('\n').filter((l) => / : /.test(net(l)) && /\(\d+/.test(l)).length, Math.min(LIEUX_TEXTE, lignes.length));
+assert.doesNotMatch(auSol, / [:!?;]|undefined|NaN/);
+const texteFraiche = texteNeige3D({ auSol: false, ou: cerdagne.ou, sousTitre: '', jourFin: 'mercredi 6 janvier', lignes, source: 'Source.' });
+assert.match(net(texteFraiche), /^🌨️ Neige fraîche attendue en Cerdagne et en Capcir\.\n\n📍 Lieu par lieu, d’ici mercredi 6 janvier :\n⛷️ Font-Romeu \(1750 à 2213 m\) : 9 à 25 cm\n/);
 console.log('neige en 3D : OK');

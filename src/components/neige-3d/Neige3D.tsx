@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLogoCommun } from '@/components/studio/modeles-client';
 import BoutonGif from '@/components/carte-meteo/BoutonGif';
+import ChoixFin, { policesFin, useEcranFin } from '@/components/carte-meteo/ChoixFin';
 import ChoixMusique, { useMusique } from '@/components/carte-meteo/ChoixMusique';
 import { HABILLAGES, MISES, tailleSortie, type IdFormat, type IdHabillage } from '@/lib/carte-meteo/affiche-style';
+import { DUREE_FIN, avecFin, dessinerFin } from '@/lib/carte-meteo/ecran-fin';
 import { exporterCanevas } from '@/lib/carte-meteo/ExportJpg';
 import { LOGOS_PRESETS } from '@/lib/carte-meteo/logos';
 import type { PointsNeige } from '@/lib/carte-meteo/sources';
@@ -16,6 +18,7 @@ import { ALT_MAX, arrondirNeige, calculerChamp, ecrireNeige, lire, neigeAu, pixe
 import { GRADIENT } from '@/lib/neige-3d/physique';
 import { altitudeEn, chargerPhoto, chargerRelief3D, Montagne3D, type Rendu } from '@/lib/neige-3d/rendu';
 import { lieu3D, SECTEURS_3D, secteur3D, type IdSecteur3D, type Vue3D } from '@/lib/neige-3d/secteurs';
+import { texteNeige3D } from '@/lib/neige-3d/texte';
 
 type Modele = 'arome' | 'arpege';
 const MODELES: { id: Modele; nom: string; duree: string }[] = [
@@ -32,7 +35,7 @@ const ROTATION = 26;
 const VUES = [1, 0.8, 0.6, 0.4, 0.2, 0];
 
 const jourLong = (d: number | string) => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' }).replace(/(^|[^\d])1 (?=janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)/i, '$11er ');
-const heure = (d: number | string) => `${Number(new Date(d).toLocaleString('fr-FR', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }).replace(/\D/g, ''))} h`;
+const heure = (d: number | string) => `${Number(new Date(d).toLocaleString('fr-FR', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Europe/Paris' }).replace(/\D/g, ''))}h00`;
 const soleilPour = (v: Vue3D): [number, number] => {
   // Soleil d'hiver, d'est à ouest par le sud, plutôt de côté que dans le dos ou de face.
   const cotes = [v.azimut + 80, v.azimut - 80].map((a) => ((a % 360) + 360) % 360);
@@ -87,6 +90,7 @@ export default function Neige3D() {
   const [etat, setEtat] = useState('');
   const [erreurExport, setErreurExport] = useState('');
   const [point, setPoint] = useState<{ u: number; v: number } | null>(null);
+  const [copie, setCopie] = useState('');
   const toile = useRef<HTMLCanvasElement>(null);
   const musique = useMusique();
   const secteur = secteur3D(idSecteur);
@@ -209,6 +213,12 @@ export default function Neige3D() {
   }, [calcul, auSol, fin, lignes, maximum]);
   const source = `${auSol && sol && typeof sol !== 'string' ? `Estimation : analyse Météo-France (SIM) du ${jourLong(`${sol.jour}T12:00:00Z`)}${sol.stations.length ? ',' : ''} ${sol.stations.length ? `${sol.stations.length} stations de mesure et ` : 'et '}prévision ${nomModele}` : `Prévision Météo-France ${nomModele}, 1 mm d’eau = 1 cm de neige`}. Photo © IGN. Relief accentué. alertes-meteo.com`;
 
+  // Texte animé de fin (vidéo et GIF) et texte à publier, comme sur les affiches du Studio.
+  // Sujet suivant proposé : l'autre neige du même secteur.
+  const final = useEcranFin(titre, logoId, `${auSol ? 'La neige fraîche attendue' : 'La neige au sol'} ${secteur.ou}`);
+  const ecranFin = final.fin;
+  const texte = useMemo(() => (calcul && lignes.length ? texteNeige3D({ auSol, ou: secteur.ou, sousTitre, jourFin: jourLong(fin), lignes, source }) : ''), [calcul, lignes, auSol, secteur, sousTitre, fin, source]);
+
   const scene = useMemo<Scene | null>(
     () => (calcul && pret ? { secteur, montagne: pret, champ: calcul, contenu, rendu, palette, habillage, mise, titre, sousTitre, source, logo } : null),
     [calcul, pret, secteur, contenu, rendu, palette, habillage, mise, titre, sousTitre, source, logo],
@@ -243,17 +253,19 @@ export default function Neige3D() {
     const t0 = performance.now();
     const boucle = () => {
       const t = (performance.now() - t0) / 1000;
-      if (t >= DUREE) {
+      if (t >= DUREE + (ecranFin ? DUREE_FIN : 0)) {
         setLecture(false);
         setRang(scene.champ.t.length - 1);
         return;
       }
-      image(ctx, scene, vue, t, ratio);
+      // Une fois le panneau de fin monté, la montagne n'a plus à être dessinée.
+      if (t < DUREE + 0.6) image(ctx, scene, vue, Math.min(t, DUREE - 0.02), ratio);
+      if (ecranFin && t >= DUREE) dessinerFin(ctx, scene.mise.L, scene.mise.H, ratio, ecranFin, t - DUREE);
       id = requestAnimationFrame(boucle);
     };
     id = requestAnimationFrame(boucle);
     return () => cancelAnimationFrame(id);
-  }, [scene, vue, rang, lecture, occupe, dessiner, image]);
+  }, [scene, vue, rang, lecture, occupe, dessiner, image, ecranFin]);
 
   const tourner = (azimut: number, hauteur = 0, distance = 1) =>
     setVue((v) => ({ azimut: (v.azimut + azimut + 360) % 360, hauteur: Math.max(12, Math.min(75, v.hauteur + hauteur)), distance: Math.max(0.45, Math.min(1.5, v.distance * distance)) }));
@@ -290,7 +302,9 @@ export default function Neige3D() {
         await exporterCanevas(c, nomFichier, 'jpg');
       } else {
         const son = type === 'mp4' ? await musique.prete() : null;
-        const blob = await encoderAnime(type, DUREE, t.largeur, t.hauteur, (ctx, s) => image(ctx, scene, vue, s, t.ratio), { musique: son, debit: 12_000_000, progres: (p) => setEtat(avancementVideo(type, p)) });
+        if (ecranFin) await policesFin();
+        const anime = avecFin(DUREE, (ctx, s) => image(ctx, scene, vue, s, t.ratio), ecranFin, mise.L, mise.H, t.ratio);
+        const blob = await encoderAnime(type, anime.duree, t.largeur, t.hauteur, anime.dessiner, { musique: son, debit: 12_000_000, progres: (p) => setEtat(avancementVideo(type, p)) });
         telechargerBlob(blob, `${nomFichier}.${type}`);
       }
     } catch (e) {
@@ -427,7 +441,21 @@ export default function Neige3D() {
             {etat && <span role="status" className="text-sm font-medium">{etat}</span>}
             {erreurExport && <span role="alert" className="text-sm text-danger">{erreurExport}</span>}
           </div>
+          <ChoixFin etat={final} mise={mise} />
           <ChoixMusique etat={musique} />
+          {texte && (
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <h3 className="mb-2 text-lg font-bold">Texte à publier</h3>
+              <p className="whitespace-pre-line text-sm">{texte}</p>
+              <button
+                type="button"
+                className="mt-3 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm font-semibold hover:border-brand"
+                onClick={() => navigator.clipboard.writeText(texte).then(() => setCopie('Copié ✓'), () => setCopie('Copie impossible')).then(() => setTimeout(() => setCopie(''), 2000))}
+              >
+                <span aria-live="polite">{copie || 'Copier le texte'}</span>
+              </button>
+            </div>
+          )}
         </>
       )}
 
