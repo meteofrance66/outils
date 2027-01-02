@@ -29,20 +29,22 @@ const rafalesDuJour = () => ({
 
 const HEURE = 3600_000;
 /**
- * Journée en cours heure par heure : pour chaque station, la rafale la plus forte ou le cumul de pluie depuis minuit à la fin de chaque
- * heure (`pas` : seulement quand la valeur change). Renvoie la fin de chaque heure ; la dernière, entamée, s'arrête au dernier relevé.
+ * Journée heure par heure, depuis minuit (journée en cours) ou de 6 h UTC à 6 h UTC (veille) : pour chaque station, la rafale la plus forte
+ * ou le cumul de pluie depuis le début à la fin de chaque heure (`pas` : seulement quand la valeur change). Renvoie la fin de chaque heure ;
+ * pour la journée en cours, la dernière, entamée, s'arrête au dernier relevé. Rien n'est compté après `fin`.
  */
-function pasParHeure(snap: ObsSnapshot, grandeur: GrandeurVeille, releves: ReleveTemperature[], debut: number, jusqua: number): string[] {
+function pasParHeure(snap: ObsSnapshot, grandeur: GrandeurVeille, releves: ReleveTemperature[], debut: number, jusqua: number, fin = jusqua + HEURE): string[] {
   const fins: number[] = [];
   for (let t = debut + HEURE; t < jusqua + HEURE; t += HEURE) fins.push(t);
   const [min, max] = PLAUSIBLE[grandeur];
   for (const r of releves) {
     const pas: [number, number, string | null][] = [];
     if (grandeur === 'rafales') {
-      const l = Object.entries(snap.rafH?.[r.id] ?? {})
+      const horaires = Object.entries(snap.rafH?.[r.id] ?? {})
         .map(([t, v]) => [Date.parse(t), v] as const)
-        .filter(([t, v]) => t > debut && t <= jusqua + HEURE && v >= min && v <= max)
-        .sort((a, b) => a[0] - b[0]);
+        .filter(([t, v]) => t > debut && t <= fin && v >= min && v <= max);
+      // Sans rafales horaires, les messages SYNOP, comme pour la carte de la veille.
+      const l = (horaires.length ? horaires : (snap.obs[r.id] ?? []).filter((o) => o.gust != null).map((o) => [Date.parse(o.time), o.gust as number] as const).filter(([t, v]) => t > debut && t <= fin && v >= min && v <= max)).sort((a, b) => a[0] - b[0]);
       let best = -1;
       for (const [t, v] of l) {
         if (Math.round(v) <= best) continue;
@@ -52,7 +54,7 @@ function pasParHeure(snap: ObsSnapshot, grandeur: GrandeurVeille, releves: Relev
         pas.push([k, best, new Date(t).toISOString()]);
       }
     } else {
-      const l = (snap.obs[r.id] ?? []).filter((o) => o.rr1 != null && Date.parse(o.time) > debut && Date.parse(o.time) <= jusqua + HEURE);
+      const l = (snap.obs[r.id] ?? []).filter((o) => o.rr1 != null && Date.parse(o.time) > debut && Date.parse(o.time) <= fin);
       let somme = 0;
       for (const o of l) {
         const v = Math.max(0, o.rr1 as number);
@@ -96,7 +98,8 @@ export function veilleObservee(snap: ObsSnapshot, six: Record<string, SixObs[]>,
     const v = grandeur === 'rafales' ? Math.round(l.value) : Math.round(l.value * 10) / 10;
     releves.push({ id: s.id, nom: s.name, dep: depStation(s.dept, s.lat!), lat: s.lat!, lon: s.lon!, alt: s.alt ?? null, v, h: grandeur === 'rafales' && l.at ? new Date(l.at).toISOString() : null, exacte: false, secondaire: s.kind === 'secondaire' });
   }
-  const heures = aujourdhui && parHeure ? pasParHeure(snap, grandeur, releves, fenetre.start, jusqua) : undefined;
+  // Pluie et rafales heure par heure : depuis minuit, ou toute la journée de la veille (les relevés sont gardés 96 heures).
+  const heures = parHeure && GRANDEURS_DU_JOUR.includes(grandeur) ? (aujourdhui ? pasParHeure(snap, grandeur, releves, fenetre.start, jusqua) : pasParHeure(snap, grandeur, releves, fenetre.start, fenetre.end, fenetre.end)) : undefined;
   return {
     majA: snap.updatedAt,
     mode: 'maxi',

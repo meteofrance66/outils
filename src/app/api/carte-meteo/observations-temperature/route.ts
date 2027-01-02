@@ -79,8 +79,8 @@ export async function GET(req: Request) {
   const jour = mode !== 'direct' && url.searchParams.get('jour') === '-1' ? -1 : 0;
   // Pluie, rafales : la veille par défaut, la journée en cours sur demande.
   const jourGrandeur = url.searchParams.get('jour') === '0' ? 0 : -1;
-  // Journée en cours heure par heure, pour la vidéo de la pluie ou des rafales depuis minuit.
-  const parHeure = jourGrandeur === 0 && url.searchParams.get('heures') === '1';
+  // Heure par heure, pour la vidéo de la pluie ou des rafales : depuis minuit, ou toute la journée de la veille.
+  const parHeure = url.searchParams.get('heures') === '1';
   // Maximales : journée de 0 h à 24 h (par défaut) ou de 6 h UTC à 6 h UTC (journée climatologique de Météo-France).
   const journee: JourneeTemperature = mode === 'maxi' && url.searchParams.get('journee') === '6-6' ? '6-6' : '0-24';
 
