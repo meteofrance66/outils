@@ -275,6 +275,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'histoire', href: S('passe-prevision'), libelle: '⏳ Le passé face à la prévision : est-ce possible ces prochains jours ?', court: '⏳ Passé et prévision', mots: 'épisode célèbre 1985 1956 2003 froid neige canicule comparaison prévision possible' },
   { famille: 'histoire', href: S('retro'), libelle: '🕰️ Rétrospective : un épisode du passé', court: '🕰️ Rétrospective', mots: 'ce jour dans l’histoire canicule froid pluie neige événements marquants' },
   { famille: 'histoire', href: S('tempetes'), libelle: 'Les tempêtes depuis 1950', mots: 'grandes tempêtes' },
+  { famille: 'histoire', href: S('vigilances-rouges'), libelle: '🔴 Vigilances rouges par département depuis 2001', court: '🔴 Vigilances rouges', mots: 'vigilance rouge météo-france département historique nombre épisodes pluie-inondation vent canicule neige avalanches orages gard hérault' },
   { famille: 'histoire', href: '/outils/vagues-chaleur-froid/', libelle: 'Vagues de chaleur et de froid depuis 1958', court: 'Vagues chaudes et froides', mots: 'canicules historiques' },
   { famille: 'histoire', href: '/outils/calendrier-inondations/', libelle: 'Calendrier des inondations', mots: 'crues' },
   { famille: 'histoire', href: '/outils/neige-noel/', libelle: 'Neige à Noël depuis 1958', mots: 'noël blanc' },
