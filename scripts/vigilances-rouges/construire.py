@@ -327,7 +327,8 @@ def main():
     corps = json.dumps(donnees, ensure_ascii=False, separators=(',', ':'))
     # Une ligne par épisode ou par jour : les changements restent lisibles dans git.
     corps = corps.replace('},{', '},\n{').replace('"episodes":[{', '"episodes":[\n{').replace('"jours":[{', '"jours":[\n{')
-    sortie.write_text(corps + '\n', encoding='utf8')
+    with open(sortie, 'w', encoding='utf8', newline='\n') as f:   # fins de ligne Unix, même sous Windows
+        f.write(corps + '\n')
     print(f'{len(archives)} épisodes dans les archives, {len(jours)} jours rouges sur les cartes jusqu’à {jusqua} ; {len(tous)} épisodes en tout.')
     print('Par phénomène :', dict(Counter(e['phenomene'] for e in tous)))
 
