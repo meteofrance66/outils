@@ -169,7 +169,7 @@ export const CATALOGUE: Entree[] = [
   { famille: 'previsions', rubrique: 'Neige et froid', href: S('bulletin-neige'), libelle: '🌨️ Bulletin « Neige possible »', court: '🌨️ Bulletin neige', mots: 'flux d’air dépression' },
   { famille: 'previsions', rubrique: 'Neige et froid', href: S('pluie-neige'), libelle: 'Limite pluie-neige', menu: false },
   { famille: 'previsions', rubrique: 'Neige et froid', href: S('altitude-zero'), libelle: '🏔️ À quelle altitude gèle-t-il ?', court: '🏔️ Altitude du gel', mots: 'isotherme zéro' },
-  { famille: 'previsions', rubrique: 'Neige et froid', href: '/outils/neige-3d/', libelle: '🏔️ Neige en 3D (PO, Aude, Ariège)', court: '🏔️ Neige en 3D' },
+  { famille: 'previsions', rubrique: 'Neige et froid', href: '/outils/neige-3d/', libelle: '🏔️ Neige en 3D (Pyrénées)', court: '🏔️ Neige en 3D' },
   { famille: 'previsions', rubrique: 'Vent et orages', href: S('risque-tempete'), libelle: 'Risque de tempête sur 3, 5, 7 et 10 jours', court: 'Risque de tempête', mots: 'rafales vent tramontane mistral' },
   { famille: 'previsions', rubrique: 'Vent et orages', href: A('rafales-video'), libelle: 'Rafales prévues (vidéo et carte)', mots: 'vent tramontane mistral', menu: false },
   { famille: 'previsions', rubrique: 'Vent et orages', href: A('orages'), libelle: 'Précipitations et orages (vidéo et carte)', mots: 'orage foudre', menu: false },

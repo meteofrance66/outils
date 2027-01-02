@@ -17,7 +17,7 @@ import { appareilPour, dessinerNeige3D, neigeDuLieu, type Contenu, type Scene } 
 import { ALT_MAX, arrondirNeige, calculerChamp, ecrireNeige, lire, neigeAu, pixelMonde, type CadreRelief, type NeigeAuSol } from '@/lib/neige-3d/calcul';
 import { GRADIENT } from '@/lib/neige-3d/physique';
 import { altitudeEn, chargerPhoto, chargerRelief3D, Montagne3D, type Rendu } from '@/lib/neige-3d/rendu';
-import { lieu3D, SECTEURS_3D, secteur3D, type IdSecteur3D, type Vue3D } from '@/lib/neige-3d/secteurs';
+import { lieu3D, SECTEURS_3D, secteur3D, vueDeDepart, type IdSecteur3D, type Vue3D } from '@/lib/neige-3d/secteurs';
 import { texteNeige3D } from '@/lib/neige-3d/texte';
 
 type Modele = 'arome' | 'arpege';
@@ -69,7 +69,7 @@ async function traitsDepartements(c: CadreRelief): Promise<HTMLCanvasElement> {
   return t;
 }
 
-/** Neige en 3D sur les montagnes des Pyrénées-Orientales, de l'Aude et de l'Ariège. */
+/** Neige en 3D sur les montagnes des Pyrénées, du Pays basque à la Méditerranée. */
 export default function Neige3D() {
   const [idSecteur, setIdSecteur] = useState<IdSecteur3D>('cerdagne-capcir');
   const [contenu, setContenu] = useState<Contenu>('sol');
@@ -82,7 +82,8 @@ export default function Neige3D() {
   const [titreLibre, setTitreLibre] = useState<string | null>(null);
   const [montagne, setMontagne] = useState<{ id: IdSecteur3D; m: Montagne3D } | null>(null);
   const [erreur3D, setErreur3D] = useState('');
-  const [previsions, setPrevisions] = useState<Partial<Record<Modele, PointsNeige | string>>>({});
+  /** Par zone des prévisions et par modèle (« pyrenees-est/arpege »). */
+  const [previsions, setPrevisions] = useState<Partial<Record<string, PointsNeige | string>>>({});
   const [sol, setSol] = useState<NeigeAuSol | string | null>(null);
   const [vue, setVue] = useState<Vue3D>(secteur3D('cerdagne-capcir').vue);
   const [rang, setRang] = useState(0);
@@ -138,21 +139,24 @@ export default function Neige3D() {
     };
   }, []);
 
-  const dejaLu = !!previsions[modele];
+  // PO, Aude et Ariège : les points de ces trois départements ; plus à l'ouest, ceux de toute la chaîne.
+  const massif = secteur.massif ?? 'pyrenees-est';
+  const cle = `${massif}/${modele}`;
+  const dejaLu = !!previsions[cle];
   useEffect(() => {
     if (dejaLu) return;
     let actif = true;
-    fetch(`/api/carte-meteo/neige-massif/?massif=pyrenees-est&modele=${modele}`)
+    fetch(`/api/carte-meteo/neige-massif/?massif=${massif}&modele=${modele}`)
       .then(async (r) => {
         const j = (await r.json()) as PointsNeige & { erreur?: string };
         if (!r.ok) throw new Error(j.erreur);
-        if (actif) setPrevisions((p) => ({ ...p, [modele]: j }));
+        if (actif) setPrevisions((p) => ({ ...p, [cle]: j }));
       })
-      .catch((e: Error) => actif && setPrevisions((p) => ({ ...p, [modele]: e.message || 'Prévisions momentanément indisponibles.' })));
+      .catch((e: Error) => actif && setPrevisions((p) => ({ ...p, [cle]: e.message || 'Prévisions momentanément indisponibles.' })));
     return () => {
       actif = false;
     };
-  }, [modele, dejaLu]);
+  }, [massif, modele, cle, dejaLu]);
 
   useEffect(() => {
     const l = LOGOS_PRESETS.find((x) => x.id === logoId);
@@ -168,7 +172,7 @@ export default function Neige3D() {
     };
   }, [logoId]);
 
-  const points = previsions[modele];
+  const points = previsions[cle];
   const auSol = contenu === 'sol';
   const pret = montagne?.id === idSecteur ? montagne.m : null;
   const calcul = useMemo(() => {
@@ -329,7 +333,7 @@ export default function Neige3D() {
               const id = e.target.value as IdSecteur3D;
               setLecture(false);
               setIdSecteur(id);
-              setVue(secteur3D(id).vue);
+              setVue(vueDeDepart(secteur3D(id), format));
               setTitreLibre(null);
             }}
           >
@@ -359,7 +363,7 @@ export default function Neige3D() {
         </div>
         <div role="group" aria-label="Format" className="flex flex-wrap gap-1.5">
           {MISES.filter((m) => m.id !== 'print').map((m) => (
-            <button key={m.id} type="button" title={m.reseau} className={bouton(format === m.id)} aria-pressed={format === m.id} onClick={() => setFormat(m.id)}>{m.libelle}</button>
+            <button key={m.id} type="button" title={m.reseau} className={bouton(format === m.id)} aria-pressed={format === m.id} onClick={() => { setFormat(m.id); setVue((v) => (v === vueDeDepart(secteur, format) ? vueDeDepart(secteur, m.id) : v)); }}>{m.libelle}</button>
           ))}
         </div>
         <label className="text-sm font-medium">
@@ -425,7 +429,7 @@ export default function Neige3D() {
             {([['⟲', 'Tourner à gauche', -15, 0, 1], ['⟳', 'Tourner à droite', 15, 0, 1], ['▲', 'Vue plus haute', 0, 7, 1], ['▼', 'Vue plus basse', 0, -7, 1], ['+', 'Rapprocher', 0, 0, 0.85], ['−', 'Éloigner', 0, 0, 1.18]] as const).map(([signe, nom, a, h, d]) => (
               <button key={nom} type="button" title={nom} aria-label={nom} className="h-9 w-9 rounded-lg border border-border bg-surface font-bold hover:border-brand" onClick={() => tourner(a, h, d)}>{signe}</button>
             ))}
-            <button type="button" className={bouton(false)} onClick={() => setVue(secteur.vue)}>Vue de départ</button>
+            <button type="button" className={bouton(false)} onClick={() => setVue(vueDeDepart(secteur, format))}>Vue de départ</button>
             {calcul && (
               <label className="flex min-w-60 flex-1 items-center gap-2 text-sm font-medium">
                 <input type="range" className="min-w-0 flex-1 accent-brand" min={0} max={calcul.t.length - 1} step={1} value={Math.round(rang)} aria-label="Heure" onChange={(e) => { setLecture(false); setRang(Number(e.target.value)); }} />

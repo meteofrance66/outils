@@ -4,7 +4,7 @@ import { neigeAuSol } from '@/lib/neige-3d/sol-serveur';
 
 export const dynamic = 'force-dynamic';
 
-/** GET /api/carte-meteo/neige-au-sol/ : neige au sol des PO, de l'Aude et de l'Ariège (analyse SIM de Météo-France et stations), pour la neige en 3D. */
+/** GET /api/carte-meteo/neige-au-sol/ : neige au sol des Pyrénées (analyse SIM de Météo-France et stations), pour la neige en 3D. */
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
   if (!rateLimit(`carte-meteo-neige-au-sol:${ip}`, 20, 60_000)) {

@@ -119,7 +119,7 @@ writeFileSync(`${SORTIE}/index.json`, JSON.stringify(index));
 console.log(`total ${(total / 1e6).toFixed(1)} Mo`);
 
 // Lieux : altitude du relief fin (56 m) au point donné, et point le plus haut à moins de 700 m pour les sommets.
-const tout = await altitudes({ ...SECTEURS_3D[0], ouest: 0.75, est: 3.3, nord: 43.55, sud: 42.3 }, 11);
+const tout = await altitudes({ ...SECTEURS_3D[0], ouest: -1.9, est: 3.3, nord: 43.6, sud: 42.3 }, 11);
 const parMetre = (2 ** 11 * 256) / (40075017 * Math.cos((42.8 * Math.PI) / 180));
 const lonDe = (px: number) => (px / (2 ** 11 * 256)) * 360 - 180;
 const latDe = (py: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / (2 ** 11 * 256)))) * 180) / Math.PI;

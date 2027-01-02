@@ -2,16 +2,16 @@ import type { Metadata } from 'next';
 import Neige3D from '@/components/neige-3d/Neige3D';
 
 export const metadata: Metadata = {
-  title: 'Neige en 3D : Pyrénées-Orientales, Aude et Ariège',
+  title: 'Neige en 3D : les Pyrénées, du Pays basque à la Méditerranée',
   description:
-    'La neige au sol et la neige prévue sur les montagnes en 3D : Cerdagne, Capcir, Canigou, Pays de Sault, Haute-Ariège, Couserans. Prévisions AROME et ARPEGE de Météo-France, export en JPG, MP4 et GIF.',
+    'La neige au sol et la neige prévue sur les Pyrénées en 3D : Pays basque, Ossau, Tourmalet, Cauterets, Saint-Lary, Luchon, Couserans, Haute-Ariège, Cerdagne, Capcir, Canigou. Prévisions AROME et ARPEGE de Météo-France, export en JPG, MP4 et GIF.',
   alternates: { canonical: '/outils/neige-3d/' },
 };
 
 export default function PageNeige3D() {
   return (
     <>
-      <h1 className="text-3xl font-extrabold">Neige en 3D : PO, Aude et Ariège</h1>
+      <h1 className="text-3xl font-extrabold">Neige en 3D : les Pyrénées</h1>
       <p className="mt-2 max-w-3xl text-muted">La neige au sol et la neige prévue, heure par heure, sur le vrai relief des Pyrénées. Tournez la montagne, puis publiez l’image, la vidéo ou le GIF.</p>
       <Neige3D />
       <section className="prose-tool mt-10 max-w-3xl text-sm">

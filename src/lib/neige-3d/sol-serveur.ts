@@ -73,13 +73,13 @@ async function analyseSim(): Promise<Analyse> {
   return lecture;
 }
 
-/** Neige au sol des PO, de l'Aude et de l'Ariège : analyse SIM et hauteurs mesurées par les stations depuis moins de 30 heures. */
+/** Neige au sol des Pyrénées, du Pays basque à la Méditerranée : analyse SIM et hauteurs mesurées par les stations depuis moins de 30 heures. */
 export async function neigeAuSol(): Promise<NeigeAuSol> {
   const [analyse, releves] = await Promise.all([analyseSim(), getSnapshot().catch(() => null)]);
   const stations: NeigeAuSol['stations'] = [];
   for (const s of releves?.stations ?? []) {
     if (s.kind === 'amateur' || s.lat == null || s.lon == null || s.alt == null || s.alt < 400) continue;
-    if (s.lat < 42.25 || s.lat > 43.65 || s.lon < 0.7 || s.lon > 3.4) continue;
+    if (s.lat < 42.25 || s.lat > 43.65 || s.lon < -1.95 || s.lon > 3.4) continue;
     const o = (releves!.obs[s.id] ?? []).findLast((x) => x.snow != null);
     if (!o || Date.now() - Date.parse(o.time) > 30 * 3600_000) continue;
     stations.push({ nom: nomPropre(s.name.replace(/-NIVOSE$/i, '')).replace('Formigueres', 'Formiguères'), lat: s.lat, lon: s.lon, alt: s.alt, cm: o.snow!, heure: o.time });

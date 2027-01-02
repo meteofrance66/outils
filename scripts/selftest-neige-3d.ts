@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { PointsNeige } from '../src/lib/carte-meteo/sources';
 import { arrondirNeige, calculerChamp, decoderRelief, lire, neigeAu, placeDans, type CadreRelief, type NeigeAuSol } from '../src/lib/neige-3d/calcul';
-import { lieu3D, SECTEURS_3D } from '../src/lib/neige-3d/secteurs';
+import { lieu3D, SECTEURS_3D, secteur3D, vueDeDepart } from '../src/lib/neige-3d/secteurs';
 import { LIEUX_TEXTE, texteNeige3D } from '../src/lib/neige-3d/texte';
 import MAILLES from '../src/lib/neige-3d/mailles.json';
 
@@ -24,7 +24,16 @@ for (const s of SECTEURS_3D) {
     const { u, v } = placeDans(c, l.lat, l.lon);
     assert.ok(u > 0.01 && u < 0.99 && v > 0.01 && v < 0.99, `${nom} hors du secteur ${s.id}`);
   }
+  // Prévisions : les points de PO, Aude et Ariège ne suffisent plus à l'ouest de l'Ariège ; neige au sol : des mailles SIM partout.
+  assert.equal(s.massif, s.ouest < 0.8 ? 'pyrenees' : undefined, s.id);
+  const dedans = (MAILLES as number[][]).filter((m) => m[2] < s.nord && m[2] > s.sud && m[3] > s.ouest && m[3] < s.est).length;
+  assert.ok(dedans >= 12, `${s.id} : ${dedans} mailles SIM`);
 }
+assert.equal(new Set(SECTEURS_3D.map((s) => s.id)).size, SECTEURS_3D.length);
+// Toute la chaîne : dans sa longueur en hauteur, de face (depuis le nord) en 16:9 ; les autres secteurs gardent la même vue.
+assert.equal(vueDeDepart(secteur3D('chaine'), '16x9').azimut, 0);
+assert.equal(vueDeDepart(secteur3D('chaine'), '4x5'), secteur3D('chaine').vue);
+assert.equal(vueDeDepart(secteur3D('cerdagne-capcir'), '16x9'), secteur3D('cerdagne-capcir').vue);
 
 const c = index['cerdagne-capcir'];
 const mailles = (MAILLES as number[][]).map((m) => [m[2], m[3], m[4], Math.max(0, (m[4] - 1200) / 20)] as [number, number, number, number]);
