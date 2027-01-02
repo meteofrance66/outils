@@ -12,7 +12,7 @@ const eq = (name: string, cond: boolean, info = '') => { if (!cond) { fail++; co
 // --- Formats ---
 eq('nombre à virgule française', nombreFr(8.46) === '8,5' && nombreFr(12, 1) === '12' && nombreFr(0.04) === '0');
 eq('écart signé', ecartFr(19.38) === '+19,4' && ecartFr(-3) === '−3' && ecartFr(0) === '0');
-eq('jour et mois', jourMois('2026-09-22') === '22 septembre' && jourMois('2026-10-01') === '1 octobre' && jourMois('n’importe quoi') === 'n’importe quoi');
+eq('jour et mois', jourMois('2026-09-22') === '22 septembre' && jourMois('2026-10-01') === '1er octobre' && jourMois('n’importe quoi') === 'n’importe quoi');
 eq('nom de station lisible', nomStation('CAP CORSE') === 'Cap Corse' && nomStation("L'ILE ROUSSE") === "L'Ile Rousse" && nomStation('MONT-DE-MARSAN') === 'Mont-De-Marsan' && nomStation('TOULOUSE-BLAGNAC SA') === 'Toulouse-Blagnac SA');
 eq('pas rond du graphique', pasRond(18) === 5 && pasRond(120) === 20 && pasRond(9) === 2 && pasRond(0) === 1);
 

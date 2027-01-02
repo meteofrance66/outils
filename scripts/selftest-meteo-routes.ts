@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { heuresDe, pireVisibilite, reponseBrouillard, visibiliteDepartement } from '../src/lib/carte-meteo/brouillard-serveur';
 import { bilanBrouillard, carteBrouillard, ecrireVisibilite, heuresBrouillard, sousBrouillard, sujetBrouillard, texteBrouillard, titreBrouillard, type PointBrouillard } from '../src/lib/carte-meteo/brouillard';
-import { bilanRoutes, carteRoutes, casesRoutes, dangerEnClair, lieuxRoutes, niveauBrouillard, niveauNeige, niveauPluie, niveauVent, pires, pointsMeteoRoutes, sourceRoutes, sousRoutes, sujetRoutes, texteRoutes, titreRoutes, type DangerPrevu, type RoutesPrevues } from '../src/lib/carte-meteo/meteo-routes';
+import { bilanRoutes, carteRoutes, casesRoutes, dangerEnClair, lieuxRoutes, niveauBrouillard, niveauNeige, niveauPluie, niveauVent, palierVent, pires, pointsMeteoRoutes, sourceRoutes, sousRoutes, sujetRoutes, texteRoutes, titreRoutes, type DangerPrevu, type RoutesPrevues } from '../src/lib/carte-meteo/meteo-routes';
 import { dangersDepartement, reponseRoutes, type PointDangers } from '../src/lib/carte-meteo/meteo-routes-serveur';
 import { instantParis } from '../src/lib/carte-meteo/obs-pictos';
 import { TRONCONS } from '../src/lib/carte-meteo/vent-routes-serveur';
@@ -15,8 +15,11 @@ assert.deepEqual([1.9, 2, 4, 8].map(niveauPluie), [0, 1, 2, 3]);
 assert.deepEqual([niveauNeige(3, 2), niveauNeige(0.5, 1), niveauNeige(2, -1)], [0, 2, 3]);
 // Une seule ligne par danger, la plus gênante ; le brouillard le plus épais est la plus petite visibilité.
 assert.deepEqual(pires([[2, 2, 400, 7], [2, 2, 300, 8], [3, 3, 105, 15], [3, 2, 70, 9]]), [[3, 3, 105, 15], [2, 2, 300, 8]]);
-assert.equal(dangerEnClair([2, 3, 60, 7]), 'brouillard, visibilité inférieure à 100 m vers 7 h');
-assert.equal(dangerEnClair([4, 1, 2.5, 7]), 'pluie, 2,5 mm en une heure vers 7 h');
+assert.equal(dangerEnClair([2, 3, 60, 7]), 'brouillard, visibilité inférieure à 100 m vers 7h00');
+assert.equal(dangerEnClair([4, 1, 2.5, 7]), 'pluie, 2,5 mm en une heure vers 7h00');
+// Vent de côté de 5 en 5 km/h, au palier du dessous.
+assert.deepEqual([82, 80, 79, 104, 100].map(palierVent), [80, 80, 75, 100, 100]);
+assert.equal(dangerEnClair([3, 2, 82, 15]), 'vent de côté de 80 km/h vers 15h00');
 
 const troncons = JSON.parse(readFileSync('public/autoroutes.json', 'utf8'));
 const base: RoutesPrevues = { jour: '2026-12-28', jours: ['2026-12-28'], periode: 'journee', periodes: ['journee', 'matin'], de: 5, a: 23, modele: 'AROME 0,01°', passage: '2026-12-27T21:00:00Z', brouillard: true, troncons: [] };
@@ -32,7 +35,7 @@ assert.ok(b.prudence > 50 && b.risque < b.km / 5);
 const lieux = lieuxRoutes(points, 0.5);
 assert.equal(lieux[1].lieu, 'Perpignan');
 const c = carteRoutes(points, lieux, b);
-assert.deepEqual([c.villes[1].grand, c.villes[1].petit, c.villes[1].nom], ['Vent', '82 km/h', 'A9 Perpignan']);
+assert.deepEqual([c.villes[1].grand, c.villes[1].petit, c.villes[1].nom], ['Vent', '80 km/h', 'A9 Perpignan']);
 assert.equal(c.legende.length, 6);
 const calme = bilanRoutes(pointsMeteoRoutes(troncons, { ...base, troncons: TRONCONS.map(() => []) }))!;
 assert.match(net(titreRoutes(calme)), /Pas de gêne prévue$/);
