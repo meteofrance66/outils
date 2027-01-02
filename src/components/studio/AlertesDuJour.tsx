@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useZone } from '@/components/carte-meteo/ChoixZone';
-import { Chargement } from '@/components/ui/Etats';
 import { bouton } from '@/components/ui/styles';
 import { heureLocale, type Vigilance } from '@/lib/carte-meteo/vigilance-officielle';
 import { codesDeLaZone, nomDeLaZone } from '@/lib/carte-meteo/zone-de-travail';
@@ -77,10 +76,11 @@ export default function AlertesDuJour() {
   useEffect(() => {
     let fini = false;
     const lire = () =>
-      fetch('/api/vigilance/', { cache: 'no-store' })
+      // 20 secondes au plus ; à la relecture, une panne garde le bulletin déjà affiché.
+      fetch('/api/vigilance/', { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d: { vigilance?: Vigilance } | null) => !fini && setVigilance(d?.vigilance ?? null))
-        .catch(() => !fini && setVigilance(null));
+        .then((d: { vigilance?: Vigilance } | null) => !fini && setVigilance((v) => d?.vigilance ?? v ?? null))
+        .catch(() => !fini && setVigilance((v) => v ?? null));
     void lire();
     // Le bulletin change plusieurs fois par jour : relu toutes les 10 minutes.
     const id = setInterval(lire, 10 * 60_000);
@@ -97,7 +97,12 @@ export default function AlertesDuJour() {
   const max = Math.max(1, ...france.map((p) => p.niveau));
   const titre = titreAlertes(ici) ?? titreAlertes(france);
 
-  if (vigilance === undefined) return <Chargement lignes={1} hauteur="h-24" libelle="Lecture de la vigilance" />;
+  if (vigilance === undefined)
+    return (
+      <section aria-label="Alertes" aria-busy="true" className="rounded-2xl border border-border bg-surface p-4 text-sm text-muted">
+        Lecture de la vigilance de Météo-France…
+      </section>
+    );
   if (vigilance === null)
     return (
       <section aria-label="Alertes" className="rounded-2xl border border-border bg-surface p-4 text-sm">

@@ -62,14 +62,30 @@ export function veilleThemes(): Promise<VeilleThemes | null> {
 }
 
 let gardeAlertes: { le: number; p: Promise<Vigilance | null> } | null = null;
+/** Dernier bulletin bien lu : servi encore 30 minutes si la relecture échoue. */
+let derniereVigilance: { le: number; v: Vigilance } | null = null;
+/** Une lecture bloquée (le délai de fetch ne suffit pas toujours) ne retient pas les pages plus de 12 secondes. */
+function avant<T>(p: Promise<T>, ms: number): Promise<T> {
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, non) => { minuterie = setTimeout(() => non(new Error('trop lent')), ms); })]).finally(() => clearTimeout(minuterie));
+}
 /** Vigilance officielle lue telle quelle, pour les alertes en tête de la page des outils ; gardée 5 minutes. */
 export function vigilanceDuJour(): Promise<Vigilance | null> {
   if (!gardeAlertes || Date.now() - gardeAlertes.le > 5 * 60_000) {
-    const g = { le: Date.now(), p: json('/vigilance/vigilance.json').then((x) => lireVigilance(x, Date.now())) };
+    const g = {
+      le: Date.now(),
+      p: avant(json('/vigilance/vigilance.json').then((x) => lireVigilance(x, Date.now())), 12_000).then((v) => {
+        if (v) derniereVigilance = { le: Date.now(), v };
+        return v;
+      }),
+    };
     gardeAlertes = g;
     g.p.catch(() => { if (gardeAlertes === g) gardeAlertes = null; });
   }
-  return gardeAlertes.p;
+  return gardeAlertes.p.catch((e: Error) => {
+    if (derniereVigilance && Date.now() - derniereVigilance.le < 30 * 60_000) return derniereVigilance.v;
+    throw e;
+  });
 }
 
 export function ideesPosts(): Promise<ReponseIdees> {

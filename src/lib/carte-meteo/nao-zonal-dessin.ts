@@ -24,6 +24,8 @@ export function dessinateurNao(d: DonneesNao) {
   const valeursVent = jours.map((j) => j.zonal).filter((v): v is number => v != null);
   const ventMax = Math.max(40, Math.ceil((Math.max(...valeursVent.map(Math.abs), 0) * 1.08) / 20) * 20);
   const iAujourdhui = jours.findIndex((j) => j.jour > d.aujourdhui);
+  // Une source en panne : sa courbe, sa légende et son axe ne sont pas montrés.
+  const [avecNao, avecVent] = [valeursNao.length > 0, valeursVent.length > 0];
 
   const graphe = (o: Outils, g: Bloc) => {
     const { ctx, t, sombre, ecrire } = o;
@@ -40,7 +42,7 @@ export function dessinateurNao(d: DonneesNao) {
     const tl = Math.max(12, g.w / 50);
     // Légende en haut.
     const yl = g.y + tl * 1.9;
-    const legende: [string, string, boolean][] = [[NAO, 'Indice NAO (gauche)', false], [VENT, 'Vent d’ouest à 5 500 m (droite)', false]];
+    const legende = ([[NAO, 'Indice NAO (gauche)', avecNao], [VENT, 'Vent d’ouest à 5 500 m (droite)', avecVent]] as const).filter(([, , oui]) => oui);
     let xl = g.x + tl * 1.4;
     for (const [c, lib] of legende) {
       ctx.fillStyle = c;
@@ -89,11 +91,11 @@ export function dessinateurNao(d: DonneesNao) {
       ctx.lineTo(p.x + p.w, Y(v));
       ctx.stroke();
       const lib = v === 0 ? '0' : `${v > 0 ? '+' : '−'}${String(Math.abs(v)).replace('.', ',')}`;
-      ecrire(lib, p.x - tl * 0.5, Y(v) + tl * 0.35, tl * 0.9, 800, NAO, tl * 3, 'right', POLICE);
+      if (avecNao) ecrire(lib, p.x - tl * 0.5, Y(v) + tl * 0.35, tl * 0.9, 800, NAO, tl * 3, 'right', POLICE);
       const kmh = Math.round((v / naoMax) * ventMax);
-      ecrire(String(kmh).replace('-', '−'), p.x + p.w + tl * 0.5, Y(v) + tl * 0.35, tl * 0.9, 800, VENT, tl * 3, 'left', POLICE);
+      if (avecVent) ecrire(String(kmh).replace('-', '−'), p.x + p.w + tl * 0.5, Y(v) + tl * 0.35, tl * 0.9, 800, VENT, tl * 3, 'left', POLICE);
     }
-    ecrire('km/h', p.x + p.w + tl * 0.5, p.y - tl * 0.6, tl * 0.8, 700, VENT, tl * 3, 'left', POLICE);
+    if (avecVent) ecrire('km/h', p.x + p.w + tl * 0.5, p.y - tl * 0.6, tl * 0.8, 700, VENT, tl * 3, 'left', POLICE);
 
     // Dates.
     const pasDate = n > 40 ? 7 : 5;

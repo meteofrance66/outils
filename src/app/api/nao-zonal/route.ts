@@ -7,10 +7,13 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/nao-zonal/ : indice NAO quotidien (NOAA CPC : observé CDAS, prévision de l'ensemble GEFS sur 15 jours) et vent d'ouest
  * moyen à 500 hPa sur l'Atlantique et l'Europe (Open-Meteo, ECMWF IFS), des 30 derniers jours aux 15 prochains. Gardé trois heures.
+ * Une source qui ne répond pas n'empêche pas les autres : la carte sort avec ce qu'il y a, la source le dit, et la réponse est
+ * gardée 20 minutes seulement. Si tout manque, la dernière réponse du jour reste servie.
  */
 const DUREE = 3 * 3_600_000;
+const DUREE_PARTIELLE = 20 * 60_000;
 const PASSE = 30;
-let memoire: { a: number; v: DonneesNao } | null = null;
+let memoire: { a: number; duree: number; v: DonneesNao } | null = null;
 const CPC = 'https://ftp.cpc.ncep.noaa.gov/cwlinks';
 /** Points du vent d'ouest : 45°N, 50°N, 55°N × 20°W, 10°W, 0°, 10°E. */
 const POINTS = [45, 50, 55].flatMap((lat) => [-20, -10, 0, 10].map((lon) => [lat, lon] as const));
@@ -32,18 +35,23 @@ async function texte(url: string) {
 export async function GET(req: Request) {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
   if (!rateLimit(`nao-zonal:${ip}`, 20, 60_000)) return NextResponse.json({ erreur: 'Trop de requêtes. Réessayez dans une minute.' }, { status: 429, headers: { 'Retry-After': '60' } });
-  if (memoire && Date.now() - memoire.a < DUREE) return NextResponse.json({ nao: memoire.v }, { headers: { 'Cache-Control': 'public, max-age=1800' } });
+  if (memoire && Date.now() - memoire.a < memoire.duree) return NextResponse.json({ nao: memoire.v }, { headers: { 'Cache-Control': 'public, max-age=1200' } });
+  const raisons: string[] = [];
   try {
     const aujourdhui = jourDe(Date.now());
     const debut = jourDe(Date.now() - PASSE * 86_400_000);
-    const [cdas, gefs, vent] = await Promise.all([
+    const lus = await Promise.allSettled([
       texte(`${CPC}/norm.daily.nao.cdas.z500.19500101_current.csv`),
       texte(`${CPC}/norm.daily.nao.gefs.z500.120days.csv`),
       fetch(`https://api.open-meteo.com/v1/forecast?latitude=${POINTS.map((p) => p[0]).join(',')}&longitude=${POINTS.map((p) => p[1]).join(',')}&hourly=wind_speed_500hPa,wind_direction_500hPa&models=ecmwf_ifs025&past_days=${PASSE + 1}&forecast_days=15&timezone=UTC`, { cache: 'no-store', signal: AbortSignal.timeout(40_000) }).then((r) => {
         if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
         return r.json() as Promise<{ hourly?: { time: string[]; wind_speed_500hPa: (number | null)[]; wind_direction_500hPa: (number | null)[] } }[]>;
       }),
-    ]);
+    ] as const);
+    for (const l of lus) if (l.status === 'rejected') raisons.push((l.reason as Error)?.message ?? String(l.reason));
+    const cdas = lus[0].status === 'fulfilled' ? lus[0].value : '';
+    const gefs = lus[1].status === 'fulfilled' ? lus[1].value : '';
+    const vent = lus[2].status === 'fulfilled' ? lus[2].value : [];
 
     const obs = new Map<string, number>();
     for (const ligne of cdas.split('\n').slice(1)) {
@@ -93,12 +101,27 @@ export async function GET(req: Request) {
         zonalPrevu: !!premierPrevu && j >= premierPrevu,
       });
     }
-    if (!depart || jours.filter((j) => j.moyenne != null).length < 5) throw new Error('Prévision GEFS incomplète.');
-    const v: DonneesNao = { jours, depart, aujourdhui, source: `Indice NAO : NOAA CPC (observé), prévision de l’ensemble GEFS du ${depart.slice(8, 10)}/${depart.slice(5, 7)} (31 membres). Vent : Open-Meteo, modèle ECMWF IFS` };
-    memoire = { a: Date.now(), v };
-    return NextResponse.json({ nao: v }, { headers: { 'Cache-Control': 'public, max-age=1800' } });
+    // Chaque partie compte si elle est assez fournie : 5 jours de prévision, 5 jours observés, 5 jours de vent.
+    const prevue = !!depart && jours.filter((j) => j.moyenne != null).length >= 5;
+    const observee = jours.filter((j) => j.obs != null).length >= 5;
+    const venteuse = jours.filter((j) => j.zonal != null).length >= 5;
+    if (!prevue) for (const j of jours) Object.assign(j, { moyenne: null, bas: null, haut: null });
+    if (!prevue && gefs) raisons.push('prévision GEFS incomplète');
+    if (!prevue && !observee && !venteuse) throw new Error(raisons.join(' ; ') || 'aucune donnée');
+    const source = [
+      observee ? 'Indice NAO : NOAA CPC (observé)' : 'Indice NAO observé (NOAA CPC) indisponible pour l’instant',
+      prevue ? `prévision de l’ensemble GEFS du ${depart.slice(8, 10)}/${depart.slice(5, 7)} (31 membres)` : 'prévision GEFS indisponible pour l’instant',
+    ].join(', ') + (venteuse ? '. Vent : Open-Meteo, modèle ECMWF IFS' : '. Vent d’ouest (Open-Meteo) indisponible pour l’instant');
+    const v: DonneesNao = { jours: jours.filter((j) => j.obs != null || j.moyenne != null || j.zonal != null), depart: prevue ? depart : '', aujourdhui, source };
+    const complet = prevue && observee && venteuse;
+    if (!complet) console.error('[nao-zonal] réponse partielle :', raisons.join(' ; '));
+    memoire = { a: Date.now(), duree: complet ? DUREE : DUREE_PARTIELLE, v };
+    return NextResponse.json({ nao: v }, { headers: { 'Cache-Control': `public, max-age=${complet ? 1800 : 600}` } });
   } catch (e) {
-    console.error('[nao-zonal]', (e as Error).message);
-    return NextResponse.json({ erreur: 'Indice NAO momentanément indisponible.' }, { status: 502 });
+    const detail = (e as Error).message;
+    console.error('[nao-zonal]', detail);
+    // Dernière réponse du jour plutôt que rien.
+    if (memoire && memoire.v.aujourdhui === jourDe(Date.now())) return NextResponse.json({ nao: memoire.v }, { headers: { 'Cache-Control': 'public, max-age=300' } });
+    return NextResponse.json({ erreur: 'Indice NAO momentanément indisponible.', detail }, { status: 502 });
   }
 }

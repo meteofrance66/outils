@@ -33,7 +33,7 @@ export default function NaoZonal({ logoId, miniature }: { logoId: string; miniat
       titre={donnees ? titreNao(donnees) : 'NAO et flux d’ouest'}
       sous={donnees ? sousNao(donnees) : ''}
       source={donnees ? sourceNao(donnees) : ''}
-      nom={donnees ? `nao flux zonal ${donnees.depart}` : ''}
+      nom={donnees ? `nao flux zonal ${donnees.depart || donnees.aujourdhui}` : ''}
       logoId={logoId}
       miniature={miniature}
       erreur={erreur}
